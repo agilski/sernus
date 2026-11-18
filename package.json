@@ -1,0 +1,26 @@
+{
+  "name": "sernus",
+  "private": true,
+  "description": "Sernus (Service Nusantara) — services marketplace monorepo",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "db:generate": "pnpm --filter @sernus/api prisma:generate",
+    "db:migrate": "pnpm --filter @sernus/api prisma:migrate",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.11",
+    "prettier": "^3.6.2",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@sernus/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed API client generated from the NestJS OpenAPI spec",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "generate": "openapi-typescript ${OPENAPI_URL:-http://localhost:3000/docs-json} -o src/schema.ts"
+  },
+  "devDependencies": {
+    "@sernus/tsconfig": "workspace:*",
+    "typescript": "~6.0.3",
+    "openapi-typescript": "^7.13.0"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  }
+}

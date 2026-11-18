@@ -1,0 +1,70 @@
+---
+name: figma-screen
+description: Build a Sernus screen or component from the Figma file (BvlJckdXtEHu1h1Oeg6QQi) in apps/web (Next.js + Tailwind) or apps/mobile (Expo technician app), applying Sernus rules — tokens from @sernus/ui-tokens instead of hex values, Figtree, formatRupiah instead of $ amounts, SRN- booking references instead of BK-, Bahasa Indonesia copy, and data shapes from @sernus/contracts. Use when the user shares a Sernus Figma link or asks to implement a screen such as My Bookings, booking detail, booking form, home, providers or payment.
+---
+
+# Figma screen → Sernus code
+
+This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules. The Figma output is a **reference to adapt**, not code to paste.
+
+## 0. Pick the target app
+
+- **Customer screens** (both the "mobile" and "desktop" frames in Figma) → `apps/web`, the responsive Next.js app under `src/app/(customer)/`. Mobile frames are the small-screen layout of the same pages; desktop frames are the `md:`/`lg:` layout. Build one responsive page, not two.
+- **Dispatch dashboard** → `apps/web/src/app/provider/`. **Admin** → `apps/web/src/app/admin/`. Neither is designed yet — ask before inventing UI.
+- **Technician app** → `apps/mobile` (Expo, `src/app/` with expo-router). Not designed yet — ask before inventing UI.
+
+## 1. Get the design
+
+1. Load the `figma:figma-design-to-code` skill (mandatory before `get_design_context`) and follow it.
+2. File key: `BvlJckdXtEHu1h1Oeg6QQi`. Use the node id from the user's link; if none was given, use `get_metadata` to find the frame by name ("My bookings" page, "Components" page, …) and confirm the frame with the user if there's more than one candidate.
+3. Get a screenshot of every state you're building (e.g. each booking status variant) so you can compare at the end.
+4. Read the matching section of `docs/product.md` → Screens. **Where Figma and the docs disagree, the docs win** (they record later decisions). Known gaps are in `docs/decisions.md` → Mismatches.
+
+## 2. Map Figma to Sernus rules
+
+| Figma shows | Build with |
+| --- | --- |
+| A hex color / Figma color variable | A token. Web: Tailwind classes from the `@theme` in `apps/web/src/app/globals.css` (`bg-brand-teal`, `text-neutral-900`, …). Mobile: `colors` from `@sernus/ui-tokens`. **Never hard-code hex.** |
+| A color with no matching token (e.g. status amber-bg `#FFF1D6`, ink `#16212B`) | Don't hard-code it. Add the token to **both** `packages/ui-tokens/src/index.ts` and `globals.css` using the Figma variable name, and tell the user. Placeholder neutrals/status/leaf values are a known mismatch — flag it, don't silently "fix" the whole palette. |
+| Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile). Use `typeScale` / `fontWeight` from ui-tokens. |
+| `$120` or any USD amount | Integer Rupiah formatted with `formatRupiah` from `@sernus/ui-tokens` (e.g. `Rp150.000`). |
+| `BK-xxxxx` reference | `SRN-YYMM-NNNN` (`referenceNo` field; `BookingReference` in contracts). |
+| English UI text | Bahasa Indonesia copy. Keep text in one place per feature (e.g. a `copy.ts` next to the page) so it can be reviewed. If unsure of a translation, propose it and list it for the user. |
+| Hard-coded sample data | Typed props from `@sernus/contracts` (`BookingSummary`, `BookingStatus`, `BookingTab`, …). If a field the design needs isn't in contracts, add it there first and say so. |
+| Local times | Values arrive in UTC; format in the user's time zone with `Intl.DateTimeFormat('id-ID', …)`. |
+| Spacing/radius values | `spacing` / `radius` scale from ui-tokens (Tailwind defaults on web match a 4px grid). |
+
+## 3. Components first
+
+The Figma "Components" page defines: Status badge, Status banner, Progress bar, Timeline step, Progress card, Booking card. Build/reuse these as components before assembling screens:
+- Web: `apps/web/src/components/<name>.tsx` (create the folder if needed). Mobile: `apps/mobile/src/components/`.
+- Drive variants from `BookingStatus`, not from free-form strings. Keep the status → label/tone/hint mapping in one module.
+- Check for an existing component before creating one.
+
+## 4. Behavior rules to honor (from docs/product.md)
+
+- Booking list cards have **no action buttons**; tapping opens the detail page.
+- My Bookings tabs: Active (pending → on_progress), Payment due (finished, red dot), Past (completed, cancelled).
+- Reschedule/Cancel shown only in pending (cancel only) and booked (both); greyed out within 2h of the appointment. Visibility uses `BOOKING_TRANSITIONS` from contracts plus the 2h check — but the server is still the authority.
+- On the way / On progress: only Call and Message.
+- Finished: evidence photos, final invoice, Chat admin / Call admin, Pay. Customer cannot edit the invoice.
+- Mobile layout: fixed bottom action bar; desktop: stepper + "Manage booking" card on the right.
+
+## 5. Data and state
+
+- Web: server components for public pages; logged-in data via `@tanstack/react-query` and the client in `apps/web/src/lib/api.ts` (`@sernus/api-client`). Real-time updates via `socket.io-client`, rooms/events from `@sernus/contracts` `socket-events`.
+- If the API endpoint doesn't exist yet, build the screen against a typed fixture that satisfies the contracts schema (`Schema.parse(fixture)`), clearly marked `// TODO: replace with API`, and say so.
+- Mobile deps: always `cd apps/mobile && npx expo install <pkg>`.
+
+## 6. Verify
+
+1. `pnpm build --filter "./packages/*"` if tokens/contracts changed, then `pnpm --filter @sernus/web typecheck` and `lint` (or `@sernus/mobile`).
+2. Run the app (use the `run` skill) and compare against the Figma screenshots at a phone width (~390px) and desktop width for each state built. List visible differences you kept on purpose (docs override, token gaps) vs. ones still to fix.
+
+## Checklist
+
+- [ ] No hex values in components; new tokens added to both ui-tokens and globals.css
+- [ ] Figtree; Rupiah via `formatRupiah`; `SRN-` references; Indonesian copy
+- [ ] Props typed from `@sernus/contracts`
+- [ ] Docs rules applied where Figma differs; differences reported
+- [ ] Responsive: one page serving mobile and desktop frames

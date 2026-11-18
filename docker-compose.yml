@@ -1,0 +1,18 @@
+# Local Postgres (with PostGIS for later distance search) and Redis for development.
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: sernus
+      POSTGRES_PASSWORD: sernus
+      POSTGRES_DB: sernus
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+volumes:
+  pgdata:

@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Sernus Teknisi",
+    "slug": "sernus-technician",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "sernus-technician",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "id.sernus.technician"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F3F2",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "id.sernus.technician"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0E7C7B",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Sernus Teknisi membagikan lokasi Anda ke pelanggan hanya saat status pesanan Dalam Perjalanan.",
+          "isAndroidForegroundServiceEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ],
+      "expo-task-manager",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Sernus Teknisi membutuhkan kamera untuk foto pekerjaan.",
+          "photosPermission": "Sernus Teknisi membutuhkan akses foto untuk melampirkan foto pekerjaan.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

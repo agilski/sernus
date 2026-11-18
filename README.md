@@ -1,0 +1,81 @@
+# Sernus
+
+Service Nusantara: a services marketplace where customers book time slots with provider businesses, dispatch staff assign technicians, and technicians share live location on the way to the job.
+
+Architecture: [Sernus Architecture Overview](https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq). Full project context lives in [`docs/`](docs/): [architecture](docs/architecture.md), [product rules, screens and brand](docs/product.md), and [decisions](docs/decisions.md). Claude Code reads [`CLAUDE.md`](CLAUDE.md).
+
+## Monorepo layout
+
+pnpm workspaces + Turborepo, TypeScript everywhere.
+
+| Path | What | Stack |
+| --- | --- | --- |
+| `apps/api` | Modular monolith: HTTP + WebSocket (`src/main.ts`) and BullMQ worker (`src/worker.ts`) | NestJS 12 (ESM), Prisma 7 + `@prisma/adapter-pg`, BullMQ, Socket.IO + Redis adapter |
+| `apps/web` | Customer web `(customer)`, dispatch dashboard `/provider`, platform admin `/admin` | Next.js 16 App Router, Tailwind 4, TanStack Query |
+| `apps/mobile` | Technician app, Android first | Expo SDK 58, expo-router, expo-location, expo-notifications |
+| `packages/contracts` | Zod schemas and shared types: booking states and transitions, requests, socket events | Zod 4 |
+| `packages/api-client` | Typed client generated from the API's OpenAPI spec | openapi-fetch + openapi-typescript |
+| `packages/ui-tokens` | Brand colors, Figtree type scale, spacing, `formatRupiah` | — |
+| `packages/tsconfig` | Shared TypeScript config for the packages | — |
+
+### API modules
+
+`apps/api/src/modules/` has one folder per bounded context: identity, providers, catalog, scheduling, booking, dispatch, messaging, tracking, billing, reviews, notifications, media. Each one has:
+
+```
+domain/          entities, value objects, domain events (no NestJS imports)
+application/     use cases and ports
+infrastructure/  Prisma repositories and adapters
+presentation/    controllers and gateways
+```
+
+Each module owns its own Postgres schema (`booking.*`, `billing.*`, …), which is declared in `prisma/schema.prisma`. Modules never read each other's tables. They talk through service interfaces and domain events.
+
+## Prerequisites
+
+- Node.js 24 (`nvm use`); firebase-admin needs ≥ 24.12
+- pnpm 12 via Corepack: `corepack enable`
+- Docker, for local Postgres (PostGIS) and Redis
+
+## First run
+
+```bash
+corepack enable
+pnpm install                 # also runs `prisma generate` for apps/api
+pnpm infra:up                # Postgres on 5432, Redis on 6379
+
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+cp apps/mobile/.env.example apps/mobile/.env
+
+pnpm build --filter "./packages/*"
+pnpm dev                     # api :3000, web :3001, Expo dev server
+```
+
+- API docs: http://localhost:3000/docs (the OpenAPI JSON is served at `/docs-json`)
+- Health check: http://localhost:3000/health
+- Worker: `pnpm --filter @sernus/api dev:worker`
+- Regenerate the API client after adding endpoints: `pnpm --filter @sernus/api-client generate`
+- Add a mobile package: run `npx expo install <pkg>` inside `apps/mobile`, so you get SDK-compatible versions
+
+## Scripts
+
+| Command | Does |
+| --- | --- |
+| `pnpm dev` / `build` / `typecheck` / `lint` / `test` | Runs that task across the workspace through Turborepo |
+| `pnpm db:migrate` | `prisma migrate dev` in apps/api |
+| `pnpm db:generate` | `prisma generate` in apps/api |
+| `pnpm infra:up` / `infra:down` | Starts or stops local Postgres and Redis |
+
+## Notes
+
+- `pnpm-workspace.yaml` has a `minimumReleaseAgeExclude` list. pnpm 12 added it on the first install, because those exact versions (pinned by Expo SDK 58, NestJS 12.5 and others) were newer than its default release-age safety window. You can remove the entries once those versions age past the window.
+- Money is always integer Rupiah. Timestamps are stored in UTC. Ids are UUIDv7 (`uuid` v7).
+
+## Not installed yet (open decisions in the architecture doc)
+
+- Maps provider for geocoding and the tracking map
+- Transactional email service for email OTP
+- Sentry (web, API, worker, mobile)
+- Masked-number provider for calls
+- Payment gateway (Midtrans/Xendit), once payments move off manual transfer

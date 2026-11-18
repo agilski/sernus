@@ -1,0 +1,14 @@
+// Sernus database schema.
+// One Postgres schema per bounded context, so no module reads another's tables.
+// Add models with @@schema("<context>") as each module is built.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["identity", "providers", "catalog", "scheduling", "booking", "dispatch", "messaging", "tracking", "billing", "reviews", "notifications", "media", "platform"]
+}

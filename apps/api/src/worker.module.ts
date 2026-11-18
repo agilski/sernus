@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
+import { AppConfigModule } from './config/config.module.js';
+import { DOMAIN_MODULES } from './modules/index.js';
+import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
+import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
+
+/**
+ * Background worker (entry point: worker.ts). Same codebase and image as the api,
+ * different start command. Hosts BullMQ processors (auto-cancel, reminders,
+ * notifications, outbox publishing) and cron sweeps. Never exposed publicly.
+ */
+@Module({
+  imports: [
+    AppConfigModule,
+    EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
+    PrismaModule,
+    QueuesModule,
+    ...DOMAIN_MODULES,
+  ],
+})
+export class WorkerModule {}
