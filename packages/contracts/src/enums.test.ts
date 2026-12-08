@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { PaymentMethod } from './billing.js';
+import { CategorySlug, ServiceType } from './catalog.js';
+import { ProviderMemberRole, ProviderOrgStatus } from './roles.js';
+
+describe('provider roles', () => {
+  it('are owner, admin and operator', () => {
+    expect(ProviderMemberRole.options).toEqual(['owner', 'admin', 'operator']);
+  });
+});
+
+describe('provider org status', () => {
+  it('covers the Sernus review flow and suspension', () => {
+    expect(ProviderOrgStatus.options).toEqual([
+      'draft',
+      'in_review',
+      'changes_requested',
+      'rejected',
+      'live',
+      'suspended',
+    ]);
+  });
+});
+
+describe('payment methods', () => {
+  it('include cash next to bank transfer and QRIS', () => {
+    expect(PaymentMethod.options).toEqual(['bank_transfer', 'qris', 'cash']);
+  });
+});
+
+describe('catalog', () => {
+  it('launches with AC, Stove, Massage and Event Organizer', () => {
+    expect(CategorySlug.options).toEqual(['ac', 'stove', 'massage', 'event_organizer']);
+  });
+
+  it('has standard and quote service types', () => {
+    expect(ServiceType.options).toEqual(['standard', 'quote']);
+  });
+});

@@ -8,7 +8,7 @@ export interface SernusClientOptions extends ClientOptions {
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>;
 }
 
-/** Typed client for the Sernus API, used by apps/web and apps/mobile. */
+/** Typed client for the Sernus API, used by apps/web, apps/mobile-customer and apps/mobile-provider. */
 export const createSernusClient = ({ getAccessToken, ...options }: SernusClientOptions) => {
   const client = createClient<paths>(options);
   if (getAccessToken) {

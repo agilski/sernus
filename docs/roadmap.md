@@ -33,7 +33,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `ProviderOrgStatus` = `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`
 - [x] Quote states in `BookingStatus` (`quote_requested`, `quote_sent`, `deposit_due`, `expired`)
 - [x] Launch categories `ac`, `stove`, `massage`, `event_organizer`; `ServiceType` / `BookingType`
-- [x] `ui-tokens` status colours for the quote states (provisional, see Mismatches)
+- [x] `ui-tokens` status colours for the quote states (owner confirmed)
 - [x] `cash` in the payment method enum
 - [x] Remove `booked → pending` from `BOOKING_TRANSITIONS`; add the quote transitions
 - [x] Vitest in `packages/contracts` and `packages/ui-tokens`; tests for the transition map and `formatRupiah`

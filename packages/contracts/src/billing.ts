@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { Id, Rupiah } from './common.js';
 
-export const PaymentMethod = z.enum(['bank_transfer', 'qris']);
+/** Cash is for standard bookings only; quote deposits and balances are transfer or QRIS. */
+export const PaymentMethod = z.enum(['bank_transfer', 'qris', 'cash']);
 export type PaymentMethod = z.infer<typeof PaymentMethod>;
 
 export const InvoiceStatus = z.enum(['draft', 'issued', 'paid']);

@@ -1,15 +1,23 @@
 /**
- * Sernus design tokens, shared by apps/web (Tailwind theme) and apps/mobile (StyleSheet).
- * Brand direction: clean and trustworthy, fresh greens and teals, Figtree.
- * Teal family matches the Figma variables (brand teal #0E7C7B). Leaf green and neutrals
- * are still placeholders: sync them with the Figma variables before building screens.
+ * Sernus design tokens, shared by apps/web (Tailwind theme) and the mobile apps (StyleSheet).
+ * Brand (Dec 2026): Very Peri with Eggshell Blue, Figtree. Matches the Figma variables
+ * (brand #6667AA, brand-dark #4F5090, brand-light #E4F1F0, eggshell #9CC9C6).
+ * Booking status colours follow design.md (Dec 2026). Neutrals and the generic `status`
+ * colours are still placeholders: sync them with the Figma variables before building screens.
  */
+import type { BookingStatus } from '@sernus/contracts';
+
 export const colors = {
   brand: {
-    teal: '#0E7C7B',
-    tealDark: '#0A5F5E',
-    tealLight: '#E6F3F2',
-    leaf: '#7BC74D',
+    /** Very Peri: buttons, links, active tabs, selected items. */
+    primary: '#6667AA',
+    primaryDark: '#4F5090',
+    /** Eggshell pale: selected surfaces, chips, category tiles, the app icon tile. */
+    primaryLight: '#E4F1F0',
+    /** Eggshell Blue: avatars, photo placeholders. */
+    eggshell: '#9CC9C6',
+    /** Deeper Eggshell: the logo's second shape and "nus" in the wordmark. */
+    eggshellDeep: '#5E9E9A',
   },
   neutral: {
     0: '#FFFFFF',
@@ -26,10 +34,47 @@ export const colors = {
     danger: '#D64545',
     info: '#2F80ED',
   },
+  /**
+   * Booking status pills and status lines (design.md, Dec 2026): text `fg` on `bg`.
+   * Keys match `BookingStatus` in @sernus/contracts. "Payment due" is the display label
+   * for `finished`, so it uses the same colours. Kept distinct from the brand colours.
+   * Quote statuses: Quote requested and Quote sent amber, Deposit due orange (it sits in
+   * Payment due with Finished), Expired grey.
+   */
+  bookingStatus: {
+    quote_requested: { fg: '#7A4B00', bg: '#FFF0D6' },
+    quote_sent: { fg: '#7A4B00', bg: '#FFF0D6' },
+    deposit_due: { fg: '#A33F00', bg: '#FFE6D1' },
+    pending: { fg: '#3B4650', bg: '#E8EBED' },
+    booked: { fg: '#0A6083', bg: '#DDF1FA' },
+    on_the_way: { fg: '#8E2B9E', bg: '#F7E6FA' },
+    on_progress: { fg: '#8E2B9E', bg: '#F7E6FA' },
+    finished: { fg: '#A33F00', bg: '#FFE6D1' },
+    completed: { fg: '#1E7B45', bg: '#DDF3E4' },
+    cancelled: { fg: '#B3261E', bg: '#FBE3E3' },
+    expired: { fg: '#3B4650', bg: '#E8EBED' },
+  } satisfies Record<BookingStatus, { fg: string; bg: string }>,
+  /** Amber for Requested (quotes) and countdown lines such as "Auto-cancels in 6h". */
+  countdown: { fg: '#7A4B00', bg: '#FFF0D6' },
+  /** Sky, for confirmed and info notes (same as Booked). */
+  infoNote: { fg: '#0A6083', bg: '#DDF1FA' },
+  /** Orchid, for the Owner tag (same as On the way / On progress). */
+  ownerTag: { fg: '#8E2B9E', bg: '#F7E6FA' },
 } as const;
 
 export const fontFamily = {
   sans: 'Figtree',
+} as const;
+
+/**
+ * Figtree font names on mobile, as registered by `@expo-google-fonts/figtree`.
+ * React Native picks a weight by font name, so use these instead of fontFamily + fontWeight.
+ * Each app loads these three in its root layout.
+ */
+export const nativeFontFamily = {
+  regular: 'Figtree_400Regular',
+  semibold: 'Figtree_600SemiBold',
+  bold: 'Figtree_700Bold',
 } as const;
 
 export const fontWeight = {
