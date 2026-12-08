@@ -1,0 +1,327 @@
+# Sernus use cases
+
+Every flow covered by the app design, with its positive, negative and edge cases, followed by the gaps found on 2026-11-30, how each was decided and where it is designed. Use it to plan build slices and as the source for acceptance tests.
+
+Synced 2026-12-08 from the Use cases tab of [Sernus: Business & Workflow](https://claude.ai/artifact/UPcxcpVgR65Yg9vnpxTv2N). Rules are in `docs/product.md`; frames are listed in the [Figma Organisation Guide](https://claude.ai/artifact/TNL88J6HvQdegsPrTGVRbe).
+
+**Type**: Positive = happy path · Negative = refused, failed or rejected · Edge = unusual but valid. **Design**: the Figma page that holds the frames (C = customer, P = provider, S = Sernus admin). **Rule only** = the rule is decided but no frame is listed for it. Each ID (for example `BK-03`) can be used as a test name.
+
+Coverage was checked against the Figma guide's page lists, not frame by frame, so a few "Rule only" cases may already have a frame.
+
+## 1. Customer account (C08)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| CA-01 | Browse without an account | Positive | Home, providers and profiles open; no log in asked | C01, C02 |
+| CA-02 | Book now, Request a quote, Ask a question, Chat or heart while logged out | Edge | Log in gate with Log in and Create account | C08 Log in gate |
+| CA-03 | Sign up with name, phone, email, password ≥ 8, terms agreed | Positive | Code sent by WhatsApp; account created after verify | C08 |
+| CA-04 | WhatsApp can't deliver, or customer taps Send by SMS | Edge | Code sent by SMS | C08 Verify phone – Sent by SMS |
+| CA-05 | Wrong verification code | Negative | Error; can retry | C08 – Wrong code |
+| CA-06 | Code older than 10 minutes | Negative | Code expired; resend | C08 – Code expired |
+| CA-07 | 5 wrong codes | Negative | Paused 15 minutes | C08 – Too many attempts |
+| CA-08 | Sign up with a phone already registered as a customer | Negative | Refused; offer log in or forgot password | Rule only |
+| CA-09 | Log in with phone and password | Positive | Logged in | C08 Log in |
+| CA-10 | 5 wrong passwords | Negative | Log in paused 15 minutes | Rule only |
+| CA-11 | Forgot password | Positive | Email link (30 min) → new password | C08 Forgot password |
+| CA-12 | Reset link expired or already used | Negative | Ask for a new link | Rule only |
+| CA-13 | Customer can't reach their email | Edge | Contact support (Sernus admin changes email after checks) | S01 Account support |
+| CA-14 | Email not confirmed yet | Edge | Nothing blocked; Profile shows a reminder and resend | C08 Email not confirmed |
+| CA-15 | Change phone number | Positive | Code sent to the new number | C08 Account details |
+| CA-16 | Manage saved addresses and default address | Positive | Default prefilled in the booking form | C08 Saved addresses |
+| CA-17 | Save and unsave a provider | Positive | Listed under Saved providers | C08 Saved providers |
+| CA-18 | Delete account with password | Positive | Account deleted; bookings stay with providers | C08 |
+| CA-19 | Delete account during an ongoing service | Negative | Blocked with an explanation | C08 |
+| CA-20 | Log out | Positive | Back to logged-out Home | C08 |
+
+## 2. Discovery and provider profile (C01, C02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| DS-01 | Choose location Bekasi | Positive | Results for Bekasi | C01 Choose location |
+| DS-02 | Pick a Coming soon city (Jakarta, Bogor, Depok, Tangerang) | Negative | Not selectable; shown as Coming soon | C01 |
+| DS-03 | Browse a category, search, filter results | Positive | Matching live providers only | C02 |
+| DS-04 | Search or filter with no results | Edge | Empty results state | Rule only |
+| DS-05 | Open a provider profile, pick a standard service | Positive | Book Now shown | C02 |
+| DS-06 | Pick a quote service | Positive | Request a Quote shown; price "on quote" | C02 |
+| DS-07 | Customer already has an ongoing service with this provider | Edge | "You have an ongoing service"; View booking / View quote and Chat replace the buttons | C02 Ongoing service |
+| DS-08 | Open a provider that isn't live (draft, in review, suspended) by direct link | Negative | Hidden (not found) | Rule only |
+| DS-09 | Paused service | Edge | Hidden from profile and search | Rule only |
+| DS-10 | See all reviews, filter by stars | Positive | Rating breakdown, filters, provider replies | C02 Provider Reviews |
+| DS-11 | See all photos | Positive | Gallery grid and photo viewer | C02 Provider Gallery |
+
+## 3. Standard booking (C03)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| BK-01 | Fill form: slot, address, optional notes and one photo | Positive | Summary, then Submit Booking | C03 Booking |
+| BK-02 | Required field missing | Negative | Inline errors | C03 Booking |
+| BK-03 | Address typed manually | Positive | Accepted | C03 Input / Address Manual |
+| BK-04 | Address shared by map search or current location | Positive | Pin and address filled | C03 Input / Address Share |
+| BK-05 | Address invalid or location permission denied | Negative | Address error state | C03 Address – Error |
+| BK-06 | Photo uploading, uploaded, failed | Edge | Uploading / Filled / Error states | C03 Input / Photo |
+| BK-07 | Submit | Positive | Booking `SRN-YYMM-NNNN` in Pending; confirmation screen | C03 |
+| BK-08 | Mobile summary sheet vs desktop summary card | Positive | Sheet then Submit on mobile; direct submit on desktop | C03 |
+| BK-09 | Booking form never shows the admin fee line | Positive | Total without a fee line | C03 |
+| BK-10 | Customer tries a closed date or outside working hours | Negative | Date or slot not selectable | Rule only |
+| BK-11 | Customer tries an hour with no free operator | Negative | Slot not offered | Rule only |
+| BK-12 | Pick 2 units of a service with quantity on | Positive | Price and hours multiply (2 × AC cleaning = Rp 300.000, 2 hours); the summary shows Quantity 2 | C03 Booking / Form – 2 units |
+| BK-13 | Go below 1 or above the provider's maximum | Negative | Minus is disabled at 1; plus stops at the maximum (10 in the sample) | C03 Booking / Form |
+| BK-14 | Book a service with quantity off | Positive | No stepper; the booking is for 1 unit | Rule only (P05 Edit – Quantity off) |
+| BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |
+| BK-16 | Quantity after booking | Positive | The service reads "1 × AC cleaning" on the confirmation, booking detail, invoice and the provider's booking and job screens | C03 Confirmation, P01, P02, P04 |
+
+## 4. Standard booking lifecycle (C03 Booking Detail, P01, P02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| LC-01 | Provider confirms within 24h and assigns an operator | Positive | Booked; customer notified | P01, C03 2 Booked |
+| LC-02 | No confirmation within 24h | Negative | Auto-cancelled, no charge; customer told | C03 7 Cancelled |
+| LC-03 | Provider declines with a reason | Negative | Cancelled; customer sees the reason | P01 Decline reason |
+| LC-04 | Assign picker greys out busy operators with the reason | Edge | Overlap, < 1h travel, all-day job, on leave | P01 Assign operator |
+| LC-05 | Owner assigns themselves | Positive | Job appears in Owner's My jobs | P04 Assign myself |
+| LC-06 | Booked within 2h of the appointment | Edge | Reschedule and cancel locked | C03 2b Booked within 2h |
+| LC-07 | Operator starts the trip | Positive | On the way; live map, distance, ETA | P02, C03 3 On the way |
+| LC-08 | Operator starts the job | Positive | On progress; reschedule and cancel stay locked | P02, C03 4 |
+| LC-09 | Operator tries to finish without a photo | Negative | Finish disabled until ≥ 1 evidence photo | P02 |
+| LC-10 | Operator adds evidence and finishes; provider issues invoice | Positive | Finished ("Payment due") | P02, P01, C03 5 |
+| LC-11 | Provider edits the invoice before payment | Edge | New revision; customer sees "Invoice updated by provider" | C03 5, timeline |
+| LC-12 | Payment confirmed | Positive | Completed; review unlocked | C03 6 Completed |
+| LC-13 | Customer views the timeline | Positive | Expands inline with times | C03 Timeline open |
+
+## 5. Reschedule and cancel (C03 Booking Actions, P01)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| RC-01 | Change the time while Pending | Positive | Requested time simply changes | C03 Reschedule |
+| RC-02 | Request a reschedule while Booked (> 2h ahead) | Positive | Stays Booked at the original time; "Reschedule requested" | C03 2d, P01 2c |
+| RC-03 | Provider accepts the new time | Positive | Time updated | P01 |
+| RC-04 | Provider declines | Negative | Original time kept; customer told | C03 2c Reschedule declined, P01 Decline sheet |
+| RC-05 | Provider doesn't answer within 24h | Negative | Original time kept | Rule only |
+| RC-06 | Reschedule or cancel within 2h, or from On the way | Negative | Actions locked | C03 2b |
+| RC-07 | Customer cancels with a reason | Positive | Cancelled; provider sees who, when, why; slot reopens; operator told | C03, P01 7 Cancelled – By customer |
+| RC-08 | Customer cancels without picking a reason | Negative | Can't submit | C03 |
+| RC-09 | Provider cancels a Booked booking with a reason | Edge | Cancelled; customer told | Rule only |
+
+## 6. Payment (C03 Payment, P01, P02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| PY-01 | Pay by bank transfer to the main account, upload proof | Positive | Payment waiting; provider confirms → Completed | C03 Payment, 5c, P01 5b |
+| PY-02 | Pay by QRIS, upload proof | Positive | Same as PY-01 | C03 Payment / QRIS |
+| PY-03 | Provider rejects the proof with a reason | Negative | Payment rejected; customer pays again | P01 5c, C03 5d |
+| PY-04 | Cash: customer taps "I paid in cash", operator confirms "Cash received" | Positive | Completed | C03 Payment / Cash, 5e, P02 |
+| PY-05 | Operator tries to confirm cash before the customer | Negative | Button disabled; can send a reminder | P02 |
+| PY-06 | Admin or Owner (not on the job) tries to confirm cash | Negative | Sees both confirmations, can't confirm | P01 5d Cash, waiting |
+| PY-07 | Operator taps "Not received" (or got less) | Negative | Report to Sernus; booking stays Finished; customer told | P02, C03 5f |
+| PY-08 | Sernus resolves cash not received | Edge | Ask customer to pay by transfer/QRIS, mark paid, or close | S01 Report Detail – Cash not received |
+| PY-09 | Cash offered on a quote deposit or balance | Negative | Not offered (transfer or QRIS only) | Rule only |
+| PY-10 | Admin fee during launch | Positive | Rp 5.000 struck through, "Free"; total unchanged | C03 5, P01 invoice |
+| PY-11 | Admin fee after launch | Positive | Fee charged on the invoice | C03 5 Finished – Admin fee after launch |
+
+## 7. Reviews (C03, C04, P11, S01)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| RV-01 | Leave stars and an optional comment after payment | Positive | Review posted; card shows the rating | C03 Leave a review |
+| RV-02 | Try to review before payment | Negative | Not offered | Rule only |
+| RV-03 | Second review on the same booking | Negative | Not offered; rating shown instead | C04 Past |
+| RV-04 | Provider posts one public reply | Positive | Reply shows under the review | P11 Reply |
+| RV-05 | Provider flags a review | Edge | Stays visible, marked waiting for Sernus | P11 Flag |
+| RV-06 | Sernus hides, keeps or asks the customer | Edge | Hidden reviews stop counting; both sides told | S01 Reviews |
+
+## 8. My Bookings (C04)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| MB-01 | Active, Payment due, Past tabs with Standard / By quote tags | Positive | Cards by status | C04 |
+| MB-02 | Empty tab | Edge | Empty state with Find a provider | C04 Empty |
+| MB-03 | Past filters All / Completed / Cancelled, month groups | Positive | Expired and declined quotes under Cancelled | C04 Past |
+| MB-04 | Book again | Positive | Provider profile with the same service selected | C04 |
+| MB-05 | Request again (quote) | Positive | New request with the old brief filled in | C04 |
+
+## 9. Service by Quote (C06, P03, P02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| QT-01 | Send a brief to one provider | Positive | Quote requested; "Price on quote" | C06 1 Requested |
+| QT-02 | Provider sends no quote within 24h | Negative | Auto-cancelled | Rule only |
+| QT-03 | Provider declines the request with a reason | Negative | Cancelled; customer sees the reason | P03 |
+| QT-04 | Provider builds a quote (no deposit by default) with terms | Positive | Quote sent; attention dot in Active | P03 1 Requested – Build quote, C06 2 |
+| QT-05 | Quote without terms | Negative | Can't send | P03 – No deposit terms / – Errors |
+| QT-06 | Provider uses a template or My saved terms; saves new terms | Edge | Saving replaces the one slot (confirm) | P03 – My saved terms, – Replace saved terms |
+| QT-07 | Questions in chat, provider revises | Edge | New revision; customer accepts the latest | C06 revision |
+| QT-08 | Customer accepts, no deposit | Positive | Booked; 2h rule applies before the first day | C06 – No deposit |
+| QT-09 | Customer accepts with a 10–50% deposit, pays, provider confirms | Positive | Deposit due → Booked; locked in the app | C06 3, P03 3 |
+| QT-10 | Provider rejects the deposit proof | Negative | Customer pays again | P03 deposit reject |
+| QT-11 | Quote passes its expiry date | Negative | Expired; shown under Past → Cancelled | C06 8 Expired |
+| QT-12 | Assign a person in charge (PIC); busy operators greyed out | Positive | Customer sees the PIC's name and chat only | P03 4 – Assign PIC, C06 4 – Person in charge |
+| QT-13 | No PIC near the event | Edge | Provider reminded | P03 4 – No person in charge |
+| QT-14 | Change the PIC before the event | Edge | New PIC; old one loses access | P03 change PIC |
+| QT-15 | PIC starts and finishes the job (multi-day included), evidence required | Positive | On progress → Finished | P02 – Quote job |
+| QT-16 | Customer pays the balance (total − deposit) | Positive | Completed | C06 6–7 |
+| QT-17 | Customer wants to cancel after the deposit | Edge | "Cancel or change" opens chat with a ready message | C06 4 – Cancel or change, C07 Cancel request |
+| QT-18 | Provider cancels at the customer's request: full, partial or no refund under the terms | Edge | Refund due or no refund | P03 – Cancel booking, – Partial refund, 9b, 9d |
+| QT-19 | Provider cancels on their own | Edge | Always a full refund | P03 – Provider cancels |
+| QT-20 | Provider uploads refund proof | Positive | Customer sees the refund screen | C06 9c, 9d Refunded |
+| QT-21 | Customer disagrees with the refund | Negative | Report to Sernus → Sernus may order or pay the refund | C09, S01 Refund dispute |
+| QT-22 | Quote without a deposit, cancel within 2h of the first day | Negative | Locked | Rule only |
+| QT-23 | Request something the provider doesn't list | Positive | Request a custom quote from the profile; the provider sees the project name labelled Custom request | C02 Profile, C06 Form – Custom request, P03 1 Requested – Custom request |
+| QT-24 | Ask for a start date sooner than the minimum notice | Negative | Earlier dates can't be picked for that quote service (7 days for New building AC setup) | Rule only |
+
+## 10. Chat (C07, P08)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| CH-01 | Ask a question before booking | Positive | One thread per provider is created | C07 New from provider profile |
+| CH-02 | Operator joins at Booked, reads earlier messages | Positive | Status line "joined" | C07 With technician, P08 |
+| CH-03 | Operator leaves at Completed, Cancelled or reassign | Edge | Read only up to that point | P08 Operator – Read only |
+| CH-04 | Photo attach, sending, not sent, viewer | Edge | Retry on failure | C07 photo states |
+| CH-05 | Operator opens chats | Edge | Sees only customers whose job is or was theirs | P08 Operator |
+| CH-06 | Report a chat (rude, pay outside Sernus, spam) | Negative | Report sent | C09 From a chat |
+
+## 11. Notifications (C05, P09)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| NT-01 | Customer opens the list | Positive | Single flat list | C05 |
+| NT-02 | Provider opens the app with work pending | Positive | Notifications open; Needs action first | P09 Opened on app open |
+| NT-03 | All work done | Edge | "All caught up" | P09 All caught up |
+| NT-04 | Operator view | Positive | Job soon, photos needed, new jobs | P09 Operator |
+| NT-05 | Red dots on menu and bell | Positive | Clear when the tab opens | P09 Menu dots |
+
+## 12. Provider onboarding and approval (P07, S01)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| OB-01 | Owner signs up and verifies the phone | Positive | Setup checklist, Getting started | P07 |
+| OB-02 | Complete steps 1–5 (incl. KTP) | Positive | Ready to submit | P07 |
+| OB-03 | Step with errors, or leaving without saving | Negative | Field errors; leave-without-saving prompt | P07 – Errors, – Leave without saving |
+| OB-04 | Remove the last service during setup | Negative | Blocked | P07 – Remove last service |
+| OB-05 | Category not listed | Edge | Suggest a category under Other | P07 – Suggest a category |
+| OB-06 | Submit for review | Positive | In review; Bookings shows the banner | P07 In review, Not Live – In review |
+| OB-07 | Sernus approves | Positive | Live; KTP deleted after 30 days | P07 You are live, S01 |
+| OB-08 | Sernus asks for changes | Negative | Flagged steps show notes; resubmit | P07 Changes requested |
+| OB-09 | Sernus rejects | Negative | Stays hidden; can't resubmit unless support reopens | P07 Not approved |
+| OB-10 | Provider not live yet gets a booking | Negative | Impossible: hidden from customers | P07 Not Live |
+| OB-11 | Steps 6–9 skipped at go-live | Edge | Allowed; recommended later | P07 |
+
+## 13. Team, invites and days off (P06, P10)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| TM-01 | Admin or Owner invites with a role (link or code) | Positive | Pending invite | P06 Invite member |
+| TM-02 | Invitee joins, creates account, verifies phone | Positive | Welcome; role from the invite | P10 Join Team |
+| TM-03 | Invite expired or already used | Negative | Invite expired screen; resend | P10 Invite expired |
+| TM-04 | Invitee already in another team | Negative | Must be removed first | P10 Already in a team |
+| TM-05 | Revoke a pending invite | Edge | Revoked | P06 Invited |
+| TM-06 | Admin tries to add or change an Admin or Owner | Negative | Only Owner can | P06 – Admin variants |
+| TM-07 | Owner changes a role | Positive | Role updated, logged | P06 – Change role |
+| TM-08 | Remove a member with open jobs, replacement available | Positive | All jobs move at once; access ends | P06 – Choose replacement |
+| TM-09 | Remove with no one free for every job | Negative | Blocked | P06 – No replacement available |
+| TM-10 | Operator requests a day off; Admin/Owner approves or declines | Positive / Negative | On leave that day or stays active | P10 My Days Off, P06 – Days off request |
+| TM-11 | Day off on a day with jobs | Negative | Not selectable | Rule only |
+| TM-12 | Owner sets own days off | Positive | Applies at once | P10 |
+| TM-13 | Owner tries to leave the team | Negative | Not allowed | Rule only |
+| TM-14 | Activity log filters | Positive | All / Jobs / Account | P06 – Activity log |
+| TM-15 | Admin or Owner checks who is working today | Positive | One day for the whole team: jobs by status, travel time, leave, a line at the current time | P06 Team Schedule / Day |
+| TM-16 | A multi-day quote job on the schedule | Edge | One block across the day, "Day 1 of 2", continues to the next day | P06 Team Schedule / Day |
+| TM-17 | Try to assign from the schedule | Negative | View only; the note links to new bookings in Bookings, where assigning happens | P06 Team Schedule / Day |
+| TM-18 | Operator looks for the schedule | Negative | Not in their menu; they see their own jobs in My jobs | Rule only |
+
+## 14. Provider accounts (P10)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| PA-01 | Staff log in with phone and password | Positive | Logged in, role-based menu | P10 Log in |
+| PA-02 | Wrong password / lockout | Negative | Error; 15 min after 5 tries | P10 – Errors |
+| PA-03 | Forgot password by email | Positive | Reset; staff without email ask their Owner | P10 |
+| PA-04 | Edit profile, change phone, change password, app settings | Positive | Saved | P10 |
+| PA-05 | Same phone as a customer account | Edge | Allowed; separate accounts | Rule only |
+
+## 15. Provider settings (P05)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| ST-01 | Admin/Owner edits business profile | Positive | Saved | P05 |
+| ST-02 | Operator opens business profile | Negative | View only, no Save | P05 View only – Operator |
+| ST-03 | Online link invalid | Negative | Field error | P05 Edit link – Error |
+| ST-04 | Change a service price | Edge | New bookings only; upcoming keep their price | P05 price-change note |
+| ST-05 | Pause / resume a service | Positive | Hidden; existing bookings go ahead | P05 paused service |
+| ST-06 | Delete a service with upcoming bookings | Negative | Blocked; offer pause | P05 delete blocked |
+| ST-07 | Add bank account, change main account | Positive | Customers pay into the main one | P05 Payment methods |
+| ST-08 | Remove the main account or the last method | Negative | Blocked | P05 Remove last method |
+| ST-09 | Change working hours, add closed dates | Positive | Customers can't book closed dates | P05 Working hours |
+| ST-10 | Closed date added over existing bookings | Edge | Bookings stay; warning to sort out in chat | Rule only |
+| ST-11 | Turn on Customers choose quantity and set the maximum | Positive | Price and hours become per unit; customers book 1 up to the maximum | P05 Services / Edit |
+| ST-12 | Turn quantity off | Positive | Each booking is for 1 unit; the booking form shows no stepper | P05 Services / Edit – Quantity off |
+
+## 16. Operator jobs (P02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| OJ-01 | Today, Upcoming, Done tabs | Positive | Grouped by day; Done shows 30 days and outcome | P02 |
+| OJ-02 | No jobs today | Edge | Empty with the next job | P02 Today – Empty |
+| OJ-03 | Job reassigned to someone else | Edge | Leaves My jobs; chat read-only | Rule only |
+
+## 17. Reports and help (C09, P11, S01)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| RP-01 | Customer reports from a booking, quote, chat or profile | Positive | Reference, status "Report sent" | C09 |
+| RP-02 | Provider reports from a job (customer not there, didn't pay, rude) | Positive | Report sent | P11 From a job |
+| RP-03 | Sernus asks the provider to refund by a date | Edge | Provider uploads proof | P11 Refund requested, S01 – Ask provider |
+| RP-04 | Provider misses the refund deadline | Negative | Sernus refunds; amount added to the next statement | S01 – Sernus refund |
+| RP-05 | Report resolved | Positive | Both sides told | C09 Resolved |
+| RP-06 | Help topics, terms and privacy | Positive | Expandable Q&A | C09 |
+
+## 18. Admin fees (P12, S01)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| AF-01 | Monthly statement during launch | Positive | Rp 0, Waived | P12 |
+| AF-02 | Statement due after launch; upload proof | Positive | Proof sent → Paid within 1 working day | P12, S01 Commission |
+| AF-03 | Sernus-paid refund on a statement during launch | Edge | Owed even while fees are waived | S01 |
+| AF-04 | Statement overdue | Negative | Reminders; may stop new bookings | Rule only |
+
+## 19. Sernus admin and suspension (S01, P01, P02)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| SA-01 | Admin log in, errors, lockout | Positive / Negative | Logged in; every log in recorded | S01 Log in |
+| SA-02 | Suspend a live provider with a reason | Negative | Hidden; no new bookings; confirmed bookings continue | S01 – Suspend |
+| SA-03 | Suspended provider's view | Edge | Red banner for Owner/Admin; short banner for operators | P01, P02 Suspended |
+| SA-04 | Reinstate | Positive | Live again | S01 |
+| SA-05 | Reveal contact details | Edge | Logged in the admin log | S01 Account Detail |
+| SA-06 | Category suggestion: add, merge or decline; hide an area | Edge | Lists updated | S01 Categories and areas |
+| SA-07 | Paying outside Sernus | Negative | Warning, then suspension on repeats | Rule only |
+
+## Gaps found on 2026-11-30 (all decided)
+
+Cases the design and the rules didn't answer on 2026-11-30. All 24 were decided on 2026-12-07 (rules in the Overview tab); most still need a Figma frame.
+
+| ID | Gap | Why it matters | Decision | Design |
+| --- | --- | --- | --- | --- |
+| GAP-01 | **Customer has paid but the provider never confirms the proof** | Booking stuck in Finished; customer can't review | Decided 2026-12-07: provider reminded at 1h and 2h; after 3h the customer gets Report a payment problem | C03 Booking Detail / 5g Finished – Waiting for provider; 5h Finished – Report a payment problem (+ – Report). P01 Booking Detail / 5f Finished – Payment waiting reminder; P09 Notifications / Needs action – Running late (proof-waiting item) |
+| GAP-02 | **Customer never pays** after Finished | Provider unpaid; booking stuck | Decided 2026-12-07: customer reminded at 1h, 2h, 3h; after 5h the provider gets Customer didn't pay (report); stays Finished until Sernus resolves | C03 Booking Detail / 5i Finished – Payment reminder (push copy in the Figma Organisation Guide). P01 Booking Detail / 5e Finished – Customer didn’t pay (+ – Report) |
+| GAP-03 | **No-show**: operator never arrives, or customer not home | Who cancels, is there a charge, what status? | Decided 2026-12-07: technician taps Customer not there after 30 min at the address (photo) → Cancelled (no-show); customer taps Technician didn't come if not On the way 1h after start → Cancelled + report; no charge in the app | P02 Job Detail / 3b On the way – Customer not there (+ – Photo); C03 Booking Detail / 7c Cancelled – No-show. C03 Booking Detail / 2e Booked – Technician didn’t come (+ – Confirm); 7d Cancelled – Technician didn’t come |
+| GAP-04 | **Operator late or stuck On the way** (no status change for hours) | Customer sees a frozen map | Decided 2026-12-07: ETA passed by 30 min → customer sees Running late with Chat; provider admins get a Needs action item | C03 Booking Detail / 3b On the way – Running late; P09 Notifications / Needs action – Running late |
+| GAP-05 | **Slot taken while the customer fills the form** (two customers, same last slot) | Double booking | Decided 2026-12-07: server checks at Submit; the loser sees "This time was just taken", keeps the form and picks another time | C03 Booking / Form – Time just taken |
+| GAP-06 | **Reschedule request still pending when the 2h window or the appointment arrives** | Unclear which time applies | Decided 2026-12-07: the request expires when the 2h lock starts; original time stays; both sides told | C03 Booking Detail / 2f Booked – Reschedule expired |
+| GAP-07 | **Reschedule accepted but no operator free at the new time** | Provider accepts a time it can't staff | Decided 2026-12-07: accepting asks the admin to pick an operator free at the new time; if none, only Decline | P01 Booking Detail / 2c Booked – Reschedule requested – Accept (operator picker); – Nobody free (only Decline) |
+| GAP-08 | **Provider cancels a Booked booking** (operator sick, emergency) | Rule says admin/owner can cancel with a reason, but no customer-side frame | Decided 2026-12-07: Cancelled by provider screen with the reason, Find another provider and Book again | C03 Booking Detail / 7b Cancelled – By provider; P01 Booking Detail / 2e Booked – Cancel booking (+ – Confirm) |
+| GAP-09 | **Operator denies location permission or GPS is off** | No live map for the customer | Decided 2026-12-07: location required to start On the way (explain + open settings); mid-trip loss shows "Location unavailable" with the last point | P02 Job Detail / 2b Booked – Location required; C03 Booking Detail / 3c On the way – Location unavailable |
+| GAP-10 | **Customer address outside the provider's area** | Provider can't serve it | Decided (Dec 2026): Book now is blocked on the profile when the address is outside the provider's service area | Already designed: C02 Provider Profile / Address outside service area |
+| GAP-11 | **Edit or delete a review** | Not decided | Decided 2026-12-07: edit or delete within 1 day of posting, marked "Edited"; provider reply stays | C03 Booking Actions / Edit review; Booking Detail / 6b Completed – Review posted; 6c Completed – Review, edit closed |
+| GAP-12 | **Provider (Owner) closes the business or deletes their account; ownership transfer** | Owner can't leave; no path to close | Decided 2026-12-07: support-only; Sernus closes after open bookings finish, or transfers to an Admin after an ID check | No screen: support-only |
+| GAP-13 | **Staff account deletion** | Not defined | Decided 2026-12-07: removed from the team first (jobs reassigned), then delete in Profile with the password | P10 Profile / Delete account – In a team (blocked); Profile / Delete account (password) |
+| GAP-14 | **Statement overdue → bookings stopped**: provider-side and customer-side screens | Rule exists, no frames | Decided 2026-12-07: warning banner from the day after the due date; 7 days later bookings pause (hidden, no new bookings) with an orange banner until paid | P01 Provider Bookings / Statement overdue – Warning; Statement overdue – Bookings paused. Customer side: the provider is hidden from search, no frame needed |
+| GAP-15 | **Two admins act on the same booking at once** (confirm vs decline) | Backend version lock refuses one; no UI message | Decided 2026-12-07: "This booking was just updated by <name>" toast, then refresh | P01 Booking Detail / 2d Booked – Updated by someone else (toast) |
+| GAP-16 | **Customer edits the brief after requesting a quote** | Not defined | Decided 2026-12-07: editable while Quote requested; after that, chat and a new revision | C06 Quote Detail / 1b Requested – Edit brief; Quote Request / Form – Edit brief |
+| GAP-17 | **Quote revised while the customer is accepting the old revision** | Accepts a stale quote | Decided 2026-12-07: accepting a stale revision is refused; customer sees "A newer quote is available" | C06 Quote Detail / 2d Quote received – Newer quote available |
+| GAP-18 | **PIC goes on leave or is removed during a multi-day event** | Rule says PIC can change only until the event starts | Decided 2026-12-07: Admin or Owner can change the PIC any time, mid-job included; customer told | P03 Provider Quote Detail / 5b On progress – Change PIC; C06 Quote Detail / 5b On progress – PIC changed |
+| GAP-19 | **Provider blocks an abusive customer** | Only reporting exists | Decided 2026-12-07: report only; Sernus can warn or ban the customer; no provider-side block | S01 Account Detail / Customer – Warn or ban |
+| GAP-20 | **Offline / network failure** on submit, payment proof upload, finishing a job | Only chat photo "not sent" is designed | Decided 2026-12-07: saved on the device and resent automatically, shown as "Waiting for connection" | C03 Payment / Bank transfer – Waiting for connection; P02 Job Detail / 4b On progress – Waiting for connection; Components / Feedback – Waiting for connection |
+| GAP-21 | **Push notifications turned off** | Providers miss the 24h confirmation window | Decided 2026-12-07: prompt in onboarding and a persistent in-app banner while off; no WhatsApp fallback | P09 Notifications / Notifications off (persistent banner with Turn on) |
+| GAP-22 | **Paused or deleted service with a pending quote request or reschedule** | Unclear outcome | Decided 2026-12-07: pending quote and reschedule requests must be answered before pause or delete; no delete while any job uses the service | P05 Services / Edit – Pending requests |
+| GAP-23 | **Sernus approves, then the Owner changes the payment account** | Account holder check bypassed | Decided 2026-12-07: new accounts must be in the Owner's or business name; Sernus re-reviews; old main stays until approved | P05 Payment Methods / Add bank account – Name rule; – Name doesn’t match; – Pending review. S01 Provider Detail / Live – Payment account review |
+| GAP-24 | **Customer's phone number recycled** (new owner of the number) | Account takeover risk is reduced by email-only reset, but the new owner can't sign up | Decided 2026-12-07: support emails the old holder and releases the number after 7 days with no reply | C08 Sign up / Create account – Phone number already used; S01 Account Detail / Customer – Release phone number |

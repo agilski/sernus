@@ -1,0 +1,157 @@
+---
+name: sernus-mobile
+description: Conventions for building the Sernus React Native apps (apps/mobile-customer and apps/mobile-provider) with Expo, TypeScript, Expo Router and TanStack Query. Use for any screen, hook, API call, test or native module work in either mobile app.
+---
+
+# Sernus mobile apps
+
+Two Expo apps in the pnpm + Turborepo monorepo:
+
+- `apps/mobile-customer`: customers browse providers, book, chat, pay and review
+- `apps/mobile-provider`: shared by the provider roles operator, admin and owner
+
+For general Expo questions (SDK APIs, EAS builds, upgrades, native modules), follow the official Expo skills. This skill covers what is specific to Sernus.
+
+## When other skills disagree
+
+The official Expo skills are installed alongside this one. Where they, or any other skill, disagree with this skill or `CLAUDE.md`, follow these decisions:
+
+- **Folder structure**: Expo's layout (its `expo-project-structure` skill), as set out under Project structure below. It applies to both apps even though they already exist.
+- **Native modules**: the Expo Modules API (Expo's `expo-module` skill), not Turbo Modules.
+- **State**: TanStack Query for server state, plus the small session and client-state pieces under Session and client state below. No Jotai. Zustand is the approved backup, only on the conditions given there.
+- **Colours, type and spacing**: `packages/ui-tokens`. Don't create a separate theme folder or switch to platform semantic colours.
+- **Sheets and form controls**: `@expo/ui` (`BottomSheet`, `Picker`, `Switch` and friends) for every sheet. Sernus sheets are all open-then-dismiss (reasons, payment method, reschedule, addresses, quick replies, Assign PIC, filters). Don't add `@gorhom/bottom-sheet` unless the design gains a persistent sheet over a full-screen map. The live map on the On the way screen is an inline card, not a sheet.
+- **Icons**: Android is the launch platform, so every icon needs a Material source; SF Symbols alone are not enough.
+
+## Before you start
+
+1. Read `CLAUDE.md` and the relevant files in `docs/` for current decisions. They override anything here.
+2. Check whether the change belongs in a shared package instead of one app:
+   - `packages/contracts`: Zod schemas and types for requests, responses and socket events
+   - `packages/api-client`: typed API client used by both apps and the web
+   - `packages/ui-tokens`: colours, Figtree type scale, spacing, radii
+3. Write the failing test first (see Testing).
+
+## Product rules the code must respect
+
+- The server owns the booking state machine. The app requests transitions and shows what the API allows; client-side checks only disable or hide controls, never decide.
+- Booking statuses: Pending, Booked, On the way, On progress, Finished, Completed, Cancelled. Use the shared enum from `packages/contracts`, never string literals.
+- Service types are "Standard Service" (button "Book Now") and "Service by Quote" (button "Request a Quote").
+- **Work word by category** (Business & Workflow → Category rules): the provider's category decides what the UI calls the work and the person doing it: job / technician for AC and Stove, session / therapist for Massage, event / person in charge for Event Organizer ("My sessions", "Start event", "Your therapist"). In code it is always `job` (names, files, routes, types, API fields, translation keys), and the person is an `operator` (or the PIC on quote jobs). The UI words come from the provider's category values, never a hard-coded "job". Massage has work evidence photos off.
+- Booking references look like `SRN-YYMM-NNNN`. Display them as received; never build them in the app.
+- Contact is chat only: one thread per customer and provider, which the assigned operator joins. No call buttons, and never show an operator's phone number to customers.
+- Money is integer Rupiah from the API. Format with the shared formatter; never use floats or do money arithmetic in the app.
+- Timestamps arrive in UTC. Convert to local time only for display.
+- Launch is English only, but every user-facing string goes through a translation key from `packages/i18n` (i18next + expo-localization on mobile). No hard-coded copy in components. Until `packages/i18n` exists, keep copy in one place per feature so it is easy to move.
+- Provider roles in code are `owner`, `admin` and `operator`, never dispatcher or technician.
+
+## Project structure (per app)
+
+Follows Expo's folder structure (decided 2026-12-08):
+
+```
+src/
+  app/                    Expo Router routes ONLY: every file is a route
+    (auth)/               sign-in, sign-up
+    (tabs)/               customer: home, providers, bookings, chat
+                          provider: bookings, quotes, jobs, chat, more, profile (shown per role, see below)
+  components/             reusable UI: one named export per file; a complex one gets a folder + index.tsx
+  screens/                screen bodies that route files render
+    booking-detail/
+      index.tsx           rendered by the route
+      status-card.tsx     used only by this screen (colocated)
+  hooks/                  reusable hooks, including TanStack Query hooks (use-bookings.ts, use-booking.ts)
+  utils/                  standalone helpers with colocated tests: query keys, mappers, display rules,
+                          formatters, api.ts (client setup), realtime.ts, i18n setup
+  constants.ts
+modules/                  local Expo native modules (e.g. the Kotlin technician tracker), at the app root
+```
+
+- File names are kebab-case (`booking-card.tsx`, `use-bookings.ts`), matching the Expo template.
+- Route files only read params and render a screen from `src/screens/`. No business logic in `src/app/`.
+- Code used by one screen lives inside that screen's folder; move it to `components/`, `hooks/` or `utils/` once a second screen needs it.
+- Pure helpers in `utils/` (mappers, display rules, formatters, query keys) have no React or Expo imports, so they can be unit tested directly. Setup files there (`api.ts`, `realtime.ts`, `technician-tracker.ts`) may use Expo APIs.
+- There is no `theme.ts`: colours, type and spacing come from `packages/ui-tokens`.
+- Keep the `StyleSheet.create` object at the bottom of the component file, not in a separate styles file.
+- Platform-specific files only when the difference is large (`map-card.android.tsx` + `map-card.tsx`, same props); otherwise `Platform.select`.
+
+## Navigation (Expo Router)
+
+- Use typed routes. Build links with the route helpers, not string concatenation.
+- Validate route params with Zod at the screen boundary; show an error state if invalid.
+- Deep links from push notifications open the booking detail or chat thread route by id.
+
+## Data (TanStack Query)
+
+- Components never call `fetch` or `api-client` directly; they use hooks from `src/hooks/`.
+- Define query keys with one factory per resource in `src/utils/query-keys.ts`, for example `bookingKeys.detail(id)`.
+- Parse responses with the schemas from `packages/contracts`.
+- After a mutation, invalidate the affected keys rather than editing the cache by hand. Exception: sending a chat message is optimistic, with rollback on failure.
+- Socket events (status changes, new messages, assignments) update or invalidate the matching query keys in one place, `src/utils/realtime.ts`, not inside screens.
+- Every screen handles loading, empty, error and offline states explicitly.
+
+## Session and client state
+
+No global store library by default. Each kind of state has a fixed home:
+
+- **Tokens**: access and refresh tokens live only in `expo-secure-store`. `src/utils/api.ts` reads them per request; code outside React (push handlers, the socket connection, offline replay) reads them through the same helper, never from component state.
+- **Who is signed in**: `useSession()` in `src/hooks/use-session.ts` is a TanStack Query query on the API's "who am I" endpoint (user, role `owner` / `admin` / `operator`, organization). The server is the source of truth: refetch on app foreground, clear the cache on sign-out, never copy role or org into other state.
+- **Signed in or not**: a small React Context, `AuthProvider` in `src/components/auth-provider.tsx`, holds only `status` (`loading` / `signedIn` / `signedOut`) plus `signIn` and `signOut`. Expo Router's protected routes read it to guard the signed-in screens.
+- **Remembered choices** (last Providers filters, selected saved address): a small hook that saves to device storage (AsyncStorage, added with `npx expo install`) and restores on start. Never store personal data such as phone numbers there.
+- **Offline writes**: TanStack Query's paused mutations, persisted and resumed on reconnect.
+- **Forms**: component state, or react-hook-form with the Zod schemas from `packages/contracts`. Not global state.
+
+**Backup: Zustand.** Switch a piece of client state to a Zustand store (with its `persist` middleware for device storage) only when one of these happens, and record it in `docs/decisions.md`:
+
+- remembered choices or other client state grow beyond a few values and need to be shared across many screens;
+- the offline queue needs more control than TanStack Query's paused mutations give (for example, photo uploads with progress and retry);
+- non-React code needs to read or change client state, and a helper function no longer covers it.
+
+Don't add Jotai or any other state library.
+
+## Styling
+
+- Use `StyleSheet` with values from `packages/ui-tokens`. No raw hex colours, font sizes or spacing numbers in components.
+- Status pills and status lines use `colors.bookingStatus[status]` (`fg` text on `bg`) keyed by the contracts `BookingStatus`; countdown lines use `colors.countdown`, info notes `colors.infoNote`, the Owner tag `colors.ownerTag`. They stay distinct from brand colours.
+- Font is Figtree, loaded once at app start.
+- Check layouts on a small Android phone; Android is the launch platform.
+
+## Performance basics
+
+Technicians and many customers use budget Android phones. Follow these always; deeper profiling happens in the pre-launch performance pass.
+
+- Long or unbounded lists (bookings, providers, chat, notifications) use `FlashList` or `FlatList`, never a `ScrollView` with `.map()`. `@expo/ui` `List` is only for short, fixed groups.
+- No barrel files (`index.ts` that re-exports a folder) inside the apps; import from the file itself so unused code stays out of the bundle.
+- React Compiler is on (`app.json` → `experiments.reactCompiler`), so don't add `useMemo`, `useCallback` or `React.memo` by hand unless profiling shows a problem.
+- Keep animations and gesture-driven values on the UI thread with Reanimated.
+- Android release builds keep R8 enabled, and new native libraries must support 16 KB page sizes (a Google Play requirement).
+
+## Provider app specifics
+
+- **Tabs per role** (from `docs/product.md` → Navigation): operator gets My jobs, Chat, Profile; admin gets Bookings, Quotes, Chat, More; owner gets Bookings, My jobs, Chat, More. There is no Home tab; notifications open on app start.
+- All provider tabs live in one `src/app/(tabs)/` group (decided 2026-12-08). The tab layout reads the role from `useSession()` and hides the tabs that role doesn't get with `href: null`. Don't split routes into per-role groups: one route tree keeps push deep links the same for every role.
+- Hiding a tab is not access control. A screen a role can't use still shows a "not available for your role" state if reached by a deep link, and the API enforces the role.
+- Gate admin and owner features (team, settings, invoice edits, PIC assignment) on the role from the session, and expect the API to enforce it too.
+- Location tracking lives behind the `TechnicianTracker` interface and runs only while a booking is On the way. Screens call `start`, `stop` and `getStatus`; they never touch location APIs directly. Changes to the native side follow the Expo native module skill.
+
+## Testing (TDD)
+
+Work red, green, refactor: write a failing test, make it pass, then clean up.
+
+- Tools: Jest 30 with the `jest-expo` preset and React Native Testing Library 14 (with its `test-renderer` peer), set up in both apps. Maestro for end-to-end flows later.
+- Jest config lives in each app's `package.json` (`jest` block: preset, the `@/` path mapping, `transformIgnorePatterns` for pnpm). `pnpm test` runs once; `pnpm test:watch` watches.
+- RNTL 14's `render` is async: `await render(<Screen />)`, then query with `screen` and assert with `toBeOnTheScreen()`.
+- Assert copy through the screen's `copy.ts` (`screen.getByText(jobDetailCopy.invalidId)`) so tests survive the move to translation keys.
+- MSW is installed but has no shared server yet: add `src/utils/test-server.ts` (an `msw/node` server with handlers typed from `@sernus/contracts`) with the first API hook test.
+- `utils/`: plain unit tests for every rule and mapper, in a `.test.ts` file next to the source (not a `__tests__` folder).
+- Query hooks in `hooks/` and screens: mock the API with MSW (`msw/node`) handlers typed from `@sernus/contracts`, including error and offline responses. Don't mock `api-client` itself.
+- Screens: test what the user sees and does (find by text or accessibility label, press, assert), not implementation details or snapshots.
+- Name tests after behaviour, for example "hides Cancel within 2 hours of the appointment".
+
+## Definition of done
+
+- Typecheck, lint and tests pass for every affected app and package (`pnpm turbo run typecheck lint test --filter=...`).
+- No hard-coded strings, colours or money arithmetic.
+- New user-facing strings have translation keys.
+- If the change touches shared contracts, both apps and the web still typecheck.
+- Record any new decision in `docs/` and `CLAUDE.md`. If it changes the architecture, say so in your summary so the online Sernus Architecture Overview can be updated.

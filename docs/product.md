@@ -1,115 +1,353 @@
-# Sernus product: business, rules, screens, brand
+# Sernus product: business, roles, flows and rules
 
-These are decisions the owner (Zahid) made during design. Treat them as requirements. Ask before changing any of them.
+These are decisions the owner (Zahid) made during design. Treat them as requirements, and ask before changing any of them.
+
+Source of truth: [Sernus: Business & Workflow](https://claude.ai/artifact/UPcxcpVgR65Yg9vnpxTv2N) (synced 2026-12-08). Screen inventory, Figma naming and brand are in `docs/design.md`. Technical design is in `docs/architecture.md`.
 
 ## Business context
 
-- **What it is**: a marketplace where customers book a date and time slot with a service provider. Services aren't necessarily home-based.
-- **Market**: launching first in Indonesia. Amounts are shown in Rupiah. User-facing copy is in Bahasa Indonesia.
-- **Providers are businesses** with dispatch staff, who confirm bookings and assign technicians. The in-app contact person for a booking can be the technician.
-- **Scale plan**: about 5 providers at launch. The system must handle 100+ later without a redesign.
-- **Technicians** mostly use Android phones.
-- **Launch categories**: AC, Architect, CCTV, Promotion.
-- **Payments**: at first, only bank transfer straight to the provider's account, or QRIS. The platform never holds the money. A payment gateway comes later.
-- **Business model**: commission per booking (to keep the cost low for providers), not a subscription. While payments are manual, commission is billed to providers monthly. See `architecture.md` → Payments.
-- **Communication**: chat first, calls later. Customer and technician phone numbers stay private, so calls will use masked numbers.
-
-## Booking lifecycle (product view)
-
-Six steps: **Pending → Booked → On the way → On progress → Finished → Completed**. **Cancelled** sits outside them.
-
-1. **Pending**: the customer submitted the booking and is waiting for the provider. It **auto-cancels after 24 hours** if the provider doesn't confirm, with no charge.
-2. **Booked**: the provider confirmed.
-3. **On the way**: the customer sees the technician's **live location** and ETA.
-4. **On progress**: the technician arrived and started.
-5. **Finished** (shown to the customer as "Payment due"): the work evidence (photos) and the final invoice are submitted, and the customer pays.
-6. **Completed**: payment received.
-
-### Action rules
-
-- **Reschedule and Cancel** exist only in Pending (Cancel only) and Booked (both).
-- Both are locked **within 2 hours** of the appointment, and from On the way onward. A booking that has started can't be rescheduled.
-- **Reschedule** sends the booking back to **Pending**, and the provider must confirm again.
-- **Cancel** requires picking a reason.
-- In On the way and On progress, only **Call and Message** are available.
-- **Reviews** open only in Completed, after payment. A review is a star rating plus an optional comment, with no photos.
-- Completed offers **Book again** and **Leave a review**. Cancelled offers **Book again** (and "Find another provider" on desktop).
-
-### Invoice and payment rules
-
-- Payment happens **after** the work, so the total on the booking form is an **estimate**.
-- The customer and technician agree on the work and any extras **verbally on site**.
-- Only the **provider** can edit the final invoice. The customer can only **review and pay**.
-- If the customer has questions about the invoice, they use **Chat admin** or **Call admin** (the provider's admin).
-- When the provider changes the invoice, the customer sees an "Invoice updated by provider" banner, and the total and the Pay button update. Each edit before payment is a new revision.
-- **No edits after payment.**
-
-## Screens
-
-### Navigation
-
-- Customer main tabs: **Home, Providers, Bookings, Profile**. Providers replaced the earlier Search tab.
-- Notifications are a **single flat list**.
-
-### Booking form
-
-- Every field is required except **Notes** and **Photo** (a single optional image).
-- **Address** can be typed in manually, or shared by searching on a map or using the current location.
-- Mobile: **Review Booking** opens a summary sheet, then **Submit Booking**. Desktop shows the summary card and submits directly.
-
-### My Bookings
-
-- Tabs: **Active** (Pending to On progress), **Payment due** (Finished, with a red attention dot), **Past** (Completed and Cancelled). These replaced the earlier names Active / Pending Payment / Finished.
-- Every booking has a **reference number** in the format **`SRN-YYMM-NNNN`** (for example `SRN-2611-4821`), shown on its card and in the detail screen's title. The Figma mockups still show the old `BK-xxxxx` style; `SRN-` is the decided format.
-- List cards have no action buttons. Tapping a card opens the **booking detail** screen, where all actions happen.
-- A card shows the provider avatar, service, provider name, status badge, date and time, a one-line hint in the status color (for example "Technician arriving around 10:20"), the reference number and the price.
-- Empty state for Active: "No active bookings" plus a **Find a provider** button.
-
-### Booking detail
-
-- Top: back button, the reference number as the title, and a status badge.
-- A **status banner** (tone per state) explains what's happening, for example the auto-cancel countdown in Pending.
-- A **progress card** shows "Step N of 6", with a **View timeline** link that **expands inline** to each step with its time and description.
-- On the way: live map with the technician's name, distance and ETA.
-- Finished: work evidence photos, the final invoice (line items, extras, total), Chat admin / Call admin, and a **Pay** button.
-- Completed: receipt, work evidence, Leave a review, Book again.
-- Desktop: a horizontal stepper, with details on the left and a "Manage booking" card on the right. Reschedule and Cancel are greyed out once they're locked.
-- A fixed bottom bar on mobile holds the actions for the current state.
-
-### Figma
-
-File: https://www.figma.com/design/BvlJckdXtEHu1h1Oeg6QQi
-
-- **My bookings** page: mobile list, mobile booking detail for every state (plus two timeline-open variants), desktop list, and desktop detail for On the way. The other desktop states exist as SVG exports.
-- **Components** page: Status badge, Status banner, Progress bar, Timeline step, Progress card, Booking card. Colors are Figma variables.
-- Also designed: the booking flow, services, provider cards, home, results and payment screens on mobile. The desktop home, results and provider profile still need redesigning to match mobile.
-- Not designed yet: the provider-side screens (dispatch dashboard), the technician app, admin.
-
-## Brand
-
-- **Name**: **Sernus** = **Ser**vice **Nus**antara. Earlier names (Jasatopia, JasaHome, Jasanity) are retired. Check PDKI trademark classes 35, 37, 42 and 9, and the domains sernus.id and sernus.co.id, before launch.
-- **Direction**: clean and trustworthy, with fresh greens and teals.
-- **Font**: **Figtree** (free, single family; friendly and approachable) on web and mobile. Note that early Figma screens used Inter and were switched to Figtree.
-- **Logo (final)**: the A2 helping-hand shape on the P3 flat green badge, with two sparkles. The wordmark is **ser**nus, with "nus" in teal, and "SERVICE NUSANTARA" underneath in the primary lockup. The brand canvas has reversed, round-badge and small-size versions (48/32/24 px): https://claude.ai/artifact/2ZQdN8V8H8D64nYLQtnTL5
-- **Colors**: the brand teal is **`#0E7C7B`** (from the Figma variables), with teal-dark `#0A5F5E` and teal-light `#E6F3F2`. `packages/ui-tokens`, `apps/web/src/app/globals.css` and `apps/mobile/app.json` use these. The final logo on the brand canvas uses `#0E7C7B` too.
-
-### Figma color variables (status palette used in the screens)
-
-| Token | Hex |
+| Aspect | Decision |
 | --- | --- |
-| ink | `#16212B` |
-| muted | `#5B6770` |
-| line | `#E3E7EA` |
-| teal (brand) | `#0E7C7B` |
-| teal-dark | `#0A5F5E` |
-| teal-light | `#E6F3F2` |
-| bg | `#F5F7F7` |
-| gold | `#F2B544` |
-| red | `#D64545` |
-| amber-bg / amber-text | `#FFF1D6` / `#8A5A00` |
-| green-bg / green-text | `#E4F4E8` / `#1E7A3C` |
-| red-bg / red-text | `#FBE9E9` / `#9B2C2C` |
-| input-border | `#C9D1D6` |
-| disabled-bg / disabled-text | `#EEF0F1` / `#A3ACB2` |
+| What it is | A multi-provider services marketplace. Customers book a provider business straight into a time slot (Standard Service) or after agreeing a quote (Service by Quote). Services aren't only home-based |
+| Market | Indonesia first. **Launch city: Bekasi only.** The location picker shows Bekasi as available and Jakarta, Bogor, Depok and Tangerang as "Coming soon" (example screens still show Jakarta) |
+| Launch categories | **AC, Stove, Massage, Event Organizer** (changed Dec 2026; replaced Architect, CCTV, Promotion). Each provider has exactly one category, which sets the words and a few work rules (see Category rules) |
+| Providers | Businesses with their own team of admins (dispatchers) and operators (technicians) |
+| Launch scale | About 5 providers; must handle 100+ later without a redesign |
+| Currency | Rupiah, integer amounts |
+| Language | Every app launches in **English** with translation support built in. Bahasa Indonesia comes later, with a language switch in Profile saved on the user's account. Provider-written content (service names, quotes, invoices) and chat are not translated |
+| Brand | Clean, friendly and trustworthy; Very Peri `#6667AA` with Eggshell Blue `#9CC9C6`, Figtree font, Interlock logo with the lowercase wordmark "sernus" (see `design.md`) |
+| Contact privacy | Customer and technician phone numbers are never shown to each other. Chat ships first; masked calls come later |
 
-These were the values at the time the My bookings screens were built. A later "new status palette" may have changed the badge colors, so check the Figma variables before coding them.
+## Apps and roles
+
+There are two apps, each on **mobile** (two separate Expo apps) and **web** (Next.js), plus a **Sernus admin** on desktop web only.
+
+| Role | What they do | Where |
+| --- | --- | --- |
+| Customer | Finds a provider, books or requests a quote, chats, pays, reviews | Customer app (mobile and web) |
+| Operator (technician) | Travels to the job sharing live location, does the work, uploads work evidence (at least one photo is required to finish, unless the category has photos off, as Massage does), confirms cash | Provider app |
+| Admin (dispatcher) | Confirms or declines bookings, assigns operators, builds quotes, edits the final invoice, confirms payments, answers chat as "provider admin", sees admin fee statements | Provider app |
+| Owner | Everything an admin and an operator can do, plus roles, payment methods and business settings | Provider app |
+| Sernus admin | Approves providers, handles reports and disputes, runs admin fee statements | Web admin (`/admin`), one Super admin for now |
+
+Code names: provider roles are `owner`, `admin`, `operator`.
+
+### Provider role capabilities
+
+Owner = Admin ∪ Operator.
+
+| Area | Capability | Operator | Admin | Owner |
+| --- | --- | --- | --- | --- |
+| Bookings | See the booking inbox (New, Scheduled, Active, Payment) | No | Yes | Yes |
+| Bookings | Confirm a booking, or decline it with a reason (the customer sees the reason) | No | Yes | Yes |
+| Bookings | Assign an operator | No | Yes | Yes, including themselves |
+| Bookings | Cancel a booking (with a reason) | No | Yes | Yes |
+| Jobs | See own assigned jobs (My jobs) | Yes | No | Yes, when assigned to themselves |
+| Jobs | Start the trip, share live location, start the job | Yes | No | Yes, when assigned to themselves |
+| Jobs | Add work evidence (≥ 1 photo where the category requires it) and a note, then finish | Yes | No | Yes, when assigned to themselves |
+| Invoice and payment | Edit and send the final invoice | No | Yes | Yes |
+| Invoice and payment | Confirm or reject a bank transfer / QRIS payment | No | Yes | Yes |
+| Invoice and payment | Confirm cash received | Only the operator who did the job | No | Only if they did the job |
+| Service by Quote | See quote requests; build, send, revise a quote; decline with a reason | No | Yes | Yes |
+| Service by Quote | Confirm or reject the deposit and the balance; upload refund proof | No | Yes | Yes |
+| Service by Quote | Assign or change the person in charge (PIC) of a quote job | No | Yes | Yes, including themselves |
+| Service by Quote | Start and finish the quote job, add work evidence | Yes, as PIC | No | Yes, as PIC |
+| Chat | Chat with the customer | Own jobs only | Yes, as provider admin | Yes |
+| Team | Team page; add or remove operators | No | Yes (operators only) | Yes (any role) |
+| Admin fees | See monthly statements, upload transfer proof | No | Yes | Yes |
+| Settings | Open the business profile | View only | Yes | Yes |
+| Settings | Edit photos, about, service area, gallery, online links; services; payment methods; working hours | No | Yes | Yes |
+| Settings | Business details (team size, member since, verification) | View only | View only | View only |
+
+Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quotes, Chat, More**. Owners get **Bookings, My jobs, Chat, More**. On web, Admin and Owner also have Team and Settings in the left rail. The provider app has **no Home screen**: notifications open on app start (see Notifications).
+
+## Accounts
+
+### Customer accounts
+
+- **Browsing is open.** Log in is asked for only when the customer acts: Book now, Request a quote, Ask a question, Chat or the save heart open a log in prompt (Log in / Create account).
+- **Sign up**: full name, phone, email, password (≥ 8 characters), agree to terms. The phone is verified once with a **6-digit code by WhatsApp**, falling back to **SMS** automatically (the customer can also pick Send by SMS). Codes cost about Rp350–440 each, so they are used only for sign-up and changing the phone, never for every log in.
+- **Email** is confirmed by link after sign-up. It blocks nothing; Profile shows a reminder until it is confirmed. Receipts and booking confirmations go by email.
+- **Log in**: phone number + password. After 5 wrong passwords, log in pauses for 15 minutes.
+- **Codes** work for 10 minutes. After 5 wrong codes, wait 15 minutes.
+- **Forgot password**: by email link only, valid 30 minutes. No email access → contact support.
+- **Profile**: account details (changing the phone needs a code to the new number), saved addresses with one default (filled in when booking), language, notification settings, help, terms, log out, delete account. Profile opens from the avatar at the top right (it isn't a tab).
+- **Delete account**: needs the password; blocked while the customer has an ongoing service. Past bookings stay with providers.
+- **Saved providers**: a heart on every provider card and Save on the provider profile; listed under Profile → Saved providers.
+
+### Provider accounts
+
+- Staff accounts are separate from customer accounts; the same phone number can have both.
+- Same rules as customers: phone + password log in for every role, WhatsApp/SMS codes, email confirmed by link, forgot password by email link (staff without email access ask their Owner), same lockouts.
+- **Owner sign-up** creates the business, then the setup checklist (below).
+- **Joining a team**: only by invite. An Admin or Owner creates a **single-use invite link or 6-character code, valid 7 days**, and picks the role, so nobody picks their own role. The invite shows the business, role and inviter; the invitee creates a staff account, verifies the phone and lands in the app.
+- A staff account belongs to **one team at a time**. To move, the current Admin or Owner removes them first.
+- No extra identity check for invited members for now (the Owner gives a KTP to go live).
+- Every role can edit their photo, name and email (new email confirmed by link). Changing the phone sends a code to the new number.
+- Admin and Owner profile also has change password and app settings (language; notification switches for bookings and quotes, payments, chat, team, news from Sernus). The Owner can't leave the team.
+
+## Provider onboarding and go-live
+
+- The Owner verifies their phone and lands on a **setup checklist of 9 steps**:
+  1. Business basics (name, details, experience, and **one category, locked once Sernus approves** (see Category rules); can **suggest a category** under Other)
+  2. Location (picked on the map) and area coverage
+  3. Services and prices (at least one, standard or quote)
+  4. Payment (bank account and/or QRIS)
+  5. **Owner ID (photo of the Owner's KTP)**
+  6. Working hours (default Mon–Sat 08:00–17:00)
+  7. Photos (cover and gallery)
+  8. Online links (website, Instagram, Facebook, Google Maps)
+  9. Team (invite later)
+- **Steps 1–5 are required**; 6–9 are recommended and can be done after going live.
+- **Go-live rule: Sernus approves every provider.** The Owner presses **Submit for review**. Sernus checks the profile and services, that the payment account holder matches the Owner, and that the KTP matches the Owner, usually within 2 working days. Outcomes: **approve** (live), **ask for changes** (flagged steps show a note; the Owner resubmits), or **reject** for clear abuse (stays hidden, can't resubmit unless support reopens it).
+- Until approved, the provider is hidden from customers, **including direct profile links**, and can't receive bookings. Bookings shows a "Not live" banner (and "In review" while waiting).
+- The KTP is seen only by Sernus and **deleted 30 days after approval**.
+- After going live, the last service and the last payment method can't be removed.
+
+## Team and scheduling
+
+- **Who can change what**: an Admin adds and removes Operators only. An Owner can set any role, including promoting to Admin or Owner. Only an Owner changes or removes an Admin.
+- **Statuses**: members are Active or On leave. Invites are Pending, Expired or Revoked; pending invites can be copied or revoked, expired ones resent. No Paused status.
+- **Removing a member** with open jobs needs one available replacement who takes **all** of those jobs at once; if nobody is free for every job, removal is blocked. Access ends immediately. A removed member stays named on past jobs and in logs.
+- **Scheduling rules**: jobs use **hourly slots**. One person can't have two jobs in the same hour. Keep **at least 1 hour of travel time** between jobs. A daily job (such as an event) blocks the whole day. Pickers (assign operator, assign PIC, replacement) grey out anyone who can't take the job and show why: overlapping hours, < 1 hour travel time, an all-day job, or on leave. A busy operator shows a warning.
+- **Days off** are whole days, only on days with no jobs. Operators **request** days off and an Admin or Owner approves or declines (the request shows under Needs action). Admins and Owners can also set days off directly. An Owner's own days off apply straight away.
+- **Team schedule**: Admins and Owners open **Schedule** from the menu (above Team) to see one day for the whole team: a column or row per person across working hours, each job a block coloured by status (booked, in progress, finished), the hour of travel time after each job shaded, and anyone on leave greyed out. A multi-day quote job shows as one block across the day, marked "Day 1 of 2" and "Continues". A line marks the current time on today. **View only**: a note links to new bookings still to assign (assigning stays in Bookings) and tapping a job opens it. Admins who don't take jobs aren't shown; Owners are. A week view comes later.
+- **Activity log** per member (visible to Admin and Owner): job events (assigned, trip started, evidence uploaded, finished) and account events (joined, role changed, days off). Filter: All, Jobs, Account.
+
+## Provider settings after go-live
+
+- **Services**: edit, pause or delete. A new price applies to new bookings only. A paused service is hidden from profile and search, but its existing bookings go ahead. A service with upcoming bookings can't be deleted (the app offers pause). Past bookings and reviews keep a deleted service's name.
+- **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main. The last method can't be removed.
+- **Quantity** (per standard service): the provider chooses whether customers can pick a quantity. On: price and hours are per unit, with a maximum per booking (for example 10 AC units). Off: every booking is 1 unit and the form shows no stepper. Start times aren't limited by the longer duration; if a long booking won't fit the team's day, the Admin can decline it. The quantity shows with the service ("2 × AC cleaning") on the confirmation, booking details and invoice, for both sides.
+- **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main.
+- **Working hours and closed dates**: weekly hours plus business-wide closed dates (for example public holidays) with an optional reason shown as "Closed". Customers can't book on closed dates; existing bookings on those dates stay booked and the app warns the provider to sort them out in chat.
+
+## Service types
+
+| Type | Button | Code (`service_type`) | Flow |
+| --- | --- | --- | --- |
+| **Standard Service** | **Book Now** | `standard` | Book a date and time slot |
+| **Service by Quote** | **Request a Quote** | `quote` | Agree a price first (events and similar); no cart, no instant pay |
+
+The provider sets the type per service; the profile shows the matching button.
+
+**One ongoing service per provider**: a customer can have only one ongoing service with the same provider at a time (a booking from Pending to Finished, or a quote from Requested until completed, cancelled or expired). While one exists, the provider profile shows "You have an ongoing service" and replaces Book now / Request a quote with **View booking** (or View quote) and **Chat**.
+
+## Customer journey (Standard Service)
+
+1. **Home**: browse categories or tap the search bar; the location button picks one of the customer's saved addresses (see Location, distance and availability).
+2. **Search** (Home or Providers search bar): recent searches and categories, then suggestions while typing; a suggestion or recent search opens the results for that query.
+3. **Providers**: pick a provider from the results. The Providers tab keeps the last category and filters; a Home category tile starts a fresh list. No results gives tips and categories (search found nothing) or Clear filters (filters hide every match).
+4. **Provider profile**: choose a service → **Book Now**, or **Ask a question** (opens chat).
+5. **Booking form**: service and quantity (a stepper from 1 up to the provider's maximum when the service allows quantity; price and hours multiply, so 2 × AC cleaning is Rp 300.000 and 2 hours), date and time slot, address (typed, or shared via map search or current location; default saved address prefilled), notes and one photo (both optional); every other field is required.
+6. **Summary**: mobile uses Review Booking → summary sheet → Submit Booking; desktop shows a summary card and submits directly.
+7. **Booking created** with a reference like `SRN-2611-0001`, in **Pending**.
+8. **My Bookings → booking detail**: every action happens on the detail screen.
+9. **Payment** at Finished: bank transfer, QRIS or cash.
+10. **Review** once Completed, or Book again.
+
+## Location, distance and availability
+
+- **Launch city**: providers are onboarded in Bekasi first. Customers can save addresses anywhere; the City filter shows Bekasi as available and Jakarta, Bogor, Depok and Tangerang as Coming soon.
+- **Location button** (header): picks one of the customer's saved addresses, the default first; there is no city choice there. With no saved address it shows an empty state with Add an address. The booking form can also take a new address with "Save this address for next time".
+- **Distance**: without a City filter, cards show km from the picked address. With a City filter (one or more cities), only providers whose service area includes those cities are listed (km still shown if there is an address). With no address and no city filter, cards show "Distance unknown", the profile's distance stat shows "No distance", and results show a banner to add an address or filter by city.
+- **Out of area**: if the picked address is outside a provider's service area, Book now is blocked on the profile ("<provider> doesn't serve your <address name> address"); Ask a question stays available.
+- **Free slots** = opening hours minus closed dates, booked slots and days when the whole team is off.
+- **Card label** on the provider photo: with no date picked "Available today", "Tomorrow", "Next: Mon 23 Nov" or "Full this week"; with a date picked "3 slots", "From 10:30" or "1 slot left". Quote-only providers show "Quote only". Fully booked or unavailable providers go to the bottom, slightly greyed out.
+- **Filters**: When (Any time, Today, Tomorrow, This weekend, Pick a date) and Time of day (Any, Morning before 12:00, Afternoon 12:00–17:00, Evening after 17:00). Picking a date selects the sort "Earliest available"; on mobile the date shows as a removable chip.
+- **Provider profile** shows "Open now · 08:00 - 17:00 today · Next free slot 13:00".
+
+## Booking lifecycle (Standard Service)
+
+**Pending → Booked → On the way → On progress → Finished → Completed**, plus **Cancelled**. Customers see "Step N of 6" with an expandable timeline that shows the date, time and who for each step (the same detail as the provider app).
+
+1. **Pending**: waiting for the provider. Auto-cancels after **24 hours** without confirmation, no charge. The provider can **decline with a reason**, which the customer sees.
+2. **Booked**: confirmed; an operator is assigned.
+3. **On the way**: live location, distance and ETA.
+4. **On progress**: the operator started on site; extras are agreed verbally.
+5. **Finished** (shown as "Payment due"): work evidence (≥ 1 photo, mandatory where the category requires photos) and the final invoice are in; the customer pays.
+6. **Completed**: payment confirmed; review unlocked.
+
+### Business rules
+
+| Area | Rule |
+| --- | --- |
+| Confirmation | Pending auto-cancels if not confirmed within 24 hours |
+| Decline | The provider must give a reason; the customer is told why |
+| Lock window | No reschedule or cancel within **2 hours** of the appointment, or once the job has started (On the way onward) |
+| Reschedule | The customer asks for a new time; the booking **stays Booked at its current time** while the provider decides. The provider accepts or declines within 24 hours. A decline or no reply keeps the original time, so a reschedule request never cancels a booking. A Pending booking (not confirmed yet) simply changes its requested time |
+| Cancel | The customer must pick a reason. When the customer cancels, the provider sees who, when, the reason and whether there's a charge; the slot reopens and the assigned operator is told |
+| During On the way / On progress | Only Chat (and later Call) |
+| Invoice editing | Only the provider edits the final invoice; the customer reviews and pays |
+| Invoice changes | Each edit before payment is a new revision; the customer sees "Invoice updated by provider" |
+| Extras | Agreed verbally on site, added to the invoice by the provider |
+| After payment | No invoice edits |
+| Payment timing | Standard: pay after the job. Quote: optional deposit upfront, balance after |
+| Reviews | Only after payment: stars + optional comment, no photos |
+| Booking reference | `SRN-YYMM-NNNN`, in booking detail (Booking ID row in the provider card details, or Your request on quotes); not on list cards |
+
+## Payments
+
+- **Manual at launch**: bank transfer to the provider's **main account** or QRIS. Sernus never holds the money. A gateway comes later.
+- **One payment screen** for every payment (a standard booking's final invoice, a quote's deposit and its balance): amount, method (bank transfer or QRIS, plus cash for standard bookings), account details or the provider's QR code, proof upload and Submit. After Submit the customer is back on the booking, which shows the provider is checking the proof.
+- **Bank transfer / QRIS**: the customer uploads proof (their confirmation); an Admin or Owner confirms or rejects it. Rejected → the customer sees why and can pay again.
+- **Cash** (Standard bookings only; quote deposits and balances stay transfer or QRIS). Both sides confirm, always in this order:
+  1. The customer taps **"I paid in cash"** after handing it over.
+  2. The **operator who did the job** taps **"Cash received"**. Until step 1 their button is disabled and they can send a reminder. Admins and Owners see both confirmations but can't confirm cash.
+  3. If the operator didn't get the cash, or got less, they tap **"Not received"**: a report goes to Sernus, the booking stays open and the customer is told. Sernus sees both confirmations with times and the chat, then asks the customer to pay (a transfer/QRIS payment request), marks it paid if the cash turns up, or closes with no change.
+
+## How Sernus makes money: admin fee
+
+- A flat **Rp 5.000 Sernus admin fee per booking**, paid by the **customer** as a line on the invoice. No provider subscription.
+- For a Service by Quote it is charged **once**, as part of the quote total.
+- **Waived during the early launch**: invoices show Rp 5.000 struck through and "Free"; the total is unchanged.
+- The booking summary, booking form and confirmation **never show** the fee line; after launch the fee is simply in their total. Invoices, payment summaries and quote breakdowns show Subtotal and Sernus admin fee rows above the Total.
+- The fee (and whether it's waived) is **snapshotted on each booking** at creation.
+- The provider collects the full total, including the fee. When a booking reaches Completed, a fee entry is written (Rp 0 while waived).
+- **Monthly statements**: on the 1st, each provider gets a statement of fees on completed bookings **plus any refunds Sernus paid on their behalf (owed even during launch)**, due by the 15th, with Sernus's bank details and a reference. The provider uploads the transfer proof; Sernus checks it within 1 working day and marks it paid, and can send reminders. Statements with nothing due show as Waived (Rp 0 during launch).
+- Overdue statements can stop a provider from receiving new bookings.
+- Later, a gateway with split payments (for example Xendit xenPlatform) takes the fee at payment time.
+- Risk: under-reporting totals and moving repeat customers off-platform. Mitigations: the customer confirms the amount paid; reviews and history count only for completed on-platform bookings; paying outside Sernus gets a recorded warning, and repeats lead to suspension.
+- Open: local tax rules for invoicing the fee.
+
+## Service by Quote flow
+
+**Quote requested → Quote sent → Deposit due (optional) → Booked → On progress → Finished → Completed**, plus **Expired** and **Cancelled**. On the way and live tracking are skipped. Both types share My Bookings, chat, invoice revisions, the timeline and reviews.
+
+- **One provider per request.** Saving a draft brief is a future feature.
+- **Brief**: dates (one or several days), location, budget range and notes, plus a field set by the category: **number of units** for AC and Stove (for example New building AC setup, 12 AC units), **guest count** for Event Organizer, none for Massage. Reference files (photos or PDF) are optional.
+- **Quote services and custom requests**: every provider profile ends its Services list with "Need something not listed? Request a custom quote", which opens the same request form as a **Custom request**; providers don't set it up. Named quote services are optional, for project types a provider wants to be found for: each has a short description, an optional Starting price shown as "From Rp 5.000.000" and a minimum notice (customers can't ask for an earlier start). A custom request has no service: the provider sees it under the customer's project name, labelled Custom request. Everything after the request is the same for both.
+- **Response time**: 24 hours to send a quote, or the request auto-cancels. The provider can decline with a reason.
+- **Quote**: line items, total (including the admin fee once), schedule, optional deposit, **cancellation and refund terms (required in every quote)**, and an expiry date. Questions go through chat; each change is a new revision; the customer accepts the latest one and agrees to the terms. An unanswered quote expires.
+- **Terms**: the provider picks a template (**Flexible, Standard, Strict**), edits it or writes their own. Each provider has **one saved terms slot** ("My saved terms"); saving again replaces it.
+- **Deposit**: **off by default**. If used, it is **10%, 20%, 30%, 40% or 50%** of the total, paid by transfer or QRIS straight to the provider, who confirms it to move the booking to Booked.
+- **Person in charge (PIC)**: after Booked, an Admin or Owner assigns **one operator** for the whole job (multi-day included); an Owner can assign themselves. Assigning is open any time after Booked and **required before the start** (the provider is reminded if nobody is assigned). Changeable at any time, mid-job included (decided 2026-12-07; see Edge cases). Button: **"Assign PIC"**. Busy operators show a warning. The customer sees the PIC's **name only**, never their phone, and reaches them through the booking's thread; the PIC card has no chat button of its own.
+- **The job**: the PIC starts the job (**On progress**), uploads work evidence (≥ 1 photo where the category requires it) and finishes it (**Finished**). The customer sees the evidence and the PIC's note from Finished on and can open the timeline from the progress card. The customer then pays the **remaining balance** (final invoice minus the deposit), and the booking goes to **Completed**.
+- **Lock**: the 2-hour rule doesn't apply once a deposit is paid; the booking is locked in the app. A quote **without** a deposit follows the 2-hour rule before its first day.
+- **Cancelling after the deposit**: the customer can't cancel in the app. They see the terms and a **Cancel or change** option that opens chat with the provider. The provider cancels, records who asked, and sets the refund under their terms: **full, partial (amount) or none**. If the provider cancels on their own (they can't do the job), the customer always gets a **full refund**. The provider transfers any refund and uploads the proof.
+- **Refund screen**: the customer sees refund status and the transfer proof in the booking detail. Disagreements are reported to Sernus (see Reports).
+- **My Bookings**: Quote requested, Quote sent (attention dot), Booked and On progress sit in **Active**; Deposit due and Finished sit in **Payment due**. Before a quote is sent, the amount reads "Price on quote".
+
+## Category rules
+
+Every provider has exactly one service category, picked in setup and **locked once Sernus approves** the provider (a change request to Sernus comes later). The category decides the words the provider app and the customer see, and a few rules about the work. Sernus admins set these values per category in Categories; a new category starts with the AC values until an admin changes them. Sub-categories (later) inherit everything from their category.
+
+| Rule | AC | Stove | Massage | Event Organizer |
+| --- | --- | --- | --- | --- |
+| Work word (Indonesian) | job (pekerjaan) | job (pekerjaan) | session (sesi) | event (acara) |
+| Menu and actions | My jobs, Start job, Finish job, Job details | Same as AC | My sessions, Start session, Finish session, Session details | My events, Start event, Finish event, Event details |
+| Who does the work | Technician | Technician | Therapist | Person in charge |
+| Note title | Technician's note | Technician's note | Therapist's note | Person in charge's note |
+| Work evidence photos | Required, at least 1 | Required, at least 1 | Off (privacy); the note is optional | Required, at least 1 |
+| Extra field in a quote brief | Number of units | Number of units | None | Guest count |
+| Duration preset | Hours | Hours | Hours | Full day |
+| Service types allowed | Standard and quote | Standard and quote | Standard and quote (later: standard only) | Standard and quote (later: quote only) |
+
+- The work word replaces "job" everywhere a provider reads it: menu, buttons, statuses, details titles and notifications. Provider-written text (reviews, notes) is never changed. Customers mostly see "booking" and "quote"; the word shows in progress lines ("Session in progress") and the card for the person doing the work ("Your therapist").
+- The same for every category: the booking workflow (assign, trip and live location, start, finish), quantity, prices, the admin fee, the 2-hour rule, cancellation, payments and chat.
+- Later: restrict service types per category (Event Organizer quote only, Massage standard only); Add service then hides the Service type switch and sets it.
+- The designs use AC Teknik Jaya, so they show the AC values (job, technician, photos required).
+- **In code** the work is always `job` and the person is an `operator` (the PIC on quote jobs), whatever the category; the category's words are display labels only (decided 2026-12-08).
+
+## My Bookings
+
+| Tab | Holds |
+| --- | --- |
+| Active | Pending through On progress (and quote states up to On progress) |
+| Payment due | Finished bookings and Deposit due quotes, with a red attention dot |
+| Past | Completed, Cancelled and Expired, newest first, grouped by month, filtered by All / Completed / Cancelled (Cancelled includes expired or declined quotes) |
+
+- Cards (Dec 2026, option B): date tile, service, provider, time range, price, the status pill and one coloured status line. No type tag and no booking reference on list cards; the type shows in booking detail.
+- Past cards offer the next step: **Leave a review** (or the rating given) and **Book again** (opens the provider profile with the same service), or **Request again** for a quote (new request with the old brief).
+- List cards otherwise have no action buttons; tapping opens the booking detail.
+- No search in history for now.
+
+## Chat
+
+- **One ongoing thread per customer and provider**, covering questions before booking, the job and anything after. Named after the provider; **never locks**.
+- Started with **Ask a question** on the provider profile or from a booking.
+- **Members**: the customer plus the provider's Admins and Owner, always. Every team message shows name and role (for example "Siti · Admin"), and the customer sees the same labels.
+- **Operator**: joins when the booking becomes Booked, can read the whole thread (including earlier messages), and leaves when the booking is Completed or Cancelled or the job is reassigned. After leaving they can still read up to that point but can't send. Join and leave show as status lines.
+- **Content**: text, photos, automatic status updates (for example "Rudi is on the way") and a card per booking. The open booking sits in a strip under the header. **No read status**, just message times.
+- **Where**: customers have a **Chat** tab (bottom bar: **Home, Providers, Bookings, Chat**) and a Chat link in the desktop header. Providers have Chat in the bottom bar and rail; Operators see only customers whose job is or was theirs.
+- **"Your technician" card** (customer booking detail, Booked to Completed): initials (photo later), name, "Technician · <provider>" (the doer title follows the category). No chat button (the booking's Message button opens the same thread), no phone number, vehicle or technician rating; reviews stay with the provider. Before assignment it shows "To be assigned · Assigned before your visit". The provider card under it shows only the provider name and category; the service, date and time are in the booking details.
+- Invoice questions go to the provider's Admin in this chat.
+
+## Notifications
+
+- Customers: a **single flat list**, no categories.
+- **Provider app**: no Home screen. Notifications open automatically on app start while something needs action, and from the bell at any time (full screen on mobile, a panel on desktop).
+  - **Needs action** first, linking to the work. Admin/Owner: bookings to accept, quotes due, payment or deposit proof to confirm, bookings without an operator, days-off requests. Operator: a job starting soon, work photos needed, new jobs assigned. Items stay until the work is done; empty = "All caught up".
+  - **Updates** below, grouped by day (messages, job progress, reviews, team changes). Unread highlighted until opened or marked read.
+  - **Red dots** on menu items and the bell; a menu dot clears when that tab opens.
+- Icons and tones: see `design.md` → Notification icons.
+
+## Reviews
+
+- One review per booking, only after payment: stars + optional comment.
+- "See all reviews": rating breakdown, star filters (All, 5, 4, 3 and below), Newest first. "See all photos": gallery grid and full-screen viewer.
+- Providers can post **one public reply** per review and **flag** a review (rude or threatening, not about a real booking, shares personal details, other). A flagged review stays visible until Sernus decides: hide it (it no longer counts toward the rating), keep it, or ask the customer. Both sides are told the outcome.
+
+## Reports and help
+
+- **Report a problem**: customers from a booking or quote (no-show, refund disagreement, poor work, payment problem, other), from a chat (rude messages, asked to pay outside Sernus, spam), from a provider profile (fake business, wrong information) or from Help. Providers from a job (customer not there, didn't pay, rude).
+- Each report gets a reference, a status (**Report sent → Sernus is reviewing → Waiting on the provider → Resolved**) and a reply from Sernus within 1 working day. Customers find them under Help → My reports.
+- **Help** topics are expandable Q&A pages ending with Report a problem. **Terms and privacy** has Terms of use and Privacy policy tabs.
+
+## Operator job history and empty states
+
+- **My jobs**: Today, Upcoming and Done. Upcoming and Done are grouped by day; Done shows 30 days and how each job ended (paid in cash, paid by transfer, cancelled by the customer).
+- Empty provider lists explain what will appear; an empty Today shows the operator's next job.
+
+## Edge cases and recovery (decided 2026-12-07)
+
+These close the 24 gaps listed in `docs/use-cases.md`.
+
+**Payments that get stuck**
+- **Provider doesn't confirm a payment**: after the customer uploads proof or taps "I paid in cash", the provider is reminded at **1h and 2h**. After **3h** the customer gets **Report a payment problem** (opens a report to Sernus).
+- **Customer doesn't pay**: once Finished, the customer is reminded at **1h, 2h and 3h**. After **5h** the provider gets **Customer didn't pay** (opens a report). The booking stays Finished until Sernus resolves it.
+
+**No-shows and lateness**
+- **Customer not there**: after waiting **30 minutes** at the address, the technician taps **Customer not there** and adds a photo → Cancelled (no-show).
+- **Technician didn't come**: if the booking isn't On the way **1 hour** after the start time, the customer taps **Technician didn't come** → Cancelled and a report goes to Sernus.
+- No charge happens in the app either way; disputes go through reports.
+- **Running late**: when On the way passes its ETA by **30 minutes**, the customer sees a "Running late" banner with Chat, and Admins/Owner get a Needs action item.
+- **Location off**: On the way can't start without location permission and GPS; the app explains and opens settings. If location drops mid-trip, the customer sees "Location unavailable" with the last known point.
+
+**Booking, reschedule and cancel**
+- **Same slot booked twice**: the server checks the slot at Submit; the customer who lost sees "This time was just taken", keeps the form and picks another time.
+- A **reschedule request** still waiting when the 2-hour lock starts **expires**; the original time stays and both sides are told.
+- **Accepting a reschedule** requires picking an operator free at the new time; if nobody is free, only Decline is possible.
+- **Cancelled by provider**: when an Admin or Owner cancels a Booked booking with a reason, the customer sees a Cancelled by provider screen with the reason, Find another provider and Book again.
+- **Two staff act at once**: the second sees "This booking was just updated by <name>" and the screen refreshes.
+- **Service by Quote**: the brief is editable while Quote requested (after that, chat and a new revision); accepting an older revision is refused with "A newer quote is available"; an Admin or Owner can change the **PIC at any time**, mid-job included (customer told).
+
+**Reviews**
+- The customer can edit or delete a review within **1 day** of posting; it shows "Edited" and the provider's reply stays.
+
+**Providers**
+- **Overdue admin fee statement**: a warning banner from the day after the due date; **7 days** after it, bookings pause (hidden from search, no new bookings or quote requests; confirmed bookings continue) with an orange "Bookings paused: statement overdue" banner until paid.
+- **Payment account changed after approval**: the new account must be in the Owner's or business name and Sernus re-reviews it; the old main account stays main until approved.
+- **Pausing or deleting a service**: pending quote and reschedule requests for it must be answered first; a service can't be deleted while any job uses it (pause is offered).
+- **Notifications off**: permission asked in onboarding; a banner stays in the provider app while off. No WhatsApp fallback (WhatsApp is for login codes only).
+- **Closing or handing over a business**: support-only. Sernus closes it after open bookings finish, or transfers ownership to another Admin after an ID check.
+- **Abusive customers**: report only; Sernus can warn or ban a customer. Providers can't block.
+- **Staff deleting their account**: they must be removed from the team first (jobs reassigned), then delete in Profile with their password.
+
+**Accounts and connectivity**
+- **Recycled phone number**: the new owner contacts support; Sernus emails the old holder and releases the number after 7 days with no reply.
+- **Lost connection**: forms, payment proofs, evidence photos and status changes are saved on the device and sent automatically when back online ("Waiting for connection").
+
+## Sernus admin (desktop web only)
+
+Run by one **Super admin** for now; more roles later. It covers what needs a neutral party.
+
+- **Log in**: email + password, forgot password by email link, same lockout (5 tries → 15 minutes); every log in is recorded.
+- **Providers**: review submissions (approve, ask for changes, reject); **suspend** a live provider with a reason (hidden from customers and no new bookings, but confirmed bookings continue); reinstate. A suspended provider's Owner and Admins see a red banner on Bookings with the reason and "Contact Sernus support"; Operators see a shorter banner on My jobs. Only providers can be suspended.
+- **Reports and disputes**: mediate, ask the provider to act (for a refund: amount and pay-by date), close with no change, or suspend. If the provider misses the deadline, **Sernus refunds the customer itself and adds the amount to the provider's next statement**.
+- **Admin fees**: statements (see above).
+- **Accounts**: find customers and staff; change an email after checking who's asking (for staff, with their Owner); resend confirmation links; unlock log in; delete accounts (blocked during an ongoing service). A customer's page shows masked contact details, bookings and reports.
+- **Reviews**: flagged queue and decisions.
+- **Categories and areas**: Sernus keeps both lists. "Other" suggestions show under Other until Sernus adds, merges (the provider moves there) or declines them. An area can be hidden from new providers and customer search.
+- **Privacy and accountability**: phones and emails are masked until the admin chooses to show them (logged). Chats are visible only when part of a report. **Every admin action is recorded in an admin log** (who, what, when).
+- Sidebar: Overview, Providers, Reports, Reviews, Commission, Accounts, Categories.

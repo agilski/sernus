@@ -1,0 +1,506 @@
+# Sernus development roadmap
+
+The build order for Sernus, as one checklist. Decided 2026-12-08: **API first, clients later**. Build the whole backend, feature by feature, then the apps on top of a working API.
+
+## How to use this checklist
+
+- Work **top to bottom**. Finish one feature (every box ticked, its **Done when** true) before starting the next.
+- Tick a box in the same commit as the work it describes.
+- ⚠ marks a step that depends on an open decision in `docs/decisions.md`. Build it behind its port with a fake adapter, and swap in the real provider once decided.
+- Use-case IDs come from `docs/use-cases.md`. A feature's e2e specs should cover the positive, negative and edge cases of the sections it names.
+- Skills: `new-module-slice` for each API use case, `state-transition` for booking status changes, `figma-screen` and `sernus-mobile` in the client phases.
+
+### Standard steps for every API feature
+
+Each API feature below lists only what's specific to it. Every one also goes through these steps, in order:
+
+1. Shapes in `packages/contracts` (Zod schemas, types, socket events).
+2. Domain test first, then the domain code (no NestJS or Prisma imports).
+3. Application use case and the ports it needs.
+4. Prisma models in the module's own schema, then a migration.
+5. Repository and adapters in `infrastructure/`.
+6. Controller with Zod validation, auth guard and role policy; `org_id` from the member context.
+7. Outbox events for anything that must not be lost; BullMQ jobs for timers.
+8. Supertest e2e spec covering the use cases; Swagger at `/docs` shows the endpoints.
+9. Structured log events (`event` name, ids only).
+
+---
+
+## Phase 0: Foundations
+
+### 0.1 Contracts match the product
+- [x] `ProviderMemberRole` = `owner`, `admin`, `operator` (drop dispatcher/technician everywhere)
+- [x] `ProviderOrgStatus` = `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`
+- [x] Quote states in `BookingStatus` (`quote_requested`, `quote_sent`, `deposit_due`, `expired`)
+- [x] Launch categories `ac`, `stove`, `massage`, `event_organizer`; `ServiceType` / `BookingType`
+- [x] `ui-tokens` status colours for the quote states (provisional, see Mismatches)
+- [x] `cash` in the payment method enum
+- [x] Remove `booked → pending` from `BOOKING_TRANSITIONS`; add the quote transitions
+- [x] Vitest in `packages/contracts` and `packages/ui-tokens`; tests for the transition map and `formatRupiah`
+- [x] Clear the contracts and roles items under Mismatches in `docs/decisions.md`
+
+**Done when:** contracts match `docs/architecture.md` → Booking lifecycle, and the package tests pass.
+
+### 0.2 API platform plumbing
+- [ ] `nestjs-pino`: JSON logs, fixed field set, redaction list, `requestId` through `AsyncLocalStorage`, pretty output in development only
+- [ ] `requestId` copied into every BullMQ job's data
+- [ ] Sentry (`@sentry/nestjs`, errors only, `sendDefaultPii: false`) in API and worker
+- [ ] Global Zod validation pipe using `@sernus/contracts`
+- [ ] One error response shape, including `409` conflicts that name who changed the record
+- [ ] Idempotency-key interceptor for write endpoints (mobile offline replay)
+- [ ] UUIDv7 id helper; test-data builder pattern (`aUser().build()`) in a shared test folder
+- [ ] OpenTelemetry metrics exporter (request rate, latency, errors) — tracing waits for Phase 19
+
+### 0.3 Transactional outbox
+- [ ] `platform.outbox_events` model and migration
+- [ ] `OutboxWriter` that writes inside the caller's Prisma transaction
+- [ ] Worker publisher: polls unpublished rows, publishes to BullMQ, sets `published_at`, retries with backoff
+- [ ] Outbox lag metric (oldest unpublished event age)
+- [ ] e2e: an event written in a transaction reaches a worker handler; a rolled-back transaction writes nothing
+
+### 0.4 CI
+- [ ] GitHub Actions on pull requests: install, build packages, typecheck, lint, unit tests
+- [ ] API e2e job with Postgres (PostGIS) and Redis service containers
+- [ ] Test coverage report (not gated)
+
+**Done when:** CI is green, and an outbox event round-trips through the worker in e2e.
+
+---
+
+## Phase 1: Identity and access
+
+### 1.1 Customer sign-up and phone verification
+- [ ] `users` (kind customer/staff, phone, name, email, password hash, `locale`); customer and staff accounts separate for the same phone
+- [ ] `verification_codes`: 6 digits, hashed, 10 minutes, 5 wrong tries → 15-minute lockout
+- [ ] `VerificationSender` port: WhatsApp first, SMS fallback, "Send by SMS" option; fake adapter that logs nothing sensitive ⚠ WhatsApp/SMS provider
+- [ ] Sign up → verify phone → account active; `UserRegistered`, `PhoneVerified` events
+- [ ] Rate limit code sends (throttler)
+
+### 1.2 Log in, tokens and lockout
+- [ ] Phone + password log in; 5 wrong passwords → 15-minute lockout
+- [ ] Short-lived JWT access tokens and rotating refresh tokens stored on the server (reuse detection)
+- [ ] Log out, log out of all devices
+
+### 1.3 Auth guards and policies
+- [ ] JWT guard and `@CurrentUser()`; customer vs staff separation
+- [ ] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body
+- [ ] Unit tests for the role capability table in `docs/product.md`
+
+### 1.4 Email confirmation and forgot password
+- [ ] `EmailSender` port with a fake adapter ⚠ email provider
+- [ ] Confirmation link after sign-up (non-blocking; Profile reminder flag)
+- [ ] Forgot password by email link only, valid 30 minutes; resets end other sessions
+- [ ] Emails rendered in the user's `locale`
+
+### 1.5 Profile
+- [ ] Edit name and email (new email confirmed by link)
+- [ ] Change phone with a code to the new number; change password
+- [ ] Saved addresses with lat/lng and exactly one default
+- [ ] Push tokens (register, remove on log out)
+- [ ] Delete account with password (ongoing-service block wired in 6.2)
+
+### 1.6 Sernus admin auth
+- [ ] Admin accounts: email + password, same lockout, forgot password by email link
+- [ ] `admin_audit_log` written for every log in and admin action (helper reused later)
+- [ ] Admin guard separate from customer and staff guards
+
+**Done when:** use cases §1 pass as e2e specs.
+
+---
+
+## Phase 2: Media
+
+### 2.1 Presigned uploads
+- [ ] `StoragePort` with a Railway Buckets (S3) adapter and a local/minio setup for development
+- [ ] Presigned upload and download URLs; uploads go straight to the bucket
+- [ ] Media record: owner, purpose (KTP, provider photo, payment proof, work evidence, chat photo, brief file), size and type limits, confirmed-upload check
+- [ ] Access rules per purpose (KTP only for Sernus admin)
+- [ ] `MediaUploaded` event
+
+**Done when:** a client can upload a photo and read it back only if allowed.
+
+---
+
+## Phase 3: Catalog basics and provider onboarding
+
+### 3.1 Categories and areas
+- [ ] Categories with their Category rules: work word, doer title, note title, evidence photos required, brief field, duration preset, allowed service types
+- [ ] Areas: Bekasi live; Jakarta, Bogor, Depok, Tangerang "Coming soon"; hidden flag
+- [ ] Seed AC, Stove, Massage, Event Organizer; a new category copies the AC values
+- [ ] Public read endpoints
+
+### 3.2 Owner sign-up and draft business
+- [ ] Staff account sign-up for the Owner (reuses 1.1)
+- [ ] `provider_orgs` in `draft`, Owner membership
+- [ ] Setup checklist state: 9 steps, 1–5 required, completion per step
+
+### 3.3 Setup steps
+- [ ] Business basics: name, details, experience, one category (locked after approval), suggest a category under Other
+- [ ] Location (lat/lng) and service area coverage
+- [ ] Payment methods: bank accounts (one main, backups) and QRIS; last method can't be removed after go-live
+- [ ] Owner KTP upload (through Media)
+- [ ] Working hours (default Mon–Sat 08:00–17:00) and closed dates with optional reason
+- [ ] Photos (cover, gallery) and online links
+
+### 3.4 Service listings
+- [ ] Standard service: price (integer Rupiah), duration, quantity on/off with a maximum
+- [ ] Quote service: description, optional starting price, minimum notice
+- [ ] Pause and delete rules (pending requests answered first, no delete once used, last service can't be removed after go-live)
+- [ ] Price change applies to new bookings only (snapshot on booking); `ListingChanged` event
+
+### 3.5 Submit for review and Sernus decision
+- [ ] Submit for review (required steps complete) → `in_review`
+- [ ] Sernus approves, asks for changes (note per flagged step; Owner resubmits) or rejects
+- [ ] Hidden until `live`, including direct profile links (404)
+- [ ] KTP deletion job 30 days after approval
+- [ ] `ProviderSubmitted`, `ProviderApproved` events; audit log entries
+
+### 3.6 Team and invites
+- [ ] Invites: single-use link or 6-character code, 7 days, role set by the inviter; pending, expired, revoked; copy, revoke, resend
+- [ ] Join by invite: staff account, phone verified, membership; one team per staff account
+- [ ] Role rules: Admin manages Operators only; Owner any role; only an Owner changes or removes an Admin; Owner can't leave
+- [ ] Remove member (immediate access loss; replacement for open jobs is finished in 6.4)
+- [ ] Member activity log (account events now, job events from Phase 6)
+- [ ] `MemberJoined`, `MemberRemoved` events
+
+**Done when:** use cases §12–§15 pass; an approved org is visible and a draft one returns 404 even by direct link.
+
+---
+
+## Phase 4: Discovery
+
+### 4.1 Provider search and profile
+- [ ] Provider list: category, city filter, text search, saved filters left to the client
+- [ ] Distance from the picked address; "Distance unknown" when there is none ⚠ maps provider (store lat/lng now, geocoding later)
+- [ ] Out-of-area rule: Book now blocked, Ask a question allowed
+- [ ] Public provider profile: services, photos, links, rating summary placeholder
+- [ ] Search suggestions endpoint (recent searches stay on the device)
+- [ ] Saved providers (heart) for customers
+- [ ] Hide suspended, paused and not-live providers
+
+**Done when:** use cases §2 pass (availability labels are added in 5.1).
+
+---
+
+## Phase 5: Scheduling
+
+### 5.1 Availability
+- [ ] Hourly slots = working hours − closed dates − booked slots − days the whole team is off
+- [ ] Card labels: "Available today", "Tomorrow", "Next: Mon 23 Nov", "Full this week"; with a date "3 slots", "From 10:30", "1 slot left"; "Quote only"
+- [ ] Filters When and Time of day; "Earliest available" sort; "Open now" line on the profile
+- [ ] Timezone handling: store UTC, compute in Asia/Jakarta for Bekasi
+
+### 5.2 Member availability
+- [ ] Overlap check, ≥ 1 hour travel gap, all-day jobs block the day, leave
+- [ ] Reasons for pickers (overlapping hours, < 1 hour travel, all-day job, on leave); busy warning
+
+### 5.3 Days off
+- [ ] Operators request whole days with no jobs; Admin/Owner approve or decline; direct set; Owner's own apply straight away
+- [ ] Team schedule read model (one day, per person, jobs by status, travel shading)
+
+### 5.4 Slot holds
+- [ ] Slot check and hold inside the booking-creation transaction
+- [ ] Release on cancel, decline and auto-cancel; `SlotHeld`, `SlotReleased`
+
+**Done when:** availability and pickers return the right slots and reasons for the cases in use cases §3 and §13.
+
+---
+
+## Phase 6: Standard booking core
+
+### 6.1 Booking aggregate and state machine
+- [ ] Pure domain state machine with role and timing guards, full branch coverage
+- [ ] `version` optimistic locking (`UPDATE … WHERE id AND version`), conflict naming who changed it
+- [ ] `booking_status_history` and outbox event in the same transaction
+- [ ] `SRN-YYMM-NNNN` reference generator (unique, retry on collision)
+- [ ] Admin fee (Rp 5.000) and waiver snapshotted at creation
+
+### 6.2 Create booking (Book Now)
+- [ ] Service, quantity (price and hours multiply), date and slot, address (saved or new, "save for next time"), notes, one photo
+- [ ] Slot re-checked in the transaction → "This time was just taken"
+- [ ] One ongoing service per customer and provider (partial unique index); profile shows View booking instead
+- [ ] Banned customers, paused or suspended providers refused
+- [ ] → Pending; auto-cancel job at +24h (`jobId` = booking id) and a safety sweep
+- [ ] Wire the delete-account block from 1.5
+
+### 6.3 Confirm or decline
+- [ ] Admin/Owner confirm → Booked; removes the auto-cancel job
+- [ ] Decline with a required reason shown to the customer → Cancelled; slot released
+
+### 6.4 Assign operator (Dispatch)
+- [ ] Assign at confirm or later; Owner can assign themselves; pickers use 5.2
+- [ ] Reassign; `OperatorAssigned` event; member activity log entries
+- [ ] Finish 3.6: removing a member needs one replacement for all their open jobs, else blocked
+
+### 6.5 Cancel
+- [ ] Customer or Admin/Owner from Pending or Booked, reason required
+- [ ] Blocked within 2 hours of the appointment and from On the way onward
+- [ ] Provider sees who, when, why; operator told; Cancelled by provider details for the customer
+
+### 6.6 Reschedule
+- [ ] Pending: requested time simply changes
+- [ ] Booked: `reschedule_requests`, booking keeps its time; accept (needs an operator free at the new time) or decline
+- [ ] Expiry job at +24h or at `scheduled_at − 2h`, whichever first; both sides told
+
+### 6.7 Booking reads
+- [ ] Customer My Bookings: Active, Payment due, Past (grouped by month, All / Completed / Cancelled)
+- [ ] Customer booking detail with "Step N of 6" timeline (date, time, who per step)
+- [ ] Provider inbox: New, Scheduled, Active, Payment
+- [ ] Operator My jobs: Today, Upcoming, Done (30 days, how each ended)
+
+**Done when:** use cases §3, §5 and §8 pass, and §4 up to Booked.
+
+---
+
+## Phase 7: Real-time and chat
+
+### 7.1 Socket gateway
+- [ ] Socket.IO gateway with JWT auth; rooms `booking:{id}`, `user:{id}`, `org:{id}` with access checks
+- [ ] Booking status changes broadcast to the booking and org rooms
+- [ ] Reconnect: clients fetch everything after their last id
+
+### 7.2 Messaging
+- [ ] One thread per customer and provider org, created on Ask a question or first booking
+- [ ] Members: customer, Admins, Owner always; operator joins at Booked, leaves at Completed, Cancelled or reassignment (status lines)
+- [ ] Operators read the whole thread, send only while joined, and see only threads of their customers
+- [ ] Message kinds: text, photo (Media), status line, booking card; sender name and role; no read receipts
+- [ ] Open booking strip data; written to Postgres first, then socket and push
+- [ ] Optional soft warning for phone numbers and WhatsApp links
+- [ ] `MessageSent` event
+
+**Done when:** use cases §10 pass.
+
+---
+
+## Phase 8: Doing the job and live tracking
+
+### 8.1 On the way and tracking
+- [ ] Booked → On the way by the assigned operator; requires an assignment and a first location point
+- [ ] Tracking session with a short-lived token scoped to the booking
+- [ ] `POST /tracking/{bookingId}/points` in batches, idempotent on `client_point_id`
+- [ ] Latest point in Redis, broadcast to `booking:{id}`, rough ETA
+- [ ] Points refused once the booking leaves On the way; stop signal pushed
+- [ ] Gap logging and the tracking-gap metric; raw points kept 30 days, summary on the booking
+
+### 8.2 On progress and Finished
+- [ ] On the way → On progress (ends tracking)
+- [ ] Work evidence photos per the category rule (≥ 1, or off for Massage) and a note
+- [ ] On progress → Finished by the operator or Admin/Owner
+
+### 8.3 No-shows and lateness
+- [ ] "Customer not there" unlocks 30 minutes after arrival, needs a photo → Cancelled (no-show)
+- [ ] "Technician didn't come" unlocks 1 hour after `scheduled_at` when not On the way → Cancelled, report opened in 13.1
+- [ ] "Running late" job when On the way passes its ETA by 30 minutes
+
+**Done when:** use cases §16 pass, and the rest of §4.
+
+---
+
+## Phase 9: Billing for standard bookings
+
+### 9.1 Final invoice
+- [ ] Invoice lines, Subtotal, Sernus admin fee line (struck through, "Free" while waived), Total
+- [ ] Only Admin/Owner edit; each edit before payment is a new revision ("Invoice updated by provider")
+- [ ] Immutable once paid; `InvoiceIssued` event
+
+### 9.2 Payments
+- [ ] `PaymentMethod` port with manual transfer, QRIS and cash implementations
+- [ ] Payment details from the provider's main account or QR code
+- [ ] Transfer/QRIS: customer uploads proof; Admin/Owner confirms or rejects with a reason; customer can pay again
+- [ ] Cash (standard only): customer "I paid in cash", then only the operator who did the job confirms "Cash received" or "Not received"; reminder button while waiting
+- [ ] "Not received" keeps the booking Finished and opens a case in 13.1
+
+### 9.3 Completion and stuck payments
+- [ ] Finished → Completed on confirmation; invoice locks; admin fee entry written (Rp 0 while waived)
+- [ ] Customer reminders at +1h, +2h, +3h after Finished; provider's "Customer didn't pay" at +5h
+- [ ] Provider reminders at +1h, +2h after proof or cash tap; customer's "Report a payment problem" at +3h
+- [ ] Confirming removes the timers; `PaymentConfirmed` event
+
+**Done when:** use cases §6 pass: a full standard booking runs from Book Now to Completed through the API.
+
+---
+
+## Phase 10: Notifications
+
+### 10.1 In-app notifications
+- [ ] Listeners on domain events decide who gets what
+- [ ] Customer flat list
+- [ ] Provider Needs action (stays until the work is done, resolves itself) and Updates grouped by day
+- [ ] Menu red dots and bell count; mark read
+- [ ] Text rendered in the recipient's `locale` (server-side translation files)
+- [ ] Channel preferences (bookings and quotes, payments, chat, team, news)
+
+### 10.2 Push and reminders
+- [ ] FCM via `firebase-admin`; high priority for new bookings, assignments and chat; skipped when the user is connected
+- [ ] Reminders before the appointment (customer and operator); Pending near its 24h deadline (dispatch)
+- [ ] Push failure metric; invalid tokens removed
+
+**Done when:** use cases §11 pass.
+
+---
+
+## Phase 11: Reviews
+
+### 11.1 Reviews
+- [ ] One review per booking after payment: stars and optional comment
+- [ ] Edit or delete within 1 day ("Edited"); provider reply stays
+- [ ] One public provider reply
+- [ ] Flags with reasons; flagged review stays visible until Sernus decides (13.3)
+- [ ] Rating summary and breakdown excluding hidden reviews; See all reviews with star filters
+- [ ] `ReviewPosted`, `ReviewFlagged` events
+
+**Done when:** use cases §7 pass.
+
+---
+
+## Phase 12: Service by Quote
+
+### 12.1 Quote request
+- [ ] Brief: one or several days, location, budget range, notes, category field (units or guest count), optional files
+- [ ] Custom request (no service) under the customer's project name; minimum notice for named quote services
+- [ ] → Quote requested; 24h auto-cancel; editable while Quote requested; provider declines with a reason
+
+### 12.2 Quotes and terms
+- [ ] Quote lines, total including the admin fee once, schedule (`booking_days`), expiry
+- [ ] Deposit off by default, 10–50% in steps of 10
+- [ ] Terms required: Flexible, Standard, Strict templates, editable; one saved slot per provider
+- [ ] Revisions; expiry job; accepting an older revision refused ("A newer quote is available")
+- [ ] `QuoteSent` event
+
+### 12.3 Accept and deposit
+- [ ] Accept with terms agreed → Deposit due or Booked
+- [ ] Deposit payment (transfer/QRIS) confirmed by Admin/Owner → Booked
+- [ ] Lock rules: locked after the deposit; 2h rule before the first day without one
+
+### 12.4 Person in charge
+- [ ] Assign PIC after Booked; change any time before Finished (customer told); Owner can assign themselves
+- [ ] PIC reminder job before the start when nobody is assigned
+- [ ] PIC starts (On progress) and finishes with evidence; multi-day jobs; `PicAssigned` event
+
+### 12.5 Balance and refunds
+- [ ] Balance = final invoice − deposit, transfer or QRIS only → Completed
+- [ ] Cancel after deposit by the provider only: records who asked, refund full, partial or none under the terms; full when the provider cancels on their own
+- [ ] Refund with transfer proof; refund screen data; `RefundRecorded` event
+
+**Done when:** use cases §9 pass.
+
+---
+
+## Phase 13: Support and Sernus admin backend
+
+### 13.1 Reports and disputes
+- [ ] Support module with its own `support` schema
+- [ ] Reports from bookings, quotes, chats, provider profiles, jobs and Help; reference and statuses (sent, reviewing, waiting on provider, resolved)
+- [ ] Sernus replies; My reports for customers
+- [ ] Cash-not-received and payment-problem cases with both confirmations, times and chat
+- [ ] Refund requests with amount and pay-by date; Sernus-paid refund when the deadline is missed
+- [ ] `ReportOpened`, `ReportResolved` events
+
+### 13.2 Admin fee statements
+- [ ] Monthly job on the 1st: fees on completed bookings plus Sernus-paid refunds; due the 15th; Waived when nothing is due
+- [ ] Proof upload, Sernus marks paid, reminders
+- [ ] Warning from the day after the due date; `bookings_paused` 7 days later, cleared when paid
+- [ ] "Statement job missed" alert hook; `StatementIssued` event
+
+### 13.3 Admin operations
+- [ ] Suspend and reinstate a provider with a reason; banners data
+- [ ] Review flag decisions: hide, keep, ask the customer; both sides told
+- [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
+- [ ] Ban customers; payment-method re-review after approval
+- [ ] Masked contacts with logged reveal; chats visible only inside a report
+- [ ] Categories and areas management; "Other" suggestions (add, merge, decline)
+
+**Done when:** use cases §17, §18 and §19 pass, and every GAP-01 to GAP-24 case is covered by a test.
+
+---
+
+## Phase 14: Client foundations
+
+### 14.1 Translations
+- [ ] `packages/i18n` with `en` files and typed keys
+- [ ] `next-intl` in `apps/web` with locale URLs
+- [ ] `i18next` + `expo-localization` in both Expo apps
+- [ ] `formatRupiah` and date helpers take a locale; move placeholder copy to keys
+
+### 14.2 API client and mocks
+- [ ] Regenerate `@sernus/api-client` from `/docs-json`
+- [ ] Shared MSW handlers typed from `@sernus/contracts`
+- [ ] Socket client helper with reconnect and fetch-since-last-id
+
+### 14.3 Shared UI and tooling
+- [ ] Align neutrals and generic status colours with the Figma variables; leaf-green placeholder resolved
+- [ ] `packages/mobile-ui` for components shared by both Expo apps
+- [ ] Web test tooling: Vitest + React Testing Library + jsdom, Playwright
+- [ ] Mobile offline outbox (TanStack Query paused mutations) and session handling (`useSession`, Secure Store)
+
+### 14.4 Error reporting in clients
+- [ ] `@sentry/nextjs` in web; `@sentry/react-native` with the Expo plugin in both apps; source maps from CI and EAS
+
+**Done when:** a sample screen in each app renders translated text and loads data through the generated client, with MSW in tests.
+
+---
+
+## Phase 15: Customer mobile app (C01–C09)
+
+For each item: build from Figma with `figma-screen`, test first, MSW in tests, then against the real API.
+
+- [ ] 15.1 Log in, sign up, phone code, forgot password, profile, addresses (C08)
+- [ ] 15.2 Home, search, providers list and filters, provider profile, saved providers (C01, C02)
+- [ ] 15.3 Book Now form, summary, confirmation, booking detail with timeline, reschedule and cancel (C03)
+- [ ] 15.4 My Bookings tabs (C04)
+- [ ] 15.5 Live tracking card on On the way
+- [ ] 15.6 Chat (C07)
+- [ ] 15.7 Notifications and push (C05)
+- [ ] 15.8 Payment screen, invoice, review
+- [ ] 15.9 Request a Quote, quote review, deposit, refund screen (C06)
+- [ ] 15.10 Help, terms, report a problem, My reports (C09)
+- [ ] 15.11 Edge-case screens (GAP frames) and offline "Waiting for connection"
+
+**Done when:** a customer can do every customer step of a standard and a quote booking on an Android device.
+
+## Phase 16: Provider mobile app (P01–P12)
+
+- [ ] 16.1 Log in, Owner sign-up, join by invite
+- [ ] 16.2 Setup checklist, submit for review, status banners (P07)
+- [ ] 16.3 Settings: profile, services, payment methods, hours, closed dates (P05)
+- [ ] 16.4 Bookings inbox, confirm, decline, assign operator, reschedule answers (P01)
+- [ ] 16.5 My jobs, On the way with `TechnicianTracker` (foreground service), evidence, finish (P02)
+- [ ] 16.6 Quotes, quote builder, terms, PIC (P03)
+- [ ] 16.7 Invoice editing, payment confirmation, cash flow, refunds
+- [ ] 16.8 Chat (P08)
+- [ ] 16.9 Notifications on start, Needs action, red dots, push (P09)
+- [ ] 16.10 Team, invites, days off, schedule, activity log (P06, P10)
+- [ ] 16.11 Reviews and replies, reports, admin fee statements (P11, P12)
+- [ ] 16.12 Category wording (job / session / event) across the app
+
+**Done when:** an Owner, an Admin and an Operator can each do their part of a standard and a quote booking on Android.
+
+## Phase 17: Sernus admin web (S01)
+
+- [ ] 17.1 Log in, audit log view
+- [ ] 17.2 Provider review queue, approve, ask for changes, reject, suspend
+- [ ] 17.3 Reports and disputes
+- [ ] 17.4 Admin fee statements
+- [ ] 17.5 Accounts, review flags, categories and areas, overview
+
+## Phase 18: Customer web and provider web
+
+- [ ] 18.1 Customer web: SEO provider and category pages (server components, cached), PWA, the flows from Phase 15
+- [ ] 18.2 Provider web `/provider`: left rail with Team and Settings, the flows from Phase 16
+- [ ] 18.3 Playwright key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign
+
+---
+
+## Phase 19: Launch readiness
+
+- [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
+- [ ] Tax treatment of the admin fee ⚠
+- [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore
+- [ ] Grafana dashboards (JSON in `infra/grafana/dashboards/`), the 15 email alerts, uptime checks
+- [ ] Tracing (CLAUDE.md pre-launch checklist)
+- [ ] Mobile performance pass (CLAUDE.md pre-launch checklist)
+- [ ] Maestro flows for both apps
+- [ ] EAS build profiles, Play internal testing for both apps, store listings
+- [ ] Terms of use and privacy policy content
+- [ ] Indonesian trademark filing for Sernus (classes 9, 35, 37, 42)
+- [ ] Onboard the first Bekasi providers

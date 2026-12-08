@@ -1,14 +1,17 @@
 # CLAUDE.md — Sernus
 
-Sernus (Service Nusantara) is a services marketplace for Indonesia. Customers book a date and time slot with a provider business. The provider's dispatch staff confirm the booking and assign a technician. The technician shares live location on the way, does the job, and the provider issues a final invoice. The customer pays the provider directly by bank transfer or QRIS. Solo project by Zahid.
+Sernus (Service Nusantara) is a services marketplace for Indonesia, launching in **Bekasi**. Customers book a provider business in one of two ways: a **Standard Service** (Book Now, straight into an hourly slot) or a **Service by Quote** (Request a Quote, price and terms agreed first, optional 10–50% deposit, can span several days). Provider staff are operators (technicians), admins (dispatchers) or owners (both); the Owner signs up and others join by invite. Sernus approves every provider before it goes live. An admin confirms the booking and assigns an operator (or a person in charge, PIC, for quote jobs), who shares live location on the way (Standard only), does the job and uploads evidence; the provider issues the final invoice. The customer pays the provider directly by bank transfer, QRIS or cash, and both sides confirm. Sernus earns a flat Rp 5.000 admin fee per booking (waived at launch), billed to providers monthly. There are two apps, customer and provider, each on mobile (separate Expo apps) and web (Next.js), plus a Sernus admin on desktop web. Solo project by Zahid.
 
 ## Read these first
 
 | File | What it holds |
 | --- | --- |
 | `docs/architecture.md` | System design: apps, NestJS modules, data model, booking state machine, jobs, real-time, tracking, payments, auth, deployment |
-| `docs/product.md` | Business context, product rules (booking lifecycle, 2h/24h rules, invoices, reviews), screens, UI and brand |
+| `docs/product.md` | Business, roles and permissions, accounts, onboarding and go-live, category rules (work word per category), team and scheduling, booking and quote flows and rules, payments and cash, admin fee, chat, notifications, reviews, reports, Sernus admin |
+| `docs/use-cases.md` | Every designed flow as positive, negative and edge cases with IDs (use as acceptance tests), plus the gaps not designed yet |
+| `docs/design.md` | Figma pages (C/P/S), frame naming, status names, components, notification icons, brand and colours |
 | `docs/decisions.md` | Decision log, open decisions, and known mismatches to resolve |
+| `docs/roadmap.md` | Build order as one checklist (API first, clients later): work top to bottom, one feature at a time, tick boxes as work lands |
 | `README.md` | Setup, first run, scripts |
 
 If the code disagrees with these docs, ask before changing either. Product rules in `docs/product.md` are decisions the owner made. Don't change them without asking.
@@ -17,12 +20,15 @@ If the code disagrees with these docs, ask before changing either. Product rules
 
 ```
 apps/api       NestJS 12 modular monolith (ESM). main.ts = HTTP + WebSocket, worker.ts = BullMQ worker
-apps/web       Next.js 16 App Router: (customer) pages, /provider dispatch dashboard, /admin
-apps/mobile    Expo SDK 58 technician app (expo-router), Android first
+apps/web       Next.js 16 App Router: (customer) pages, /provider provider web, /admin
+apps/mobile-customer   Expo SDK 58 customer app "Sernus" (id.sernus.app, expo-router), Android first
+apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.provider) for operators, admins, owners, Android first
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
 packages/api-client  openapi-fetch client generated from the API's /docs-json
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
+(planned) packages/i18n   Shared translation files and key types for every app
 packages/tsconfig    Shared tsconfig for packages
+brand/               Logo mark SVG + brand/_source/generate-app-icons.py (regenerates both mobile apps' icons and splash)
 ```
 
 ## Commands
@@ -37,7 +43,7 @@ pnpm --filter @sernus/api test:e2e         # needs infra:up and apps/api/.env
 pnpm --filter @sernus/api dev:worker       # run the worker
 pnpm db:migrate              # prisma migrate dev (apps/api)
 pnpm --filter @sernus/api-client generate  # regenerate the API client from a running API
-cd apps/mobile && npx expo install <pkg>   # always use this for mobile deps (SDK-matched versions)
+cd apps/mobile-customer && npx expo install <pkg>   # always use this for mobile deps (SDK-matched versions); same in apps/mobile-provider. Dev deps: add `-- -D` (pnpm rejects `--dev`)
 ```
 
 ## Conventions
@@ -58,29 +64,62 @@ cd apps/mobile && npx expo install <pkg>   # always use this for mobile deps (SD
 - The API is ESM only. Relative imports end in `.js`. Use `import.meta.dirname`, not `__dirname`. Tests use Vitest (`vi.fn()`).
 - Validate requests and socket payloads with the Zod schemas from `@sernus/contracts`. Add new shared shapes there first.
 - Store money as integer Rupiah, never floats. Format it with `formatRupiah` from `@sernus/ui-tokens`.
-- Brand teal is `#0E7C7B`. Take colors from `@sernus/ui-tokens` (web: the Tailwind theme in `globals.css`), never hard-coded hex values.
+- Brand colour is Very Peri `#6667AA` with Eggshell Blue `#9CC9C6` (teal `#0E7C7B` retired Dec 2026). Take colors from `@sernus/ui-tokens` (`colors.brand.primary`, `primaryDark`, `primaryLight`, `eggshell`, `eggshellDeep`) (web: the Tailwind theme in `globals.css`), never hard-coded hex values.
 - Store timestamps in UTC and convert in the clients (Indonesia spans three time zones).
 - Ids are UUIDv7 (`uuid` v7). Bookings also get a human-friendly `reference_no` in the format `SRN-YYMM-NNNN` (e.g. `SRN-2611-4821`; `BookingReference` in contracts).
 - Every provider-scoped query filters by `org_id` from the member's auth context, never from the request body.
 - Prisma 7 uses the `prisma-client` generator with `@prisma/adapter-pg`. The generated client lives in `apps/api/src/generated/prisma` and is gitignored. Version-guarded updates and PostGIS queries use `$executeRaw` and `$queryRaw`.
 - TypeScript is pinned to `~6.0.3` because the NestJS tooling doesn't support TS 7 yet.
-- User-facing copy is Indonesian (Bahasa Indonesia) by default. Code, comments and docs are in English.
+- User-facing copy is English for now (Bahasa Indonesia later). Code, comments and docs are in English.
+- Never hard-code user-facing text, in any app (customer, provider, admin; web and mobile). Use translation keys from `packages/i18n`: `next-intl` on web, `i18next` + `expo-localization` on mobile. Only `en` ships at launch; adding `id` later must need no code changes.
+- Server-sent text (push, OTP email, system messages) is rendered in the recipient's saved `users.locale`. Format money and dates with `Intl` and the active locale.
+- Provider-written content (service names, quotes, invoices) and chat are not translated.
+- Provider roles are `owner`, `admin`, `operator` (not dispatcher or technician). A service's `service_type` is `standard` or `quote`.
+- The work is always `job` in code, whatever the category. The word users see (job, session, event) and the doer's title (technician, therapist, person in charge) come from the provider's category (Business & Workflow → Category rules).
+- Booking status names in code match Figma exactly (`pending` … `finished` … `cancelled`); "Payment due" is only a display label for `finished`.
+- Accounts: phone + password log in; WhatsApp code (SMS fallback) only at sign-up and phone change; email links for confirmation and password reset. Customer and staff accounts are separate.
+- Money rules: the Rp 5.000 admin fee and its launch waiver are snapshotted per booking; booking form, summary and confirmation never show the fee line. Cash is standard bookings only and confirmed by the customer, then the operator who did the job.
+- A customer has at most one ongoing service per provider; chat is one thread per customer and provider.
 
-## Current state (as of 2026-11-17)
+**Testing**
+- TDD: failing test first. Vitest for the API, web and packages; Jest + `jest-expo` + React Native Testing Library in the two Expo apps (only there).
+- E2E: Supertest for the API, Playwright for the web, Maestro for mobile. Mock the API in client tests with MSW handlers typed from `@sernus/contracts`.
+- Tests sit next to the file they test (`*.test.ts(x)`); API e2e specs stay in `apps/api/test/`. Build test data with builders, not copied fixtures.
+- Full detail: `docs/architecture.md` → Testing.
 
-- The scaffold is in place: all 12 API modules exist as empty layer folders, plus config validation, Prisma (no models yet), BullMQ queues, the Socket.IO Redis adapter, `/health` and Swagger at `/docs`.
-- The web app has placeholder pages for the customer tabs, `/provider` and `/admin`. The mobile app has sign-in, Jobs, job detail and Profile placeholders, plus the `TechnicianTracker` interface.
-- Nothing is implemented in any domain module yet. A sensible first slice is Identity (email OTP), then Providers and Catalog, then Booking with its state machine.
-- Not installed yet: a maps provider, a transactional email service, Sentry, masked calls, a payment gateway. See `docs/decisions.md`.
+**Logging**
+- Log with the Nest logger backed by `nestjs-pino`: JSON, one line per event, with an `event` name (e.g. `booking.confirmed`) and ids only. Never log phone numbers, emails, names, addresses, passwords, codes, tokens, bank/QRIS/KTP data, chat text or location points.
+- Never use booking, user or org ids as metric labels. Field list, levels and tools: `docs/architecture.md` → Logging and monitoring.
+
+## Pre-launch checklist
+
+Raise these with the owner when preparing a release candidate, a store submission or the production launch, and tick them off here once done.
+
+- [ ] **Add tracing to the API, worker and web** (decided 2026-12-08 to defer it to the end of development): OpenTelemetry SDK with auto-instrumentation, trace context copied into BullMQ jobs and outbox events, export to Grafana Tempo, switch Sentry to `enableOpenTelemetrySetup: false`, fill `traceId`/`spanId` in logs. Details: `docs/architecture.md` → Logging and monitoring.
+- [ ] **Mobile performance pass** (both apps): install Callstack's `react-native-best-practices` skill (`/plugin marketplace add callstackincubator/agent-skills`, then `/plugin install react-native-best-practices@callstack-agent-skills`), profile on the cheapest Android phone you target, and check startup time, list scrolling FPS, bundle and app size, R8 and 16 KB page-size alignment.
+
+## Current state (as of 2026-11-30)
+
+- Code is still the 2026-11-17 scaffold: all 12 API modules exist as empty layer folders, plus config validation, Prisma (no models yet), BullMQ queues, the Socket.IO Redis adapter, `/health` and Swagger at `/docs`.
+- The web app has placeholder pages for the customer tabs, `/provider` and `/admin`. `apps/mobile-provider` has sign-in, Jobs, job detail and Profile placeholders, plus the `TechnicianTracker` interface. `apps/mobile-customer` (added 2026-12-08) has sign-in and Home, Providers, Bookings, Chat tab placeholders.
+- Nothing is implemented in any domain module yet. What to build next is the first unticked item in `docs/roadmap.md` (starts with Phase 0: contracts, API plumbing, outbox, CI; then Identity).
+- The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
+- Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
+- Not installed yet: the rest of the test tooling (Vitest + React Testing Library + Playwright for web, Vitest for packages, Maestro for mobile; decided, see architecture.md → Testing), i18n packages, a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)
 
 - `new-module-slice`: build one use case through all four layers of an API module, test first, with outbox wiring.
 - `state-transition`: add or change a booking status transition (contracts, guards, version lock, history, outbox, BullMQ timers).
 - `figma-screen`: implement a Figma screen in web or mobile using Sernus tokens, copy and contracts.
+- `sernus-mobile`: conventions for both Expo apps (structure, Expo Router, TanStack Query, styling, TDD). Use together with the official Expo skills.
 
 ## Design sources
 
 - Architecture doc (source of `docs/architecture.md`): https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq
+- Business and workflow doc (roles, flows, rules): https://claude.ai/artifact/UPcxcpVgR65Yg9vnpxTv2N
+- Figma organisation guide (pages, frame naming, components): https://claude.ai/artifact/TNL88J6HvQdegsPrTGVRbe
 - Figma UI mockups: https://www.figma.com/design/BvlJckdXtEHu1h1Oeg6QQi
 - Brand canvas (logo, palette, app icon): https://claude.ai/artifact/2ZQdN8V8H8D64nYLQtnTL5
+
+Keep the docs in sync: record every new decision in `docs/decisions.md` and the doc it affects, then apply the same change to the matching online doc above (Business & Workflow, Architecture, Figma guide). Say which online docs you changed.

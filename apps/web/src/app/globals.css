@@ -4,10 +4,11 @@
 @theme {
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-teal: #0e7c7b;
-  --color-brand-teal-dark: #0a5f5e;
-  --color-brand-teal-light: #e6f3f2;
-  --color-brand-leaf: #7bc74d;
+  --color-brand-primary: #6667aa;
+  --color-brand-primary-dark: #4f5090;
+  --color-brand-primary-light: #e4f1f0;
+  --color-brand-eggshell: #9cc9c6;
+  --color-brand-eggshell-deep: #5e9e9a;
 
   --color-neutral-0: #ffffff;
   --color-neutral-50: #f7f9f9;
@@ -21,6 +22,36 @@
   --color-warning: #e8a317;
   --color-danger: #d64545;
   --color-info: #2f80ed;
+
+  /* Booking status pills (ui-tokens colors.bookingStatus, countdown, infoNote, ownerTag) */
+  --color-status-quote-requested: #7a4b00;
+  --color-status-quote-requested-bg: #fff0d6;
+  --color-status-quote-sent: #7a4b00;
+  --color-status-quote-sent-bg: #fff0d6;
+  --color-status-deposit-due: #a33f00;
+  --color-status-deposit-due-bg: #ffe6d1;
+  --color-status-pending: #3b4650;
+  --color-status-pending-bg: #e8ebed;
+  --color-status-booked: #0a6083;
+  --color-status-booked-bg: #ddf1fa;
+  --color-status-on-the-way: #8e2b9e;
+  --color-status-on-the-way-bg: #f7e6fa;
+  --color-status-on-progress: #8e2b9e;
+  --color-status-on-progress-bg: #f7e6fa;
+  --color-status-finished: #a33f00;
+  --color-status-finished-bg: #ffe6d1;
+  --color-status-completed: #1e7b45;
+  --color-status-completed-bg: #ddf3e4;
+  --color-status-cancelled: #b3261e;
+  --color-status-cancelled-bg: #fbe3e3;
+  --color-status-expired: #3b4650;
+  --color-status-expired-bg: #e8ebed;
+  --color-countdown: #7a4b00;
+  --color-countdown-bg: #fff0d6;
+  --color-info-note: #0a6083;
+  --color-info-note-bg: #ddf1fa;
+  --color-owner-tag: #8e2b9e;
+  --color-owner-tag-bg: #f7e6fa;
 
   --radius-sm: 6px;
   --radius-md: 10px;

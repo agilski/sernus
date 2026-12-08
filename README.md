@@ -1,8 +1,8 @@
 # Sernus
 
-Service Nusantara: a services marketplace where customers book time slots with provider businesses, dispatch staff assign technicians, and technicians share live location on the way to the job.
+Service Nusantara: a services marketplace where customers book time slots (or request quotes) with provider businesses, provider admins assign operators, and operators share live location on the way to the job.
 
-Architecture: [Sernus Architecture Overview](https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq). Full project context lives in [`docs/`](docs/): [architecture](docs/architecture.md), [product rules, screens and brand](docs/product.md), and [decisions](docs/decisions.md). Claude Code reads [`CLAUDE.md`](CLAUDE.md).
+Architecture: [Sernus Architecture Overview](https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq). Full project context lives in [`docs/`](docs/): [architecture](docs/architecture.md), [product rules](docs/product.md), [design and brand](docs/design.md), and [decisions](docs/decisions.md). Claude Code reads [`CLAUDE.md`](CLAUDE.md).
 
 ## Monorepo layout
 
@@ -12,11 +12,13 @@ pnpm workspaces + Turborepo, TypeScript everywhere.
 | --- | --- | --- |
 | `apps/api` | Modular monolith: HTTP + WebSocket (`src/main.ts`) and BullMQ worker (`src/worker.ts`) | NestJS 12 (ESM), Prisma 7 + `@prisma/adapter-pg`, BullMQ, Socket.IO + Redis adapter |
 | `apps/web` | Customer web `(customer)`, dispatch dashboard `/provider`, platform admin `/admin` | Next.js 16 App Router, Tailwind 4, TanStack Query |
-| `apps/mobile` | Technician app, Android first | Expo SDK 58, expo-router, expo-location, expo-notifications |
+| `apps/mobile-customer` | Customer app "Sernus" (`id.sernus.app`), Android first | Expo SDK 58, expo-router, TanStack Query, expo-notifications |
+| `apps/mobile-provider` | Provider app "Sernus Provider" (`id.sernus.provider`) for operators, admins and owners, Android first | Expo SDK 58, expo-router, expo-location, expo-notifications |
 | `packages/contracts` | Zod schemas and shared types: booking states and transitions, requests, socket events | Zod 4 |
 | `packages/api-client` | Typed client generated from the API's OpenAPI spec | openapi-fetch + openapi-typescript |
 | `packages/ui-tokens` | Brand colors, Figtree type scale, spacing, `formatRupiah` | — |
 | `packages/tsconfig` | Shared TypeScript config for the packages | — |
+| `brand/` | Logo mark SVG and `_source/generate-app-icons.py`, which regenerates both mobile apps' icons and splash | rsvg-convert + Pillow |
 
 ### API modules
 
@@ -33,8 +35,9 @@ Each module owns its own Postgres schema (`booking.*`, `billing.*`, …), which 
 
 ## Prerequisites
 
-- Node.js 24 (`nvm use`); firebase-admin needs ≥ 24.12
-- pnpm 12 via Corepack: `corepack enable`
+- Node.js 24, at least 24.12 (`nvm use`; firebase-admin needs ≥ 24.12)
+- pnpm 12 via Corepack: `corepack enable`. Remove any standalone pnpm install so it can't shadow Corepack's.
+- Installs are strict: `pnpm install` refuses to run on another Node major or on pnpm < 12 (`engines` in `package.json`, `engineStrict` in `pnpm-workspace.yaml` and `.npmrc`).
 - Docker, for local Postgres (PostGIS) and Redis
 
 ## First run
@@ -46,7 +49,8 @@ pnpm infra:up                # Postgres on 5432, Redis on 6379
 
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
-cp apps/mobile/.env.example apps/mobile/.env
+cp apps/mobile-customer/.env.example apps/mobile-customer/.env
+cp apps/mobile-provider/.env.example apps/mobile-provider/.env
 
 pnpm build --filter "./packages/*"
 pnpm dev                     # api :3000, web :3001, Expo dev server
@@ -56,7 +60,7 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 - Health check: http://localhost:3000/health
 - Worker: `pnpm --filter @sernus/api dev:worker`
 - Regenerate the API client after adding endpoints: `pnpm --filter @sernus/api-client generate`
-- Add a mobile package: run `npx expo install <pkg>` inside `apps/mobile`, so you get SDK-compatible versions
+- Add a mobile package: run `npx expo install <pkg>` inside the app's folder (`apps/mobile-customer` or `apps/mobile-provider`), so you get SDK-compatible versions
 
 ## Scripts
 
@@ -75,7 +79,7 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 ## Not installed yet (open decisions in the architecture doc)
 
 - Maps provider for geocoding and the tracking map
-- Transactional email service for email OTP
-- Sentry (web, API, worker, mobile)
+- WhatsApp/SMS provider for verification codes, and a transactional email service for confirmation links, password resets and receipts
+- Logging and monitoring: OpenTelemetry, `nestjs-pino`, Grafana Cloud and Sentry (decided 2026-12-08, see `docs/architecture.md`)
 - Masked-number provider for calls
 - Payment gateway (Midtrans/Xendit), once payments move off manual transfer

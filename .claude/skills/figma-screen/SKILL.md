@@ -1,6 +1,6 @@
 ---
 name: figma-screen
-description: Build a Sernus screen or component from the Figma file (BvlJckdXtEHu1h1Oeg6QQi) in apps/web (Next.js + Tailwind) or apps/mobile (Expo technician app), applying Sernus rules — tokens from @sernus/ui-tokens instead of hex values, Figtree, formatRupiah instead of $ amounts, SRN- booking references instead of BK-, Bahasa Indonesia copy, and data shapes from @sernus/contracts. Use when the user shares a Sernus Figma link or asks to implement a screen such as My Bookings, booking detail, booking form, home, providers or payment.
+description: Build a Sernus screen or component from the Figma file (BvlJckdXtEHu1h1Oeg6QQi) in apps/web (Next.js + Tailwind) or apps/mobile-customer / apps/mobile-provider (Expo customer and provider apps), applying Sernus rules — tokens from @sernus/ui-tokens instead of hex values, Figtree, formatRupiah instead of $ amounts, SRN- booking references instead of BK-, Bahasa Indonesia copy, and data shapes from @sernus/contracts. Use when the user shares a Sernus Figma link or asks to implement a screen such as My Bookings, booking detail, booking form, home, providers or payment.
 ---
 
 # Figma screen → Sernus code
@@ -11,7 +11,8 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 
 - **Customer screens** (both the "mobile" and "desktop" frames in Figma) → `apps/web`, the responsive Next.js app under `src/app/(customer)/`. Mobile frames are the small-screen layout of the same pages; desktop frames are the `md:`/`lg:` layout. Build one responsive page, not two.
 - **Dispatch dashboard** → `apps/web/src/app/provider/`. **Admin** → `apps/web/src/app/admin/`. Neither is designed yet — ask before inventing UI.
-- **Technician app** → `apps/mobile` (Expo, `src/app/` with expo-router). Not designed yet — ask before inventing UI.
+- **Customer mobile app** → `apps/mobile-customer` (Expo, `src/app/` with expo-router).
+- **Provider mobile app** → `apps/mobile-provider` (Expo, `src/app/` with expo-router).
 
 ## 1. Get the design
 
@@ -29,15 +30,15 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 | Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile). Use `typeScale` / `fontWeight` from ui-tokens. |
 | `$120` or any USD amount | Integer Rupiah formatted with `formatRupiah` from `@sernus/ui-tokens` (e.g. `Rp150.000`). |
 | `BK-xxxxx` reference | `SRN-YYMM-NNNN` (`referenceNo` field; `BookingReference` in contracts). |
-| English UI text | Bahasa Indonesia copy. Keep text in one place per feature (e.g. a `copy.ts` next to the page) so it can be reviewed. If unsure of a translation, propose it and list it for the user. |
+| English UI text | Translation keys, never hard-coded text. Sernus will be bilingual (English and Bahasa Indonesia, with a language switch in Profile); English ships first. Add the Figma text as the `en` entry in `packages/i18n` (`next-intl` on web, `i18next` + `expo-localization` on mobile), grouped by feature. Add the `id` entry for the same key when you can; if unsure of a translation, propose it and list it for the user, and leave `id` to fall back to `en` until then. (`packages/i18n` is planned: if it doesn't exist yet, say so before creating it.) |
 | Hard-coded sample data | Typed props from `@sernus/contracts` (`BookingSummary`, `BookingStatus`, `BookingTab`, …). If a field the design needs isn't in contracts, add it there first and say so. |
-| Local times | Values arrive in UTC; format in the user's time zone with `Intl.DateTimeFormat('id-ID', …)`. |
+| Local times | Values arrive in UTC; format in the user's time zone with `Intl.DateTimeFormat` and the active locale (`en` or `id-ID`), not a hard-coded locale. |
 | Spacing/radius values | `spacing` / `radius` scale from ui-tokens (Tailwind defaults on web match a 4px grid). |
 
 ## 3. Components first
 
 The Figma "Components" page defines: Status badge, Status banner, Progress bar, Timeline step, Progress card, Booking card. Build/reuse these as components before assembling screens:
-- Web: `apps/web/src/components/<name>.tsx` (create the folder if needed). Mobile: `apps/mobile/src/components/`.
+- Web: `apps/web/src/components/<name>.tsx` (create the folder if needed). Mobile: `apps/mobile-customer/src/components/` or `apps/mobile-provider/src/components/`.
 - Drive variants from `BookingStatus`, not from free-form strings. Keep the status → label/tone/hint mapping in one module.
 - Check for an existing component before creating one.
 
@@ -54,11 +55,11 @@ The Figma "Components" page defines: Status badge, Status banner, Progress bar, 
 
 - Web: server components for public pages; logged-in data via `@tanstack/react-query` and the client in `apps/web/src/lib/api.ts` (`@sernus/api-client`). Real-time updates via `socket.io-client`, rooms/events from `@sernus/contracts` `socket-events`.
 - If the API endpoint doesn't exist yet, build the screen against a typed fixture that satisfies the contracts schema (`Schema.parse(fixture)`), clearly marked `// TODO: replace with API`, and say so.
-- Mobile deps: always `cd apps/mobile && npx expo install <pkg>`.
+- Mobile deps: always run `npx expo install <pkg>` inside the app's folder (`apps/mobile-customer` or `apps/mobile-provider`).
 
 ## 6. Verify
 
-1. `pnpm build --filter "./packages/*"` if tokens/contracts changed, then `pnpm --filter @sernus/web typecheck` and `lint` (or `@sernus/mobile`).
+1. `pnpm build --filter "./packages/*"` if tokens/contracts changed, then `pnpm --filter @sernus/web typecheck` and `lint` (or `@sernus/mobile-customer` / `@sernus/mobile-provider`).
 2. Run the app (use the `run` skill) and compare against the Figma screenshots at a phone width (~390px) and desktop width for each state built. List visible differences you kept on purpose (docs override, token gaps) vs. ones still to fix.
 
 ## Checklist

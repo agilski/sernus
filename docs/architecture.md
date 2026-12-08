@@ -1,16 +1,16 @@
 # Sernus architecture
 
-Source: [Sernus Architecture Overview](https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq) (snapshot 2026-11-17). ORM decision updated to Prisma.
+Source: [Sernus Architecture Overview](https://claude.ai/artifact/QDjrLmw4n9PLtNs3K1E9Yq) (synced 2026-11-30). Product rules behind these designs are in `docs/product.md`.
 
 ## Summary
 
-Sernus runs as one NestJS modular monolith on Railway, backed by PostgreSQL and Redis. It serves three clients: a Next.js customer web app, a Next.js dispatch dashboard for provider staff, and a React Native (Expo) technician app. Everything is TypeScript, so types and validation are shared through `packages/contracts`.
+Sernus runs as one NestJS modular monolith on Railway, backed by PostgreSQL and Redis. It serves two apps, each on mobile (React Native + Expo) and web (Next.js): a customer app, and a provider app for operators, admins and owners. A platform admin area runs on web. Everything is TypeScript, so types and validation are shared through `packages/contracts`.
 
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Customer web | Next.js (App Router) | Server rendering for SEO on provider profiles and category pages |
-| Dispatch dashboard and admin | Next.js, same app as customer web at first (`/provider`, `/admin`) | Desktop-heavy work; one deploy while the team is one person |
-| Technician app | React Native + Expo, Android first | Push, camera, and location while on the way |
+| Provider web and admin | Next.js, same app as customer web at first (`/provider`, `/admin`) | One deploy while the team is one person |
+| Mobile apps | Two React Native + Expo apps (customer, provider), Android first | Push and camera in both; location tracking only in the provider app |
 | Backend | NestJS modular monolith | One deployable with clear module boundaries; split later only if needed |
 | ORM | Prisma 7 + `@prisma/adapter-pg` | Chosen for its migration workflow and tooling (see decisions) |
 | Database | PostgreSQL | Source of truth; PostGIS when distance search is needed |
@@ -27,18 +27,19 @@ Guiding principles:
 
 ## System context
 
-All three apps reach one API over HTTPS and WebSocket. Timed work such as the 24h auto-cancel and push delivery runs in a separate worker built from the same codebase (`apps/api/src/worker.ts`). Supporting services: Postgres, Redis, Railway Buckets, FCM, and later a maps provider, an email/OTP provider and a payment gateway.
+Every client, mobile and web, reaches one API over HTTPS and WebSocket. Timed work such as the 24h auto-cancel and push delivery runs in a separate worker built from the same codebase (`apps/api/src/worker.ts`). Supporting services: Postgres, Redis, Railway Buckets, FCM, and later a maps provider, an email/OTP provider and a payment gateway.
 
 ## Client applications
 
+Decision (2026-11-21): two separate mobile apps rather than one app that switches by role. Only the provider app carries location tracking and its permissions, each app stays smaller, and each ships on its own release schedule.
+
 | App | Users | Stack | Main jobs |
 | --- | --- | --- | --- |
-| Customer web | Customers | Next.js, installable as a PWA | Browse providers, book a slot, chat, pay, review |
-| Dispatch dashboard | Provider owners, dispatch staff | Next.js route group `/provider` | Confirm Pending bookings, assign technicians, chat, edit and issue invoices, record payments |
-| Technician app | Technicians, mostly Android | React Native + Expo | Assigned jobs, status updates, chat, photos, live location |
-| Platform admin | Zahid | Next.js route group `/admin` | Onboard providers, manage categories, support, audit trail |
+| Customer app | Customers | Mobile: React Native + Expo (`apps/mobile-customer`, app "Sernus", `id.sernus.app`). Web: Next.js, installable as a PWA | Browse providers, Book Now or Request a Quote, chat, pay, review |
+| Provider app | Operators, admins, owners; the Owner signs up and creates the business, others join by invite with a role | Mobile: React Native + Expo (`apps/mobile-provider`, app "Sernus Provider", `id.sernus.provider`), Android first. Web: Next.js route group `/provider` | Admins confirm bookings, send quotes, assign operators, edit and issue invoices, record payments and refunds. Operators see assigned jobs, update status, upload photos, share live location. Owners do both. Everyone chats. |
+| Sernus admin | Zahid (one Super admin) | Next.js route group `/admin`, desktop only | Approve and suspend providers, reports and disputes, review flags, admin fee statements, account support, categories and areas, admin log |
 
-The customer web app calls the API from server components for public pages (cached, SEO-friendly) and from the browser for logged-in actions. Split the dispatch dashboard into its own Next.js app only if its bundle or release cadence starts to diverge.
+The customer web app calls the API from server components for public pages (cached, SEO-friendly) and from the browser for logged-in actions. Split the provider web into its own Next.js app only if its bundle or release cadence starts to diverge. The two mobile apps share `packages/contracts`, `packages/api-client`, `packages/ui-tokens` and a suggested `packages/mobile-ui`, but each has its own Expo config, EAS build profile, store listing and push credentials. Pin React Native and Expo versions once with a pnpm catalog so both apps move together.
 
 ## Backend modules
 
@@ -46,23 +47,24 @@ Each bounded context owns its tables (in its own Postgres schema), exposes a sma
 
 | Module | Owns | Publishes |
 | --- | --- | --- |
-| Identity | Users, sessions, OTP login, `user_identities`, push tokens | `UserRegistered` |
-| Providers | Provider organizations, members and roles, service areas, bank and QRIS details | `ProviderApproved`, `MemberAdded` |
-| Catalog | Categories (AC, Architect, CCTV, Promotion), service listings, price ranges | `ListingChanged` |
-| Scheduling | Working hours, slot capacity, temporary slot holds | `SlotHeld`, `SlotReleased` |
-| Booking | Booking aggregate, reference number, state machine, reschedule and cancel rules | `BookingCreated`, `BookingStatusChanged` |
-| Dispatch | Technician assignment and reassignment | `TechnicianAssigned` |
-| Messaging | One conversation per booking, messages, attachments, read state | `MessageSent` |
+| Identity | Users, password hashes, sessions, phone verification codes (WhatsApp with SMS fallback), email confirmation and reset links, lockouts, push tokens, saved addresses, saved providers, `locale` | `UserRegistered`, `PhoneVerified` |
+| Providers | Provider organizations and their review status (submit, approve, ask for changes, reject, suspend), Owner KTP, members and roles, invites, days off and requests, activity log, service areas, payment methods (main and backup accounts, QRIS), working hours and closed dates | `ProviderSubmitted`, `ProviderApproved`, `ProviderSuspended`, `MemberJoined`, `MemberRemoved` |
+| Catalog | Categories and areas (kept by Sernus; category suggestions), service listings with `service_type`, prices, pause/delete | `ListingChanged` |
+| Scheduling | Hourly slots, working hours and closed dates applied to availability, member availability (overlap, 1h travel gap, all-day jobs, leave), temporary slot holds | `SlotHeld`, `SlotReleased` |
+| Booking | Booking aggregate (standard and quote), reference number, state machine, reschedule requests, cancel and decline reasons, briefs, quotes and terms, one-ongoing-service rule | `BookingCreated`, `BookingStatusChanged`, `RescheduleRequested`, `QuoteSent` |
+| Dispatch | Operator assignment and reassignment, person in charge for quote events | `OperatorAssigned`, `PicAssigned` |
+| Messaging | One thread per customer and provider org, members (customer, admins, owner, assigned operator with join/leave), messages, photos, booking cards and status lines | `MessageSent` |
 | Tracking | Location sessions and points during On the way | `TrackingStarted`, `LocationUpdated` |
-| Billing | Final invoices, line items, payment records, proof of transfer, commission ledger and monthly statements | `InvoiceIssued`, `PaymentRecorded` |
-| Reviews | Star rating and optional comment, unlocked after payment | `ReviewPosted` |
-| Notifications | In-app notification list, push delivery, channel preferences | none (listens only) |
+| Billing | Final invoices and revisions, deposits and balances, payments (transfer, QRIS, cash) with two-sided confirmation, refunds with proof, admin fee entries and monthly statements | `InvoiceIssued`, `PaymentConfirmed`, `RefundRecorded`, `StatementIssued` |
+| Reviews | Star rating and optional comment (after payment), one provider reply, flags and Sernus decisions | `ReviewPosted`, `ReviewFlagged` |
+| Notifications | Customer flat list; provider Needs action (open until resolved) and Updates; push delivery; channel preferences; menu dots | none (listens only) |
+| Support | Reports and disputes (reference, status, Sernus replies, requested refunds, Sernus-paid refunds), cash-not-received cases, warnings, Sernus admin accounts and the admin audit log | `ReportOpened`, `ReportResolved` |
 | Media | Uploads through presigned URLs, image processing | `MediaUploaded` |
 
 How modules interact:
 - **In-process events** (`@nestjs/event-emitter`) for reactions that can be rebuilt, like refreshing a cache.
 - **Transactional outbox** for events that must not be lost. Write the event row in the same transaction as the state change, and the worker publishes it to BullMQ. Booking status changes and payments go through the outbox.
-- **No cross-module table access.** It's enforced with a Postgres schema per module (`booking.*`, `billing.*`) and a lint rule on imports. The Prisma schema already declares the schemas: identity, providers, catalog, scheduling, booking, dispatch, messaging, tracking, billing, reviews, notifications, media, platform (outbox).
+- **No cross-module table access.** It's enforced with a Postgres schema per module (`booking.*`, `billing.*`) and a lint rule on imports. The Prisma schema already declares the schemas: identity, providers, catalog, scheduling, booking, dispatch, messaging, tracking, billing, reviews, notifications, media, platform (outbox). Add a `support` schema with the Support module.
 - **Clean Architecture inside each module.** Domain entities and the state machine stay free of NestJS and Prisma. Application services are the use cases. Infrastructure holds the Prisma repositories, which map Prisma types to domain entities.
 
 ## Core data model
@@ -71,20 +73,35 @@ The booking sits at the center. It links a customer, a provider organization, an
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
-| `users` | id, phone, name, email | One person can be a customer and a provider member |
-| `user_identities` | user_id, kind (email/phone), value | So email and phone point to one account |
-| `provider_orgs` | id, name, status, bank details, QRIS image | Status gates visibility: draft, approved, suspended |
-| `provider_members` | org_id, user_id, role | Roles: owner, dispatcher, technician |
-| `service_listings` | org_id, category_id, title, price_from, price_to | Prices in integer Rupiah |
-| `bookings` | id, reference_no, customer_id, org_id, listing_id, scheduled_at, status, version, commission_rate | `version` for optimistic locking; commission rate snapshotted at creation |
+| `users` | id, kind (customer/staff), phone, phone_verified_at, name, email, email_confirmed_at, password_hash, locale | Customer and staff accounts are separate, so one phone can have both. Log in is phone + password |
+| `verification_codes` | user_id, channel (whatsapp/sms), purpose (sign_up/change_phone), code_hash, expires_at, attempts | 10-minute codes; 5 wrong tries → 15-minute lockout |
+| `addresses` / `saved_providers` | user_id, label, address, lat, lng, is_default; user_id, org_id | One default address per customer |
+| `provider_orgs` | id, name, category_id, status, review_note, submitted_at, approved_at, suspended_reason | Status: `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`. Only `live` is visible to customers (including direct links) |
+| `owner_ids` | org_id, ktp_media_id, deleted_at | KTP seen only by Sernus; deleted 30 days after approval |
+| `payment_methods` | org_id, kind (bank/qris), bank, account_name, account_no, qris_media_id, is_main | One main bank account; the last method can't be removed |
+| `working_hours` / `closed_dates` | org_id, weekday, opens, closes; org_id, date, reason | Default Mon–Sat 08:00–17:00 |
+| `provider_members` | org_id, user_id, role, status, joined_at, removed_at | Roles: owner, admin, operator. Status: active, on_leave. One team per staff account |
+| `invites` | org_id, role, code, token, created_by, expires_at, used_at, revoked_at | Single-use link or 6-character code, 7 days |
+| `days_off` | member_id, date, status (requested/approved/declined), decided_by | Whole days, only days with no jobs |
+| `member_activity` | member_id, type, payload, at | Job and account events |
+| `service_listings` | org_id, category_id, title, service_type, price_from, price_to, status (active/paused), deleted_at | `service_type`: `standard` or `quote`. Prices in integer Rupiah; a price change applies to new bookings only |
+| `bookings` | id, reference_no, type, customer_id, org_id, listing_id, scheduled_at, price_snapshot, status, version, admin_fee, admin_fee_waived | `version` for optimistic locking; admin fee (Rp 5.000) and waiver snapshotted at creation. A partial unique index enforces one ongoing booking per customer and provider |
+| `reschedule_requests` | booking_id, requested_at_time, status (pending/accepted/declined/expired), decided_by, expires_at | The booking keeps its time until accepted; 24h to answer |
 | `booking_status_history` | booking_id, from, to, actor_id, reason, at | Audit trail and the source for cancellation reasons |
-| `assignments` | booking_id, technician_id, assigned_by, active | Scopes chat and tracking access |
-| `conversations` / `messages` | booking_id; sender_id, body, attachment_id, sent_at | Cursor pagination by message id |
+| `assignments` | booking_id, member_id, kind (operator/pic), assigned_by, active | Scopes chat and tracking access; one PIC per quote event |
+| `conversations` / `conversation_members` / `messages` | customer_id, org_id; conversation_id, user_id, joined_at, left_at; sender_id, kind (text/photo/status/booking_card), body, attachment_id, booking_id, sent_at | One thread per customer and org, never locked. Operators read everything and can only send between join and leave. No read receipts |
 | `location_points` | booking_id, technician_id, lat, lng, accuracy, recorded_at, client_point_id | Unique on client_point_id for idempotent uploads |
+| `quotes` / `quote_lines` | booking_id, revision, total, deposit_percent (null or 10–50), cancellation_terms, terms_template, expires_at, status; description, qty, unit_price | Terms are required in every quote. The customer accepts one revision and agrees to its terms |
+| `saved_terms` | org_id, body | One slot per provider; saving replaces it |
+| `booking_briefs` | booking_id, location, guest_count, budget_min, budget_max, notes, photo_media_id | Service by Quote request |
+| `booking_days` | booking_id, date, start_time, end_time | Schedule for multi-day Service by Quote bookings |
 | `invoices` / `invoice_lines` | booking_id, status, total, revision; description, qty, unit_price | Immutable once paid |
-| `payments` | invoice_id, method, amount, proof_media_id, recorded_by | Method: bank transfer or QRIS for now |
-| `commission_entries` / `commission_statements` | booking_id, amount; org_id, month, total, status | Billed to providers monthly while payments are manual |
-| `reviews` | booking_id, rating, comment | One per booking, only after payment |
+| `payments` | invoice_id, kind (deposit/final), method (bank_transfer/qris/cash), amount, proof_media_id, customer_confirmed_at, provider_confirmed_at, confirmed_by, status (pending/confirmed/rejected/not_received), reject_reason | Cash only for standard bookings, confirmed by the operator who did the job after the customer |
+| `refunds` | booking_id, amount, kind (full/partial/none), requested_by (customer/provider), proof_media_id, paid_by (provider/sernus), recorded_at | The provider uploads transfer proof; a Sernus-paid refund goes onto the provider's next statement |
+| `admin_fee_entries` / `admin_fee_statements` | booking_id, amount (0 when waived); org_id, month, fees_total, sernus_refunds_total, due_on, status (waived/due/proof_sent/paid/overdue), proof_media_id | Issued on the 1st, due the 15th |
+| `reviews` / `review_flags` | booking_id, rating, comment, reply, replied_at, hidden_at; review_id, reason, decision | One per booking, only after payment; a hidden review no longer counts |
+| `reports` | reference_no, reporter_id, subject (booking/chat/provider/other), reason, status, resolution | Statuses: sent, reviewing, waiting_on_provider, resolved |
+| `admin_audit_log` | admin_id, action, target, at | Every Sernus admin action, including revealing contact details |
 | `notifications` | user_id, type, payload, read_at | Feeds the single flat notification list |
 | `outbox_events` | id, type, payload, published_at | Read by the worker |
 
@@ -92,37 +109,82 @@ Use UUIDv7 ids (time-sortable) and a separate human-friendly `reference_no` for 
 
 ## Booking lifecycle
 
-Six main states plus one cancel exit: **Pending → Booked → On the way → On progress → Finished → Completed**, and **Cancelled**. Cancellation is possible only from Pending or Booked. From On the way onward, the booking can only move forward. `packages/contracts/src/booking.ts` has the transition map (`BOOKING_TRANSITIONS`).
+Six main states plus one cancel exit: **Pending → Booked → On the way → On progress → Finished → Completed**, and **Cancelled**. Cancellation is possible from Pending or Booked, and from On the way only through the "Customer not there" no-show. Otherwise, from On the way onward the booking can only move forward. `packages/contracts/src/booking.ts` has the transition map per booking type (`BOOKING_TRANSITIONS.standard` and `.quote`, checked with `canTransition(type, from, to)`).
 
 | Transition | Who | Rule or job |
 | --- | --- | --- |
 | Created → Pending | Customer | Slot is held; a delayed job is scheduled for +24h |
-| Pending → Booked | Dispatch staff | Removes the auto-cancel job |
-| Pending → Cancelled | Dispatch, the customer, or the auto-cancel job | Declined, cancelled, or no confirmation within 24h; slot released |
-| Booked → Pending | Customer reschedules | Allowed only more than 2h before the appointment; the provider must re-confirm |
-| Booked → Cancelled | Customer or dispatch | Reason required; blocked within 2h of the appointment |
+| Pending → Booked | Admin or owner | Removes the auto-cancel job; an operator is assigned |
+| Pending → Cancelled | Admin or owner (decline, reason required and shown to the customer), the customer (reason required), or the auto-cancel job | Slot released |
+| Booked → Booked (reschedule request) | Customer asks, admin or owner answers | Allowed only more than 2h before the appointment. The booking keeps its time while a `reschedule_requests` row is pending; accept moves `scheduled_at`; decline or no answer in 24h keeps the original time. In Pending, the requested time simply changes |
+| Booked → Cancelled | Customer or admin/owner | Reason required; blocked within 2h of the appointment. The provider sees who, when, why; the operator is told |
 | Booked → On the way | Assigned technician | Requires an assignment; starts a tracking session |
 | On the way → On progress | Assigned technician | Ends tracking; reschedule and cancel stay locked from here |
-| On progress → Finished | Dispatch or technician | Final invoice issued by the provider |
-| Finished → Completed | Dispatch staff | Payment recorded; review unlocked |
+| On progress → Finished | Assigned operator (or admin/owner) | At least one work-evidence photo is required; the provider issues the final invoice |
+| Finished → Completed | Admin or owner confirms a transfer/QRIS proof, or the operator confirms cash after the customer | Admin fee entry written; review unlocked. Cash "Not received" opens a Support case and keeps the booking in Finished |
 
 Scheduled jobs in the worker (BullMQ, Redis-backed; queue names in `apps/api/src/shared/infrastructure/queues/queue-names.ts`):
 - **Auto-cancel**: a delayed job per booking with `jobId = booking id`, so confirming can remove it. As a safety net, a sweep every few minutes cancels any Pending booking past its deadline, in case a job was lost.
 - **Reminders**: push to the customer and the assigned technician before the appointment. Push to dispatch when a Pending booking nears its 24h deadline.
 - **Lock window**: no job needed. The 2h rule is checked at request time against `scheduled_at`.
 - **Unpaid follow-up**: reminders while a booking sits in Finished.
+- **Stuck-payment timers** (2026-12-07): when a booking enters Finished, delayed jobs remind the customer at +1h, +2h, +3h and unlock the provider's "Customer didn't pay" report at +5h. When the customer submits proof or taps "I paid in cash", jobs remind the provider at +1h, +2h and unlock the customer's "Report a payment problem" at +3h. Confirming the payment removes the jobs.
+- **No-show and lateness**: "Customer not there" unlocks 30 min after the technician arrives; "Technician didn't come" unlocks 1h after `scheduled_at` if the booking isn't On the way. Both cancel with a no-show reason (the customer's also opens a Support report). A job raises "Running late" when On the way passes its ETA by 30 min.
+- **Reschedule request expiry**: a delayed job per request at +24h keeps the original time if nobody answered. It also expires at `scheduled_at − 2h` (the lock window); accepting requires assigning an operator free at the new time.
+- **Quote expiry**: expires a Quote sent past its expiry date.
+- **PIC reminder**: reminds the provider before an event with no person in charge.
+- **Invite expiry**: invites are checked against `expires_at` at use; no job needed.
+- **Admin fee statements**: a monthly job on the 1st generates statements; reminders and overdue marking after the 15th.
+- **KTP deletion**: deletes the Owner's KTP 30 days after approval.
 
 Guard every transition with the `version` column (`UPDATE … WHERE id = ? AND version = ?`), so a customer cancel and a dispatcher confirm arriving at the same moment can't both succeed. Write the history row and the outbox event in the same transaction.
+
+The table above is the **Standard Service** flow (button *Book Now*).
+
+### Service by Quote (at launch)
+
+A listing with `service_type = quote` (button *Request a Quote*) uses a second flow: **Quote requested → Quote sent → Deposit due (optional) → Booked → On progress → Finished → Completed**, plus Cancelled. It skips On the way and live tracking.
+
+| Transition | Who | Rule or job |
+| --- | --- | --- |
+| Created → Quote requested | Customer | Brief: dates (one or several days), location, guest count, budget range, notes, optional photo. One provider per request. Auto-cancel job at +24h; the provider can decline with a reason |
+| Quote requested → Quote sent | Admin or owner | Quote with lines, total (admin fee charged once), schedule, optional deposit (10–50%, off by default), required cancellation and refund terms, expiry. Removes the auto-cancel job; schedules an expiry job |
+| Quote sent → Quote sent | Admin or owner | A revision after discussion in chat; the customer accepts the latest revision |
+| Quote sent → Deposit due | Customer accepts | Only when the quote has a deposit |
+| Quote sent → Booked | Customer accepts | Quote without a deposit |
+| Deposit due → Booked | Admin or owner | Deposit received (paid straight to the provider) |
+| Quote requested / Quote sent / Deposit due → Cancelled | Customer, provider, or a job | Declined, expired, or no quote within 24h |
+| Booked (assign PIC) | Admin or owner | One operator in charge of the whole event; changeable until it starts; required before the event |
+| Booked → On progress → Finished | Person in charge | Starts and finishes the event; at least one evidence photo |
+| Finished → Completed | Admin or owner | Balance (final invoice minus deposit) confirmed; transfer or QRIS only |
+| Booked → Cancelled (after deposit) | Admin or owner only | The customer asks in chat. The provider records who asked and sets the refund (full, partial, none) under the quote's terms; full refund if the provider cancels on their own |
+
+Lock rule: with a deposit, reschedule and cancel are blocked in the customer app once the deposit is paid (the 2h rule doesn't apply). Without a deposit, the 2h rule applies before the first day. A refunded deposit is recorded with the provider's transfer proof and shown to the customer on a refund screen.
+
+**One ongoing service per customer and provider**: a booking from Pending to Finished, or a quote from Requested until completed, cancelled or expired. Creating another is refused while one exists.
+
+**Concurrency, offline and safety rules** (2026-12-07):
+- Slot availability is re-checked inside the booking-creation transaction; a lost race returns a conflict shown as "This time was just taken".
+- A transition that loses the `version` check returns a conflict naming who changed the booking; clients show "This booking was just updated by <name>" and refresh.
+- Accepting a quote sends its revision number; an older revision is refused ("A newer quote is available"). The PIC can be reassigned at any status before Finished.
+- On the way requires location permission and a first location point.
+- Mobile apps keep an outbox of pending writes and uploads on the device and replay them when back online, so every write endpoint accepts an idempotency key.
+- A daily job sets `provider_orgs.bookings_paused` 7 days after an unpaid statement's due date (search and booking creation check it) and clears it when paid; a warning banner shows from the day after the due date.
+- Payment methods added after approval start as `pending_review` and can't become main until Sernus approves (holder must match the Owner or business).
+- Customers can be banned by Sernus admin (`banned_at` blocks booking and chat); providers have no block list.
+- Reviews are editable or deletable for 1 day after posting (`edited_at`).
+- Services with pending quote or reschedule requests can't be paused or deleted; services used by any job can't be deleted.
 
 ## Chat, real-time and notifications
 
 Chat ships first. Calls come later, through masked numbers, so customer and technician phone numbers stay private. Messages are written to Postgres first, then sent out over the socket and push, so nothing depends on a connection staying open.
 
 **Chat**
-- One conversation per booking, opened when the booking becomes Booked. Participants: the customer, the provider's dispatch staff, and the assigned technician.
-- Becomes read-only once the booking is Completed or Cancelled, after a short grace period.
-- Supports text, photos (through Media), quick replies for technicians, and read state. Voice notes and a "call me" request are good next additions.
-- Optional: detect phone numbers or WhatsApp links in messages and show a soft warning, to keep contact on the platform.
+- **One thread per customer and provider org**, named after the provider, covering questions before booking, every job and after. It never locks.
+- Members: the customer and the org's admins and owner, always. The assigned operator joins at Booked (and can read earlier messages) and leaves at Completed, Cancelled or reassignment, after which they can read up to that point but not send. Join and leave are status lines.
+- Messages show sender name and role ("Siti · Admin"). Content: text, photos (through Media), automatic status lines, and a card per booking; the open booking shows in a strip under the header. **No read receipts**, only times.
+- Operators only see threads of customers whose job is or was assigned to them.
+- Optional: detect phone numbers or WhatsApp links and show a soft warning; asking to pay outside Sernus can be reported.
 
 **Real-time**
 - A Socket.IO gateway in the API service, authenticated with the same JWT. Rooms: `booking:{id}`, `user:{id}`, `org:{id}` (helpers in `packages/contracts/src/socket-events.ts`).
@@ -130,9 +192,9 @@ Chat ships first. Calls come later, through masked numbers, so customer and tech
 - Clients reconnect and fetch everything after their last message id, so a dropped socket loses nothing.
 
 **Notifications**
-- The Notifications module listens to domain events and decides who gets what: an in-app row (the single flat list), plus a push when the user isn't connected.
+- The Notifications module listens to domain events and decides who gets what: an in-app row plus a push when the user isn't connected. Customers get a single flat list. Providers get **Needs action** items (stay open until the underlying work is done, then resolve automatically) and **Updates** grouped by day; the provider app opens notifications on start while anything needs action, and menu items carry red dots.
 - Push goes through FCM (or Expo's push service), with high priority for new bookings, assignments and chat.
-- Keep channels pluggable: web push for the dispatch dashboard, and email or WhatsApp later for provider alerts.
+- Keep channels pluggable: web push for the provider web, and email or WhatsApp later for provider alerts.
 - Technician onboarding should walk them through turning off battery optimization, since some Android brands delay pushes.
 
 ## Live technician location
@@ -140,36 +202,39 @@ Chat ships first. Calls come later, through masked numbers, so customer and tech
 Tracking runs only while a booking is On the way, so it stays cheap on battery and simple on Android permissions.
 
 1. The technician taps "On the way". The API moves the booking, opens a tracking session, and returns a short-lived token that can only post locations for that booking.
-2. The app starts a foreground service of the location type, using the while-in-use permission. This avoids `ACCESS_BACKGROUND_LOCATION` and its Play Store review. `apps/mobile/app.json` already sets this up: foreground service on, background location off.
+2. The app starts a foreground service of the location type, using the while-in-use permission. This avoids `ACCESS_BACKGROUND_LOCATION` and its Play Store review. `apps/mobile-provider/app.json` already sets this up: foreground service on, background location off.
 3. Points are buffered on the device and posted in batches to `POST /tracking/{bookingId}/points`. Each has a client point id and a device timestamp, so retries are idempotent (`PostLocationPointsRequest` in contracts).
 4. The API stores the points, keeps the latest position in Redis, and sends it to the `booking:{id}` room. The customer page shows the marker and a rough ETA.
 5. When the booking leaves On the way, the server rejects further points and pushes a stop signal to the app.
 
-Start with `expo-location` behind the `TechnicianTracker` interface (`apps/mobile/src/features/tracking/technician-tracker.ts`), and log gaps in the data on the server. If real devices show gaps, swap in a native Kotlin module or a paid library behind the same interface. Keep raw points for a limited time (for example 30 days), and keep a summary on the booking (start, arrival, distance).
+Start with `expo-location` behind the `TechnicianTracker` interface (`apps/mobile-provider/src/utils/technician-tracker.ts`), and log gaps in the data on the server. If real devices show gaps, swap in a native Kotlin module or a paid library behind the same interface. Keep raw points for a limited time (for example 30 days), and keep a summary on the booking (start, arrival, distance).
 
 ## Payments and invoices
 
-At launch the platform never touches money. Customers pay the provider directly by bank transfer or QRIS, and the provider records the payment.
+At launch the platform never touches money. Customers pay the provider directly, and payments are confirmed by both sides.
 
-1. Dispatch staff draft the final invoice, including extras agreed on site, and issue it. The booking moves to Finished.
-2. The customer sees the invoice with the provider's bank details and QRIS image, and pays outside the app.
-3. The customer can upload a transfer receipt as proof (optional).
-4. Dispatch staff record the payment. The invoice locks, the booking moves to Completed, and the review unlocks.
+1. The provider (admin or owner) issues the final invoice, including extras agreed on site. The booking moves to Finished.
+2. The customer sees the invoice and pays outside the app: bank transfer to the provider's **main account**, QRIS, or **cash** (standard bookings only).
+3. Transfer or QRIS: the customer uploads proof, and an admin or owner confirms or rejects it (with a reason).
+4. Cash: the customer taps "I paid in cash", then **only the operator who did the job** confirms "Cash received" (disabled until the customer has confirmed; they can send a reminder). "Not received" opens a Support case and keeps the booking in Finished.
+5. On confirmation the invoice locks, the booking moves to Completed, an admin fee entry is written, and the review unlocks.
 
 Rules for the Billing module:
-- Only provider members with the owner or dispatcher role can edit an invoice. The customer can only view it and upload proof.
+- Only owners and admins can edit an invoice. The customer can only view it and upload proof.
 - Each edit before payment creates a new invoice revision, so the customer always sees what changed.
 - No edits after payment. A correction, if ever needed, becomes a separate adjustment record.
+- Invoices, payment summaries and quote breakdowns show Subtotal and a "Sernus admin fee" line above Total (Rp 5.000, shown struck through as "Free" while waived). The booking form, summary and confirmation never show the fee line.
+- Service by Quote: an optional deposit (10–50%) is paid to the provider and recorded as a `deposit` payment. The final invoice subtracts it. Refunds are recorded with transfer proof.
 
-Put payment behind a `PaymentMethod` port from day one. Today's implementation is "manual". Adding a gateway such as Midtrans or Xendit later means a new adapter plus a webhook endpoint that records the payment automatically. Once a gateway is in, its marketplace split-payment feature (such as Xendit's xenPlatform) can take the commission at payment time.
+Put payment behind a `PaymentMethod` port from day one. Today's implementations are manual transfer, QRIS and cash. Adding a gateway such as Midtrans or Xendit later means a new adapter plus a webhook endpoint. Once a gateway is in, its split-payment feature (such as Xendit's xenPlatform) can take the admin fee at payment time.
 
-**Commission per booking while payments are manual.** The platform never holds the money, so the commission is billed to providers afterward:
-- Snapshot the commission rate on each booking when it's created, so later rate changes never affect existing bookings.
-- When a booking is Completed, write a commission entry to a ledger in Billing, based on the recorded invoice total.
-- Each month, generate a commission statement per provider. The provider pays it by transfer or QRIS, and the dashboard shows what's outstanding.
+**Admin fee while payments are manual.** A flat Rp 5.000 per booking, paid by the customer on the invoice and collected by the provider; for a quote it is charged once in the quote total. It is waived during the early launch.
+- Snapshot the fee and the waiver on each booking at creation, so later changes never affect existing bookings.
+- When a booking is Completed, write an admin fee entry (Rp 0 while waived).
+- On the 1st of each month, generate a statement per provider: fees on completed bookings plus any refunds Sernus paid on their behalf (owed even during launch). Due on the 15th, paid by transfer or QRIS with uploaded proof; Sernus checks within 1 working day. Nothing due → Waived.
 - Overdue statements can stop the provider from receiving new bookings.
-- Commission gives providers a reason to under-report invoice totals and to take repeat customers off the platform. To counter that, have the customer confirm the amount paid, and keep reviews and booking history tied to completed on-platform bookings.
-- Check the local tax rules for invoicing commission before launch.
+- Mitigate under-reporting: the customer confirms the amount paid, and reviews and history count only for completed on-platform bookings. Paying outside Sernus gets a recorded warning; repeats lead to suspension.
+- Check the local tax rules for invoicing the fee before launch.
 
 ## Auth, roles and multi-tenancy
 
@@ -178,16 +243,30 @@ A person has one user account and can hold many roles. They log in once, and the
 | Role | Scope | Can |
 | --- | --- | --- |
 | Customer | Own bookings | Book, reschedule, cancel, chat, view invoices, upload proof, review |
-| Provider owner | Their organization | Everything a dispatcher can, plus members, listings, bank and QRIS details |
-| Dispatcher | Their organization | Confirm or decline, assign technicians, chat, edit and issue invoices, record payments |
-| Technician | Bookings assigned to them | View the job, update status, chat, upload photos, share location |
-| Platform admin | Everything | Approve providers, manage categories, support, view audits |
+| Owner | Their organization | Everything an admin and an operator can do, plus members, listings, bank and QRIS details |
+| Admin (dispatcher) | Their organization | Confirm or decline, send quotes, assign operators and PICs, chat, edit and issue invoices, confirm transfer/QRIS payments, refunds, invite and remove operators, settings |
+| Operator (technician) | Bookings assigned to them | View the job, update status, chat, upload photos, share location, confirm cash on their jobs, request days off; business profile view only |
+| Sernus admin | Everything | Approve, ask for changes, reject, suspend and reinstate providers; reports and disputes; review flags; admin fee statements; account support; categories and areas |
 
-- **Login**: email OTP at launch, sent through a transactional email service. Add phone OTP over WhatsApp or SMS later. Login methods live in `user_identities`, so email and phone point to one account. Still collect a phone number at booking time, so the technician can reach the customer.
+- **Login** (customer and provider apps): **phone number + password**. The phone is verified once at sign-up (and on phone change) with a 6-digit code sent by **WhatsApp, falling back to SMS**; codes last 10 minutes. 5 wrong codes or 5 wrong passwords → 15-minute lockout. Email is confirmed by link (non-blocking) and receives receipts. **Forgot password is by email link only** (30 minutes). Customer and staff accounts are separate, even with the same phone.
+- **Provider sign-up**: the **Owner** signs up and creates the business. Admins and operators join only by a single-use **invite link or 6-character code** (7 days) that carries the role. A staff account belongs to one team at a time. The provider stays hidden until **Sernus approves** it (KTP check for the Owner).
+- **Sernus admin login**: email + password, forgot password by email link, same lockout; every login and admin action goes to the admin audit log. Contact details are masked until revealed (logged).
 - **Tokens**: short-lived JWT access tokens plus rotating refresh tokens stored on the server, so a lost phone can be logged out remotely.
 - **Authorization**: a NestJS guard plus a policy layer (CASL is installed). Every provider-scoped query filters by `org_id` from the member's context, never from the request body.
 - **Defense in depth later**: Postgres row-level security on provider tables once more than one developer works on the code.
 - **Audit**: who changed a booking status, an invoice or a payment is always recorded in history tables.
+
+## Localization
+
+Every app (customer, provider and admin, mobile and web) is translatable from day one. Only English ships at launch; Bahasa Indonesia is added later without code changes.
+
+- **Shared keys**: `packages/i18n` holds the translation files and key types used by all apps.
+- **Web**: `next-intl`. Public pages get locale URLs (`/en/...`, later `/id/...`) so search engines index each language.
+- **Mobile**: `i18next` with `expo-localization`, defaulting to the phone's language on first launch.
+- **Saved choice**: a `locale` field on `users`, set from a language switch in Profile once Bahasa is added.
+- **Server-sent text**: push notifications, OTP emails and system messages are rendered in the recipient's saved locale.
+- **Formatting**: money and dates through `Intl` with the active locale.
+- **Not translated**: provider-written content (service names, quotes, invoices) and chat.
 
 ## Deployment on Railway
 
@@ -204,9 +283,75 @@ One Railway project with two environments, staging and production. Each runs the
 - **Migrations** run as a pre-deploy command on `api` (`prisma migrate deploy`), so a failed migration blocks the release instead of breaking it.
 - **Region**: deploy in the region closest to Indonesia that your Railway plan offers.
 - **Object storage**: Railway Buckets (private, S3-compatible, one bucket per environment) behind a `StoragePort` interface. Clients upload directly with presigned URLs, so large files never pass through the API.
-- **Mobile releases** go through Expo EAS: EAS Build for store binaries, EAS Update for JS-only fixes.
-- **Observability**: Sentry on web, API, worker and mobile; structured logs that include booking reference numbers; an uptime check on `/health`.
-- **CI**: GitHub Actions runs type checks, unit tests, and integration tests against a Postgres container. Railway then deploys `main` to staging and tagged releases to production.
+- **Mobile releases** go through Expo EAS for both apps, each with its own build profile: EAS Build for store binaries, EAS Update for JS-only fixes.
+- **Observability**: see Logging and monitoring below.
+- **CI**: GitHub Actions runs type checks and the test suites described under Testing below. Railway then deploys `main` to staging and tagged releases to production.
+
+## Testing
+
+Decided 2026-12-08. TDD everywhere: write the failing test first. Vitest wherever the code runs on Node or in a browser; Jest only in the Expo apps, because `jest-expo` is Expo's supported setup.
+
+| Where | Unit and component tests | End-to-end | Notes |
+| --- | --- | --- | --- |
+| `apps/api` | Vitest (installed) | `@nestjs/testing` + Supertest against real Postgres and Redis (installed, `test:e2e`) | Domain logic and the booking state machine tested without Nest |
+| `apps/web` | Vitest + React Testing Library, `jsdom` environment | Playwright (Chromium plus a mobile viewport) | Key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign |
+| `apps/mobile-customer`, `apps/mobile-provider` | Jest + `jest-expo` + React Native Testing Library | Maestro on an Android emulator | Tests sit next to the file they test |
+| `packages/contracts`, `packages/ui-tokens`, `packages/api-client` | Vitest | — | Booking transitions, schemas, `formatRupiah` |
+| API mocking in client tests | MSW (`msw/node` in Vitest and Jest) | — | Handlers typed from `@sernus/contracts`, shared in one place |
+
+- **CI** runs every unit and component suite on each pull request, the API end-to-end suite against service containers, and Playwright on the web. Maestro flows run before mobile releases (locally or in an EAS workflow) rather than on every pull request.
+- **Coverage** is reported, not gated, at launch; the booking state machine, billing and permission rules aim for full branch coverage.
+- **Test data** comes from small builders in each package (for example `aBooking().booked().build()`), never from shared fixtures copied between tests.
+
+## Logging and monitoring
+
+Decided 2026-12-08: free tiers only, logs, metrics and errors from day one, tracing added at the end of development (pre-launch checklist in `CLAUDE.md`), alerts by email. **Grafana Cloud** holds logs, traces, metrics, uptime checks and alerts; **Sentry** holds errors and mobile crashes.
+
+| Concern | Where | How |
+| --- | --- | --- |
+| Logs | API, worker | `pino` via `nestjs-pino`: one JSON line per event to stdout (Railway keeps a copy) and to Grafana Loki through the OpenTelemetry logs exporter |
+| Traces | API, worker, web server | Added at the end of development (pre-launch checklist). OpenTelemetry Node SDK with auto-instrumentation for HTTP, NestJS, `pg`, `ioredis`, Prisma (`@prisma/instrumentation`) and BullMQ telemetry; trace context is copied into each job. Next.js uses `instrumentation.ts`. OTLP to Grafana Tempo |
+| Metrics | API, worker | OpenTelemetry metrics: request rate/latency/errors, queue depth and failed jobs, outbox lag, socket connections, booking transitions by status |
+| Errors | API, worker, web, both mobile apps | `@sentry/nestjs` (errors only, tracing off; when tracing is added, switch to `enableOpenTelemetrySetup: false` so it reuses our OpenTelemetry setup), `@sentry/nextjs`, `@sentry/react-native` with its Expo plugin. Source maps uploaded from CI and EAS |
+| Uptime | API `/health`, web home | Grafana Synthetic Monitoring every minute from the probe closest to Indonesia |
+| Alerts | Email | Grafana alert rules (API down, 5xx rate, p95 latency, failed jobs, outbox lag) plus Sentry new-issue emails |
+
+**Log format.** JSON, one line per event, fields: `time` (ISO 8601 UTC), `level`, `msg`, `service` (`api` / `worker` / `web`), `env`, `version` (git SHA), `requestId`, `traceId`, `spanId`, and when known `userId`, `orgId`, `role`, `bookingRef` (`SRN-YYMM-NNNN`), `module`, `event` (dot-separated, e.g. `booking.confirmed`), `durationMs`, `err` (type, message, stack). `requestId` comes from `x-request-id` or is generated; request-scoped fields are added once through `AsyncLocalStorage`. Until tracing is added, `traceId` and `spanId` are empty; `requestId` is copied into every queued job's data from day one, so API and worker logs for one request still link up. Pretty output is for local development only.
+
+**Levels.** `error`: failed and needs a look (also sent to Sentry). `warn`: handled but unusual (retries, rejected transitions, rate limits). `info`: one line per request and per business event. `debug`: off in production.
+
+**Privacy.** Logs carry ids, never personal data. `pino` redaction removes phone numbers, emails, names, addresses, passwords, verification codes, tokens, bank and QRIS details, KTP data and chat text. Location points are never logged. Sentry runs with `sendDefaultPii: false` and the same scrubbing.
+
+**Free-tier limits.** Grafana Cloud Free: 50 GB logs and 50 GB traces a month, 10k active metric series, 14-day retention, 3 users. Sentry Developer: 1 user, 5k errors, 30-day retention, email alerts only. Never use booking or user ids as metric labels; sample traces at 100% at launch and lower it before reaching the limits.
+
+**Dashboards (built from the start).** Four Grafana dashboards, exported as JSON to `infra/grafana/dashboards/` so they are versioned:
+
+- **Service health**: request rate, error rate and p95 latency per route for `api` and `web`; worker job throughput; CPU and memory from OpenTelemetry host metrics; uptime results.
+- **Jobs and outbox**: queue depth, job duration and failures per queue; outbox backlog and oldest event age; auto-cancel lag.
+- **Bookings**: transitions per status per hour, Pending bookings by age, cancellations by reason, quote requests and replies.
+- **Real-time and messaging**: socket connections, chat messages, push sends and failures, verification-code sends and failures, live-tracking sessions and location gaps.
+
+A saved Grafana log view filters errors by service and finds every line for one `bookingRef`.
+
+**Alerts (email).** Starting thresholds; tune after launch.
+
+| Alert | Fires when | Why it matters |
+| --- | --- | --- |
+| API down | `/health` fails 2 checks in a row | Nothing works |
+| Web down | Home page check fails 2 checks in a row | Customers can't book |
+| Server errors | 5xx above 2% of requests for 5 minutes | Broken release or failing dependency |
+| Slow API | p95 latency above 1.5 s for 10 minutes | Booking and chat feel broken |
+| Pending near deadline | A Pending booking is within 2 hours of its 24h auto-cancel | The provider is about to lose the booking |
+| Auto-cancel late | An auto-cancel job runs more than 10 minutes late, or the safety sweep finds overdue Pending bookings | Customers wait on a booking that should be closed |
+| Outbox stuck | Oldest unpublished event older than 5 minutes | Notifications and follow-up jobs stop |
+| Failed jobs | More than 5 failed jobs in 15 minutes on any queue | Reminders, pushes or timers aren't running |
+| Push failures | FCM failures above 5% over 30 minutes | Providers miss new bookings and chats |
+| Tracking gap | A booking On the way has no location point for 2 minutes | The customer's map stops moving |
+| Verification codes failing | WhatsApp or SMS code sends fail above 10% over 15 minutes | People can't sign up or change phone |
+| One-sided payment | A payment confirmed by one side only, past the reminder window | Money is disputed or stuck |
+| Statement job missed | The monthly admin-fee statement job hasn't run by 09:00 WIB on the 1st | Admin fees aren't billed |
+| New error type | Sentry sees a new issue (API, worker, web or mobile) | Catches new bugs and crash spikes early |
+| Free-tier usage | Grafana or Sentry usage passes 80% of the monthly limit | Avoids losing data mid-month |
 
 ## Scaling path
 
@@ -216,9 +361,9 @@ The design handles 5 providers on one small API instance. It reaches 100+ provid
 | --- | --- | --- |
 | API | One instance | Several instances behind Railway's load balancer; sockets shared through the Redis adapter |
 | Worker | One instance | Separate queues for notifications, tracking, and housekeeping |
-| Provider search | Simple SQL filters by category and city | PostGIS distance search, ranked by rating and response time |
-| Technician app distribution | Internal testing on Google Play | Public Play Store listing; iOS if technicians need it |
-| Provider onboarding | Done manually by the admin | Self-serve signup with admin approval |
+| Provider search | Simple SQL filters by category and city (Bekasi only at launch) | PostGIS distance search, ranked by rating and response time |
+| Provider app distribution | Internal testing on Google Play | Public Play Store listing; iOS if technicians need it |
+| Provider onboarding | Owner self-signup with Sernus approval (from launch) | More Sernus admin roles to share the review queue |
 | Tracking | `expo-location` | Native module or paid library if gaps appear |
 | Payments | Manual transfer and QRIS | Gateway adapter with webhooks |
 | Calls | Chat only | Masked numbers per booking |

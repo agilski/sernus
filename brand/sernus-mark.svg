@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Sernus logo mark: Interlock no. 4, icon C colours (Dec 2026).
+       The #E4F1F0 strokes are the gaps where the loops cross; they match the tile colour. -->
+  <g transform="translate(32 32) scale(1.35) translate(-32 -35)" fill="none" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M41.92 37.61 C39.93 38.88 37.81 39.98 35.4 40.6 C29.4 42.2 24.4 39 25.4 34.4 C26.2 30.6 31 29.4 34 31.4" stroke="#E4F1F0" stroke-width="10"/>
+    <path d="M41.92 37.61 C39.93 38.88 37.81 39.98 35.4 40.6 C29.4 42.2 24.4 39 25.4 34.4 C26.2 30.6 31 29.4 34 31.4" stroke="#6667AA"/>
+    <path d="M22.08 32.39 C24.07 31.12 26.19 30.02 28.6 29.4 C34.6 27.8 39.6 31 38.6 35.6 C37.8 39.4 33 40.6 30 38.6" stroke="#E4F1F0" stroke-width="10"/>
+    <path d="M22.08 32.39 C24.07 31.12 26.19 30.02 28.6 29.4 C34.6 27.8 39.6 31 38.6 35.6 C37.8 39.4 33 40.6 30 38.6" stroke="#5E9E9A"/>
+    <path d="M25.4 34.4 C26.2 30.6 31 29.4 34 31.4" stroke="#E4F1F0" stroke-width="10"/>
+    <path d="M25.4 34.4 C26.2 30.6 31 29.4 34 31.4" stroke="#6667AA"/>
+  </g>
+</svg>

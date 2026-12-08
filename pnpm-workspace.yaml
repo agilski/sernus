@@ -1,6 +1,18 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Dependencies allowed to run install scripts (pnpm blocks the rest). Denied: @firebase/util and
+# protobufjs (not needed by firebase-admin on the server), @scarf/scarf (download analytics).
+allowBuilds:
+  '@firebase/util': false
+  '@parcel/watcher': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  msgpackr-extract: true
+  prisma: true
+  protobufjs: false
+# Refuse to install on the wrong Node or pnpm (root package.json "engines"). Also in .npmrc for older pnpm.
+engineStrict: true
 minimumReleaseAgeExclude:
   - "@aws-sdk/client-s3@3.1170.0"
   - "@aws-sdk/s3-request-presigner@3.1170.0"
@@ -26,6 +38,7 @@ minimumReleaseAgeExclude:
   - expo-web-browser@58.1.0
   - expo@58.0.26
   - noxcturnal@0.1.14
+  - msw@3.0.10
 peerDependencyRules:
   allowedVersions:
     openapi-typescript>typescript: "6"

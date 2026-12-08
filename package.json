@@ -4,7 +4,8 @@
   "description": "Sernus (Service Nusantara) — services marketplace monorepo",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.12 <25",
+    "pnpm": ">=12"
   },
   "scripts": {
     "dev": "turbo run dev",
