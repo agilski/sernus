@@ -30,3 +30,76 @@ model OutboxEvent {
   @@map("outbox_events")
   @@schema("platform")
 }
+
+// ── identity ────────────────────────────────────────────────────────────────
+
+enum UserKind {
+  customer
+  staff
+
+  @@schema("identity")
+}
+
+enum VerificationChannel {
+  whatsapp
+  sms
+
+  @@schema("identity")
+}
+
+enum VerificationPurpose {
+  sign_up
+  change_phone
+
+  @@schema("identity")
+}
+
+/// Customer and staff accounts are separate, so one phone can have both (unique per kind).
+/// Active = phone verified. An email belongs to one active account per kind: a partial unique
+/// index added by hand in the migration (users_active_email_key).
+model User {
+  id               String    @id @db.Uuid
+  kind             UserKind
+  /// E.164, e.g. +6281234567890.
+  phone            String
+  phoneVerifiedAt  DateTime? @map("phone_verified_at") @db.Timestamptz(3)
+  name             String
+  /// Lower-case.
+  email            String
+  emailConfirmedAt DateTime? @map("email_confirmed_at") @db.Timestamptz(3)
+  /// sha256 of the current sign-up attempt's secret token; null once the phone is verified.
+  signUpTokenHash  String?   @unique @map("sign_up_token_hash")
+  passwordHash     String    @map("password_hash")
+  locale           String    @default("en")
+  termsAcceptedAt  DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
+  createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  verificationCodes VerificationCode[]
+
+  @@unique([kind, phone])
+  @@map("users")
+  @@schema("identity")
+}
+
+/// 6-digit codes by WhatsApp or SMS: hashed, 10 minutes, 5 wrong tries → 15-minute lockout.
+model VerificationCode {
+  id          String              @id @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  purpose     VerificationPurpose
+  /// The number the code went to (the new one when changing the phone).
+  phone       String
+  channel     VerificationChannel
+  codeHash    String              @map("code_hash")
+  expiresAt   DateTime            @map("expires_at") @db.Timestamptz(3)
+  attempts    Int                 @default(0)
+  lockedUntil DateTime?           @map("locked_until") @db.Timestamptz(3)
+  consumedAt  DateTime?           @map("consumed_at") @db.Timestamptz(3)
+  createdAt   DateTime            @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("verification_codes")
+  @@schema("identity")
+}

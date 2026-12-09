@@ -2,6 +2,7 @@ import { initObservability } from './instrument.js';
 import { Logger as NestLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
@@ -12,7 +13,9 @@ import { RedisIoAdapter } from './shared/infrastructure/realtime/redis-io.adapte
 initObservability('api');
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  // Railway's edge proxy is one hop: req.ip is the client, so per-IP throttles work (roadmap 19: verify on staging).
+  app.set('trust proxy', 1);
   app.useLogger(app.get(Logger));
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 

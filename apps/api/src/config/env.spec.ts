@@ -37,6 +37,13 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...base, OTEL_EXPORTER_OTLP_ENDPOINT: 'not a url' })).toThrow(/Invalid environment/);
   });
 
+  it('takes a fixed 6-digit verification code for development and staging only', () => {
+    expect(validateEnv({ ...base, VERIFICATION_DEV_CODE: '246810', APP_ENV: 'staging' }).VERIFICATION_DEV_CODE).toBe('246810');
+    expect(() => validateEnv({ ...base, VERIFICATION_DEV_CODE: '2468' })).toThrow(/Invalid environment/);
+    expect(() => validateEnv({ ...base, VERIFICATION_DEV_CODE: '246810', APP_ENV: 'production' })).toThrow(/VERIFICATION_DEV_CODE/);
+    expect(() => validateEnv({ ...base, VERIFICATION_DEV_CODE: '246810', NODE_ENV: 'production' })).toThrow(/VERIFICATION_DEV_CODE/);
+  });
+
   it('rejects a short JWT secret', () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/Invalid environment/);
   });

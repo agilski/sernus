@@ -71,12 +71,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 1: Identity and access
 
 ### 1.1 Customer sign-up and phone verification
-- [ ] Test-data builder pattern (`aUser().build()`), starting with the user
-- [ ] `users` (kind customer/staff, phone, name, email, password hash, `locale`); customer and staff accounts separate for the same phone
-- [ ] `verification_codes`: 6 digits, hashed, 10 minutes, 5 wrong tries → 15-minute lockout
-- [ ] `VerificationSender` port: WhatsApp first, SMS fallback, "Send by SMS" option; fake adapter that logs nothing sensitive ⚠ WhatsApp/SMS provider
-- [ ] Sign up → verify phone → account active; `UserRegistered`, `PhoneVerified` events
-- [ ] Rate limit code sends (throttler)
+- [x] Test-data builder pattern (`aUser().build()`), starting with the user (`apps/api/test/builders/`, fakes in `apps/api/test/fakes/`)
+- [x] `users` (kind customer/staff, phone, name, email, password hash, `locale`); customer and staff accounts separate for the same phone
+- [x] `verification_codes`: 6 digits, hashed, 10 minutes, 5 wrong tries → 15-minute lockout
+- [x] `VerificationSender` port: WhatsApp first, SMS fallback, "Send by SMS" option; fake adapter that logs nothing sensitive (`VERIFICATION_DEV_CODE` for development and staging) ⚠ WhatsApp/SMS provider
+- [x] Sign up → verify phone → account active; `UserRegistered`, `PhoneVerified` events (`POST /auth/customer/sign-up`, `/auth/phone-verification/verify`, `/resend`)
+- [x] Rate limit code sends (throttler): 5 a minute per IP on sending routes, plus 1 a minute and 5 an hour per account
+- [ ] Verify on staging that `trust proxy` (1 hop) gives the client IP behind Railway's proxy
 
 ### 1.2 Log in, tokens and lockout
 - [ ] Phone + password log in; 5 wrong passwords → 15-minute lockout

@@ -1,0 +1,102 @@
+import { RuleViolationError } from '../../../shared/domain/errors.js';
+import { aUser } from '../../../../test/builders/user.builder.js';
+import { User } from './user.js';
+
+const NOW = new Date('2026-12-10T03:00:00.000Z');
+const LATER = new Date('2026-12-10T03:05:00.000Z');
+
+const signUp = () =>
+  User.signUp({
+    id: '0193b6f2-7c1e-7000-8000-00000000a001',
+    kind: 'customer',
+    phone: '+6281234567890',
+    name: 'Siti Rahma',
+    email: 'siti@example.com',
+    passwordHash: '$argon2id$hash',
+    locale: 'en',
+    signUpTokenHash: 'attempt-1-hash',
+    now: NOW,
+  });
+
+const ruleCode = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof RuleViolationError) return error.code;
+    throw error;
+  }
+  return undefined;
+};
+
+describe('User.signUp (CA-03)', () => {
+  it('creates an account that is not active until the phone is verified', () => {
+    const user = signUp();
+    expect(user.isActive).toBe(false);
+    expect(user.props()).toMatchObject({ phoneVerifiedAt: null, emailConfirmedAt: null, termsAcceptedAt: NOW });
+  });
+
+  it('keeps the hash of the sign-up attempt token: only that attempt can verify', () => {
+    expect(signUp().props().signUpTokenHash).toBe('attempt-1-hash');
+  });
+
+  it('raises no event yet: the account exists only once the phone is verified', () => {
+    expect(signUp().pullEvents()).toEqual([]);
+  });
+
+  it('refuses a phone that is not a normalized Indonesian mobile number', () => {
+    expect(ruleCode(() => User.signUp({ ...signUp().props(), signUpTokenHash: 'h', phone: '0812345678', now: NOW }))).toBe('INVALID_PHONE');
+  });
+});
+
+describe('User.verifyPhone', () => {
+  it('activates the account and raises UserRegistered and PhoneVerified', () => {
+    const user = aUser().build();
+    user.verifyPhone(LATER);
+    expect(user.isActive).toBe(true);
+    expect(user.props().phoneVerifiedAt).toEqual(LATER);
+    expect(user.pullEvents()).toEqual([
+      { type: 'PhoneVerified', occurredAt: LATER, payload: { userId: user.id, purpose: 'sign_up' } },
+      { type: 'UserRegistered', occurredAt: LATER, payload: { userId: user.id, kind: 'customer', locale: 'en' } },
+    ]);
+  });
+
+  it('forgets the sign-up attempt token once the phone is verified', () => {
+    const user = aUser().withSignUpTokenHash('attempt-1-hash').build();
+    user.verifyPhone(LATER);
+    expect(user.props().signUpTokenHash).toBeNull();
+  });
+
+  it('refuses a phone that is already verified', () => {
+    expect(ruleCode(() => aUser().verified().build().verifyPhone(LATER))).toBe('PHONE_ALREADY_VERIFIED');
+  });
+});
+
+describe('User.restartSignUp', () => {
+  it('lets someone sign up again over an account that was never verified (nobody owns the phone yet)', () => {
+    const user = aUser().withSignUpTokenHash('attempt-1-hash').build();
+    user.restartSignUp({
+      name: 'Budi',
+      email: 'budi@example.com',
+      passwordHash: '$argon2id$new',
+      locale: 'id',
+      signUpTokenHash: 'attempt-2-hash',
+      now: LATER,
+    });
+    expect(user.props()).toMatchObject({
+      name: 'Budi',
+      email: 'budi@example.com',
+      passwordHash: '$argon2id$new',
+      locale: 'id',
+      termsAcceptedAt: LATER,
+      // The earlier attempt's token stops working: its holder can no longer verify these new details.
+      signUpTokenHash: 'attempt-2-hash',
+    });
+  });
+
+  it('refuses a verified account: offer log in or forgot password (CA-08)', () => {
+    const user = aUser().verified().build();
+    expect(
+      ruleCode(() => user.restartSignUp({ name: 'Budi', email: 'b@example.com', passwordHash: 'h', locale: 'en', signUpTokenHash: 't', now: LATER })),
+    ).toBe('PHONE_TAKEN');
+  });
+});

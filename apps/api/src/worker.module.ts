@@ -7,6 +7,7 @@ import { createLoggingModule } from './shared/infrastructure/logging/logging.mod
 import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { OutboxModule, OutboxRelayModule } from './shared/infrastructure/outbox/outbox.module.js';
+import { createThrottlerModule } from './shared/infrastructure/rate-limit/throttler.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 
@@ -23,6 +24,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     MetricsModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
+    createThrottlerModule(),
     PrismaModule,
     QueuesModule,
     OutboxModule,

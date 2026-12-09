@@ -73,8 +73,8 @@ The booking sits at the center. It links a customer, a provider organization, an
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
-| `users` | id, kind (customer/staff), phone, phone_verified_at, name, email, email_confirmed_at, password_hash, locale | Customer and staff accounts are separate, so one phone can have both. Log in is phone + password |
-| `verification_codes` | user_id, channel (whatsapp/sms), purpose (sign_up/change_phone), code_hash, expires_at, attempts | 10-minute codes; 5 wrong tries → 15-minute lockout |
+| `users` | id, kind (customer/staff), phone (E.164), phone_verified_at, name, email, email_confirmed_at, password_hash (argon2id), locale, terms_accepted_at, sign_up_token_hash | Customer and staff accounts are separate, so one phone can have both (unique per kind). Active once the phone is verified; an email belongs to one active account per kind. Verify and resend need the secret token of the current sign-up attempt (only its hash is stored; a new attempt replaces it). Log in is phone + password |
+| `verification_codes` | user_id, channel (whatsapp/sms), purpose (sign_up/change_phone), phone, code_hash, expires_at, attempts, locked_until, consumed_at | 10-minute codes; 5 wrong tries → 15-minute lockout; one a minute and five an hour per account |
 | `addresses` / `saved_providers` | user_id, label, address, lat, lng, is_default; user_id, org_id | One default address per customer |
 | `provider_orgs` | id, name, category_id, status, review_note, submitted_at, approved_at, suspended_reason | Status: `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`. Only `live` is visible to customers (including direct links) |
 | `owner_ids` | org_id, ktp_media_id, deleted_at | KTP seen only by Sernus; deleted 30 days after approval |

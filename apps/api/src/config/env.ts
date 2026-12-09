@@ -35,8 +35,15 @@ export const EnvSchema = z.object({
   // Worker: how often the outbox relay looks for unpublished events. 0 turns polling off (e2e tests).
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().nonnegative().default(1000),
 
+  // Development and staging only (refused in production): every verification code is this one,
+  // so sign-up works before a WhatsApp/SMS provider is chosen.
+  VERIFICATION_DEV_CODE: z.string().regex(/^\d{6}$/).optional(),
+
   // Release id in logs, Sentry and metrics. Unset: Railway's RAILWAY_GIT_COMMIT_SHA.
   GIT_SHA: z.string().optional(),
+}).refine((env) => !(env.VERIFICATION_DEV_CODE && (env.APP_ENV ?? env.NODE_ENV) === 'production'), {
+  path: ['VERIFICATION_DEV_CODE'],
+  message: 'VERIFICATION_DEV_CODE is not allowed in production',
 });
 
 export type Env = z.infer<typeof EnvSchema>;
