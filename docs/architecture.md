@@ -275,13 +275,13 @@ One Railway project with two environments, staging and production. Each runs the
 | Service | Source | Notes |
 | --- | --- | --- |
 | `web` | `apps/web` | Next.js; public pages cached |
-| `api` | `apps/api/Dockerfile`, config `apps/api/railway.api.json` | Start `node dist/main.js`; HTTP and WebSocket; health check at `/health` |
-| `worker` | `apps/api/Dockerfile`, config `apps/api/railway.worker.json` | Start `node dist/worker.js`; same image, different start command; never exposed publicly |
-| `postgres` | Railway database | Enable backups and test a restore before launch |
+| `api` | `apps/api/Dockerfile` | Start `node dist/main.js`; pre-deploy `node_modules/.bin/prisma migrate deploy`; HTTP and WebSocket; health check at `/health` |
+| `worker` | `apps/api/Dockerfile` | Start `node dist/worker.js`; same image, different start command; never exposed publicly |
+| `postgres` | Docker image `postgis/postgis:17-3.5` with a volume (`PGDATA=/var/lib/postgresql/data/pgdata`) | Same image as CI and local; private network only; enable volume backups and test a restore before launch |
 | `redis` | Railway database | Queues, socket adapter, latest locations |
 
 - **Migrations** run as a pre-deploy command on `api` (`prisma migrate deploy`), so a failed migration blocks the release instead of breaking it.
-- **Build**: both services build `apps/api/Dockerfile` from the repo root (Railway's Railpack builder is still experimental); each service points its config file path at its `railway.*.json`. `APP_ENV` and `GIT_SHA` default to Railway's `RAILWAY_ENVIRONMENT_NAME` and `RAILWAY_GIT_COMMIT_SHA`, so staging and production stay apart in logs, Sentry and metrics even though both run `NODE_ENV=production`.
+- **Build**: both services build `apps/api/Dockerfile` from the repo root (Railway's Railpack builder is still experimental), chosen with the service variable `RAILWAY_DOCKERFILE_PATH=apps/api/Dockerfile`. Start, pre-deploy, health-check and restart settings are set in each service's dashboard settings (Railway deprecated `railway.json`); they move to Infrastructure as Code (`.railway/railway.ts`, imported with `railway config pull`) once it covers the Dockerfile path, watch paths and backups. Optional watch paths: `apps/api/**`, `packages/contracts/**`, `pnpm-lock.yaml`. `APP_ENV` and `GIT_SHA` default to Railway's `RAILWAY_ENVIRONMENT_NAME` and `RAILWAY_GIT_COMMIT_SHA`, so staging and production stay apart in logs, Sentry and metrics even though both run `NODE_ENV=production`.
 - **Region**: deploy in the region closest to Indonesia that your Railway plan offers.
 - **Object storage**: Railway Buckets (private, S3-compatible, one bucket per environment) behind a `StoragePort` interface. Clients upload directly with presigned URLs, so large files never pass through the API.
 - **Mobile releases** go through Expo EAS for both apps, each with its own build profile: EAS Build for store binaries, EAS Update for JS-only fixes.

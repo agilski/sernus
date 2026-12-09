@@ -497,7 +497,8 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 
 - [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
 - [ ] Tax treatment of the admin fee ⚠
-- [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image and config ready: `apps/api/Dockerfile`, `apps/api/railway.api.json`, `apps/api/railway.worker.json`)
+- [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image ready: `apps/api/Dockerfile`; service settings in architecture.md → Deployment on Railway)
+- [ ] Move the Railway setup into Infrastructure as Code (`railway config pull` → `.railway/railway.ts`) once it covers Dockerfile path, watch paths and backups
 - [ ] Grafana dashboards (JSON in `infra/grafana/dashboards/`), the 15 email alerts, uptime checks
 - [ ] Tracing (CLAUDE.md pre-launch checklist)
 - [ ] Mobile performance pass (CLAUDE.md pre-launch checklist)
