@@ -106,10 +106,10 @@ describe('SignUpCustomerUseCase', () => {
     await expect(signUp.execute(request())).resolves.toBeDefined();
   });
 
-  it('refuses an email that an active customer account already has', async () => {
+  it('does not refuse an email another account uses: emails are reserved only once confirmed (no email squatting)', async () => {
     const { signUp, repo } = setup();
     repo.add(aUser().withPhone('+6281299990000').withEmail('siti@example.com').verified().build());
-    expect((await rejection(signUp.execute(request()))).code).toBe('EMAIL_TAKEN');
+    await expect(signUp.execute(request())).resolves.toBeDefined();
   });
 
   it('signing up again before verifying replaces the details and the token, and keeps the account id', async () => {
@@ -208,10 +208,10 @@ describe('VerifyPhoneUseCase', () => {
     await expect(verify.execute({ verificationToken: token, code: '222222' })).resolves.toMatchObject({ userId });
   });
 
-  it('refuses when the email was taken by another account that verified first', async () => {
-    const { verify, repo, token } = await signedUp();
+  it('verifies even when another active account lists the same unconfirmed email', async () => {
+    const { verify, repo, token, userId } = await signedUp();
     repo.add(aUser().withId('0193b6f2-7c1e-7000-8000-00000000a099').withPhone('+6281299990000').verified().build());
-    expect((await rejection(verify.execute({ verificationToken: token, code: '111111' }))).code).toBe('EMAIL_TAKEN');
+    await expect(verify.execute({ verificationToken: token, code: '111111' })).resolves.toMatchObject({ userId });
   });
 
   it('refuses an unknown token', async () => {

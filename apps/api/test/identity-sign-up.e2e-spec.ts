@@ -90,6 +90,23 @@ describe('Customer sign-up and phone verification (e2e)', () => {
     expect(ApiError.parse(wrong.body).error).toMatchObject({ code: 'VERIFICATION_CODE_INVALID', details: { attemptsLeft: 4 } });
   });
 
+  it('CA-07: wrong codes sent at the same time are each counted (the 5-try limit cannot be raced)', async () => {
+    const phone = newPhone();
+    const token = await signUp(phone.typed);
+    const right = sender.lastCodeTo(phone.e164)!;
+    const wrong = Array.from({ length: 20 }, (_, i) => String(100000 + i)).filter((c) => c !== right);
+
+    const responses = await Promise.all(wrong.map((code) => verify(token, code)));
+    const invalid = responses.filter((r) => r.status === 422 && errorCode(r.body) === 'VERIFICATION_CODE_INVALID');
+    const stored = await prisma.verificationCode.findFirstOrThrow({
+      where: { user: { phone: phone.e164, kind: 'customer' } },
+    });
+    // Every "wrong code" answer was counted; the guesses that lost the race got 409, not a free try.
+    expect(invalid.length).toBeLessThanOrEqual(stored.attempts);
+    expect(stored.attempts).toBeLessThanOrEqual(5);
+    expect(responses.every((r) => [409, 422].includes(r.status))).toBe(true);
+  });
+
   it('CA-08: refuses a phone that already has an active customer account', async () => {
     const phone = newPhone();
     await verify(await signUp(phone.typed), sender.lastCodeTo(phone.e164));
@@ -99,14 +116,22 @@ describe('Customer sign-up and phone verification (e2e)', () => {
     expect(errorCode(again.body)).toBe('PHONE_TAKEN');
   });
 
-  it('refuses an email an active customer already has, even for another phone', async () => {
-    const first = newPhone();
-    const body = signUpBody(first.typed);
-    await verify(await signUp(first.typed, { email: body.email }), sender.lastCodeTo(first.e164));
+  it('an unconfirmed email blocks nobody: two accounts may list it until one confirms it', async () => {
+    const [first, second] = [newPhone(), newPhone()];
+    const { email } = signUpBody(first.typed);
+    for (const phone of [first, second]) {
+      const token = await signUp(phone.typed, { email: phone === second ? email.toUpperCase() : email });
+      expect((await verify(token, sender.lastCodeTo(phone.e164))).status).toBe(200);
+    }
 
-    const second = await http().post('/auth/customer/sign-up').send(signUpBody(newPhone().typed, { email: body.email.toUpperCase() }));
-    expect(second.status).toBe(422);
-    expect(errorCode(second.body)).toBe('EMAIL_TAKEN');
+    // Once confirmed (roadmap 1.4), the email is reserved: the database refuses a second confirmation.
+    const confirm = (phone: string) =>
+      prisma.user.update({
+        where: { kind_phone: { kind: 'customer', phone } },
+        data: { emailConfirmedAt: new Date() },
+      });
+    await confirm(first.e164);
+    await expect(confirm(second.e164)).rejects.toMatchObject({ code: 'P2002' });
   });
 
   it('CA-04: Send by SMS, after the 60-second gap', async () => {

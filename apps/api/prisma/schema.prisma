@@ -55,8 +55,8 @@ enum VerificationPurpose {
 }
 
 /// Customer and staff accounts are separate, so one phone can have both (unique per kind).
-/// Active = phone verified. An email belongs to one active account per kind: a partial unique
-/// index added by hand in the migration (users_active_email_key).
+/// Active = phone verified. An email is reserved only once confirmed (one confirmed email per
+/// kind): a partial unique index added by hand in a migration (users_confirmed_email_key).
 model User {
   id               String    @id @db.Uuid
   kind             UserKind

@@ -25,11 +25,6 @@ export class VerifyPhoneUseCase {
       throw result.error;
     }
 
-    const { kind, email } = user.props();
-    if (await this.accounts.isEmailTakenByActive(kind, email, user.id)) {
-      throw new RuleViolationError('EMAIL_TAKEN', 'This email already has an account');
-    }
-
     user.verifyPhone(now);
     await this.accounts.save(user, code);
     return { userId: user.id, phoneVerifiedAt: now.toISOString() };

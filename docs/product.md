@@ -67,7 +67,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 
 - **Browsing is open.** Log in is asked for only when the customer acts: Book now, Request a quote, Ask a question, Chat or the save heart open a log in prompt (Log in / Create account).
 - **Sign up**: full name, phone, email, password (≥ 8 characters), agree to terms. The phone is verified once with a **6-digit code by WhatsApp**, falling back to **SMS** automatically (the customer can also pick Send by SMS). Codes cost about Rp350–440 each, so they are used only for sign-up and changing the phone, never for every log in.
-- **Email** is confirmed by link after sign-up. It blocks nothing; Profile shows a reminder until it is confirmed. Receipts and booking confirmations go by email.
+- **Email** is confirmed by link after sign-up. It blocks nothing; Profile shows a reminder until it is confirmed. An email is reserved only once confirmed: sign-up never refuses one, and an email another account has already confirmed can't be confirmed again. Receipts and booking confirmations go by email.
 - **Log in**: phone number + password. After 5 wrong passwords, log in pauses for 15 minutes.
 - **Codes** work for 10 minutes. After 5 wrong codes, wait 15 minutes.
 - **Forgot password**: by email link only, valid 30 minutes. No email access → contact support.

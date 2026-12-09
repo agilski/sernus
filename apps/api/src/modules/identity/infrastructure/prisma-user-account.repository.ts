@@ -26,7 +26,7 @@ const toUser = (row: UserRow): User =>
 
 const toCode = (row: CodeRow): VerificationCode => VerificationCode.restore({ ...row });
 
-/** A unique index said no: two sign-ups raced for the phone, or for an active email. */
+/** A unique index said no: two sign-ups raced for the phone, or the email is confirmed by another account. */
 const translateUniqueViolation = (error: unknown): never => {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     if (JSON.stringify(error.meta ?? {}).includes('email')) {
@@ -35,6 +35,24 @@ const translateUniqueViolation = (error: unknown): never => {
     throw new ConflictError('Another sign-up for this phone is in progress');
   }
   throw error;
+};
+
+/**
+ * Inserts a new code, or updates one only if its row still has the tries and use it was read
+ * with. Otherwise another request got there first: the whole save rolls back with 409, so every
+ * guess at a code is counted once and only one request can use it.
+ */
+const saveCode = async (tx: Prisma.TransactionClient, code: VerificationCode) => {
+  const { id, ...fields } = code.props();
+  if (!code.loaded) {
+    await tx.verificationCode.create({ data: { id, ...fields } });
+    return;
+  }
+  const { count } = await tx.verificationCode.updateMany({
+    where: { id, attempts: code.loaded.attempts, consumedAt: code.loaded.consumedAt },
+    data: fields,
+  });
+  if (count === 0) throw new ConflictError('This code was just tried by another request: try again');
 };
 
 @Injectable()
@@ -59,13 +77,6 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     return row ? toUser(row) : null;
   }
 
-  async isEmailTakenByActive(kind: UserKind, email: string, exceptUserId: string) {
-    const count = await this.prisma.user.count({
-      where: { kind, email, phoneVerifiedAt: { not: null }, id: { not: exceptUserId } },
-    });
-    return count > 0;
-  }
-
   async latestCode(userId: string, purpose: VerificationPurpose) {
     const row = await this.prisma.verificationCode.findFirst({ where: { userId, purpose }, orderBy: { createdAt: 'desc' } });
     return row ? toCode(row) : null;
@@ -84,10 +95,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.user.upsert({ where: { id }, create: { id, ...fields }, update: fields });
-        if (code) {
-          const { id: codeId, ...codeFields } = code.props();
-          await tx.verificationCode.upsert({ where: { id: codeId }, create: { id: codeId, ...codeFields }, update: codeFields });
-        }
+        if (code) await saveCode(tx, code);
         await this.outbox.append(tx, user.pullEvents());
       });
     } catch (error) {

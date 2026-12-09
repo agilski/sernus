@@ -38,12 +38,6 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     return props ? User.restore(props) : null;
   }
 
-  async isEmailTakenByActive(kind: UserKind, email: string, exceptUserId: string) {
-    return [...this.users.values()].some(
-      (u) => u.kind === kind && u.email === email && u.id !== exceptUserId && u.phoneVerifiedAt !== null,
-    );
-  }
-
   #codesFor(userId: string, purpose: VerificationPurpose) {
     return [...this.codes.values()]
       .filter((c) => c.userId === userId && c.purpose === purpose)

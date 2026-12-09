@@ -104,7 +104,7 @@ export type ResendVerificationCodeRequest = z.infer<typeof ResendVerificationCod
 export const IdentityErrorCode = z.enum([
   /** A verified account of this kind already has the phone: offer log in or forgot password. */
   'PHONE_TAKEN',
-  /** A verified account of this kind already has the email. */
+  /** Another account of this kind has already confirmed this email (when confirming it). */
   'EMAIL_TAKEN',
   /** Wrong code; `details.attemptsLeft`. */
   'VERIFICATION_CODE_INVALID',

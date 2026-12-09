@@ -91,8 +91,8 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 1.4 Email confirmation and forgot password
 - [ ] `EmailSender` port with a fake adapter ⚠ email provider
-- [ ] Confirmation link after sign-up (non-blocking; Profile reminder flag)
-- [ ] Forgot password by email link only, valid 30 minutes; resets end other sessions
+- [ ] Confirmation link after sign-up (non-blocking; Profile reminder flag); refuse an email another account of the kind already confirmed (`EMAIL_TAKEN`, index `users_confirmed_email_key`)
+- [ ] Forgot password by email link only, to confirmed emails, valid 30 minutes; resets end other sessions
 - [ ] Emails rendered in the user's `locale`
 
 ### 1.5 Profile

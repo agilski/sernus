@@ -27,10 +27,6 @@ export class SignUpCustomerUseCase {
     if (existing?.isActive) throw new RuleViolationError('PHONE_TAKEN', 'This phone already has an account');
 
     const id = existing?.id ?? newId();
-    if (await this.accounts.isEmailTakenByActive('customer', request.email, id)) {
-      throw new RuleViolationError('EMAIL_TAKEN', 'This email already has an account');
-    }
-
     const token = newSignUpToken();
     const details = {
       name: request.name,

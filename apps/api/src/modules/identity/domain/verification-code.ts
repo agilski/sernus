@@ -33,7 +33,14 @@ const hash = (id: string, code: string) => createHash('sha256').update(`${id}:${
 
 /** A 6-digit code sent by WhatsApp or SMS: 10 minutes, 5 wrong tries then a 15-minute pause. */
 export class VerificationCode {
-  private constructor(private state: VerificationCodeProps) {}
+  private constructor(
+    private state: VerificationCodeProps,
+    /**
+     * The tries and use the code had when it was read, or null for a new code. Saving checks the
+     * stored row still matches, so parallel guesses can't each see "0 tries" and slip past the limit.
+     */
+    readonly loaded: Pick<VerificationCodeProps, 'attempts' | 'consumedAt'> | null = null,
+  ) {}
 
   static issue(input: {
     id: string;
@@ -61,7 +68,7 @@ export class VerificationCode {
   }
 
   static restore(props: VerificationCodeProps): VerificationCode {
-    return new VerificationCode({ ...props });
+    return new VerificationCode({ ...props }, { attempts: props.attempts, consumedAt: props.consumedAt });
   }
 
   get id(): string {

@@ -97,3 +97,26 @@ describe('assertCanSendCode (codes cost money: Rp350–440 each)', () => {
     expect(() => assertCanSendCode([locked], at(16))).not.toThrow();
   });
 });
+
+describe('VerificationCode.loaded (guards concurrent attempts)', () => {
+  it('is null for a code just issued: it is inserted, not updated', () => {
+    const code = VerificationCode.issue({
+      id: '0193b6f2-7c1e-7000-8000-00000000c001',
+      userId: '0193b6f2-7c1e-7000-8000-00000000a001',
+      purpose: 'sign_up',
+      phone: '+6281234567890',
+      channel: 'whatsapp',
+      code: '907153',
+      now: T0,
+    });
+    expect(code.loaded).toBeNull();
+  });
+
+  it('keeps the state it was read with, so a save can refuse when another request changed it first', () => {
+    const code = VerificationCode.restore(aVerificationCode().withCode('907153').issuedAt(T0).build().props());
+    code.attempt('000000', at(1));
+    code.attempt('907153', at(2));
+    expect(code.loaded).toEqual({ attempts: 0, consumedAt: null });
+    expect(code.props()).toMatchObject({ attempts: 1, consumedAt: at(2) });
+  });
+});

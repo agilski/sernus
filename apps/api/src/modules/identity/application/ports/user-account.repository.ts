@@ -8,8 +8,6 @@ export interface UserAccountRepository {
   /** The unverified user whose current sign-up attempt has this token hash. */
   findBySignUpToken(tokenHash: string): Promise<User | null>;
   findByPhone(kind: UserKind, phone: string): Promise<User | null>;
-  /** Whether an active (phone-verified) account of this kind, other than `exceptUserId`, has the email. */
-  isEmailTakenByActive(kind: UserKind, email: string, exceptUserId: string): Promise<boolean>;
   latestCode(userId: string, purpose: VerificationPurpose): Promise<VerificationCode | null>;
   codesSince(userId: string, purpose: VerificationPurpose, since: Date): Promise<VerificationCode[]>;
   /** Saves the user, the code and the user's pending events (to the outbox) in one transaction. */
