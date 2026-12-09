@@ -52,11 +52,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] OpenTelemetry metrics exporter (request rate, latency, errors) — tracing waits for Phase 19
 
 ### 0.3 Transactional outbox
-- [ ] `platform.outbox_events` model and migration
-- [ ] `OutboxWriter` that writes inside the caller's Prisma transaction
-- [ ] Worker publisher: polls unpublished rows, publishes to BullMQ, sets `published_at`, retries with backoff
-- [ ] Outbox lag metric (oldest unpublished event age)
-- [ ] e2e: an event written in a transaction reaches a worker handler; a rolled-back transaction writes nothing
+- [x] `platform.outbox_events` model and migration (partial index on unpublished rows)
+- [x] `OutboxWriter` that writes inside the caller's Prisma transaction
+- [x] Worker publisher: polls unpublished rows, publishes to BullMQ (one job per handler), sets `published_at`, retries with backoff
+- [x] Outbox lag measure (`OutboxRelay.oldestUnpublishedAgeMs()`); exporting it as a metric comes with the metrics exporter (0.2)
+- [x] e2e: an event written in a transaction reaches a worker handler; a rolled-back transaction writes nothing
 
 ### 0.4 CI
 - [ ] GitHub Actions on pull requests: install, build packages, typecheck, lint, unit tests

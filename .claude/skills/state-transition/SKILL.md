@@ -76,7 +76,7 @@ In the Prisma booking repository, inside a single `prisma.$transaction`:
    ```
    (Match the actual table, column and enum names in `schema.prisma`.) Zero rows means someone else moved it first — surface as HTTP 409, never retry silently.
 2. **History row** in `booking.booking_status_history`: booking_id, from, to, actor_id (null for system), reason, at.
-3. **Outbox row(s)** for every event from `booking.pullEvents()` (see the new-module-slice skill for the outbox writer).
+3. **Outbox row(s)** for every event from `booking.pullEvents()`: `await this.outbox.append(tx, booking.pullEvents())` with the global `OutboxWriter` (see the new-module-slice skill).
 
 If any of the three fails, nothing is written.
 
@@ -84,7 +84,7 @@ If any of the three fails, nothing is written.
 
 Queue: `QueueName.BookingTimers` in `apps/api/src/shared/infrastructure/queues/queue-names.ts`. Do job changes **after** the transaction commits (or from the outbox consumer), never inside it.
 
-- Entering `pending` (create or reschedule): add the auto-cancel job, `delay` until `pendingSince + 24h`, `jobId: \`auto-cancel:${bookingId}\``. Replace any existing one.
+- Entering `pending` (create or reschedule): add the auto-cancel job, `delay` until `pendingSince + 24h`, `jobId: \`auto-cancel_${bookingId}\`` (BullMQ refuses `:` in custom job ids). Replace any existing one.
 - Leaving `pending` to `booked` or `cancelled`: remove that job. A missing job is fine.
 - Entering `booked`: schedule appointment reminders (customer and assigned technician). Remove/reschedule them on cancel or reschedule.
 - Entering `finished`: schedule unpaid follow-up reminders; remove on `completed`.

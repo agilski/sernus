@@ -63,7 +63,7 @@ Each bounded context owns its tables (in its own Postgres schema), exposes a sma
 
 How modules interact:
 - **In-process events** (`@nestjs/event-emitter`) for reactions that can be rebuilt, like refreshing a cache.
-- **Transactional outbox** for events that must not be lost. Write the event row in the same transaction as the state change, and the worker publishes it to BullMQ. Booking status changes and payments go through the outbox.
+- **Transactional outbox** for events that must not be lost. Write the event row in the same transaction as the state change (`OutboxWriter`), and the worker publishes it to BullMQ (`OutboxRelay`: polls every second, `FOR UPDATE SKIP LOCKED` so several workers never take the same row). Modules subscribe with `OutboxHandlers.on(type, name, handler)`; each event gets one job per handler (`<eventId>_<handler>`, 5 attempts with exponential backoff), so a failing reaction retries alone. Delivery is at least once, so handlers are idempotent. Booking status changes and payments go through the outbox.
 - **No cross-module table access.** It's enforced with a Postgres schema per module (`booking.*`, `billing.*`) and a lint rule on imports. The Prisma schema already declares the schemas: identity, providers, catalog, scheduling, booking, dispatch, messaging, tracking, billing, reviews, notifications, media, platform (outbox). Add a `support` schema with the Support module.
 - **Clean Architecture inside each module.** Domain entities and the state machine stay free of NestJS and Prisma. Application services are the use cases. Infrastructure holds the Prisma repositories, which map Prisma types to domain entities.
 
@@ -103,7 +103,7 @@ The booking sits at the center. It links a customer, a provider organization, an
 | `reports` | reference_no, reporter_id, subject (booking/chat/provider/other), reason, status, resolution | Statuses: sent, reviewing, waiting_on_provider, resolved |
 | `admin_audit_log` | admin_id, action, target, at | Every Sernus admin action, including revealing contact details |
 | `notifications` | user_id, type, payload, read_at | Feeds the single flat notification list |
-| `outbox_events` | id, type, payload, published_at | Read by the worker |
+| `outbox_events` | id, type, payload, occurred_at, request_id, published_at | Read by the worker; partial index on unpublished rows |
 
 Use UUIDv7 ids (time-sortable) and a separate human-friendly `reference_no` for bookings. Store all money as integer Rupiah, never floats. Store all timestamps in UTC and convert in the clients.
 

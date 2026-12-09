@@ -6,5 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Tests publish the outbox themselves (OutboxRelay.publishPending), so the worker's poll is off.
+    env: { OUTBOX_POLL_INTERVAL_MS: '0' },
   },
 });

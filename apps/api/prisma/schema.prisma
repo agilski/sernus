@@ -12,3 +12,21 @@ datasource db {
   provider = "postgresql"
   schemas  = ["identity", "providers", "catalog", "scheduling", "booking", "dispatch", "messaging", "tracking", "billing", "reviews", "notifications", "media", "platform"]
 }
+
+// ── platform ────────────────────────────────────────────────────────────────
+
+/// Transactional outbox: written in the same transaction as the state change (OutboxWriter),
+/// published by the worker's OutboxRelay. Unpublished rows are found through a partial index
+/// added by hand in the migration (outbox_events_unpublished_idx).
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  type        String
+  payload     Json
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz(3)
+  /// Request that raised the event, so worker logs link back to it.
+  requestId   String?   @map("request_id")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+
+  @@map("outbox_events")
+  @@schema("platform")
+}

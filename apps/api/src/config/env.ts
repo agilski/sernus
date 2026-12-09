@@ -25,6 +25,9 @@ export const EnvSchema = z.object({
 
   SENTRY_DSN: z.string().optional(),
 
+  // Worker: how often the outbox relay looks for unpublished events. 0 turns polling off (e2e tests).
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().nonnegative().default(1000),
+
   // Release id in logs and Sentry. Railway sets RAILWAY_GIT_COMMIT_SHA; copy it here.
   GIT_SHA: z.string().optional(),
 });

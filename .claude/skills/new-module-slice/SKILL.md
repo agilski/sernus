@@ -49,11 +49,16 @@ Path: `apps/api/src/modules/<module>/infrastructure/`
 
 **Repository** (`prisma-<entity>.repository.ts`): implements the port, injects `PrismaService` (global, from `src/shared/infrastructure/prisma/prisma.service.js`), and maps Prisma rows ↔ domain entities with `Entity.restore(...)`. Prisma types never leave this folder.
 
-**Outbox**: when saving an aggregate whose events must not be lost (booking status changes, payments, invoice issued, anything another module reacts to), in one `prisma.$transaction`:
-1. write the aggregate,
-2. insert one `outbox_events` row per `aggregate.pullEvents()` item (`platform` schema: id, type, payload JSON, occurred_at, published_at null).
+**Outbox**: when saving an aggregate whose events must not be lost (booking status changes, payments, invoice issued, anything another module reacts to), write the aggregate and its events in one `prisma.$transaction`, using the global `OutboxWriter` (`src/shared/infrastructure/outbox/`):
 
-If the `OutboxEvent` model and a shared `OutboxWriter` (`src/shared/infrastructure/outbox/`) don't exist yet, create them first as their own small step, and tell the user. Events that only refresh rebuildable state may use `EventEmitter2` from `@nestjs/event-emitter` instead.
+```ts
+await this.prisma.$transaction(async (tx) => {
+  await tx.booking.update({ … });
+  await this.outbox.append(tx, booking.pullEvents());
+});
+```
+
+The worker's `OutboxRelay` publishes committed events. **Reacting to an event** (in the reacting module): inject `OutboxHandlers` and register in `onModuleInit`: `handlers.on('BookingStatusChanged', '<module>.<what-it-does>', (event) => …)`. Each handler gets its own BullMQ job (`<eventId>_<handler>`, 5 attempts with backoff), so one failing reaction retries alone. Delivery is at least once: handlers must be idempotent (check before acting, or use upserts). Keep handler names stable; they are part of job ids. Events that only refresh rebuildable state may use `EventEmitter2` from `@nestjs/event-emitter` instead.
 
 **Adapters** for external ports (email, storage, push) go here too. If the provider isn't chosen yet (see "Open decisions" in `docs/decisions.md`), write a logging/fake adapter and say so — don't pick a vendor.
 

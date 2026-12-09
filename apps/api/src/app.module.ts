@@ -7,6 +7,7 @@ import { DOMAIN_MODULES } from './modules/index.js';
 import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PlatformModule } from './shared/platform.module.js';
+import { OutboxModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 
@@ -21,6 +22,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     PrismaModule,
     QueuesModule,
+    OutboxModule,
     HealthModule,
     ...DOMAIN_MODULES,
   ],
