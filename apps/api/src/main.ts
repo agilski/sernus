@@ -1,4 +1,4 @@
-import { initSentry } from './instrument.js';
+import { initObservability } from './instrument.js';
 import { Logger as NestLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -9,7 +9,7 @@ import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
 import { RedisIoAdapter } from './shared/infrastructure/realtime/redis-io.adapter.js';
 
-initSentry('api');
+initObservability('api');
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });

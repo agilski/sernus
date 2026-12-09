@@ -3,6 +3,9 @@ import { z } from 'zod';
 /** Environment variables, validated at startup. See .env.example. */
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  // Deployment name in logs, Sentry and metrics (staging and production both run NODE_ENV=production).
+  // Unset: Railway's RAILWAY_ENVIRONMENT_NAME, then NODE_ENV.
+  APP_ENV: z.string().optional(),
   PORT: z.coerce.number().int().default(3000),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
 
@@ -25,21 +28,34 @@ export const EnvSchema = z.object({
 
   SENTRY_DSN: z.string().optional(),
 
+  // Grafana Cloud metrics over OTLP. Unset: no metrics are sent. The OpenTelemetry exporter also
+  // reads OTEL_EXPORTER_OTLP_HEADERS (the auth header, never logged) and OTEL_EXPORTER_OTLP_PROTOCOL.
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+
   // Worker: how often the outbox relay looks for unpublished events. 0 turns polling off (e2e tests).
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().nonnegative().default(1000),
 
-  // Release id in logs and Sentry. Railway sets RAILWAY_GIT_COMMIT_SHA; copy it here.
+  // Release id in logs, Sentry and metrics. Unset: Railway's RAILWAY_GIT_COMMIT_SHA.
   GIT_SHA: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
 
-/** `KEY=` with no value (as in .env.example) means unset, so defaults and `.optional()` apply. */
-const dropEmpty = (raw: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== ''));
+/**
+ * `KEY=` with no value (as in .env.example) means unset, so defaults and `.optional()` apply.
+ * On Railway, APP_ENV and GIT_SHA default to the environment name and commit it sets.
+ */
+export const normalizeEnv = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const set = Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== ''));
+  return {
+    ...set,
+    APP_ENV: set.APP_ENV ?? set.RAILWAY_ENVIRONMENT_NAME,
+    GIT_SHA: set.GIT_SHA ?? set.RAILWAY_GIT_COMMIT_SHA,
+  };
+};
 
 export const validateEnv = (raw: Record<string, unknown>): Env => {
-  const parsed = EnvSchema.safeParse(dropEmpty(raw));
+  const parsed = EnvSchema.safeParse(normalizeEnv(raw));
   if (!parsed.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
   }

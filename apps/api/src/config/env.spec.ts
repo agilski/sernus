@@ -20,6 +20,23 @@ describe('validateEnv', () => {
     expect(env.PORT).toBe(3000);
   });
 
+  it('names the deployment with APP_ENV (staging and production both run NODE_ENV=production)', () => {
+    expect(validateEnv({ ...base, APP_ENV: 'staging' }).APP_ENV).toBe('staging');
+    expect(validateEnv({ ...base, APP_ENV: '' }).APP_ENV).toBeUndefined();
+  });
+
+  it("falls back to Railway's environment name and commit SHA", () => {
+    const env = validateEnv({ ...base, RAILWAY_ENVIRONMENT_NAME: 'staging', RAILWAY_GIT_COMMIT_SHA: 'abc1234' });
+    expect(env.APP_ENV).toBe('staging');
+    expect(env.GIT_SHA).toBe('abc1234');
+    expect(validateEnv({ ...base, APP_ENV: 'local', RAILWAY_ENVIRONMENT_NAME: 'staging' }).APP_ENV).toBe('local');
+  });
+
+  it('takes an optional OTLP endpoint for metrics, which must be a URL', () => {
+    expect(validateEnv({ ...base, OTEL_EXPORTER_OTLP_ENDPOINT: '' }).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(() => validateEnv({ ...base, OTEL_EXPORTER_OTLP_ENDPOINT: 'not a url' })).toThrow(/Invalid environment/);
+  });
+
   it('rejects a short JWT secret', () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/Invalid environment/);
   });

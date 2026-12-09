@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/.expo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+apps/web
+apps/mobile-customer
+apps/mobile-provider
+brand
+docs

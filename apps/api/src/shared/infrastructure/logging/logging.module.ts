@@ -15,7 +15,14 @@ export const createLoggingModule = (service: ServiceName): DynamicModule =>
     inject: [ConfigService],
     useFactory: (config: ConfigService<Env, true>) => ({
       pinoHttp: {
-        ...buildPinoOptions({ NODE_ENV: config.get('NODE_ENV'), GIT_SHA: config.get('GIT_SHA', { infer: true }) }, service),
+        ...buildPinoOptions(
+          {
+            NODE_ENV: config.get('NODE_ENV'),
+            APP_ENV: config.get('APP_ENV', { infer: true }),
+            GIT_SHA: config.get('GIT_SHA', { infer: true }),
+          },
+          service,
+        ),
         genReqId: (req: IncomingMessage) => requestIdFor(req),
         customProps: (req: IncomingMessage) => ({ requestId: requestIdFor(req) }),
         customAttributeKeys: { responseTime: 'durationMs' },

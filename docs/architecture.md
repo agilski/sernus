@@ -275,12 +275,13 @@ One Railway project with two environments, staging and production. Each runs the
 | Service | Source | Notes |
 | --- | --- | --- |
 | `web` | `apps/web` | Next.js; public pages cached |
-| `api` | `apps/api`, start `node dist/main.js` | HTTP and WebSocket; health check at `/health` |
-| `worker` | `apps/api`, start `node dist/worker.js` | Same image, different start command; never exposed publicly |
+| `api` | `apps/api/Dockerfile`, config `apps/api/railway.api.json` | Start `node dist/main.js`; HTTP and WebSocket; health check at `/health` |
+| `worker` | `apps/api/Dockerfile`, config `apps/api/railway.worker.json` | Start `node dist/worker.js`; same image, different start command; never exposed publicly |
 | `postgres` | Railway database | Enable backups and test a restore before launch |
 | `redis` | Railway database | Queues, socket adapter, latest locations |
 
 - **Migrations** run as a pre-deploy command on `api` (`prisma migrate deploy`), so a failed migration blocks the release instead of breaking it.
+- **Build**: both services build `apps/api/Dockerfile` from the repo root (Railway's Railpack builder is still experimental); each service points its config file path at its `railway.*.json`. `APP_ENV` and `GIT_SHA` default to Railway's `RAILWAY_ENVIRONMENT_NAME` and `RAILWAY_GIT_COMMIT_SHA`, so staging and production stay apart in logs, Sentry and metrics even though both run `NODE_ENV=production`.
 - **Region**: deploy in the region closest to Indonesia that your Railway plan offers.
 - **Object storage**: Railway Buckets (private, S3-compatible, one bucket per environment) behind a `StoragePort` interface. Clients upload directly with presigned URLs, so large files never pass through the API.
 - **Mobile releases** go through Expo EAS for both apps, each with its own build profile: EAS Build for store binaries, EAS Update for JS-only fixes.
@@ -318,7 +319,7 @@ Decided 2026-12-08: free tiers only, logs, metrics and errors from day one, trac
 | Uptime | API `/health`, web home | Grafana Synthetic Monitoring every minute from the probe closest to Indonesia |
 | Alerts | Email | Grafana alert rules (API down, 5xx rate, p95 latency, failed jobs, outbox lag) plus Sentry new-issue emails |
 
-**Log format.** JSON, one line per event, fields: `time` (ISO 8601 UTC), `level`, `msg`, `service` (`api` / `worker` / `web`), `env`, `version` (git SHA), `requestId`, `traceId`, `spanId`, and when known `userId`, `orgId`, `role`, `bookingRef` (`SRN-YYMM-NNNN`), `module`, `event` (dot-separated, e.g. `booking.confirmed`), `durationMs`, `err` (type, message, stack). `requestId` comes from `x-request-id` or is generated; request-scoped fields are added once through `AsyncLocalStorage`. Until tracing is added, `traceId` and `spanId` are empty; `requestId` is copied into every queued job's data from day one, so API and worker logs for one request still link up. Pretty output is for local development only.
+**Log format.** JSON, one line per event, fields: `time` (ISO 8601 UTC), `level`, `msg`, `service` (`api` / `worker` / `web`), `env` (`APP_ENV`: staging, production…), `version` (git SHA), `requestId`, `traceId`, `spanId`, and when known `userId`, `orgId`, `role`, `bookingRef` (`SRN-YYMM-NNNN`), `module`, `event` (dot-separated, e.g. `booking.confirmed`), `durationMs`, `err` (type, message, stack). `requestId` comes from `x-request-id` or is generated; request-scoped fields are added once through `AsyncLocalStorage`. Until tracing is added, `traceId` and `spanId` are empty; `requestId` is copied into every queued job's data from day one, so API and worker logs for one request still link up. Pretty output is for local development only.
 
 **Levels.** `error`: failed and needs a look (also sent to Sentry). `warn`: handled but unusual (retries, rejected transitions, rate limits). `info`: one line per request and per business event. `debug`: off in production.
 

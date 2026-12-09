@@ -5,6 +5,7 @@ import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
 import { DOMAIN_MODULES } from './modules/index.js';
 import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
+import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PlatformModule } from './shared/platform.module.js';
 import { OutboxModule } from './shared/infrastructure/outbox/outbox.module.js';
@@ -17,6 +18,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     AppConfigModule,
     createLoggingModule('api'),
     RedisModule,
+    MetricsModule,
     PlatformModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),

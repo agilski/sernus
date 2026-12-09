@@ -43,11 +43,11 @@ export const REDACTED_PATHS = [
  * Pretty output in development only.
  */
 export const buildPinoOptions = (
-  env: Pick<Env, 'NODE_ENV' | 'GIT_SHA'>,
+  env: Pick<Env, 'NODE_ENV' | 'GIT_SHA'> & Partial<Pick<Env, 'APP_ENV'>>,
   service: ServiceName,
 ): LoggerOptions => ({
   level: env.NODE_ENV === 'production' ? 'info' : env.NODE_ENV === 'test' ? 'silent' : 'debug',
-  base: { service, env: env.NODE_ENV, version: env.GIT_SHA ?? 'dev' },
+  base: { service, env: env.APP_ENV ?? env.NODE_ENV, version: env.GIT_SHA ?? 'dev' },
   timestamp: pino.stdTimeFunctions.isoTime,
   formatters: { level: (label) => ({ level: label }) },
   redact: { paths: REDACTED_PATHS, censor: '[redacted]' },

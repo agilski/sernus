@@ -1,5 +1,7 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { METER, type Meter } from '../metrics/metrics.module.js';
 import { OutboxHandlers } from './outbox-handlers.js';
+import { registerOutboxMetrics } from './outbox.metrics.js';
 import { OutboxProcessor } from './outbox.processor.js';
 import { OutboxRelay } from './outbox.relay.js';
 import { OutboxWriter } from './outbox.writer.js';
@@ -12,8 +14,20 @@ import { OutboxWriter } from './outbox.writer.js';
 })
 export class OutboxModule {}
 
-/** Worker only: publishes committed events and runs their handlers. */
+@Injectable()
+class OutboxMetrics implements OnModuleInit {
+  constructor(
+    @Inject(METER) private readonly meter: Meter,
+    private readonly relay: OutboxRelay,
+  ) {}
+
+  onModuleInit(): void {
+    registerOutboxMetrics(this.meter, this.relay);
+  }
+}
+
+/** Worker only: publishes committed events, runs their handlers and reports outbox lag. */
 @Module({
-  providers: [OutboxRelay, OutboxProcessor],
+  providers: [OutboxRelay, OutboxProcessor, OutboxMetrics],
 })
 export class OutboxRelayModule {}

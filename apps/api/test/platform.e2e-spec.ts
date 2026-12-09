@@ -7,6 +7,8 @@ import type { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
 import { NotFoundError } from '../src/shared/domain/errors.js';
+import { METER } from '../src/shared/infrastructure/metrics/metrics.module.js';
+import { createTestMeter } from '../src/shared/infrastructure/metrics/testing.js';
 
 const EchoRequest = z.object({ name: z.string().min(2) });
 let handlerRuns = 0;
@@ -18,6 +20,11 @@ class PlatformTestController {
   echo(@Body({ schema: EchoRequest }) body: z.infer<typeof EchoRequest>) {
     handlerRuns += 1;
     return { hello: body.name, run: handlerRuns };
+  }
+
+  @Get('items/:id')
+  item() {
+    return { ok: true };
   }
 
   @Get('missing')
@@ -34,12 +41,16 @@ class PlatformTestController {
 // Requires Postgres and Redis: `pnpm infra:up` from the repo root, and apps/api/.env.
 describe('API platform (e2e)', () => {
   let app: INestApplication<App>;
+  const testMeter = createTestMeter();
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [PlatformTestController],
-    }).compile();
+    })
+      .overrideProvider(METER)
+      .useValue(testMeter.meter)
+      .compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });
@@ -53,6 +64,14 @@ describe('API platform (e2e)', () => {
     expect(sent.headers['x-request-id']).toBe('trace-abc');
     const generated = await request(app.getHttpServer()).get('/health');
     expect(generated.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('records request metrics by route template, never the raw path', async () => {
+    await request(app.getHttpServer()).get('/platform-test/items/0193b6f2-7c1e-7000-8000-00000000abcd');
+    const points = await testMeter.points('http.server.request.duration');
+    const routes = points.map((p) => p.attributes['http.route']);
+    expect(routes).toContain('/platform-test/items/:id');
+    expect(routes.some((r) => String(r).includes('abcd'))).toBe(false);
   });
 
   it('maps a domain error to the ApiError body with the request id', async () => {

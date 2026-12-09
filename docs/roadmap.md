@@ -49,13 +49,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] One error response shape (`ApiError` in contracts), including `409` conflicts that name who changed the record
 - [x] Idempotency keys for write endpoints (`@nestjs/idempotency` with a Redis store)
 - [x] UUIDv7 id helper (`newId()`); the test-data builder pattern moves to 1.1, with the first entity
-- [ ] OpenTelemetry metrics exporter (request rate, latency, errors) — tracing waits for Phase 19
+- [x] OpenTelemetry metrics exporter (request rate, latency, errors as `http.server.request.duration` by route template) — tracing waits for Phase 19
 
 ### 0.3 Transactional outbox
 - [x] `platform.outbox_events` model and migration (partial index on unpublished rows)
 - [x] `OutboxWriter` that writes inside the caller's Prisma transaction
 - [x] Worker publisher: polls unpublished rows, publishes to BullMQ (one job per handler), sets `published_at`, retries with backoff
-- [x] Outbox lag measure (`OutboxRelay.oldestUnpublishedAgeMs()`); exporting it as a metric comes with the metrics exporter (0.2)
+- [x] Outbox lag measure (`OutboxRelay.oldestUnpublishedAgeMs()`); exported as `sernus.outbox.oldest_unpublished_age` by the worker
 - [x] e2e: an event written in a transaction reaches a worker handler; a rolled-back transaction writes nothing
 
 ### 0.4 CI
@@ -497,7 +497,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 
 - [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
 - [ ] Tax treatment of the admin fee ⚠
-- [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore
+- [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image and config ready: `apps/api/Dockerfile`, `apps/api/railway.api.json`, `apps/api/railway.worker.json`)
 - [ ] Grafana dashboards (JSON in `infra/grafana/dashboards/`), the 15 email alerts, uptime checks
 - [ ] Tracing (CLAUDE.md pre-launch checklist)
 - [ ] Mobile performance pass (CLAUDE.md pre-launch checklist)

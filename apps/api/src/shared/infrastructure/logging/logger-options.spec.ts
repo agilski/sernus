@@ -29,6 +29,12 @@ describe('buildPinoOptions', () => {
     });
   });
 
+  it('writes APP_ENV as env when it is set', () => {
+    const { lines, stream } = capture();
+    pino(buildPinoOptions({ ...env, APP_ENV: 'staging' }, 'api'), stream).info('x');
+    expect(lines[0]?.env).toBe('staging');
+  });
+
   it('writes the time as ISO 8601 UTC', () => {
     const { lines, stream } = capture();
     pino(buildPinoOptions(env, 'worker'), stream).info('x');

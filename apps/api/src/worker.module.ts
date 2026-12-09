@@ -4,6 +4,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppConfigModule } from './config/config.module.js';
 import { DOMAIN_MODULES } from './modules/index.js';
 import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
+import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { OutboxModule, OutboxRelayModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
@@ -19,6 +20,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     AppConfigModule,
     createLoggingModule('worker'),
     RedisModule,
+    MetricsModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     PrismaModule,

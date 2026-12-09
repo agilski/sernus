@@ -16,6 +16,11 @@ describe('sentryOptions', () => {
     expect(options?.tracesSampleRate).toBeUndefined();
   });
 
+  it('uses APP_ENV as the environment, so staging and production stay apart', () => {
+    const options = sentryOptions({ NODE_ENV: 'production', APP_ENV: 'staging', SENTRY_DSN: 'https://k@o1.ingest.sentry.io/1' }, 'api');
+    expect(options?.environment).toBe('staging');
+  });
+
   it('collects no personal data: no user info, cookies, headers, bodies, query strings, variables, SQL or job data', () => {
     const options = sentryOptions({ NODE_ENV: 'production', SENTRY_DSN: 'https://k@o1.ingest.sentry.io/1' }, 'api');
     expect(options?.dataCollection).toEqual({
