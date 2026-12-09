@@ -59,9 +59,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] e2e: an event written in a transaction reaches a worker handler; a rolled-back transaction writes nothing
 
 ### 0.4 CI
-- [ ] GitHub Actions on pull requests: install, build packages, typecheck, lint, unit tests
-- [ ] API e2e job with Postgres (PostGIS) and Redis service containers
-- [ ] Test coverage report (not gated)
+- [x] GitHub Actions on pull requests: install, build packages, typecheck, lint, unit tests (`.github/workflows/ci.yml`, also on pushes to `main` and `staging`)
+- [x] API e2e job with Postgres (PostGIS) and Redis service containers
+- [x] Test coverage report (not gated): API unit coverage in the run summary and as an artifact
+- [ ] First green run on GitHub (needs a push)
 
 **Done when:** CI is green, and an outbox event round-trips through the worker in e2e.
 

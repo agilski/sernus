@@ -1,0 +1,97 @@
+# Roadmap 0.4. Typecheck, lint and unit tests for every workspace, plus the API's end-to-end
+# suite against real Postgres (PostGIS) and Redis. Coverage is reported, not gated.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build --filter "./packages/*"
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Unit tests (all workspaces except the API)
+        run: pnpm turbo run test --filter='!@sernus/api'
+      - name: API unit tests with coverage
+        run: pnpm --filter @sernus/api test:cov
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo '### API unit test coverage'
+            echo
+            node -e "const t=require('./apps/api/coverage/coverage-summary.json').total; console.log('| Lines | Statements | Functions | Branches |\n| --- | --- | --- | --- |\n| ' + ['lines','statements','functions','branches'].map(k => t[k].pct + '%').join(' | ') + ' |')"
+          } >> "$GITHUB_STEP_SUMMARY" || echo 'No coverage summary' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-coverage
+          path: apps/api/coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  api-e2e:
+    name: API end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: sernus
+          POSTGRES_PASSWORD: sernus
+          POSTGRES_DB: sernus
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sernus"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://sernus:sernus@localhost:5432/sernus
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build --filter "./packages/*"
+      - name: Apply migrations
+        run: pnpm --filter @sernus/api prisma:deploy
+      - run: pnpm --filter @sernus/api test:e2e
