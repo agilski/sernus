@@ -1,14 +1,19 @@
-import { Logger } from '@nestjs/common';
+import { initSentry } from './instrument.js';
+import { Logger as NestLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
 import { RedisIoAdapter } from './shared/infrastructure/realtime/redis-io.adapter.js';
 
+initSentry('api');
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(Logger));
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   app.use(helmet());
@@ -29,6 +34,6 @@ async function bootstrap() {
 
   const port = config.get('PORT');
   await app.listen(port);
-  Logger.log(`Sernus API listening on :${port}`, 'Bootstrap');
+  NestLogger.log(`Sernus API listening on :${port}`, 'Bootstrap');
 }
 await bootstrap();

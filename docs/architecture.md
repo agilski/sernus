@@ -168,7 +168,7 @@ Lock rule: with a deposit, reschedule and cancel are blocked in the customer app
 - A transition that loses the `version` check returns a conflict naming who changed the booking; clients show "This booking was just updated by <name>" and refresh.
 - Accepting a quote sends its revision number; an older revision is refused ("A newer quote is available"). The PIC can be reassigned at any status before Finished.
 - On the way requires location permission and a first location point.
-- Mobile apps keep an outbox of pending writes and uploads on the device and replay them when back online, so every write endpoint accepts an idempotency key.
+- Mobile apps keep an outbox of pending writes and uploads on the device and replay them when back online, so every write endpoint accepts an idempotency key (`Idempotency-Key` header, `@Idempotent()` from `@nestjs/idempotency`, records in Redis for 24h; a retry gets the stored response, a reused key with another body gets 422).
 - A daily job sets `provider_orgs.bookings_paused` 7 days after an unpaid statement's due date (search and booking creation check it) and clears it when paid; a warning banner shows from the day after the due date.
 - Payment methods added after approval start as `pending_review` and can't become main until Sernus approves (holder must match the Owner or business).
 - Customers can be banned by Sernus admin (`banned_at` blocks booking and chat); providers have no block list.
@@ -287,6 +287,8 @@ One Railway project with two environments, staging and production. Each runs the
 - **Observability**: see Logging and monitoring below.
 - **CI**: GitHub Actions runs type checks and the test suites described under Testing below. Railway then deploys `main` to staging and tagged releases to production.
 
+**Hosting decision (2026-12-09).** After comparing Railway, Render, Fly.io, DigitalOcean App Platform, Northflank and a Vercel split ([Sernus Hosting Comparison](https://claude.ai/artifact/M3Dgcba22QhpuFdodHAo6u)), everything stays on Railway at launch: it is the only option within the $0–50 a month budget for staging and production. Moving the Next.js web app to Vercel is a **planned later move**, once SEO traffic and page speed matter. Then: Vercel Pro ($20; Hobby is non-commercial only) with a spend limit, functions pinned to `sin1`, `sernus.com` and `www` on Vercel with `api.sernus.com` on Railway (no root-domain ALIAS needed), previews pointed at the staging API and allowed in CORS and cookies, and Sentry plus `@vercel/otel`. The API, worker, Postgres, Redis and Buckets stay on Railway. Estimated total after the move: about $40–50 a month.
+
 ## Testing
 
 Decided 2026-12-08. TDD everywhere: write the failing test first. Vitest wherever the code runs on Node or in a browser; Jest only in the Expo apps, because `jest-expo` is Expo's supported setup.
@@ -320,7 +322,7 @@ Decided 2026-12-08: free tiers only, logs, metrics and errors from day one, trac
 
 **Levels.** `error`: failed and needs a look (also sent to Sentry). `warn`: handled but unusual (retries, rejected transitions, rate limits). `info`: one line per request and per business event. `debug`: off in production.
 
-**Privacy.** Logs carry ids, never personal data. `pino` redaction removes phone numbers, emails, names, addresses, passwords, verification codes, tokens, bank and QRIS details, KTP data and chat text. Location points are never logged. Sentry runs with `sendDefaultPii: false` and the same scrubbing.
+**Privacy.** Logs carry ids, never personal data. `pino` redaction removes phone numbers, emails, names, addresses, passwords, verification codes, tokens, bank and QRIS details, KTP data and chat text. Location points are never logged. Sentry collects no request data: in Sentry 11 that is `dataCollection` with user info, cookies, headers, bodies, query strings, stack-frame variables, SQL parameters and queue data all off.
 
 **Free-tier limits.** Grafana Cloud Free: 50 GB logs and 50 GB traces a month, 10k active metric series, 14-day retention, 3 users. Sentry Developer: 1 user, 5k errors, 30-day retention, email alerts only. Never use booking or user ids as metric labels; sample traces at 100% at launch and lower it before reaching the limits.
 

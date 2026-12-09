@@ -1,10 +1,15 @@
-import { Logger } from '@nestjs/common';
+import { initSentry } from './instrument.js';
+import { Logger as NestLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Logger } from 'nestjs-pino';
 import { WorkerModule } from './worker.module.js';
 
+initSentry('worker');
+
 async function bootstrap() {
-  const app = await NestFactory.createApplicationContext(WorkerModule);
+  const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: true });
+  app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
-  Logger.log('Sernus worker started', 'Bootstrap');
+  NestLogger.log('Sernus worker started', 'Bootstrap');
 }
 await bootstrap();

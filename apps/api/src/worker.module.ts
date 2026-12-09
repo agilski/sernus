@@ -3,6 +3,8 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppConfigModule } from './config/config.module.js';
 import { DOMAIN_MODULES } from './modules/index.js';
+import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
+import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 
@@ -14,6 +16,8 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 @Module({
   imports: [
     AppConfigModule,
+    createLoggingModule('worker'),
+    RedisModule,
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     PrismaModule,

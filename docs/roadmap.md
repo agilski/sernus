@@ -42,13 +42,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 **Done when:** contracts match `docs/architecture.md` → Booking lifecycle, and the package tests pass.
 
 ### 0.2 API platform plumbing
-- [ ] `nestjs-pino`: JSON logs, fixed field set, redaction list, `requestId` through `AsyncLocalStorage`, pretty output in development only
-- [ ] `requestId` copied into every BullMQ job's data
-- [ ] Sentry (`@sentry/nestjs`, errors only, `sendDefaultPii: false`) in API and worker
-- [ ] Global Zod validation pipe using `@sernus/contracts`
-- [ ] One error response shape, including `409` conflicts that name who changed the record
-- [ ] Idempotency-key interceptor for write endpoints (mobile offline replay)
-- [ ] UUIDv7 id helper; test-data builder pattern (`aUser().build()`) in a shared test folder
+- [x] `nestjs-pino`: JSON logs, fixed field set, redaction list, `requestId` through `AsyncLocalStorage`, pretty output in development only
+- [x] `requestId` copied into every BullMQ job's data (`withJobContext` / `runInJobContext`; first used by the outbox publisher in 0.3)
+- [x] Sentry (`@sentry/nestjs`, errors only, all `dataCollection` off) in API and worker
+- [x] Global Zod validation pipe using `@sernus/contracts` (`StandardSchemaValidationPipe`, 400 `VALIDATION_FAILED` with issues)
+- [x] One error response shape (`ApiError` in contracts), including `409` conflicts that name who changed the record
+- [x] Idempotency keys for write endpoints (`@nestjs/idempotency` with a Redis store)
+- [x] UUIDv7 id helper (`newId()`); the test-data builder pattern moves to 1.1, with the first entity
 - [ ] OpenTelemetry metrics exporter (request rate, latency, errors) — tracing waits for Phase 19
 
 ### 0.3 Transactional outbox
@@ -70,6 +70,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 1: Identity and access
 
 ### 1.1 Customer sign-up and phone verification
+- [ ] Test-data builder pattern (`aUser().build()`), starting with the user
 - [ ] `users` (kind customer/staff, phone, name, email, password hash, `locale`); customer and staff accounts separate for the same phone
 - [ ] `verification_codes`: 6 digits, hashed, 10 minutes, 5 wrong tries → 15-minute lockout
 - [ ] `VerificationSender` port: WhatsApp first, SMS fallback, "Send by SMS" option; fake adapter that logs nothing sensitive ⚠ WhatsApp/SMS provider

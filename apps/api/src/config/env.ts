@@ -24,12 +24,19 @@ export const EnvSchema = z.object({
   FIREBASE_SERVICE_ACCOUNT_B64: z.string().optional(),
 
   SENTRY_DSN: z.string().optional(),
+
+  // Release id in logs and Sentry. Railway sets RAILWAY_GIT_COMMIT_SHA; copy it here.
+  GIT_SHA: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
 
+/** `KEY=` with no value (as in .env.example) means unset, so defaults and `.optional()` apply. */
+const dropEmpty = (raw: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== ''));
+
 export const validateEnv = (raw: Record<string, unknown>): Env => {
-  const parsed = EnvSchema.safeParse(raw);
+  const parsed = EnvSchema.safeParse(dropEmpty(raw));
   if (!parsed.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
   }

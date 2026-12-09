@@ -13,6 +13,13 @@ describe('validateEnv', () => {
     expect(env.NODE_ENV).toBe('development');
   });
 
+  it('treats empty values (as in .env.example) as unset', () => {
+    const env = validateEnv({ ...base, S3_ENDPOINT: '', SENTRY_DSN: '', PORT: '' });
+    expect(env.S3_ENDPOINT).toBeUndefined();
+    expect(env.SENTRY_DSN).toBeUndefined();
+    expect(env.PORT).toBe(3000);
+  });
+
   it('rejects a short JWT secret', () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/Invalid environment/);
   });

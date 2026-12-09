@@ -1,0 +1,49 @@
+/**
+ * Errors the domain and use cases throw. Plain TypeScript: the presentation layer
+ * (ApiExceptionFilter) maps them to HTTP 404 / 403 / 409 / 422 and the ApiError body.
+ */
+export abstract class DomainError extends Error {
+  abstract readonly kind: 'not_found' | 'forbidden' | 'conflict' | 'rule_violation';
+  /** Stable machine-readable code sent to clients (`ApiError.error.code`). */
+  abstract readonly code: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message);
+    this.name = new.target.name;
+    if (details) this.details = details;
+  }
+}
+
+export class NotFoundError extends DomainError {
+  readonly kind = 'not_found';
+  readonly code = 'NOT_FOUND';
+}
+
+export class ForbiddenError extends DomainError {
+  readonly kind = 'forbidden';
+  readonly code = 'FORBIDDEN';
+}
+
+/** Lost a `version` check or a race: clients show "This booking was just updated by <name>" and refresh. */
+export class ConflictError extends DomainError {
+  readonly kind = 'conflict';
+  readonly code = 'CONFLICT';
+
+  constructor(message: string, changedBy?: { name: string }) {
+    super(message, changedBy ? { changedBy } : undefined);
+  }
+}
+
+/** A business rule said no (2h lock, one ongoing service, …); `code` names the rule. */
+export class RuleViolationError extends DomainError {
+  readonly kind = 'rule_violation';
+
+  constructor(
+    readonly code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
+    super(message, details);
+  }
+}

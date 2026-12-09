@@ -22,3 +22,22 @@ export const CursorPage = <T extends z.ZodType>(item: T) =>
     items: z.array(item),
     nextCursor: z.string().nullable(),
   });
+
+/**
+ * Every error response: `{ error: { code, message, requestId?, issues?, details? } }`.
+ * `code` is stable and machine-readable (VALIDATION_FAILED, NOT_FOUND, FORBIDDEN, CONFLICT,
+ * RULE_VIOLATION, INTERNAL_ERROR, IDEMPOTENCY_KEY_IN_USE, …); `message` is for logs and
+ * developers, clients show their own translated text per `code`.
+ */
+export const ApiError = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    requestId: z.string().optional(),
+    /** Field problems for VALIDATION_FAILED; `path` is dot-separated (`address.line`, `0.qty`). */
+    issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    /** Extra data for some codes, e.g. CONFLICT → `{ changedBy: { name } }`. */
+    details: z.record(z.string(), z.unknown()).optional(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiError>;

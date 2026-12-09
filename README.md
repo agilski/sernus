@@ -45,7 +45,7 @@ Each module owns its own Postgres schema (`booking.*`, `billing.*`, …), which 
 ```bash
 corepack enable
 pnpm install                 # also runs `prisma generate` for apps/api
-pnpm infra:up                # Postgres on 5432, Redis on 6379
+pnpm infra:up                # Postgres on 5432, Redis on 6379 (5432 taken? put POSTGRES_PORT=5433 in a root .env and use that port in apps/api/.env)
 
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local

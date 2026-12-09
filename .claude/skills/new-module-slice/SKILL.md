@@ -23,9 +23,9 @@ Path: `apps/api/src/modules/<module>/domain/`
   - **Plain TypeScript only.** No imports from `@nestjs/*`, `@prisma/*`, or `src/generated/prisma`. Importing types and enums from `@sernus/contracts` is fine.
   - Aggregates extend `AggregateRoot` from `src/shared/domain/index.js` and call `this.raise(event)`; events implement `DomainEvent<'EventName', Payload>`. Event names match the "Publishes" column in the architecture doc (e.g. `UserRegistered`, `BookingStatusChanged`).
   - Construct with a static factory (`create(...)` for new, `restore(...)` for rehydration from persistence). `create` validates; `restore` doesn't raise events.
-  - Ids: UUIDv7 via `import { v7 as uuidv7 } from 'uuid'`, generated in the factory or passed in (prefer passed in from the use case so tests stay deterministic).
+  - Ids: UUIDv7 via `newId()` from `src/shared/domain/index.js`, generated in the factory or passed in (prefer passed in from the use case so tests stay deterministic).
   - Money is integer Rupiah (`number`, validated as integer ≥ 0). Times are `Date` in UTC. Pass "now" in as a parameter instead of calling `new Date()` inside rules.
-  - Throw domain-specific errors (`class XxxError extends Error`) — the presentation layer maps them to HTTP codes.
+  - Throw the shared domain errors from `src/shared/domain/errors.ts`: `NotFoundError`, `ForbiddenError`, `ConflictError` (lost a `version` check; pass `{ name }` of who changed it) or `RuleViolationError('<RULE_CODE>', message)` (e.g. `BOOKING_LOCKED`). The global `ApiExceptionFilter` maps them to 404 / 403 / 409 / 422 and the `ApiError` body; controllers never catch them.
 
 ## 2. Application
 
@@ -63,7 +63,9 @@ Path: `apps/api/src/modules/<module>/presentation/`
 
 - Controller per resource. Validate bodies and params with the Zod schema from `@sernus/contracts` via Nest's Standard Schema support: `@Body({ schema: CreateBookingRequest })` (see `apps/api/AGENTS.md`; check https://docs.nestjs.com/application/validation.md if unsure of the exact API).
 - Provider-scoped endpoints take `org_id` from the authenticated member context, **never** from the body or query. Customers only see their own rows.
-- Map domain errors to HTTP status codes (404 not found, 403 not allowed, 409 conflict/stale version, 422 rule violation).
+- Don't map errors in controllers: the global `ApiExceptionFilter` (`src/shared/presentation/`) turns domain errors into 404 / 403 / 409 / 422 and every error into the `ApiError` body from contracts. Validation failures come back as 400 `VALIDATION_FAILED` with `issues`.
+- Mark every write a mobile app may retry offline (create, transitions, uploads, payments) with `@Idempotent()` from `@nestjs/idempotency`: clients send an `Idempotency-Key` header, and a retry gets the stored response (records in Redis). A key reused with another body gets 422 `IDEMPOTENCY_KEY_REUSED`.
+- When enqueuing a BullMQ job, wrap its data in `withJobContext(data)`; processors run inside `runInJobContext(job, fn)` so logs keep the request id (`src/shared/infrastructure/queues/job-context.ts`).
 - Add `@nestjs/swagger` decorators so `/docs-json` stays accurate for `packages/api-client`.
 - Return ids and timestamps as strings (ISO-8601 UTC); money as integers.
 

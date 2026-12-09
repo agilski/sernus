@@ -4,6 +4,9 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
 import { DOMAIN_MODULES } from './modules/index.js';
+import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
+import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
+import { PlatformModule } from './shared/platform.module.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 
@@ -11,6 +14,9 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
 @Module({
   imports: [
     AppConfigModule,
+    createLoggingModule('api'),
+    RedisModule,
+    PlatformModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     PrismaModule,
