@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { Prisma, type User as UserRow, type VerificationCode as CodeRow } from '../../../generated/prisma/client.js';
-import { ConflictError, RuleViolationError } from '../../../shared/domain/index.js';
+import { ConflictError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { UserAccountRepository } from '../application/ports/user-account.repository.js';
@@ -108,6 +108,10 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
 
   async clearLogInAttempts(userId: string) {
     await this.prisma.user.update({ where: { id: userId }, data: { failedLogIns: 0, logInLockedUntil: null } });
+  }
+
+  async appendEvents(events: readonly DomainEvent[]) {
+    await this.prisma.$transaction(async (tx) => this.outbox.append(tx, events));
   }
 
   async save(user: User, code?: VerificationCode) {

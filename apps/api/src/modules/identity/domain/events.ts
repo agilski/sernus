@@ -11,7 +11,8 @@ export type PhoneVerified = DomainEvent<'PhoneVerified', { userId: string; purpo
 export type EmailConfirmationRequested = DomainEvent<'EmailConfirmationRequested', { userId: string }>;
 
 /**
- * Someone asked for a password reset for this account's confirmed email; the worker issues and
- * sends the link, so the token is never stored or queued in readable form.
+ * Someone asked for a password reset; the worker issues and sends the link, so the token is never
+ * stored or queued in readable form. `userId` is null when no account confirmed the email: the
+ * event is still written, so known and unknown emails take the same time, and the worker skips it.
  */
-export type PasswordResetRequested = DomainEvent<'PasswordResetRequested', { userId: string }>;
+export type PasswordResetRequested = DomainEvent<'PasswordResetRequested', { userId: string | null }>;

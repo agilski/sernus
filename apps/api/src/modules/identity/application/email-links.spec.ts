@@ -34,7 +34,8 @@ const setup = () => {
   const runOutbox = async () => {
     for (const event of accounts.outbox.splice(0)) {
       const purpose = event.type === 'PasswordResetRequested' ? 'reset_password' : 'confirm_email';
-      await send.execute({ eventId: `event-${++events}`, userId: (event.payload as { userId: string }).userId, purpose });
+      const { userId } = event.payload as { userId: string | null };
+      if (userId) await send.execute({ eventId: `event-${++events}`, userId, purpose });
     }
   };
   return {
@@ -132,6 +133,14 @@ describe('Email confirmation (CA-14, roadmap 1.4)', () => {
     expect(await rejection(request.execute(user.id))).toEqual({ code: 'EMAIL_SEND_LIMIT', details: { retryAt: '2026-12-10T04:00:00.000Z' } });
   });
 
+  it('resend: never rewrites the account', async () => {
+    const { request, accounts, user } = setup();
+    const save = vi.spyOn(accounts, 'save');
+    await request.execute(user.id);
+    expect(save).not.toHaveBeenCalled();
+    expect(accounts.outbox.map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
+  });
+
   it('resend: refused once the email is confirmed', async () => {
     const { accounts, request } = setup();
     const confirmed = aUser().withId('0193b6f2-7c1e-7000-8000-00000000c001').withPhone('+6281299990001').verified().emailConfirmed().build();
@@ -186,7 +195,7 @@ describe('Forgot password and reset (CA-11, CA-12, PA-03, roadmap 1.4)', () => {
     await expect(forgot.execute('customer', { email: 'nobody@example.com' })).resolves.toBeUndefined();
     await expect(forgot.execute('customer', { email: EMAIL })).resolves.toBeUndefined(); // not confirmed
     await expect(forgot.execute('staff', { email: 'budi@example.com' })).resolves.toBeUndefined();
-    expect(accounts.outbox).toHaveLength(0);
+    expect(accounts.outbox.map((e) => e.payload)).toEqual([{ userId: null }, { userId: null }, { userId: null }]);
     await runOutbox();
     expect(sender.sent).toHaveLength(0);
   });
@@ -197,6 +206,27 @@ describe('Forgot password and reset (CA-11, CA-12, PA-03, roadmap 1.4)', () => {
     accounts.users.set(user.id, { ...accounts.users.get(user.id)!, email: 'new@example.com', emailConfirmedAt: null });
     await runOutbox();
     expect(sender.sent).toHaveLength(0);
+  });
+
+  it('writes one outbox event whatever the email (no timing difference), ids only, and never rewrites the account', async () => {
+    const { forgot, accounts, user, email } = confirmedSetup();
+    const save = vi.spyOn(accounts, 'save');
+    await forgot.execute('customer', { email });
+    await forgot.execute('customer', { email: 'nobody@example.com' });
+    expect(accounts.outbox.map((e) => e.payload)).toEqual([{ userId: user.id }, { userId: null }]);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('a wrong password counted meanwhile is kept (forgot password can’t reset the lockout count)', async () => {
+    const { forgot, accounts, user, email } = confirmedSetup();
+    const find = accounts.findByConfirmedEmail.bind(accounts);
+    vi.spyOn(accounts, 'findByConfirmedEmail').mockImplementation(async (kind, e) => {
+      const found = await find(kind, e);
+      accounts.users.set(user.id, { ...accounts.users.get(user.id)!, failedLogIns: 4 }); // counted after the read
+      return found;
+    });
+    await forgot.execute('customer', { email });
+    expect(accounts.users.get(user.id)?.failedLogIns).toBe(4);
   });
 
   it('quietly sends at most one link a minute and five an hour', async () => {

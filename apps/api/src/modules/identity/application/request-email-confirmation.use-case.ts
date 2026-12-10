@@ -36,6 +36,7 @@ export class RequestEmailConfirmationUseCase {
         retryAt: new Date(sent[sent.length - EMAIL_LINKS_PER_HOUR]! + HOUR).toISOString(),
       });
     }
-    await this.accounts.save(user);
+    // Only the event: the account row isn't rewritten, so a log-in attempt counted meanwhile is kept.
+    await this.accounts.appendEvents(user.pullEvents());
   }
 }

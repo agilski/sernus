@@ -133,8 +133,9 @@ export class IdentityModule implements OnModuleInit {
       PasswordResetRequested: 'reset_password',
     };
     for (const [type, purpose] of Object.entries(purposes)) {
-      this.handlers.on<{ userId: string }>(type, 'identity.send-email-link', async ({ eventId, payload }) => {
-        await this.sendEmailLink.execute({ eventId, userId: payload.userId, purpose });
+      this.handlers.on<{ userId: string | null }>(type, 'identity.send-email-link', async ({ eventId, payload }) => {
+        // A forgot-password request for an email no account confirmed: nothing to send.
+        if (payload.userId) await this.sendEmailLink.execute({ eventId, userId: payload.userId, purpose });
       });
     }
   }

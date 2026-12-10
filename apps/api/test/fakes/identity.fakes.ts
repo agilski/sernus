@@ -82,6 +82,10 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     if (stored) this.users.set(userId, { ...stored, failedLogIns: 0, logInLockedUntil: null });
   }
 
+  async appendEvents(events: readonly DomainEvent[]) {
+    this.outbox.push(...events);
+  }
+
   async save(user: User, code?: VerificationCode) {
     this.users.set(user.id, user.props());
     if (code) this.codes.set(code.id, code.props());
