@@ -18,6 +18,9 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   `@Public()` route that reads or changes account, booking or provider data is a finding.
 - Anything that must cut access (ban, account deletion, password reset, member removal) must end
   sessions or remove the membership; access is checked on every request, not cached.
+- Changing an account's email, phone or password, or deleting it, must check the current password
+  with `PasswordCheck` first (it shares log in's wrong-password count). Skipping it is a finding.
+- Identity lookups must skip deleted accounts (`deleted_at` set); a find that can return one is a finding.
 - Every route is rate limited by the global throttler guard. `@SkipThrottle()` without a comment
   giving the reason, or a public route that sends codes or emails or checks a password without a
   tighter `@Throttle`, is a finding.

@@ -24,16 +24,18 @@ export class VerificationCodeIssuer {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
+  /** `to` defaults to the account's phone; a phone change sends to the new number. */
   async issue(
     user: User,
     purpose: VerificationPurpose,
-    channel?: VerificationChannel,
+    { channel, to }: { channel?: VerificationChannel; to?: string } = {},
   ): Promise<{ code: VerificationCode; sent: VerificationSent }> {
     const now = this.clock.now();
     const recent = await this.accounts.codesSince(user.id, purpose, new Date(now.getTime() - HOUR_MS));
     assertCanSendCode(recent, now);
 
-    const { phone, locale } = user.props();
+    const { locale } = user.props();
+    const phone = to ?? user.props().phone;
     const plain = this.codes.generate();
     const code = VerificationCode.issue({ id: newId(), userId: user.id, purpose, phone, channel: channel ?? 'whatsapp', code: plain, now });
 

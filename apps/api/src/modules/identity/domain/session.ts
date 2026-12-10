@@ -4,7 +4,14 @@ import { AggregateRoot, UnauthorizedError } from '../../../shared/domain/index.j
 /** A session ends 30 days after its last refresh (decisions.md, 2026-12-10). */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 
-export type SessionEndReason = 'log_out' | 'log_out_all' | 'token_reuse' | 'password_reset';
+export type SessionEndReason =
+  | 'log_out'
+  | 'log_out_all'
+  | 'token_reuse'
+  | 'password_reset'
+  | 'password_changed'
+  | 'phone_changed'
+  | 'account_deleted';
 
 export interface SessionProps {
   id: string;

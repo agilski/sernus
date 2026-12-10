@@ -97,11 +97,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Emails rendered in the user's `locale`
 
 ### 1.5 Profile
-- [ ] Edit name and email (new email confirmed by link)
-- [ ] Change phone with a code to the new number; change password
-- [ ] Saved addresses with lat/lng and exactly one default
-- [ ] Push tokens (register, remove on log out)
-- [ ] Delete account with password (ongoing-service block wired in 6.2)
+- [x] Edit name and email (new email confirmed by link)
+- [x] Change phone with a code to the new number; change password
+- [x] Saved addresses with lat/lng and exactly one default
+- [x] Push tokens (register, remove on log out)
+- [x] Delete account with password (ongoing-service block wired in 6.2)
 
 ### 1.6 Sernus admin auth
 - [ ] Admin accounts: email + password, same lockout, forgot password by email link
@@ -225,7 +225,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] One ongoing service per customer and provider (partial unique index); profile shows View booking instead
 - [ ] Banned customers, paused or suspended providers refused
 - [ ] → Pending; auto-cancel job at +24h (`jobId` = booking id) and a safety sweep
-- [ ] Wire the delete-account block from 1.5
+- [ ] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going
 
 ### 6.3 Confirm or decline
 - [ ] Admin/Owner confirm → Booked; removes the auto-cancel job

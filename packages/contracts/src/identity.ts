@@ -159,6 +159,107 @@ export const ResendVerificationCodeRequest = z.object({
 });
 export type ResendVerificationCodeRequest = z.infer<typeof ResendVerificationCodeRequest>;
 
+/** The logged-in account (`GET /user`, Profile → Account details). */
+export const Profile = z.object({
+  userId: Id,
+  kind: UserKind,
+  name: z.string(),
+  /** E.164. */
+  phone: z.string(),
+  email: z.string(),
+  /** False until the email's link is opened: Profile shows a reminder with resend. */
+  emailConfirmed: z.boolean(),
+  /** A new email waiting for its link; `email` stays in use until then. */
+  pendingEmail: z.string().nullable(),
+  locale: Locale,
+});
+export type Profile = z.infer<typeof Profile>;
+
+/** Edit the name or the app language (saved on the account, used for push and emails). */
+export const UpdateProfileRequest = z
+  .object({ name: z.string().trim().min(1).max(100), locale: Locale })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, 'Nothing to change');
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
+
+/** The current password, asked again before changing the email, phone or password, or deleting the account. */
+export const CurrentPassword = z.string().min(1).max(128);
+
+/**
+ * Change the email: a link goes to the new one. A confirmed email stays in use until the new one is
+ * confirmed; an unconfirmed one is replaced at once. Sending the current email cancels a pending change.
+ */
+export const ChangeEmailRequest = z.object({ email: Email, password: CurrentPassword });
+export type ChangeEmailRequest = z.infer<typeof ChangeEmailRequest>;
+
+/** Change the password; every other device is logged out. */
+export const ChangePasswordRequest = z.object({ currentPassword: CurrentPassword, newPassword: Password });
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
+
+/** Change the phone (CA-15, PA-04): a code goes to the new number (WhatsApp, else SMS, or the channel picked). */
+export const ChangePhoneRequest = z.object({
+  phone: PhoneNumber,
+  password: CurrentPassword,
+  channel: VerificationChannel.optional(),
+});
+export type ChangePhoneRequest = z.infer<typeof ChangePhoneRequest>;
+
+/** The code sent to the new number; the right one switches the phone and logs out every other device. */
+export const ConfirmPhoneChangeRequest = z.object({ code: z.string().regex(/^\d{6}$/) });
+export type ConfirmPhoneChangeRequest = z.infer<typeof ConfirmPhoneChangeRequest>;
+
+export const PhoneChanged = z.object({ phone: z.string() });
+export type PhoneChanged = z.infer<typeof PhoneChanged>;
+
+/** Delete the account (CA-18, CA-19, GAP-13): needs the password; refused while something blocks it. */
+export const DeleteAccountRequest = z.object({ password: CurrentPassword });
+export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequest>;
+
+/** Why deleting the account was refused (`ACCOUNT_DELETION_BLOCKED`, `details.reason`). */
+export const AccountDeletionBlocker = z.enum([
+  /** A customer with a booking or quote still going: finish or cancel it first. */
+  'ongoing_service',
+  /** A staff account still in a team: the Owner removes them first (jobs reassigned). */
+  'in_team',
+]);
+export type AccountDeletionBlocker = z.infer<typeof AccountDeletionBlocker>;
+
+/** A customer's saved address (CA-16): at most 10, exactly one default (prefilled on the booking form). */
+export const SavedAddress = z.object({
+  id: Id,
+  label: z.string(),
+  address: z.string(),
+  lat: z.number(),
+  lng: z.number(),
+  isDefault: z.boolean(),
+});
+export type SavedAddress = z.infer<typeof SavedAddress>;
+
+const AddressFields = z.object({
+  label: z.string().trim().min(1).max(50),
+  address: z.string().trim().min(1).max(500),
+  /** From the map pin; required, so distance and service-area checks always work. */
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+/** The first address becomes the default; `makeDefault` moves the default to this one. */
+export const CreateAddressRequest = AddressFields.extend({ makeDefault: z.boolean().optional() });
+export type CreateAddressRequest = z.infer<typeof CreateAddressRequest>;
+
+/** `makeDefault: true` moves the default here; the default can't be unset, only moved. */
+export const UpdateAddressRequest = AddressFields.partial()
+  .extend({ makeDefault: z.boolean().optional() })
+  .refine((body) => Object.keys(body).length > 0, 'Nothing to change');
+export type UpdateAddressRequest = z.infer<typeof UpdateAddressRequest>;
+
+export const PushPlatform = z.enum(['android', 'ios']);
+export type PushPlatform = z.infer<typeof PushPlatform>;
+
+/** This device's push token (FCM); one per logged-in device, removed on log out. */
+export const RegisterPushTokenRequest = z.object({ token: z.string().min(1).max(4096), platform: PushPlatform });
+export type RegisterPushTokenRequest = z.infer<typeof RegisterPushTokenRequest>;
+
 /** `error.code` values from the identity endpoints; clients show their own text for each. */
 export const IdentityErrorCode = z.enum([
   /** A verified account of this kind already has the phone: offer log in or forgot password. */
@@ -202,5 +303,17 @@ export const IdentityErrorCode = z.enum([
   'EMAIL_SEND_LIMIT',
   /** The verification token is unknown, was replaced by a later sign-up, or its sign-up finished: sign up again. */
   'SIGN_UP_EXPIRED',
+  /** The current password asked again (profile changes, delete account) is wrong; `details.attemptsLeft`. 5 in a row pause log in too. */
+  'WRONG_PASSWORD',
+  /** The new phone is the account's current one. */
+  'PHONE_UNCHANGED',
+  /** No code to the new number is waiting (ask for one first), or it was already used. */
+  'PHONE_CHANGE_EXPIRED',
+  /** Something blocks deleting the account; `details.reason` is an `AccountDeletionBlocker`. */
+  'ACCOUNT_DELETION_BLOCKED',
+  /** Already 10 saved addresses; `details.max`. */
+  'ADDRESS_LIMIT',
+  /** The default address can't be unset: make another address the default instead. */
+  'DEFAULT_ADDRESS_REQUIRED',
 ]);
 export type IdentityErrorCode = z.infer<typeof IdentityErrorCode>;

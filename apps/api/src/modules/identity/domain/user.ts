@@ -1,6 +1,6 @@
 import { normalizeIndonesianPhone, type Locale, type UserKind } from '@sernus/contracts';
 import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
-import type { EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserRegistered } from './events.js';
+import type { EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
 
 /** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
 export const MAX_WRONG_PASSWORDS = 5;
@@ -24,6 +24,11 @@ export interface UserProps {
   /** Null until the sign-up code is accepted: the account is active only after that. */
   phoneVerifiedAt: Date | null;
   emailConfirmedAt: Date | null;
+  /**
+   * A new email waiting for its link while the confirmed `email` stays in use (receipts, forgot
+   * password), so a typo can't lock anyone out. Null when no change is waiting.
+   */
+  pendingEmail: string | null;
   /**
    * sha256 of the secret token handed to whoever started the current sign-up attempt. Verify
    * and resend need it, and a new attempt replaces it, so an attempt can only be finished by
@@ -76,6 +81,7 @@ export class User extends AggregateRoot {
       termsAcceptedAt: input.now,
       phoneVerifiedAt: null,
       emailConfirmedAt: null,
+      pendingEmail: null,
       signUpTokenHash: input.signUpTokenHash,
       failedLogIns: 0,
       logInLockedUntil: null,
@@ -156,18 +162,68 @@ export class User extends AggregateRoot {
     } satisfies UserRegistered);
   }
 
+  /** The email a confirmation link goes to: a pending new email, else an unconfirmed one; null when nothing waits. */
+  get emailToConfirm(): string | null {
+    const { pendingEmail, email, emailConfirmedAt } = this.state;
+    return pendingEmail ?? (emailConfirmedAt ? null : email);
+  }
+
   /** Asks for a new confirmation link (the worker sends it). */
   requestEmailConfirmation(now: Date): void {
-    if (this.state.emailConfirmedAt) {
+    if (!this.emailToConfirm) {
       throw new RuleViolationError('EMAIL_ALREADY_CONFIRMED', 'This email is already confirmed');
     }
     this.raise({ type: 'EmailConfirmationRequested', occurredAt: now, payload: { userId: this.id } } satisfies EmailConfirmationRequested);
   }
 
-  /** The link sent to `email` was opened. A link for an earlier email no longer counts. */
+  /**
+   * The link sent to `email` was opened: a pending email becomes the account email. A link for an
+   * email replaced since no longer counts.
+   */
   confirmEmail(email: string, now: Date): void {
-    if (email !== this.state.email) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'This link is for another email');
-    this.state = { ...this.state, emailConfirmedAt: now };
+    if (email !== this.emailToConfirm) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'This link is for another email');
+    this.state = { ...this.state, email, pendingEmail: null, emailConfirmedAt: now };
+  }
+
+  editProfile(changes: { name?: string; locale?: Locale }): void {
+    this.state = { ...this.state, ...changes };
+  }
+
+  /**
+   * A new (lower-case) email. An unconfirmed email is simply replaced; a confirmed one stays until
+   * the new one is confirmed. Going back to the confirmed email cancels a pending change.
+   */
+  changeEmail(email: string, now: Date): void {
+    const { emailConfirmedAt, email: current } = this.state;
+    if (email === current) {
+      this.state = { ...this.state, pendingEmail: null };
+      return;
+    }
+    this.state = emailConfirmedAt ? { ...this.state, pendingEmail: email } : { ...this.state, email, pendingEmail: null };
+    this.raise({ type: 'EmailConfirmationRequested', occurredAt: now, payload: { userId: this.id } } satisfies EmailConfirmationRequested);
+  }
+
+  /** The code sent to the new number was right. End the account's other sessions too. */
+  changePhone(phone: string, now: Date): void {
+    if (normalizeIndonesianPhone(phone) !== phone) {
+      throw new RuleViolationError('INVALID_PHONE', 'Phone must be an Indonesian mobile number in E.164');
+    }
+    if (phone === this.state.phone) throw new RuleViolationError('PHONE_UNCHANGED', 'This is already your phone number');
+    this.state = { ...this.state, phone };
+    this.raise({ type: 'PhoneVerified', occurredAt: now, payload: { userId: this.id, purpose: 'change_phone' } } satisfies PhoneVerified);
+  }
+
+  /** A new password after the current one was checked. End the account's other sessions too. */
+  changePassword(passwordHash: string): void {
+    this.state = { ...this.state, passwordHash };
+  }
+
+  /**
+   * The account is deleted: the repository removes its personal data and ends its sessions, keeping
+   * the id so past bookings still point at it.
+   */
+  delete(now: Date): void {
+    this.raise({ type: 'UserDeleted', occurredAt: now, payload: { userId: this.id, kind: this.state.kind } } satisfies UserDeleted);
   }
 
   /** Asks for a reset link to the confirmed email (the worker sends it). */

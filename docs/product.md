@@ -73,8 +73,10 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 - **Log in**: phone number + password. After 5 wrong passwords, log in pauses for 15 minutes.
 - **Codes** work for 10 minutes. After 5 wrong codes, wait 15 minutes.
 - **Forgot password**: by email link only, valid 30 minutes. No email access → contact support.
-- **Profile**: account details (changing the phone needs a code to the new number), saved addresses with one default (filled in when booking), language, notification settings, help, terms, log out, delete account. Profile opens from the avatar at the top right (it isn't a tab).
-- **Delete account**: needs the password; blocked while the customer has an ongoing service. Past bookings stay with providers.
+- **Profile**: account details, saved addresses (up to 10, each with a map point, exactly one default, filled in when booking), language, notification settings, help, terms, log out, delete account. Profile opens from the avatar at the top right (it isn't a tab).
+- **Account changes**: changing the email, phone or password, and deleting the account, all ask for the current password first (wrong ones count toward the log-in pause). A new phone gets a code. Changing the phone or password logs out every other device; this one stays logged in.
+- **Changing the email**: a confirmation link goes to the new email. A confirmed email stays in use (receipts, forgot password) until the new one is confirmed; an unconfirmed email is simply replaced.
+- **Delete account**: needs the password; blocked while the customer has an ongoing service. Past bookings stay with providers. The person's details (name, phone, email, addresses) are removed and every device is logged out; the phone number can sign up again as a new account.
 - **Saved providers**: a heart on every provider card and Save on the provider profile; listed under Profile → Saved providers.
 
 ### Provider accounts

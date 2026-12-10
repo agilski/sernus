@@ -35,9 +35,11 @@ export class SendEmailLinkUseCase {
 
     const user = await this.accounts.findById(userId);
     if (!user?.isActive) return 'skipped';
-    const { email, emailConfirmedAt, name, locale, kind } = user.props();
-    // Confirmation only while unconfirmed; resets only to a confirmed email.
-    if ((purpose === 'confirm_email') === (emailConfirmedAt !== null)) return 'skipped';
+    const { email: accountEmail, emailConfirmedAt, name, locale, kind } = user.props();
+    // Confirmation to the email waiting for it (a pending new one, else an unconfirmed one); resets
+    // only to the confirmed email, even while a change waits.
+    const email = purpose === 'confirm_email' ? user.emailToConfirm : emailConfirmedAt && accountEmail;
+    if (!email) return 'skipped';
 
     const now = this.clock.now();
     const recent = await this.links.sentSince(userId, purpose, new Date(now.getTime() - HOUR));

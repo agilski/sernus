@@ -14,10 +14,15 @@ export interface SessionRepository {
    * Throws UnauthorizedError SESSION_ENDED, saving nothing, when the session ended meanwhile.
    */
   rotate(session: Session, used: RefreshTokenProps, next: RefreshTokenProps): Promise<void>;
-  /** Saves that the session ended; a session already ended keeps its first end, and an active one is never written back. */
+  /**
+   * Saves that the session ended (and removes its push token); a session already ended keeps its
+   * first end, and an active one is never written back.
+   */
   save(session: Session): Promise<void>;
-  /** Ends every session of the user that hasn't ended yet. */
+  /** Ends every session of the user that hasn't ended yet. An ended session's push token is removed. */
   endAllForUser(userId: string, reason: SessionEndReason, now: Date): Promise<void>;
+  /** Ends every other session of the user (after a password or phone change); `keepSessionId` stays logged in. */
+  endOthers(userId: string, keepSessionId: string, reason: SessionEndReason, now: Date): Promise<void>;
 }
 
 export const SESSION_REPOSITORY = Symbol('SessionRepository');

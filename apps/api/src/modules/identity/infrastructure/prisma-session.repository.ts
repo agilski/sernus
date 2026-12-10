@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { RefreshToken as TokenRow, Session as SessionRow } from '../../../generated/prisma/client.js';
+import type { Prisma, RefreshToken as TokenRow, Session as SessionRow } from '../../../generated/prisma/client.js';
 import { ConflictError, UnauthorizedError } from '../../../shared/domain/index.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { SessionRepository } from '../application/ports/session.repository.js';
 import { Session, type RefreshTokenProps, type SessionEndReason } from '../domain/session.js';
 
-const toSession = (row: SessionRow): Session => Session.restore({ ...row });
+const toSession = (row: SessionRow): Session => Session.restore({ ...row, endReason: row.endReason as SessionEndReason | null });
 const toToken = ({ id, sessionId, tokenHash, createdAt, usedAt }: TokenRow): RefreshTokenProps => ({
   id,
   sessionId,
@@ -52,10 +52,27 @@ export class PrismaSessionRepository implements SessionRepository {
     // Only ending is saved, and only once: never writes an ended session back as active.
     const { id, endedAt, endReason } = session.props();
     if (!endedAt) return;
-    await this.prisma.session.updateMany({ where: { id, endedAt: null }, data: { endedAt, endReason } });
+    await this.prisma.$transaction([
+      this.prisma.session.updateMany({ where: { id, endedAt: null }, data: { endedAt, endReason } }),
+      // A logged-out device gets no more pushes.
+      this.prisma.pushToken.deleteMany({ where: { sessionId: id } }),
+    ]);
   }
 
   async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {
-    await this.prisma.session.updateMany({ where: { userId, endedAt: null }, data: { endedAt: now, endReason: reason } });
+    await this.#end({ userId, endedAt: null }, reason, now);
+  }
+
+  async endOthers(userId: string, keepSessionId: string, reason: SessionEndReason, now: Date) {
+    await this.#end({ userId, endedAt: null, id: { not: keepSessionId } }, reason, now);
+  }
+
+  async #end(where: Prisma.SessionWhereInput, reason: SessionEndReason, now: Date) {
+    await this.prisma.$transaction(async (tx) => {
+      const ending = await tx.session.findMany({ where, select: { id: true } });
+      const ids = ending.map((s) => s.id);
+      await tx.session.updateMany({ where: { id: { in: ids }, endedAt: null }, data: { endedAt: now, endReason: reason } });
+      await tx.pushToken.deleteMany({ where: { sessionId: { in: ids } } });
+    });
   }
 }

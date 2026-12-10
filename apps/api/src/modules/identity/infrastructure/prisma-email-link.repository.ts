@@ -44,13 +44,14 @@ export class PrismaEmailLinkRepository implements EmailLinkRepository {
 
   async useWith(user: User, link: EmailLink) {
     const { id, purpose, usedAt } = link.props();
-    const { emailConfirmedAt, passwordHash, failedLogIns, logInLockedUntil } = user.props();
+    const { email, pendingEmail, emailConfirmedAt, passwordHash, failedLogIns, logInLockedUntil } = user.props();
     try {
       await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.emailLink.updateMany({ where: { id, usedAt: null }, data: { usedAt } });
         if (count === 0) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'This link was just used');
         // Only what the link changes, so a log-in attempt counted meanwhile isn't overwritten by a confirmation.
-        const data = purpose === 'confirm_email' ? { emailConfirmedAt } : { passwordHash, failedLogIns, logInLockedUntil };
+        const data =
+          purpose === 'confirm_email' ? { email, pendingEmail, emailConfirmedAt } : { passwordHash, failedLogIns, logInLockedUntil };
         await tx.user.update({ where: { id: user.id }, data });
       });
     } catch (error) {

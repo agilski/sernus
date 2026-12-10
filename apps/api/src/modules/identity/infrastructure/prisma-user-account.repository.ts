@@ -8,13 +8,18 @@ import type { UserAccountRepository } from '../application/ports/user-account.re
 import { User } from '../domain/user.js';
 import { VerificationCode } from '../domain/verification-code.js';
 
-export const toUser = (row: UserRow): User =>
-  User.restore({
+/** A row of an account that isn't deleted (every find skips deleted ones). */
+export const toUser = (row: UserRow): User => {
+  if (row.deletedAt || row.phone === null || row.email === null || row.passwordHash === null) {
+    throw new Error(`User ${row.id} is deleted`);
+  }
+  return User.restore({
     id: row.id,
     kind: row.kind,
     phone: row.phone,
     name: row.name,
     email: row.email,
+    pendingEmail: row.pendingEmail,
     passwordHash: row.passwordHash,
     locale: row.locale as Locale,
     termsAcceptedAt: row.termsAcceptedAt,
@@ -25,6 +30,7 @@ export const toUser = (row: UserRow): User =>
     logInLockedUntil: row.logInLockedUntil,
     createdAt: row.createdAt,
   });
+};
 
 const toCode = (row: CodeRow): VerificationCode => VerificationCode.restore({ ...row });
 
@@ -65,17 +71,17 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
   ) {}
 
   async findById(id: string) {
-    const row = await this.prisma.user.findUnique({ where: { id } });
+    const row = await this.prisma.user.findFirst({ where: { id, deletedAt: null } });
     return row ? toUser(row) : null;
   }
 
   async findBySignUpToken(tokenHash: string) {
-    const row = await this.prisma.user.findUnique({ where: { signUpTokenHash: tokenHash } });
+    const row = await this.prisma.user.findFirst({ where: { signUpTokenHash: tokenHash, deletedAt: null } });
     return row ? toUser(row) : null;
   }
 
   async findByConfirmedEmail(kind: UserKind, email: string) {
-    const row = await this.prisma.user.findFirst({ where: { kind, email, emailConfirmedAt: { not: null } } });
+    const row = await this.prisma.user.findFirst({ where: { kind, email, emailConfirmedAt: { not: null }, deletedAt: null } });
     return row ? toUser(row) : null;
   }
 
@@ -112,6 +118,70 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
 
   async appendEvents(events: readonly DomainEvent[]) {
     await this.prisma.$transaction(async (tx) => this.outbox.append(tx, events));
+  }
+
+  async saveProfile(user: User) {
+    const { id, name, locale, email, pendingEmail } = user.props();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { name, locale, email, pendingEmail } });
+      await this.outbox.append(tx, user.pullEvents());
+    });
+  }
+
+  async savePassword(user: User) {
+    const { id, passwordHash } = user.props();
+    await this.prisma.user.update({ where: { id }, data: { passwordHash } });
+  }
+
+  async saveCode(code: VerificationCode) {
+    await this.prisma.$transaction(async (tx) => saveCode(tx, code));
+  }
+
+  async savePhoneChange(user: User, code: VerificationCode) {
+    const { id, kind, phone } = user.props();
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await saveCode(tx, code);
+        // An unverified sign-up holding the number loses it: nobody proved they own it.
+        await tx.user.deleteMany({ where: { kind, phone, phoneVerifiedAt: null, id: { not: id } } });
+        await tx.user.update({ where: { id }, data: { phone } });
+        await this.outbox.append(tx, user.pullEvents());
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new RuleViolationError('PHONE_TAKEN', 'This phone already has an account');
+      }
+      throw error;
+    }
+  }
+
+  async delete(user: User) {
+    const { id } = user.props();
+    const events = user.pullEvents();
+    const now = events[0]?.occurredAt ?? new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.updateMany({ where: { userId: id, endedAt: null }, data: { endedAt: now, endReason: 'account_deleted' } });
+      await tx.pushToken.deleteMany({ where: { userId: id } });
+      await tx.savedAddress.deleteMany({ where: { userId: id } });
+      await tx.verificationCode.deleteMany({ where: { userId: id } });
+      await tx.emailLink.deleteMany({ where: { userId: id } });
+      await tx.user.update({
+        where: { id },
+        data: {
+          name: '',
+          phone: null,
+          email: null,
+          pendingEmail: null,
+          emailConfirmedAt: null,
+          passwordHash: null,
+          signUpTokenHash: null,
+          failedLogIns: 0,
+          logInLockedUntil: null,
+          deletedAt: now,
+        },
+      });
+      await this.outbox.append(tx, events);
+    });
   }
 
   async save(user: User, code?: VerificationCode) {

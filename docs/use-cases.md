@@ -32,6 +32,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-18 | Delete account with password | Positive | Account deleted; bookings stay with providers | C08 |
 | CA-19 | Delete account during an ongoing service | Negative | Blocked with an explanation | C08 |
 | CA-20 | Log out | Positive | Back to logged-out Home | C08 |
+| CA-21 | Change email with the password | Positive | Link to the new email; the confirmed email stays in use until it's opened | C08 Account details |
+| CA-22 | Change password, or change phone, with the password | Positive | Saved; every other device logged out | C08 Account details |
+| CA-23 | Wrong password on an account change or delete | Negative | Refused with tries left; 5 in a row pause log in 15 minutes | Rule only |
+| CA-24 | 11th saved address | Negative | Refused: up to 10 | Rule only |
 
 ## 2. Discovery and provider profile (C01, C02)
 

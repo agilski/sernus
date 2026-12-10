@@ -14,7 +14,7 @@ export class ResendVerificationCodeUseCase {
 
   async execute({ verificationToken, channel }: ResendVerificationCodeRequest): Promise<VerificationSent> {
     const user = await signUpAttempt(this.accounts, verificationToken);
-    const { code, sent } = await this.issuer.issue(user, 'sign_up', channel);
+    const { code, sent } = await this.issuer.issue(user, 'sign_up', { channel });
     await this.accounts.save(user, code);
     return sent;
   }

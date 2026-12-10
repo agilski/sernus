@@ -193,3 +193,83 @@ describe('User email and password reset (roadmap 1.4)', () => {
     expect(user.props()).toMatchObject({ passwordHash: '$argon2id$new', failedLogIns: 0, logInLockedUntil: null });
   });
 });
+
+describe('User profile (roadmap 1.5)', () => {
+  const active = () => aUser().verified();
+
+  it('edits the name and the language', () => {
+    const user = active().build();
+    user.editProfile({ name: 'Siti R.', locale: 'id' });
+    expect(user.props()).toMatchObject({ name: 'Siti R.', locale: 'id' });
+  });
+
+  it('replaces an unconfirmed email at once and asks for a confirmation link to it', () => {
+    const user = active().build();
+    user.changeEmail('new@example.com', NOW);
+    expect(user.props()).toMatchObject({ email: 'new@example.com', pendingEmail: null, emailConfirmedAt: null });
+    expect(user.pullEvents().map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
+  });
+
+  it('keeps a confirmed email until the new one is confirmed (forgot password still reaches the old one)', () => {
+    const user = active().emailConfirmed().build();
+    user.changeEmail('new@example.com', NOW);
+    expect(user.props()).toMatchObject({ email: 'siti@example.com', pendingEmail: 'new@example.com', emailConfirmedAt: NOW });
+    expect(user.emailToConfirm).toBe('new@example.com');
+    expect(user.pullEvents().map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
+  });
+
+  it('confirming the pending email makes it the account email', () => {
+    const user = active().emailConfirmed().build();
+    user.changeEmail('new@example.com', NOW);
+    user.confirmEmail('new@example.com', LATER);
+    expect(user.props()).toMatchObject({ email: 'new@example.com', pendingEmail: null, emailConfirmedAt: LATER });
+  });
+
+  it('a link for an email replaced by a later change no longer works', () => {
+    const user = active().emailConfirmed().build();
+    user.changeEmail('first@example.com', NOW);
+    user.changeEmail('second@example.com', NOW);
+    expect(() => user.confirmEmail('first@example.com', LATER)).toThrow('another email');
+  });
+
+  it('going back to the confirmed email cancels the pending change, without sending anything', () => {
+    const user = active().emailConfirmed().build();
+    user.changeEmail('new@example.com', NOW);
+    user.pullEvents();
+    user.changeEmail('siti@example.com', NOW);
+    expect(user.props()).toMatchObject({ email: 'siti@example.com', pendingEmail: null });
+    expect(user.pullEvents()).toEqual([]);
+  });
+
+  it('a pending email can have its link sent again', () => {
+    const user = active().emailConfirmed().build();
+    user.changeEmail('new@example.com', NOW);
+    user.pullEvents();
+    user.requestEmailConfirmation(LATER);
+    expect(user.pullEvents().map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
+  });
+
+  it('changes the phone to a verified new number', () => {
+    const user = active().build();
+    user.changePhone('+6281399998888', NOW);
+    expect(user.props().phone).toBe('+6281399998888');
+    expect(user.pullEvents()).toMatchObject([{ type: 'PhoneVerified', payload: { userId: user.id, purpose: 'change_phone' } }]);
+  });
+
+  it('refuses a new phone that is the current one or not an Indonesian mobile', () => {
+    expect(ruleCode(() => active().build().changePhone('+6281234567890', NOW))).toBe('PHONE_UNCHANGED');
+    expect(ruleCode(() => active().build().changePhone('+62215551234', NOW))).toBe('INVALID_PHONE');
+  });
+
+  it('sets a new password', () => {
+    const user = active().build();
+    user.changePassword('$argon2id$new');
+    expect(user.props().passwordHash).toBe('$argon2id$new');
+  });
+
+  it('deleting the account raises UserDeleted with ids only', () => {
+    const user = active().build();
+    user.delete(NOW);
+    expect(user.pullEvents()).toEqual([{ type: 'UserDeleted', occurredAt: NOW, payload: { userId: user.id, kind: 'customer' } }]);
+  });
+});

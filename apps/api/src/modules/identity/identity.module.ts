@@ -41,13 +41,31 @@ import { PrismaUserAccountRepository } from './infrastructure/prisma-user-accoun
 import { createCodeGenerator } from './infrastructure/random-code-generator.js';
 import { AuthController } from './presentation/auth.controller.js';
 import { AuthGuard } from './presentation/auth.guard.js';
+import { ProfileController } from './presentation/profile.controller.js';
+import { ProvidersModule } from '../providers/providers.module.js';
+import { ChangeEmailUseCase } from './application/change-email.use-case.js';
+import { ChangePasswordUseCase } from './application/change-password.use-case.js';
+import { ConfirmPhoneChangeUseCase, RequestPhoneChangeUseCase } from './application/change-phone.use-case.js';
+import { DeleteAccountUseCase } from './application/delete-account.use-case.js';
+import { PasswordCheck } from './application/password-check.js';
+import { GetProfileUseCase, UpdateProfileUseCase } from './application/profile.use-case.js';
+import { PushTokensUseCase } from './application/push-tokens.use-case.js';
+import { SavedAddressesUseCase } from './application/saved-addresses.use-case.js';
+import { ACCOUNT_DELETION_CHECKS } from './application/ports/account-deletion-checks.port.js';
+import { ADDRESS_BOOK_REPOSITORY } from './application/ports/address-book.repository.js';
+import { PUSH_TOKEN_REPOSITORY } from './application/ports/push-token.repository.js';
+import { ModuleAccountDeletionChecks } from './infrastructure/account-deletion-checks.js';
+import { PrismaAddressBookRepository } from './infrastructure/prisma-address-book.repository.js';
+import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.repository.js';
 
 /**
  * Identity bounded context.
- * Owns: users (customer and staff accounts, phone + password, log-in lockout), verification
- *   codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email links (confirm
- *   email, reset password); later push tokens, saved addresses and saved providers.
- * Publishes: UserRegistered, PhoneVerified, EmailConfirmationRequested, PasswordResetRequested (outbox).
+ * Owns: users (customer and staff accounts, phone + password, log-in lockout, profile, deletion),
+ *   verification codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email
+ *   links (confirm email, reset password), push tokens (one per session), saved addresses; later
+ *   saved providers.
+ * Publishes: UserRegistered, PhoneVerified, EmailConfirmationRequested, PasswordResetRequested,
+ *   UserDeleted (outbox).
  * Reacts to: its own UserRegistered / EmailConfirmationRequested / PasswordResetRequested by
  *   emailing a confirmation or reset link (worker, `identity.send-email-link`).
  * Provides: the global auth guard (access token + session checked on every request); routes use
@@ -62,6 +80,8 @@ import { AuthGuard } from './presentation/auth.guard.js';
  */
 @Module({
   imports: [
+    // MEMBERSHIP_LOOKUP: a staff account still in a team can't be deleted.
+    ProvidersModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>): JwtModuleOptions => ({
@@ -73,7 +93,7 @@ import { AuthGuard } from './presentation/auth.guard.js';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, ProfileController],
   providers: [
     SignUpCustomerUseCase,
     VerifyPhoneUseCase,
@@ -91,6 +111,19 @@ import { AuthGuard } from './presentation/auth.guard.js';
     ConfirmEmailUseCase,
     ForgotPasswordUseCase,
     ResetPasswordUseCase,
+    PasswordCheck,
+    GetProfileUseCase,
+    UpdateProfileUseCase,
+    ChangeEmailUseCase,
+    ChangePasswordUseCase,
+    RequestPhoneChangeUseCase,
+    ConfirmPhoneChangeUseCase,
+    DeleteAccountUseCase,
+    SavedAddressesUseCase,
+    PushTokensUseCase,
+    { provide: ADDRESS_BOOK_REPOSITORY, useClass: PrismaAddressBookRepository },
+    { provide: PUSH_TOKEN_REPOSITORY, useClass: PrismaPushTokenRepository },
+    { provide: ACCOUNT_DELETION_CHECKS, useClass: ModuleAccountDeletionChecks },
     { provide: EMAIL_LINK_REPOSITORY, useClass: PrismaEmailLinkRepository },
     {
       // Email provider not chosen yet (decisions.md → Open decisions): logging stand-in.

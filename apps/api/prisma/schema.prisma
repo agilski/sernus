@@ -59,6 +59,9 @@ enum SessionEndReason {
   log_out_all
   token_reuse
   password_reset
+  password_changed
+  phone_changed
+  account_deleted
 
   @@schema("identity")
 }
@@ -76,27 +79,34 @@ enum EmailLinkPurpose {
 model User {
   id               String    @id @db.Uuid
   kind             UserKind
-  /// E.164, e.g. +6281234567890.
-  phone            String
+  /// E.164, e.g. +6281234567890. Null once the account is deleted (the number can sign up again).
+  phone            String?
   phoneVerifiedAt  DateTime? @map("phone_verified_at") @db.Timestamptz(3)
   name             String
-  /// Lower-case.
-  email            String
+  /// Lower-case. Null once the account is deleted.
+  email            String?
   emailConfirmedAt DateTime? @map("email_confirmed_at") @db.Timestamptz(3)
+  /// A new email waiting for its link; the confirmed `email` stays in use until then.
+  pendingEmail     String?   @map("pending_email")
   /// sha256 of the current sign-up attempt's secret token; null once the phone is verified.
   signUpTokenHash  String?   @unique @map("sign_up_token_hash")
-  passwordHash     String    @map("password_hash")
+  /// Null once the account is deleted.
+  passwordHash     String?   @map("password_hash")
   /// Wrong passwords in a row; 5 → log in paused until log_in_locked_until (15 minutes).
   failedLogIns     Int       @default(0) @map("failed_log_ins")
   logInLockedUntil DateTime? @map("log_in_locked_until") @db.Timestamptz(3)
   locale           String    @default("en")
   termsAcceptedAt  DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
+  /// Set when the account is deleted: personal data is removed, the id stays for past bookings.
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
   createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   verificationCodes VerificationCode[]
   sessions          Session[]
   emailLinks        EmailLink[]
+  addresses         SavedAddress[]
+  pushTokens        PushToken[]
 
   @@unique([kind, phone])
   @@map("users")
@@ -139,6 +149,7 @@ model Session {
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
+  pushToken     PushToken?
 
   @@index([userId])
   @@map("sessions")
@@ -181,5 +192,51 @@ model EmailLink {
   @@index([userId, purpose, createdAt])
   @@index([eventId])
   @@map("email_links")
+  @@schema("identity")
+}
+
+/// A customer's saved addresses (CA-16): at most 10, exactly one default when there is any
+/// (partial unique index saved_addresses_one_default_key, added by hand in the migration).
+model SavedAddress {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  label     String
+  address   String
+  lat       Float
+  lng       Float
+  isDefault Boolean  @map("is_default")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("saved_addresses")
+  @@schema("identity")
+}
+
+enum PushPlatform {
+  android
+  ios
+
+  @@schema("identity")
+}
+
+/// The push token of one logged-in device: one per session, removed when the session ends (log
+/// out). A token that moves to another session (another account on the device) leaves the old one.
+model PushToken {
+  id        String       @id @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  sessionId String       @unique @map("session_id") @db.Uuid
+  token     String       @unique
+  platform  PushPlatform
+  createdAt DateTime     @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @map("updated_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
   @@schema("identity")
 }

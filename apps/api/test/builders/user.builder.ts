@@ -19,6 +19,7 @@ export class UserBuilder {
     termsAcceptedAt: NOW,
     phoneVerifiedAt: null,
     emailConfirmedAt: null,
+    pendingEmail: null,
     signUpTokenHash: null,
     failedLogIns: 0,
     logInLockedUntil: null,

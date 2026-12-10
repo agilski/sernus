@@ -39,6 +39,9 @@ describe('Transactional outbox (e2e)', () => {
     writer = app.get(OutboxWriter);
     relay = app.get(OutboxRelay);
     handlers = app.get(OutboxHandlers);
+    // Other e2e files leave their events unpublished (no worker runs there). The relay takes the
+    // oldest batch first, so that backlog would delay this file's events: set it aside.
+    await prisma.outboxEvent.updateMany({ where: { publishedAt: null }, data: { publishedAt: new Date() } });
     await app.init();
   });
 

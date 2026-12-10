@@ -1,0 +1,26 @@
+import { RuleViolationError } from '../../../shared/domain/index.js';
+import type { EmailLinkRepository } from './ports/email-link.repository.js';
+import { EMAIL_LINK_MIN_GAP_MS, EMAIL_LINKS_PER_HOUR } from './send-email-link.use-case.js';
+
+const HOUR = 60 * 60_000;
+
+/**
+ * Before asking for a confirmation link (resend, change email): refused with `retryAt` while the
+ * send limits would make the worker skip it, so the user knows instead of waiting for nothing.
+ */
+export const assertCanSendConfirmation = async (links: EmailLinkRepository, userId: string, now: Date): Promise<void> => {
+  const sent = (await links.sentSince(userId, 'confirm_email', new Date(now.getTime() - HOUR)))
+    .map((l) => l.props().sentAt!.getTime())
+    .sort((a, b) => a - b);
+  const last = sent.at(-1);
+  if (last !== undefined && now.getTime() - last < EMAIL_LINK_MIN_GAP_MS) {
+    throw new RuleViolationError('EMAIL_RESEND_TOO_SOON', 'Wait a minute before asking again', {
+      retryAt: new Date(last + EMAIL_LINK_MIN_GAP_MS).toISOString(),
+    });
+  }
+  if (sent.length >= EMAIL_LINKS_PER_HOUR) {
+    throw new RuleViolationError('EMAIL_SEND_LIMIT', 'Too many links in the last hour', {
+      retryAt: new Date(sent[sent.length - EMAIL_LINKS_PER_HOUR]! + HOUR).toISOString(),
+    });
+  }
+};

@@ -16,3 +16,9 @@ export type EmailConfirmationRequested = DomainEvent<'EmailConfirmationRequested
  * event is still written, so known and unknown emails take the same time, and the worker skips it.
  */
 export type PasswordResetRequested = DomainEvent<'PasswordResetRequested', { userId: string | null }>;
+
+/**
+ * The account was deleted (CA-18): its personal data is gone, the id stays so past bookings still
+ * point at it. Other modules drop what they keep only for the person (saved providers, push).
+ */
+export type UserDeleted = DomainEvent<'UserDeleted', { userId: string; kind: UserKind }>;

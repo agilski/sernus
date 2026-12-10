@@ -1,4 +1,11 @@
-import type { UserKind, VerificationPurpose } from '@sernus/contracts';
+import type { AccountDeletionBlocker, UserKind, VerificationPurpose } from '@sernus/contracts';
+import { AddressBook, type SavedAddressProps } from '../../src/modules/identity/domain/address-book.js';
+import type { AddressBookRepository } from '../../src/modules/identity/application/ports/address-book.repository.js';
+import type { AccountDeletionChecks } from '../../src/modules/identity/application/ports/account-deletion-checks.port.js';
+import type {
+  PushTokenRegistration,
+  PushTokenRepository,
+} from '../../src/modules/identity/application/ports/push-token.repository.js';
 import type { DomainEvent } from '../../src/shared/domain/index.js';
 import type { Clock } from '../../src/shared/application/clock.js';
 import type { CodeGenerator } from '../../src/modules/identity/application/ports/code-generator.port.js';
@@ -91,6 +98,49 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     if (code) this.codes.set(code.id, code.props());
     this.outbox.push(...user.pullEvents());
   }
+
+  #update(user: User, fields: readonly (keyof ReturnType<User['props']>)[]) {
+    const stored = this.users.get(user.id)!;
+    const next = user.props();
+    this.users.set(user.id, { ...stored, ...Object.fromEntries(fields.map((f) => [f, next[f]])) });
+    this.outbox.push(...user.pullEvents());
+  }
+
+  async saveProfile(user: User) {
+    this.#update(user, ['name', 'locale', 'email', 'pendingEmail']);
+  }
+
+  async savePassword(user: User) {
+    this.#update(user, ['passwordHash']);
+  }
+
+  async saveCode(code: VerificationCode) {
+    this.codes.set(code.id, code.props());
+  }
+
+  async savePhoneChange(user: User, code: VerificationCode) {
+    const { kind, phone } = user.props();
+    const holder = [...this.users.values()].find((u) => u.id !== user.id && u.kind === kind && u.phone === phone);
+    if (holder?.phoneVerifiedAt) throw new RuleViolationError('PHONE_TAKEN', 'This phone already has an account');
+    if (holder) this.users.delete(holder.id);
+    this.codes.set(code.id, code.props());
+    this.#update(user, ['phone']);
+  }
+
+  /** Deleted accounts: gone from `users` (finds skip them), their ids kept here. */
+  readonly deleted = new Set<string>();
+
+  /** Set to see sessions end with the account, as they do in the same Postgres transaction. */
+  sessions?: InMemorySessions;
+
+  async delete(user: User) {
+    const events = user.pullEvents();
+    await this.sessions?.endAllForUser(user.id, 'account_deleted', events[0]!.occurredAt);
+    this.users.delete(user.id);
+    this.deleted.add(user.id);
+    for (const [id, code] of this.codes) if (code.userId === user.id) this.codes.delete(id);
+    this.outbox.push(...events);
+  }
 }
 
 /** Records messages; channels listed in `failing` refuse them. */
@@ -170,6 +220,12 @@ export class InMemorySessions implements SessionRepository {
   async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {
     for (const [id, s] of this.sessions) {
       if (s.userId === userId && !s.endedAt) this.sessions.set(id, { ...s, endedAt: now, endReason: reason });
+    }
+  }
+
+  async endOthers(userId: string, keepSessionId: string, reason: SessionEndReason, now: Date) {
+    for (const [id, s] of this.sessions) {
+      if (s.userId === userId && id !== keepSessionId && !s.endedAt) this.sessions.set(id, { ...s, endedAt: now, endReason: reason });
     }
   }
 
@@ -264,5 +320,45 @@ export class FakeEmailSender implements EmailSender {
 
   lastTokenTo(email: string, purpose: EmailLinkMessage['purpose']): string | undefined {
     return [...this.sent].reverse().find((m) => m.to === email && m.purpose === purpose)?.token;
+  }
+}
+
+/** In-memory AddressBookRepository: books are snapshots; `change` writes only what the book reports. */
+export class InMemoryAddressBooks implements AddressBookRepository {
+  readonly rows = new Map<string, SavedAddressProps>();
+
+  async read(userId: string) {
+    return AddressBook.restore(userId, [...this.rows.values()].filter((a) => a.userId === userId));
+  }
+
+  async change<T>(userId: string, change: (book: AddressBook) => T): Promise<T> {
+    const book = await this.read(userId);
+    const result = change(book);
+    const { created, updated, deleted } = book.changes();
+    for (const id of deleted) this.rows.delete(id);
+    for (const a of [...created, ...updated]) this.rows.set(a.id, a);
+    return result;
+  }
+}
+
+export class InMemoryPushTokens implements PushTokenRepository {
+  readonly rows = new Map<string, PushTokenRegistration>();
+
+  async register(registration: PushTokenRegistration) {
+    for (const [sessionId, row] of this.rows) if (row.token === registration.token) this.rows.delete(sessionId);
+    this.rows.set(registration.sessionId, { ...registration });
+  }
+
+  async removeForSession(sessionId: string) {
+    this.rows.delete(sessionId);
+  }
+}
+
+/** Deletion blockers by user id; none by default. */
+export class FakeDeletionChecks implements AccountDeletionChecks {
+  readonly blockers = new Map<string, AccountDeletionBlocker>();
+
+  async blockerFor({ userId }: { userId: string }) {
+    return this.blockers.get(userId) ?? null;
   }
 }
