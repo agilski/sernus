@@ -56,7 +56,9 @@ Owner = Admin ∪ Operator.
 | Team | Team page; add or remove operators | No | Yes (operators only) | Yes (any role) |
 | Admin fees | See monthly statements, upload transfer proof | No | Yes | Yes |
 | Settings | Open the business profile | View only | Yes | Yes |
-| Settings | Edit photos, about, service area, gallery, online links; services; payment methods; working hours | No | Yes | Yes |
+| Settings | Edit photos, about, service area, gallery, online links; services; working hours | No | Yes | Yes |
+| Settings | Payment methods: see them | Yes | Yes | Yes |
+| Settings | Payment methods: add, remove, change the main account (where customers send money) | No | No | Yes |
 | Settings | Business details (team size, member since, verification) | View only | View only | View only |
 
 Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quotes, Chat, More**. Owners get **Bookings, My jobs, Chat, More**. On web, Admin and Owner also have Team and Settings in the left rail. The provider app has **no Home screen**: notifications open on app start (see Notifications).

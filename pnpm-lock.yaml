@@ -194,7 +194,7 @@ importers:
         specifier: ^3.1170.0
         version: 3.1185.0
       '@casl/ability':
-        specifier: ^7.1.3
+        specifier: ^7.1.4
         version: 7.1.4
       '@nestjs/bullmq':
         specifier: ^12.0.2

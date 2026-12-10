@@ -86,8 +86,8 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 1.3 Auth guards and policies
 - [x] JWT guard and `@CurrentUser()`; customer vs staff separation; the session is checked on every request, so log out is instant
-- [ ] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body
-- [ ] Unit tests for the role capability table in `docs/product.md`
+- [x] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body (`MembershipLookup` is a stand-in that finds nobody until 3.2)
+- [x] Unit tests for the role capability table in `docs/product.md`
 
 ### 1.4 Email confirmation and forgot password
 - [ ] `EmailSender` port with a fake adapter ⚠ email provider
@@ -134,7 +134,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 3.2 Owner sign-up and draft business
 - [ ] Staff account sign-up for the Owner (reuses 1.1)
-- [ ] `provider_orgs` in `draft`, Owner membership
+- [ ] `provider_orgs` in `draft`, Owner membership; replace the `NoMembershipsYet` stand-in with a Prisma `MembershipLookup` (active members only; suspended orgs decided then)
 - [ ] Setup checklist state: 9 steps, 1–5 required, completion per step
 
 ### 3.3 Setup steps

@@ -254,6 +254,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | ST-10 | Closed date added over existing bookings | Edge | Bookings stay; warning to sort out in chat | Rule only |
 | ST-11 | Turn on Customers choose quantity and set the maximum | Positive | Price and hours become per unit; customers book 1 up to the maximum | P05 Services / Edit |
 | ST-12 | Turn quantity off | Positive | Each booking is for 1 unit; the booking form shows no stepper | P05 Services / Edit – Quantity off |
+| ST-13 | An Admin tries to add, remove or change a payment method | Negative | Refused (403); payment methods are view only for Admins and Operators, only the Owner edits them | P05 Payment methods (view only for Admin) |
 
 ## 16. Operator jobs (P02)
 

@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { MEMBERSHIP_LOOKUP } from '../../shared/application/access/membership-lookup.port.js';
+import { NoMembershipsYet } from './infrastructure/no-memberships-yet.js';
+import { MemberGuard } from './presentation/member.guard.js';
 
 /**
  * Providers bounded context.
  * Owns: Provider organizations, members and roles, service areas, bank and QRIS details.
  * Publishes: ProviderApproved, MemberAdded.
+ * Provides: the member guard (org and role from the membership on every provider request, for
+ *   `@MemberRoute()` / `@MemberCan()` routes) and MEMBERSHIP_LOOKUP.
  * Postgres schema: providers.* (no other module reads these tables).
  *
  * Layers:
@@ -15,7 +21,11 @@ import { Module } from '@nestjs/common';
 @Module({
   imports: [],
   controllers: [],
-  providers: [],
-  exports: [],
+  providers: [
+    { provide: MEMBERSHIP_LOOKUP, useClass: NoMembershipsYet },
+    // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
+    { provide: APP_GUARD, useClass: MemberGuard },
+  ],
+  exports: [MEMBERSHIP_LOOKUP],
 })
 export class ProvidersModule {}

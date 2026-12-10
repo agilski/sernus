@@ -33,9 +33,17 @@ export class NotFoundError extends DomainError {
   readonly code = 'NOT_FOUND';
 }
 
+/** Logged in but not allowed; `code` is FORBIDDEN unless a more specific one helps the client (`NOT_A_MEMBER`). */
 export class ForbiddenError extends DomainError {
   readonly kind = 'forbidden';
-  readonly code = 'FORBIDDEN';
+
+  constructor(
+    message: string,
+    readonly code: string = 'FORBIDDEN',
+    details?: Record<string, unknown>,
+  ) {
+    super(message, details);
+  }
 }
 
 /** Lost a `version` check or a race: clients show "This booking was just updated by <name>" and refresh. */

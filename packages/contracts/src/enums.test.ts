@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { PaymentMethod } from './billing.js';
 import { CategorySlug, ServiceType } from './catalog.js';
 import { ApiError } from './common.js';
-import { ProviderMemberRole, ProviderOrgStatus } from './roles.js';
+import { ProviderAccessErrorCode, ProviderMemberRole, ProviderOrgStatus } from './roles.js';
 
 describe('provider roles', () => {
   it('are owner, admin and operator', () => {
     expect(ProviderMemberRole.options).toEqual(['owner', 'admin', 'operator']);
+  });
+
+  it('a staff account outside any team gets its own 403 code', () => {
+    expect(ProviderAccessErrorCode.options).toEqual(['NOT_A_MEMBER', 'FORBIDDEN']);
   });
 });
 
