@@ -7,6 +7,9 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { VERIFICATION_SENDER } from '../src/modules/identity/application/ports/verification-sender.port.js';
+import { hashSecretToken } from '../src/modules/identity/application/secret-token.js';
+import { SESSION_REPOSITORY, type SessionRepository } from '../src/modules/identity/application/ports/session.repository.js';
+import { newRefreshToken } from '../src/modules/identity/application/session-issuer.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { FakeVerificationSender } from './fakes/identity.fakes.js';
 
@@ -81,7 +84,8 @@ describe('Log in, refresh and log out (e2e)', () => {
 
   it('CA-10: attempts sent at once are each counted: only checked passwords answer 401, the rest 409', async () => {
     const { phone, verified } = await customer();
-    const responses = await Promise.all(Array.from({ length: 8 }, () => logIn(phone.typed, 'wrong-pass')));
+    // 4 at once stays under the lockout of 5, so every answer is a checked 401 or an unchecked 409.
+    const responses = await Promise.all(Array.from({ length: 4 }, () => logIn(phone.typed, 'wrong-pass')));
     const checked = responses.filter((r) => r.status === 401);
     expect(responses.every((r) => [401, 409].includes(r.status))).toBe(true);
     const user = await prisma.user.findUniqueOrThrow({ where: { id: verified.userId } });
@@ -129,6 +133,24 @@ describe('Log in, refresh and log out (e2e)', () => {
     expect((await http().post('/auth/log-out-all').send({ refreshToken: third.refreshToken })).status).toBe(204);
     const sessions = await prisma.session.findMany({ where: { userId: verified.userId } });
     expect(sessions.every((s) => s.endedAt)).toBe(true);
+  });
+
+  it('a refresh that read the session before log out of all devices cannot bring it back', async () => {
+    const { verified } = await customer();
+    const sessions = app.get<SessionRepository>(SESSION_REPOSITORY);
+    const stale = (await sessions.findByRefreshToken(hashSecretToken(verified.refreshToken)))!;
+    await http().post('/auth/log-out-all').send({ refreshToken: verified.refreshToken }).expect(204);
+
+    const now = new Date();
+    const used = stale.session.refresh(stale.token, now);
+    const next = newRefreshToken(stale.session.id, now);
+    await expect(sessions.rotate(stale.session, used, next.row)).rejects.toMatchObject({ code: 'SESSION_ENDED' });
+    await expect(sessions.save(stale.session)).resolves.toBeUndefined();
+
+    const row = await prisma.session.findUniqueOrThrow({ where: { id: stale.session.id } });
+    expect(row).toMatchObject({ endReason: 'log_out_all' });
+    expect(row.endedAt).not.toBeNull();
+    expect(await prisma.refreshToken.count({ where: { sessionId: row.id, usedAt: null } })).toBe(1);
   });
 
   describe('auth guard (roadmap 1.3)', () => {

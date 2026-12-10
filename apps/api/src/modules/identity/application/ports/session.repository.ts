@@ -11,9 +11,10 @@ export interface SessionRepository {
   /**
    * Marks `used` used, saves the session and adds `next`, in one transaction. Throws ConflictError
    * when `used` was used meanwhile (two refreshes at once): only one of them gets a new token.
+   * Throws UnauthorizedError SESSION_ENDED, saving nothing, when the session ended meanwhile.
    */
   rotate(session: Session, used: RefreshTokenProps, next: RefreshTokenProps): Promise<void>;
-  /** Saves the session (after it ended). */
+  /** Saves that the session ended; a session already ended keeps its first end, and an active one is never written back. */
   save(session: Session): Promise<void>;
   /** Ends every session of the user that hasn't ended yet. */
   endAllForUser(userId: string, reason: SessionEndReason, now: Date): Promise<void>;

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RefreshToken as TokenRow, Session as SessionRow } from '../../../generated/prisma/client.js';
-import { ConflictError } from '../../../shared/domain/index.js';
+import { ConflictError, UnauthorizedError } from '../../../shared/domain/index.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { SessionRepository } from '../application/ports/session.repository.js';
 import { Session, type RefreshTokenProps, type SessionEndReason } from '../domain/session.js';
@@ -36,18 +36,23 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   async rotate(session: Session, used: RefreshTokenProps, next: RefreshTokenProps) {
-    const { id, ...fields } = session.props();
+    const { id, lastUsedAt, expiresAt } = session.props();
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refreshToken.updateMany({ where: { id: used.id, usedAt: null }, data: { usedAt: used.usedAt } });
       if (count === 0) throw new ConflictError('This refresh token was just used by another request');
-      await tx.session.update({ where: { id }, data: fields });
+      // Only an active session slides: one ended since it was read (log out of all devices at the
+      // same moment) stays ended, and the transaction rolls back.
+      const slid = await tx.session.updateMany({ where: { id, endedAt: null }, data: { lastUsedAt, expiresAt } });
+      if (slid.count === 0) throw new UnauthorizedError('SESSION_ENDED', 'Log in again');
       await tx.refreshToken.create({ data: next });
     });
   }
 
   async save(session: Session) {
-    const { id, ...fields } = session.props();
-    await this.prisma.session.update({ where: { id }, data: fields });
+    // Only ending is saved, and only once: never writes an ended session back as active.
+    const { id, endedAt, endReason } = session.props();
+    if (!endedAt) return;
+    await this.prisma.session.updateMany({ where: { id, endedAt: null }, data: { endedAt, endReason } });
   }
 
   async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {

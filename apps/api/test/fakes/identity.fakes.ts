@@ -136,8 +136,11 @@ export class InMemorySessions implements SessionRepository {
 
   async rotate(session: Session, used: RefreshTokenProps, next: RefreshTokenProps) {
     if (this.tokens.get(used.id)?.usedAt) throw new ConflictError('Refresh token raced');
+    const stored = this.sessions.get(session.id);
+    if (!stored || stored.endedAt) throw new UnauthorizedError('SESSION_ENDED', 'Log in again');
+    const { lastUsedAt, expiresAt } = session.props();
     this.tokens.set(used.id, { ...used });
-    this.sessions.set(session.id, session.props());
+    this.sessions.set(session.id, { ...stored, lastUsedAt, expiresAt });
     this.tokens.set(next.id, { ...next });
   }
 
@@ -147,7 +150,9 @@ export class InMemorySessions implements SessionRepository {
   }
 
   async save(session: Session) {
-    this.sessions.set(session.id, session.props());
+    const { endedAt, endReason } = session.props();
+    const stored = this.sessions.get(session.id);
+    if (endedAt && stored && !stored.endedAt) this.sessions.set(session.id, { ...stored, endedAt, endReason });
   }
 
   async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {
