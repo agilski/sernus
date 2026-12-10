@@ -1,10 +1,22 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt';
 import type { Env } from '../../config/env.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
+import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
+import { ConfirmEmailUseCase } from './application/confirm-email.use-case.js';
+import { ForgotPasswordUseCase } from './application/forgot-password.use-case.js';
+import { GetCurrentSessionUseCase } from './application/get-current-session.use-case.js';
+import { EMAIL_LINK_REPOSITORY } from './application/ports/email-link.repository.js';
+import { EMAIL_SENDER } from './application/ports/email-sender.port.js';
+import { RequestEmailConfirmationUseCase } from './application/request-email-confirmation.use-case.js';
+import { ResetPasswordUseCase } from './application/reset-password.use-case.js';
+import { SendEmailLinkUseCase } from './application/send-email-link.use-case.js';
+import type { EmailLinkPurpose } from './domain/email-link.js';
+import { LoggingEmailSender } from './infrastructure/email/logging-email-sender.js';
+import { PrismaEmailLinkRepository } from './infrastructure/prisma-email-link.repository.js';
 import { AuthenticateUseCase } from './application/authenticate.use-case.js';
 import { LogInUseCase } from './application/log-in.use-case.js';
 import { LogOutAllUseCase, LogOutUseCase } from './application/log-out.use-case.js';
@@ -33,9 +45,11 @@ import { AuthGuard } from './presentation/auth.guard.js';
 /**
  * Identity bounded context.
  * Owns: users (customer and staff accounts, phone + password, log-in lockout), verification
- *   codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens; later email links,
- *   push tokens, saved addresses and providers.
- * Publishes: UserRegistered, PhoneVerified (outbox).
+ *   codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email links (confirm
+ *   email, reset password); later push tokens, saved addresses and saved providers.
+ * Publishes: UserRegistered, PhoneVerified, EmailConfirmationRequested, PasswordResetRequested (outbox).
+ * Reacts to: its own UserRegistered / EmailConfirmationRequested / PasswordResetRequested by
+ *   emailing a confirmation or reset link (worker, `identity.send-email-link`).
  * Provides: the global auth guard (access token + session checked on every request); routes use
  *   `@Public()`, `@AccountKind()` and `@CurrentUser()` from shared/presentation/auth.ts.
  * Postgres schema: identity.* (no other module reads these tables).
@@ -71,6 +85,19 @@ import { AuthGuard } from './presentation/auth.guard.js';
     LogOutAllUseCase,
     SessionIssuer,
     AuthenticateUseCase,
+    GetCurrentSessionUseCase,
+    RequestEmailConfirmationUseCase,
+    SendEmailLinkUseCase,
+    ConfirmEmailUseCase,
+    ForgotPasswordUseCase,
+    ResetPasswordUseCase,
+    { provide: EMAIL_LINK_REPOSITORY, useClass: PrismaEmailLinkRepository },
+    {
+      // Email provider not chosen yet (decisions.md → Open decisions): logging stand-in.
+      provide: EMAIL_SENDER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => new LoggingEmailSender(config.get('WEB_APP_URL', { infer: true })),
+    },
     // Every HTTP route of every module needs a working access token unless it is @Public().
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: SESSION_REPOSITORY, useClass: PrismaSessionRepository },
@@ -92,4 +119,23 @@ import { AuthGuard } from './presentation/auth.guard.js';
   ],
   exports: [],
 })
-export class IdentityModule {}
+export class IdentityModule implements OnModuleInit {
+  constructor(
+    private readonly handlers: OutboxHandlers,
+    private readonly sendEmailLink: SendEmailLinkUseCase,
+  ) {}
+
+  /** The worker sends email links for these events; the token is made there, never stored readable. */
+  onModuleInit(): void {
+    const purposes: Record<string, EmailLinkPurpose> = {
+      UserRegistered: 'confirm_email',
+      EmailConfirmationRequested: 'confirm_email',
+      PasswordResetRequested: 'reset_password',
+    };
+    for (const [type, purpose] of Object.entries(purposes)) {
+      this.handlers.on<{ userId: string }>(type, 'identity.send-email-link', async ({ eventId, payload }) => {
+        await this.sendEmailLink.execute({ eventId, userId: payload.userId, purpose });
+      });
+    }
+  }
+}

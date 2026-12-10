@@ -3,7 +3,11 @@ import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   AuthSession,
+  ConfirmEmailRequest,
   CurrentSession,
+  EmailConfirmed,
+  ForgotPasswordRequest,
+  ResetPasswordRequest,
   LogInRequest,
   RefreshTokenRequest,
   ResendVerificationCodeRequest,
@@ -14,6 +18,11 @@ import {
   VerifyPhoneResponse,
 } from '@sernus/contracts';
 import { CurrentUser, Public, type AuthUser } from '../../../shared/presentation/auth.js';
+import { ConfirmEmailUseCase } from '../application/confirm-email.use-case.js';
+import { ForgotPasswordUseCase } from '../application/forgot-password.use-case.js';
+import { GetCurrentSessionUseCase } from '../application/get-current-session.use-case.js';
+import { RequestEmailConfirmationUseCase } from '../application/request-email-confirmation.use-case.js';
+import { ResetPasswordUseCase } from '../application/reset-password.use-case.js';
 import { LogInUseCase } from '../application/log-in.use-case.js';
 import { LogOutAllUseCase, LogOutUseCase } from '../application/log-out.use-case.js';
 import { RefreshSessionUseCase } from '../application/refresh-session.use-case.js';
@@ -24,8 +33,8 @@ import { VerifyPhoneUseCase } from '../application/verify-phone.use-case.js';
 const MINUTE = 60_000;
 
 /**
- * Customer sign-up and phone verification, log in, refresh and log out (C08), all public, plus
- * `GET /auth/session` behind the auth guard. Codes cost money
+ * Customer sign-up and phone verification, log in, refresh and log out, email confirmation and
+ * forgot password (C08). Public except `GET /auth/session` and resending the confirmation link. Codes cost money
  * and passwords can be guessed, so these routes are throttled per client IP on top of the
  * per-account limits in the domain.
  */
@@ -41,6 +50,11 @@ export class AuthController {
     private readonly refreshSession: RefreshSessionUseCase,
     private readonly logOutDevice: LogOutUseCase,
     private readonly logOutEverywhere: LogOutAllUseCase,
+    private readonly currentSession: GetCurrentSessionUseCase,
+    private readonly requestEmailConfirmation: RequestEmailConfirmationUseCase,
+    private readonly confirmEmailLink: ConfirmEmailUseCase,
+    private readonly forgotPasswordFor: ForgotPasswordUseCase,
+    private readonly resetPasswordWith: ResetPasswordUseCase,
   ) {}
 
   @Public()
@@ -114,7 +128,47 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: 'The access token works and its session is active', standardSchema: CurrentSession })
   @ApiResponse({ status: 401, description: 'UNAUTHENTICATED, ACCESS_TOKEN_EXPIRED (refresh, then retry) or SESSION_ENDED (log in again)' })
-  session(@CurrentUser() user: AuthUser): CurrentSession {
-    return { userId: user.userId, kind: user.kind };
+  session(@CurrentUser() user: AuthUser): Promise<CurrentSession> {
+    return this.currentSession.execute(user);
+  }
+
+  @Post('email-confirmation/resend')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 5, ttl: MINUTE } })
+  @ApiBearerAuth()
+  @ApiResponse({ status: 202, description: 'A new confirmation link is on its way; earlier links stop working' })
+  @ApiResponse({ status: 422, description: 'EMAIL_ALREADY_CONFIRMED, EMAIL_RESEND_TOO_SOON or EMAIL_SEND_LIMIT (details.retryAt)' })
+  async resendEmailConfirmation(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.requestEmailConfirmation.execute(user.userId);
+  }
+
+  @Public()
+  @Post('email-confirmation/confirm')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: MINUTE } })
+  @ApiResponse({ status: 200, description: 'Email confirmed', standardSchema: EmailConfirmed })
+  @ApiResponse({ status: 401, description: 'EMAIL_LINK_EXPIRED: ask for a new link' })
+  @ApiResponse({ status: 422, description: 'EMAIL_TAKEN: another account confirmed this email first' })
+  confirmEmail(@Body({ schema: ConfirmEmailRequest }) body: ConfirmEmailRequest): Promise<EmailConfirmed> {
+    return this.confirmEmailLink.execute(body);
+  }
+
+  @Public()
+  @Post('customer/forgot-password')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 5, ttl: MINUTE } })
+  @ApiResponse({ status: 202, description: 'Same answer whether or not an account confirmed this email; if one did, a reset link is on its way' })
+  async forgotPassword(@Body({ schema: ForgotPasswordRequest }) body: ForgotPasswordRequest): Promise<void> {
+    await this.forgotPasswordFor.execute('customer', body);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 10, ttl: MINUTE } })
+  @ApiResponse({ status: 204, description: 'New password set; every device is logged out' })
+  @ApiResponse({ status: 401, description: 'EMAIL_LINK_EXPIRED: ask for a new link' })
+  async resetPassword(@Body({ schema: ResetPasswordRequest }) body: ResetPasswordRequest): Promise<void> {
+    await this.resetPasswordWith.execute(body);
   }
 }

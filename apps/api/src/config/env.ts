@@ -8,6 +8,8 @@ export const EnvSchema = z.object({
   APP_ENV: z.string().optional(),
   PORT: z.coerce.number().int().default(3000),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
+  // Base URL of the web app that email links open (customer pages; staff under /provider).
+  WEB_APP_URL: z.url().default('http://localhost:3001'),
   // Header the hosting edge sets to the client's IP, used for per-IP rate limits. Railway: x-real-ip.
   // Unset (local, CI): the connection address.
   CLIENT_IP_HEADER: z.string().optional(),

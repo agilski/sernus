@@ -90,10 +90,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Unit tests for the role capability table in `docs/product.md`
 
 ### 1.4 Email confirmation and forgot password
-- [ ] `EmailSender` port with a fake adapter ⚠ email provider
-- [ ] Confirmation link after sign-up (non-blocking; Profile reminder flag); refuse an email another account of the kind already confirmed (`EMAIL_TAKEN`, index `users_confirmed_email_key`)
-- [ ] Forgot password by email link only, to confirmed emails, valid 30 minutes; resets end other sessions
-- [ ] Emails rendered in the user's `locale`
+- [x] `EmailSender` port with a fake adapter ⚠ email provider (logging stand-in; provider still open)
+- [x] Confirmation link after sign-up (non-blocking; Profile reminder flag); refuse an email another account of the kind already confirmed (`EMAIL_TAKEN`, index `users_confirmed_email_key`)
+- [x] Forgot password by email link only, to confirmed emails, valid 30 minutes; resets end other sessions
+- [x] Emails rendered in the user's `locale`
 
 ### 1.5 Profile
 - [ ] Edit name and email (new email confirmed by link)

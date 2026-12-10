@@ -8,7 +8,7 @@ import type { UserAccountRepository } from '../application/ports/user-account.re
 import { User } from '../domain/user.js';
 import { VerificationCode } from '../domain/verification-code.js';
 
-const toUser = (row: UserRow): User =>
+export const toUser = (row: UserRow): User =>
   User.restore({
     id: row.id,
     kind: row.kind,
@@ -29,7 +29,7 @@ const toUser = (row: UserRow): User =>
 const toCode = (row: CodeRow): VerificationCode => VerificationCode.restore({ ...row });
 
 /** A unique index said no: two sign-ups raced for the phone, or the email is confirmed by another account. */
-const translateUniqueViolation = (error: unknown): never => {
+export const translateUniqueViolation = (error: unknown): never => {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     if (JSON.stringify(error.meta ?? {}).includes('email')) {
       throw new RuleViolationError('EMAIL_TAKEN', 'This email already has an account');
@@ -71,6 +71,11 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
 
   async findBySignUpToken(tokenHash: string) {
     const row = await this.prisma.user.findUnique({ where: { signUpTokenHash: tokenHash } });
+    return row ? toUser(row) : null;
+  }
+
+  async findByConfirmedEmail(kind: UserKind, email: string) {
+    const row = await this.prisma.user.findFirst({ where: { kind, email, emailConfirmedAt: { not: null } } });
     return row ? toUser(row) : null;
   }
 

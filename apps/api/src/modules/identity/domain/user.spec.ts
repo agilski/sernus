@@ -154,3 +154,42 @@ describe('User log-in lockout (CA-10, PA-02)', () => {
     expect(user.props().failedLogIns).toBe(3);
   });
 });
+
+describe('User email and password reset (roadmap 1.4)', () => {
+  const codeOf = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      if (error instanceof Error && 'code' in error) return (error as { code: string }).code;
+      throw error;
+    }
+    return undefined;
+  };
+
+  it('asking for a confirmation link raises an event, and says so when already confirmed', () => {
+    const user = aUser().verified().build();
+    user.requestEmailConfirmation(LATER);
+    expect(user.pullEvents()).toEqual([{ type: 'EmailConfirmationRequested', occurredAt: LATER, payload: { userId: user.id } }]);
+    expect(codeOf(() => aUser().verified().emailConfirmed().build().requestEmailConfirmation(LATER))).toBe('EMAIL_ALREADY_CONFIRMED');
+  });
+
+  it('confirms the email the link was sent to, not an email changed since', () => {
+    const user = aUser().verified().withEmail('siti@example.com').build();
+    expect(codeOf(() => user.confirmEmail('old@example.com', LATER))).toBe('EMAIL_LINK_EXPIRED');
+    user.confirmEmail('siti@example.com', LATER);
+    expect(user.props().emailConfirmedAt).toEqual(LATER);
+  });
+
+  it('asking for a password reset raises an event', () => {
+    const user = aUser().verified().emailConfirmed().build();
+    user.requestPasswordReset(LATER);
+    expect(user.pullEvents()).toEqual([{ type: 'PasswordResetRequested', occurredAt: LATER, payload: { userId: user.id } }]);
+  });
+
+  it('a new password also ends a log-in lockout', () => {
+    const user = aUser().verified().emailConfirmed().build();
+    for (let i = 0; i < 5; i++) user.startLogInAttempt(NOW);
+    user.resetPassword('$argon2id$new');
+    expect(user.props()).toMatchObject({ passwordHash: '$argon2id$new', failedLogIns: 0, logInLockedUntil: null });
+  });
+});

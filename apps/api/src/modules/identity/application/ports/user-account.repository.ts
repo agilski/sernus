@@ -8,6 +8,8 @@ export interface UserAccountRepository {
   /** The unverified user whose current sign-up attempt has this token hash. */
   findBySignUpToken(tokenHash: string): Promise<User | null>;
   findByPhone(kind: UserKind, phone: string): Promise<User | null>;
+  /** The account of the kind that confirmed this (lower-case) email; at most one (users_confirmed_email_key). */
+  findByConfirmedEmail(kind: UserKind, email: string): Promise<User | null>;
   latestCode(userId: string, purpose: VerificationPurpose): Promise<VerificationCode | null>;
   codesSince(userId: string, purpose: VerificationPurpose, since: Date): Promise<VerificationCode[]>;
   /**

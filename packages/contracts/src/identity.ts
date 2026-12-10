@@ -104,8 +104,34 @@ export type AuthSession = z.infer<typeof AuthSession>;
 export const CurrentSession = z.object({
   userId: Id,
   kind: UserKind,
+  /** False until the email link is opened: Profile shows a reminder with resend. */
+  emailConfirmed: z.boolean(),
 });
 export type CurrentSession = z.infer<typeof CurrentSession>;
+
+/**
+ * Secret from an emailed link (confirm email, reset password). The link carries it after `#`, so
+ * it never reaches a server log; the page posts it here. Single use; only the newest link works.
+ */
+export const EmailLinkToken = z.string().min(32).max(128);
+
+/** Confirm the email (CA-14): the page the confirmation link opens posts its token. */
+export const ConfirmEmailRequest = z.object({ token: EmailLinkToken });
+export type ConfirmEmailRequest = z.infer<typeof ConfirmEmailRequest>;
+
+export const EmailConfirmed = z.object({ emailConfirmedAt: UtcTimestamp });
+export type EmailConfirmed = z.infer<typeof EmailConfirmed>;
+
+/**
+ * Forgot password (CA-11, PA-03): a reset link goes to this email if an account of the kind has
+ * confirmed it. The answer is the same either way, so it reveals nothing.
+ */
+export const ForgotPasswordRequest = z.object({ email: Email });
+export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequest>;
+
+/** Set a new password from a reset link (30 minutes). Every session of the account ends. */
+export const ResetPasswordRequest = z.object({ token: EmailLinkToken, password: Password });
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
 
 /** The code was right: the account is active and this device is logged in. */
 export const VerifyPhoneResponse = AuthSession.extend({
@@ -166,6 +192,14 @@ export const IdentityErrorCode = z.enum([
   'UNAUTHENTICATED',
   /** The access token is past its 15 minutes: refresh, then retry the request. */
   'ACCESS_TOKEN_EXPIRED',
+  /** The email link is unknown, already used, past its time, replaced by a newer one, or for an old email: ask for a new link. */
+  'EMAIL_LINK_EXPIRED',
+  /** The email is already confirmed: nothing to resend. */
+  'EMAIL_ALREADY_CONFIRMED',
+  /** A new confirmation link can be asked for at `details.retryAt`. */
+  'EMAIL_RESEND_TOO_SOON',
+  /** Too many links sent in the last hour; `details.retryAt`. */
+  'EMAIL_SEND_LIMIT',
   /** The verification token is unknown, was replaced by a later sign-up, or its sign-up finished: sign up again. */
   'SIGN_UP_EXPIRED',
 ]);

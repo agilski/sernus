@@ -10,12 +10,15 @@ import type {
 } from '../../src/modules/identity/application/ports/access-token-signer.port.js';
 import type { SessionRepository } from '../../src/modules/identity/application/ports/session.repository.js';
 import { Session, type RefreshTokenProps, type SessionEndReason } from '../../src/modules/identity/domain/session.js';
-import { ConflictError, UnauthorizedError } from '../../src/shared/domain/index.js';
+import { ConflictError, RuleViolationError, UnauthorizedError } from '../../src/shared/domain/index.js';
 import type {
   VerificationMessage,
   VerificationSender,
 } from '../../src/modules/identity/application/ports/verification-sender.port.js';
 import { User } from '../../src/modules/identity/domain/user.js';
+import { EmailLink, type EmailLinkPurpose } from '../../src/modules/identity/domain/email-link.js';
+import type { EmailLinkRepository } from '../../src/modules/identity/application/ports/email-link.repository.js';
+import type { EmailLinkMessage, EmailSender } from '../../src/modules/identity/application/ports/email-sender.port.js';
 import { VerificationCode } from '../../src/modules/identity/domain/verification-code.js';
 
 /** In-memory UserAccountRepository: stores snapshots, so tests see only what was saved. */
@@ -42,6 +45,11 @@ export class InMemoryUserAccounts implements UserAccountRepository {
 
   async findByPhone(kind: UserKind, phone: string) {
     const props = [...this.users.values()].find((u) => u.kind === kind && u.phone === phone);
+    return props ? User.restore(props) : null;
+  }
+
+  async findByConfirmedEmail(kind: UserKind, email: string) {
+    const props = [...this.users.values()].find((u) => u.kind === kind && u.email === email && u.emailConfirmedAt);
     return props ? User.restore(props) : null;
   }
 
@@ -182,5 +190,75 @@ export class FakeAccessTokenSigner implements AccessTokenSigner {
     }
     if (this.clock.now().getTime() >= Number(exp)) throw new UnauthorizedError('ACCESS_TOKEN_EXPIRED', 'Refresh');
     return { userId, kind, sessionId };
+  }
+}
+
+/** In-memory EmailLinkRepository sharing the user map of `accounts`, like the one transaction in Postgres. */
+export class InMemoryEmailLinks implements EmailLinkRepository {
+  readonly links = new Map<string, ReturnType<EmailLink['props']>>();
+
+  constructor(private readonly accounts: InMemoryUserAccounts) {}
+
+  async findByTokenHash(tokenHash: string) {
+    const props = [...this.links.values()].find((l) => l.tokenHash === tokenHash);
+    return props ? EmailLink.restore(props) : null;
+  }
+
+  #of(userId: string, purpose: EmailLinkPurpose) {
+    return [...this.links.values()]
+      .filter((l) => l.userId === userId && l.purpose === purpose)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
+  }
+
+  async newest(userId: string, purpose: EmailLinkPurpose) {
+    const props = this.#of(userId, purpose)[0];
+    return props ? EmailLink.restore(props) : null;
+  }
+
+  async sentSince(userId: string, purpose: EmailLinkPurpose, since: Date) {
+    return this.#of(userId, purpose)
+      .filter((l) => l.sentAt && l.sentAt > since)
+      .map((props) => EmailLink.restore(props));
+  }
+
+  async sentForEvent(eventId: string) {
+    return [...this.links.values()].some((l) => l.eventId === eventId && l.sentAt);
+  }
+
+  async create(link: EmailLink) {
+    this.links.set(link.id, link.props());
+  }
+
+  async markSent(link: EmailLink) {
+    this.links.set(link.id, link.props());
+  }
+
+  async useWith(user: User, link: EmailLink) {
+    if (this.links.get(link.id)?.usedAt) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Link raced');
+    const { kind, email, emailConfirmedAt } = user.props();
+    const taken = [...this.accounts.users.values()].some(
+      (u) => u.id !== user.id && u.kind === kind && u.email === email && u.emailConfirmedAt && emailConfirmedAt,
+    );
+    if (taken) throw new RuleViolationError('EMAIL_TAKEN', 'Email confirmed by another account');
+    this.links.set(link.id, link.props());
+    this.accounts.users.set(user.id, user.props());
+  }
+}
+
+/** Records emails (with their tokens, so tests can open the links); `failNext` makes the next send throw. */
+export class FakeEmailSender implements EmailSender {
+  readonly sent: EmailLinkMessage[] = [];
+  failNext = false;
+
+  async send(message: EmailLinkMessage) {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('provider refused');
+    }
+    this.sent.push(message);
+  }
+
+  lastTokenTo(email: string, purpose: EmailLinkMessage['purpose']): string | undefined {
+    return [...this.sent].reverse().find((m) => m.to === email && m.purpose === purpose)?.token;
   }
 }

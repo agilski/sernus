@@ -6,3 +6,12 @@ export type UserRegistered = DomainEvent<'UserRegistered', { userId: string; kin
 
 /** A code was accepted, at sign-up or when changing the phone. */
 export type PhoneVerified = DomainEvent<'PhoneVerified', { userId: string; purpose: VerificationPurpose }>;
+
+/** The user asked for a new email confirmation link; the worker issues and sends it. */
+export type EmailConfirmationRequested = DomainEvent<'EmailConfirmationRequested', { userId: string }>;
+
+/**
+ * Someone asked for a password reset for this account's confirmed email; the worker issues and
+ * sends the link, so the token is never stored or queued in readable form.
+ */
+export type PasswordResetRequested = DomainEvent<'PasswordResetRequested', { userId: string }>;

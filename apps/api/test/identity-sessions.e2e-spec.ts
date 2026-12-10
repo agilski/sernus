@@ -163,7 +163,7 @@ describe('Log in, refresh and log out (e2e)', () => {
       const { verified } = await customer();
       const res = await whoAmI(verified.accessToken);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ userId: verified.userId, kind: 'customer' });
+      expect(res.body).toEqual({ userId: verified.userId, kind: 'customer', emailConfirmed: false });
     });
 
     it('refuses a request without a token, and one with a forged or expired token', async () => {

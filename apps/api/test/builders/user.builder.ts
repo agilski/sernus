@@ -60,6 +60,11 @@ export class UserBuilder {
     return this;
   }
 
+  emailConfirmed(at: Date = NOW): this {
+    this.#props.emailConfirmedAt = at;
+    return this;
+  }
+
   props(): UserProps {
     return { ...this.#props };
   }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ConfirmEmailRequest,
   CurrentSession,
+  ForgotPasswordRequest,
+  ResetPasswordRequest,
   IdentityErrorCode,
   AuthSession,
   LogInRequest,
@@ -136,8 +139,8 @@ describe('RefreshTokenRequest', () => {
 });
 
 describe('CurrentSession (roadmap 1.3)', () => {
-  it('names the account and its kind, nothing else', () => {
-    const session = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer' };
+  it('names the account, its kind and whether the email is confirmed (Profile reminder)', () => {
+    const session = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer', emailConfirmed: false };
     expect(CurrentSession.parse(session)).toEqual(session);
     expect(CurrentSession.safeParse({ ...session, kind: 'admin' }).success).toBe(false);
   });
@@ -146,5 +149,30 @@ describe('CurrentSession (roadmap 1.3)', () => {
 describe('IdentityErrorCode', () => {
   it('tells a client whether to refresh or log in again', () => {
     expect(IdentityErrorCode.options).toEqual(expect.arrayContaining(['UNAUTHENTICATED', 'ACCESS_TOKEN_EXPIRED', 'SESSION_ENDED']));
+  });
+
+  it('names the email link outcomes (roadmap 1.4)', () => {
+    expect(IdentityErrorCode.options).toEqual(
+      expect.arrayContaining(['EMAIL_LINK_EXPIRED', 'EMAIL_ALREADY_CONFIRMED', 'EMAIL_RESEND_TOO_SOON', 'EMAIL_SEND_LIMIT']),
+    );
+  });
+});
+
+describe('Email links (roadmap 1.4)', () => {
+  const token = 'a'.repeat(43);
+
+  it('confirming an email takes the token from the link', () => {
+    expect(ConfirmEmailRequest.parse({ token })).toEqual({ token });
+    expect(ConfirmEmailRequest.safeParse({ token: 'short' }).success).toBe(false);
+  });
+
+  it('forgot password takes an email, trimmed and lower-cased', () => {
+    expect(ForgotPasswordRequest.parse({ email: '  Siti@Example.COM ' })).toEqual({ email: 'siti@example.com' });
+    expect(ForgotPasswordRequest.safeParse({ email: 'not-an-email' }).success).toBe(false);
+  });
+
+  it('a new password follows the sign-up rule (at least 8 characters)', () => {
+    expect(ResetPasswordRequest.parse({ token, password: 'new-secret' })).toEqual({ token, password: 'new-secret' });
+    expect(ResetPasswordRequest.safeParse({ token, password: 'short' }).success).toBe(false);
   });
 });

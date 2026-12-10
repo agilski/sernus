@@ -1,6 +1,6 @@
 import { normalizeIndonesianPhone, type Locale, type UserKind } from '@sernus/contracts';
 import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
-import type { PhoneVerified, UserRegistered } from './events.js';
+import type { EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserRegistered } from './events.js';
 
 /** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
 export const MAX_WRONG_PASSWORDS = 5;
@@ -154,5 +154,29 @@ export class User extends AggregateRoot {
       occurredAt: now,
       payload: { userId: this.id, kind: this.state.kind, locale: this.state.locale },
     } satisfies UserRegistered);
+  }
+
+  /** Asks for a new confirmation link (the worker sends it). */
+  requestEmailConfirmation(now: Date): void {
+    if (this.state.emailConfirmedAt) {
+      throw new RuleViolationError('EMAIL_ALREADY_CONFIRMED', 'This email is already confirmed');
+    }
+    this.raise({ type: 'EmailConfirmationRequested', occurredAt: now, payload: { userId: this.id } } satisfies EmailConfirmationRequested);
+  }
+
+  /** The link sent to `email` was opened. A link for an earlier email no longer counts. */
+  confirmEmail(email: string, now: Date): void {
+    if (email !== this.state.email) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'This link is for another email');
+    this.state = { ...this.state, emailConfirmedAt: now };
+  }
+
+  /** Asks for a reset link to the confirmed email (the worker sends it). */
+  requestPasswordReset(now: Date): void {
+    this.raise({ type: 'PasswordResetRequested', occurredAt: now, payload: { userId: this.id } } satisfies PasswordResetRequested);
+  }
+
+  /** A new password from a reset link; it also ends a log-in lockout. End the sessions too. */
+  resetPassword(passwordHash: string): void {
+    this.state = { ...this.state, passwordHash, failedLogIns: 0, logInLockedUntil: null };
   }
 }
