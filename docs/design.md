@@ -28,7 +28,7 @@ Codes: **C** customer app, **P** provider app, **S** Sernus admin. Shared pages:
 | P02 Provider Jobs | My jobs (Today, Upcoming, Done), job detail: start trip, live location, evidence and note, finish, collect cash / Not received; quote jobs, which the PIC starts and finishes (no trip step) |
 | P03 Provider Quotes | Quote requests, quote builder (deposit, terms templates, saved terms), sent quotes, deposit confirm / reject, assign and change PIC |
 | P04 Provider Owner | Owner-only differences: assign myself, My jobs, More menu, owner job flow |
-| P05 Provider Settings | Business profile, Services (edit, pause, delete), Working hours and closed dates, Payment methods (main account, remove last method). Operators view only |
+| P05 Provider Settings | Business profile, Services (edit, pause, delete), Working hours and closed dates, Payment methods (main account, remove last method). Operators view only; Payment methods view only for Admins too (only the Owner edits them, 2026-12-10; Admin view-only frame to design) |
 | P06 Provider Team | Members and Invited tabs, invite, member detail with activity log, days off, change role, remove with replacement |
 | P07 Provider Onboarding | Owner sign-up, setup checklist (9 steps; step 5 Owner ID), add standard / quote service, Ready to submit, In review, Changes requested, Not approved, You are live, Not Live banner |
 | P08 Provider Chat | Chat list (one thread per customer), threads, operator read-only |
@@ -146,6 +146,7 @@ No screen needed: closing or handing over a business (support-only); customer si
 - **App icons (2026-12-08)**: both Expo apps use icon C (mark from `brand/sernus-mark.svg`) on an Eggshell pale `#E4F1F0` tile and splash; regenerate with `python3 brand/_source/generate-app-icons.py` (needs rsvg-convert and Pillow). The iOS `assets/expo.icon` is still Expo's default; update it when an iOS build is planned.
 - **Generators**: `_source/brand_refresh.py` (colours, logo, list cards), `customer_timeline.py`, `search_empty.py`, `search_states.py`, `logo_c.py`, `profile_out_fix.py`, `profile_header_fix.py`; prototypes `proto_booking.py` → `proto_search.py` → `proto_edge.py` → `proto_account.py` → `proto_cextra.py` (customer booking states, empty lists, chat photos, reports, Home logged out, gallery) → `proto_brand.py`. Provider prototype: `proto_provider.py` (imports `proto_edge.py`, `proto_onboarding.py` and `proto_settings.py` for P05 Settings, P06 Team and P10 Account, `proto_reviews.py` for P11 Reviews and Reports and P12 Admin Fees, and `proto_states.py` for empty states, suspended and the custom quote request) → `proto_brand.py`.
 - **Settings names**: provider Profile row for language and notifications is "App settings" for every role; the business menu (More, desktop rail, page title) is "Settings" ("Business settings" is too long for the 88px desktop rail). Script `_source/settings_rename.py`.
+- **Report Detail – Cash not received (C09, 2026-12-10)**: customer's report page for PY-07 (technician says the cash wasn't received), mobile and desktop; generator `_source/report_cash.py`.
 - **Card padding**: content inside a card starts 16px in on both platforms, avatars included (profile header, logged-out Profile), and a card ends at least 16px below its last button.
 
 ### Figma colour variables
