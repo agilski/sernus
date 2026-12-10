@@ -51,7 +51,7 @@ describe('JwtAccessTokenSigner', () => {
 
   it('refuses a signed token without the claims it needs', async () => {
     const noSession = await jwt.signAsync({ kind: 'customer' }, { subject: USER });
-    const badKind = await jwt.signAsync({ kind: 'admin', sid: SESSION }, { subject: USER });
+    const badKind = await jwt.signAsync({ kind: 'superuser', sid: SESSION }, { subject: USER });
     const noSubject = await jwt.signAsync({ kind: 'customer', sid: SESSION });
     for (const token of [noSession, badKind, noSubject]) expect(await codeOf(signer.verify(token))).toBe('UNAUTHENTICATED');
   });

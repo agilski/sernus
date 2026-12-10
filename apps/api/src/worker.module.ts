@@ -6,6 +6,7 @@ import { DOMAIN_MODULES } from './modules/index.js';
 import { createLoggingModule } from './shared/infrastructure/logging/logging.module.js';
 import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
+import { AdminAuditModule } from './shared/infrastructure/admin-audit/admin-audit.module.js';
 import { OutboxModule, OutboxRelayModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { createThrottlerModule } from './shared/infrastructure/rate-limit/throttler.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
@@ -28,6 +29,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     PrismaModule,
     QueuesModule,
     OutboxModule,
+    AdminAuditModule,
     OutboxRelayModule,
     ...DOMAIN_MODULES,
   ],

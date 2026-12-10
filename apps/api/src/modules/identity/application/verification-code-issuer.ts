@@ -36,6 +36,7 @@ export class VerificationCodeIssuer {
 
     const { locale } = user.props();
     const phone = to ?? user.props().phone;
+    if (!phone) throw new Error('No phone to send a code to');
     const plain = this.codes.generate();
     const code = VerificationCode.issue({ id: newId(), userId: user.id, purpose, phone, channel: channel ?? 'whatsapp', code: plain, now });
 

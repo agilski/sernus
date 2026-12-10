@@ -21,6 +21,11 @@ describe('renderEmailLink', () => {
     expect(email.text).toContain('30 minutes');
   });
 
+  it('a reset email for a Sernus admin opens the admin web', () => {
+    const email = renderEmailLink({ ...base, kind: 'admin', purpose: 'reset_password' }, 'https://sernus.id');
+    expect(email.text).toContain('https://sernus.id/admin/reset-password#token=tok_abc-123');
+  });
+
   it('a confirmation email for a staff account opens the provider web', () => {
     const email = renderEmailLink({ ...base, kind: 'staff', purpose: 'confirm_email' }, 'https://sernus.id/');
     expect(email.subject).toBe('Confirm your email for Sernus');

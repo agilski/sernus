@@ -24,6 +24,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Every route is rate limited by the global throttler guard. `@SkipThrottle()` without a comment
   giving the reason, or a public route that sends codes or emails or checks a password without a
   tighter `@Throttle`, is a finding.
+- Sernus admin routes use `@AdminRoute()`. Adding `'admin'` to `DEFAULT_ACCOUNT_KINDS` or to a
+  customer or staff route's `@AccountKind(...)` is a finding. Every admin action that changes data
+  writes its audit entry with `AdminAuditWriter.append(tx, …)` in the same transaction as the
+  change; an admin write without one, any update or delete of `platform.admin_audit_log` rows, or
+  contact details, passwords or tokens in an entry's `details` is a finding.
 
 ## Secrets, tokens and personal data
 

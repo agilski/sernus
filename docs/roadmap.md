@@ -104,9 +104,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Delete account with password (ongoing-service block wired in 6.2)
 
 ### 1.6 Sernus admin auth
-- [ ] Admin accounts: email + password, same lockout, forgot password by email link
-- [ ] `admin_audit_log` written for every log in and admin action (helper reused later)
-- [ ] Admin guard separate from customer and staff guards
+- [x] Admin accounts: email + password, same lockout, forgot password by email link (created by `admin:create`)
+- [x] `admin_audit_log` written for every log in and admin action (helper reused later)
+- [x] Admin guard separate from customer and staff guards
 
 **Done when:** use cases §1 pass as e2e specs.
 
@@ -499,6 +499,8 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 
 - [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
 - [ ] Tax treatment of the admin fee ⚠
+- [ ] Decide on two-factor for Sernus admin log in (deferred 2026-12-10)
+- [ ] Create the production Sernus admin with the admin command (README → Scripts)
 - [ ] Only if the API will run more than one instance: move the rate-limit counts to Redis first (architecture.md → Auth, roles and multi-tenancy → Rate limits)
 - [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image ready: `apps/api/Dockerfile`; service settings in architecture.md → Deployment on Railway)
 - [ ] Move the Railway setup into Infrastructure as Code (`railway config pull` → `.railway/railway.ts`) once it covers Dockerfile path, watch paths and backups

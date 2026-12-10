@@ -37,10 +37,15 @@ export class SessionIssuer {
   ) {}
 
   async start(user: User): Promise<AuthSession> {
+    return (await this.startSession(user)).auth;
+  }
+
+  /** Like `start`, also giving the new session's id (the admin log records it). */
+  async startSession(user: User): Promise<{ auth: AuthSession; sessionId: string }> {
     const now = this.clock.now();
     const session = Session.start({ id: newId(), userId: user.id, kind: user.props().kind, now });
     const refresh = newRefreshToken(session.id, now);
     await this.sessions.start(session, refresh.row);
-    return toAuthSession(this.signer, session, refresh.token);
+    return { auth: await toAuthSession(this.signer, session, refresh.token), sessionId: session.id };
   }
 }

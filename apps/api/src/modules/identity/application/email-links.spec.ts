@@ -4,6 +4,7 @@ import {
   FakeAccessTokenSigner,
   FakeClock,
   FakeEmailSender,
+  InMemoryAdminAuditLog,
   InMemoryEmailLinks,
   InMemorySessions,
   InMemoryUserAccounts,
@@ -51,7 +52,7 @@ const setup = () => {
     request: new RequestEmailConfirmationUseCase(accounts, links, clock),
     confirm: new ConfirmEmailUseCase(accounts, links, clock),
     forgot: new ForgotPasswordUseCase(accounts, clock),
-    reset: new ResetPasswordUseCase(accounts, links, sessions, fakeHasher, clock),
+    reset: new ResetPasswordUseCase(accounts, links, sessions, fakeHasher, new InMemoryAdminAuditLog(), clock),
   };
 };
 

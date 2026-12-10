@@ -42,6 +42,9 @@ import { createCodeGenerator } from './infrastructure/random-code-generator.js';
 import { AuthController } from './presentation/auth.controller.js';
 import { AuthGuard } from './presentation/auth.guard.js';
 import { ProfileController } from './presentation/profile.controller.js';
+import { AdminAuthController } from './presentation/admin-auth.controller.js';
+import { AdminLogInUseCase } from './application/admin-log-in.use-case.js';
+import { CreateAdminUseCase } from './application/create-admin.use-case.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { ChangeEmailUseCase } from './application/change-email.use-case.js';
 import { ChangePasswordUseCase } from './application/change-password.use-case.js';
@@ -60,7 +63,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
 
 /**
  * Identity bounded context.
- * Owns: users (customer and staff accounts, phone + password, log-in lockout, profile, deletion),
+ * Owns: users (customer, staff and Sernus admin accounts, phone + password, log-in lockout, profile, deletion),
  *   verification codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email
  *   links (confirm email, reset password), push tokens (one per session), saved addresses; later
  *   saved providers.
@@ -93,7 +96,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       }),
     }),
   ],
-  controllers: [AuthController, ProfileController],
+  controllers: [AuthController, AdminAuthController, ProfileController],
   providers: [
     SignUpCustomerUseCase,
     VerifyPhoneUseCase,
@@ -112,6 +115,8 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
     ForgotPasswordUseCase,
     ResetPasswordUseCase,
     PasswordCheck,
+    AdminLogInUseCase,
+    CreateAdminUseCase,
     GetProfileUseCase,
     UpdateProfileUseCase,
     ChangeEmailUseCase,

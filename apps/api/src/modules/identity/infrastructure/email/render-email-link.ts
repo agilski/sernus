@@ -10,7 +10,7 @@ const PATHS = { confirm_email: 'confirm-email', reset_password: 'reset-password'
  */
 export const renderEmailLink = (message: EmailLinkMessage, webAppUrl: string): { subject: string; text: string; link: string } => {
   const copy = (EMAIL_LINK_MESSAGES[message.locale] ?? EMAIL_LINK_MESSAGES.en!)[message.purpose];
-  const app = message.kind === 'staff' ? '/provider' : '';
+  const app = { customer: '', staff: '/provider', admin: '/admin' }[message.kind];
   const link = `${webAppUrl.replace(/\/+$/, '')}${app}/${PATHS[message.purpose]}#token=${encodeURIComponent(message.token)}`;
   const text = [copy.greeting(message.name), '', copy.body, '', `${copy.action}: ${link}`, '', copy.validFor, copy.ignore].join('\n');
   return { subject: copy.subject, text, link };

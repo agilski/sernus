@@ -70,6 +70,7 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 | `pnpm db:migrate` | `prisma migrate dev` in apps/api |
 | `pnpm db:generate` | `prisma generate` in apps/api |
 | `pnpm infra:up` / `infra:down` | Starts or stops local Postgres and Redis |
+| `pnpm --filter @sernus/api admin:create -- --email <email> --name <name>` | Creates a Sernus admin locally; asks for the password twice at a hidden prompt (12+ characters). On Railway: `railway ssh -s @sernus/api`, then `node dist/admin-cli.js create --email <email> --name <name>`. Never pass the password as an argument |
 
 ## Notes
 

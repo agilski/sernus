@@ -13,8 +13,8 @@ const logInLocked = (until: Date) =>
 export interface UserProps {
   id: string;
   kind: UserKind;
-  /** E.164, e.g. `+6281234567890`. */
-  phone: string;
+  /** E.164, e.g. `+6281234567890`. Null only for a Sernus admin, who logs in by email. */
+  phone: string | null;
   name: string;
   /** Lower-case. Confirmed by link later; it blocks nothing. */
   email: string;
@@ -89,6 +89,30 @@ export class User extends AggregateRoot {
     });
   }
 
+  /**
+   * A Sernus admin (made with the admin command, never by sign-up): logs in by email, so the email
+   * counts as confirmed and there is no phone.
+   */
+  static createAdmin(input: { id: string; email: string; name: string; passwordHash: string; now: Date }): User {
+    return new User({
+      id: input.id,
+      kind: 'admin',
+      phone: null,
+      name: input.name,
+      email: input.email,
+      passwordHash: input.passwordHash,
+      locale: 'en',
+      termsAcceptedAt: input.now,
+      phoneVerifiedAt: null,
+      emailConfirmedAt: input.now,
+      pendingEmail: null,
+      signUpTokenHash: null,
+      failedLogIns: 0,
+      logInLockedUntil: null,
+      createdAt: input.now,
+    });
+  }
+
   static restore(props: UserProps): User {
     return new User({ ...props }, props.failedLogIns);
   }
@@ -97,8 +121,9 @@ export class User extends AggregateRoot {
     return this.state.id;
   }
 
+  /** Customers and staff once the phone is verified; a Sernus admin from the start. */
   get isActive(): boolean {
-    return this.state.phoneVerifiedAt !== null;
+    return this.state.kind === 'admin' || this.state.phoneVerifiedAt !== null;
   }
 
   props(): UserProps {

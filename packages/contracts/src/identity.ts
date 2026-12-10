@@ -5,8 +5,11 @@ import { Id, UtcTimestamp } from './common.js';
 export const Locale = z.enum(['en', 'id']);
 export type Locale = z.infer<typeof Locale>;
 
-/** Customer and staff accounts are separate, so one phone can have both. */
-export const UserKind = z.enum(['customer', 'staff']);
+/**
+ * Customer and staff accounts are separate, so one phone can have both. `admin` is a Sernus admin
+ * (desktop web): email + password, no phone, and only `@AdminRoute()` routes.
+ */
+export const UserKind = z.enum(['customer', 'staff', 'admin']);
 export type UserKind = z.infer<typeof UserKind>;
 
 /** Codes go by WhatsApp first and fall back to SMS (or the user picks SMS). */
@@ -259,6 +262,25 @@ export type PushPlatform = z.infer<typeof PushPlatform>;
 /** This device's push token (FCM); one per logged-in device, removed on log out. */
 export const RegisterPushTokenRequest = z.object({ token: z.string().min(1).max(4096), platform: PushPlatform });
 export type RegisterPushTokenRequest = z.infer<typeof RegisterPushTokenRequest>;
+
+/** Sernus admin log in (SA-01): email + password, same lockout as the apps. */
+export const AdminLogInRequest = z.object({ email: Email, password: z.string().min(1).max(128) });
+export type AdminLogInRequest = z.infer<typeof AdminLogInRequest>;
+
+/** A Sernus admin's password, set with the admin command: longer than an app password. */
+export const AdminPassword = z.string().min(12).max(128);
+
+/** One line of the admin log (who, what, when). `adminId` is null for actions run by the admin command. */
+export const AdminAuditEntry = z.object({
+  id: Id,
+  adminId: Id.nullable(),
+  /** `admin.<what>`, e.g. `admin.logged_in`, `admin.log_in_failed`, `provider.suspended`. */
+  action: z.string(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  at: UtcTimestamp,
+});
+export type AdminAuditEntry = z.infer<typeof AdminAuditEntry>;
 
 /** `error.code` values from the identity endpoints; clients show their own text for each. */
 export const IdentityErrorCode = z.enum([

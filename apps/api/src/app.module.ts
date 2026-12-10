@@ -7,6 +7,7 @@ import { createLoggingModule } from './shared/infrastructure/logging/logging.mod
 import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PlatformModule } from './shared/platform.module.js';
+import { AdminAuditModule } from './shared/infrastructure/admin-audit/admin-audit.module.js';
 import { OutboxModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { RateLimitModule } from './shared/infrastructure/rate-limit/rate-limit.module.js';
 import { createThrottlerModule } from './shared/infrastructure/rate-limit/throttler.js';
@@ -26,6 +27,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     PrismaModule,
     QueuesModule,
     OutboxModule,
+    AdminAuditModule,
     HealthModule,
     ...DOMAIN_MODULES,
     // After the domain modules: its global guard must run after the auth guard (see the module).

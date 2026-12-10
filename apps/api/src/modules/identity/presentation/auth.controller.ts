@@ -17,7 +17,7 @@ import {
   VerifyPhoneRequest,
   VerifyPhoneResponse,
 } from '@sernus/contracts';
-import { CurrentUser, Public, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AccountKind, CurrentUser, Public, type AuthUser } from '../../../shared/presentation/auth.js';
 import { ConfirmEmailUseCase } from '../application/confirm-email.use-case.js';
 import { ForgotPasswordUseCase } from '../application/forgot-password.use-case.js';
 import { GetCurrentSessionUseCase } from '../application/get-current-session.use-case.js';
@@ -124,6 +124,8 @@ export class AuthController {
   }
 
   @Get('session')
+  // The admin web asks who is logged in too.
+  @AccountKind('customer', 'staff', 'admin')
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: 'The access token works and its session is active', standardSchema: CurrentSession })
   @ApiResponse({ status: 401, description: 'UNAUTHENTICATED, ACCESS_TOKEN_EXPIRED (refresh, then retry) or SESSION_ENDED (log in again)' })

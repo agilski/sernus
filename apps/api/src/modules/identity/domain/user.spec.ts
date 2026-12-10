@@ -273,3 +273,24 @@ describe('User profile (roadmap 1.5)', () => {
     expect(user.pullEvents()).toEqual([{ type: 'UserDeleted', occurredAt: NOW, payload: { userId: user.id, kind: 'customer' } }]);
   });
 });
+
+describe('Sernus admin account (SA-01)', () => {
+  const admin = () =>
+    User.createAdmin({ id: '0193b6f2-7c1e-7000-8000-00000000ad01', email: 'ops@sernus.id', name: 'Zahid', passwordHash: '$argon2id$hash', now: NOW });
+
+  it('logs in by email: no phone, the email confirmed from the start, active at once', () => {
+    const user = admin();
+    expect(user.props()).toMatchObject({ kind: 'admin', phone: null, email: 'ops@sernus.id', emailConfirmedAt: NOW, phoneVerifiedAt: null });
+    expect(user.isActive).toBe(true);
+  });
+
+  it('has the same log-in lockout', () => {
+    const user = admin();
+    for (let i = 0; i < 5; i++) user.startLogInAttempt(NOW);
+    expect(ruleCode(() => user.startLogInAttempt(LATER))).toBe('LOG_IN_LOCKED');
+  });
+
+  it('raises no sign-up events', () => {
+    expect(admin().pullEvents()).toEqual([]);
+  });
+});

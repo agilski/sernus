@@ -2,7 +2,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { UserKind } from '@sernus/contracts';
 import { DomainError } from '../../../shared/domain/errors.js';
-import { AccountKind, Public, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AccountKind, AdminRoute, Public, type AuthUser } from '../../../shared/presentation/auth.js';
 import { AuthGuard } from './auth.guard.js';
 
 const USER: AuthUser = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer', sessionId: 's1' };
@@ -12,7 +12,9 @@ class Routes {
   anyone() {}
   customers() {}
   staff() {}
+  admin() {}
 }
+AdminRoute()(Routes.prototype, 'admin', Object.getOwnPropertyDescriptor(Routes.prototype, 'admin')!);
 Public()(Routes.prototype, 'open', Object.getOwnPropertyDescriptor(Routes.prototype, 'open')!);
 AccountKind('customer')(Routes.prototype, 'customers', Object.getOwnPropertyDescriptor(Routes.prototype, 'customers')!);
 AccountKind('staff')(Routes.prototype, 'staff', Object.getOwnPropertyDescriptor(Routes.prototype, 'staff')!);
@@ -89,6 +91,19 @@ describe('AuthGuard (roadmap 1.3)', () => {
     expect(await codeOf(staff.canActivate(contextFor(Routes, 'customers', req())))).toBe('FORBIDDEN');
     expect(await codeOf(customer.canActivate(contextFor(StaffRoutes, 'list', req())))).toBe('FORBIDDEN');
     await expect(customer.canActivate(contextFor(StaffRoutes, 'shared', req()))).resolves.toBe(true);
+  });
+
+  it('an admin account reaches only @AdminRoute() routes, and only an admin reaches those (SA-01)', async () => {
+    const req = () => ({ headers: { authorization: 'Bearer good' } });
+    const admin = setup('admin').guard;
+    await expect(admin.canActivate(contextFor(Routes, 'admin', req()))).resolves.toBe(true);
+    // Routes without @AccountKind are for customers and staff, never admins.
+    for (const method of ['anyone', 'customers', 'staff']) {
+      expect(await codeOf(admin.canActivate(contextFor(Routes, method, req())))).toBe('FORBIDDEN');
+    }
+    for (const kind of ['customer', 'staff'] as const) {
+      expect(await codeOf(setup(kind).guard.canActivate(contextFor(Routes, 'admin', req())))).toBe('FORBIDDEN');
+    }
   });
 
   it('leaves WebSocket connections to the gateway (they authenticate when they connect, roadmap 7.1)', async () => {

@@ -21,6 +21,7 @@
     "dev": "nest start --watch",
     "dev:worker": "nest start --watch --entryFile worker",
     "start:worker": "node dist/worker.js",
+    "admin:create": "nest build && node dist/admin-cli.js create",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

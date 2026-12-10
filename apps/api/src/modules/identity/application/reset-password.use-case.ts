@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ResetPasswordRequest } from '@sernus/contracts';
+import { ADMIN_AUDIT_LOG, type AdminAuditLog } from '../../../shared/application/admin-audit.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UnauthorizedError } from '../../../shared/domain/index.js';
 import { linkFor } from './email-link-token.js';
@@ -20,6 +21,7 @@ export class ResetPasswordUseCase {
     @Inject(EMAIL_LINK_REPOSITORY) private readonly links: EmailLinkRepository,
     @Inject(SESSION_REPOSITORY) private readonly sessions: SessionRepository,
     @Inject(PASSWORD_HASHER) private readonly passwords: PasswordHasher,
+    @Inject(ADMIN_AUDIT_LOG) private readonly audit: AdminAuditLog,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -34,5 +36,6 @@ export class ResetPasswordUseCase {
     user.resetPassword(await this.passwords.hash(password));
     await this.links.useWith(user, link);
     await this.sessions.endAllForUser(user.id, 'password_reset', this.clock.now());
+    if (user.props().kind === 'admin') await this.audit.record({ adminId: user.id, action: 'admin.password_reset', at: this.clock.now() });
   }
 }

@@ -7,6 +7,7 @@ import type {
   PushTokenRepository,
 } from '../../src/modules/identity/application/ports/push-token.repository.js';
 import type { DomainEvent } from '../../src/shared/domain/index.js';
+import type { AdminAuditLog, AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
 import type { Clock } from '../../src/shared/application/clock.js';
 import type { CodeGenerator } from '../../src/modules/identity/application/ports/code-generator.port.js';
 import type { PasswordHasher } from '../../src/modules/identity/application/ports/password-hasher.port.js';
@@ -364,5 +365,18 @@ export class FakeDeletionChecks implements AccountDeletionChecks {
 
   async blockerFor({ userId }: { userId: string }) {
     return this.blockers.get(userId) ?? null;
+  }
+}
+
+/** Records admin log entries in order. */
+export class InMemoryAdminAuditLog implements AdminAuditLog {
+  readonly entries: AdminAuditRecord[] = [];
+
+  async record(entry: AdminAuditRecord) {
+    this.entries.push({ ...entry });
+  }
+
+  actions() {
+    return this.entries.map((e) => e.action);
   }
 }

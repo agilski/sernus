@@ -346,7 +346,7 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 
 Run by one **Super admin** for now; more roles later. It covers what needs a neutral party.
 
-- **Log in**: email + password, forgot password by email link, same lockout (5 tries → 15 minutes); every log in is recorded.
+- **Log in**: email + password (12+ characters), forgot password by email link, same lockout (5 tries → 15 minutes) and 30-day sessions; every log in, failed log in and password reset is recorded. Admin accounts can't sign up: Zahid creates them with a command on the server. No two-factor yet (to decide before launch).
 - **Providers**: review submissions (approve, ask for changes, reject); **suspend** a live provider with a reason (hidden from customers and no new bookings, but confirmed bookings continue); reinstate. A suspended provider's Owner and Admins see a red banner on Bookings with the reason and "Contact Sernus support"; Operators see a shorter banner on My jobs. Only providers can be suspended.
 - **Reports and disputes**: mediate, ask the provider to act (for a refund: amount and pay-by date), close with no change, or suspend. If the provider misses the deadline, **Sernus refunds the customer itself and adds the amount to the provider's next statement**.
 - **Admin fees**: statements (see above).

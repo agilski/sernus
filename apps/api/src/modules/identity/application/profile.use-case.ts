@@ -6,6 +6,8 @@ import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from './ports/use
 
 export const toProfile = (user: User): Profile => {
   const { id, kind, name, phone, email, emailConfirmedAt, pendingEmail, locale } = user.props();
+  // `/user` routes are for customer and staff accounts (the auth guard keeps admins out).
+  if (phone === null) throw new Error('A Sernus admin account has no app profile');
   return { userId: id, kind, name, phone, email, emailConfirmed: emailConfirmedAt !== null, pendingEmail, locale };
 };
 

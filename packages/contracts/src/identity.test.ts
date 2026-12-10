@@ -13,8 +13,7 @@ import {
   SignUpRequest,
   VerifyPhoneRequest,
   VerifyPhoneResponse,
-  normalizeIndonesianPhone,
-} from './identity.js';
+  normalizeIndonesianPhone, AdminLogInRequest, AdminPassword } from './identity.js';
 
 describe('normalizeIndonesianPhone', () => {
   it.each([
@@ -142,7 +141,8 @@ describe('CurrentSession (roadmap 1.3)', () => {
   it('names the account, its kind and whether the email is confirmed (Profile reminder)', () => {
     const session = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer', emailConfirmed: false };
     expect(CurrentSession.parse(session)).toEqual(session);
-    expect(CurrentSession.safeParse({ ...session, kind: 'admin' }).success).toBe(false);
+    expect(CurrentSession.safeParse({ ...session, kind: 'superuser' }).success).toBe(false);
+    expect(CurrentSession.parse({ ...session, kind: 'admin' }).kind).toBe('admin');
   });
 });
 
@@ -174,5 +174,17 @@ describe('Email links (roadmap 1.4)', () => {
   it('a new password follows the sign-up rule (at least 8 characters)', () => {
     expect(ResetPasswordRequest.parse({ token, password: 'new-secret' })).toEqual({ token, password: 'new-secret' });
     expect(ResetPasswordRequest.safeParse({ token, password: 'short' }).success).toBe(false);
+  });
+});
+
+describe('Sernus admin (roadmap 1.6)', () => {
+  it('logs in by email, lower-cased', () => {
+    expect(AdminLogInRequest.parse({ email: ' Ops@Sernus.ID ', password: 'x' }).email).toBe('ops@sernus.id');
+    expect(AdminLogInRequest.safeParse({ email: 'not-an-email', password: 'x' }).success).toBe(false);
+  });
+
+  it('needs an admin password of 12 characters or more', () => {
+    expect(AdminPassword.safeParse('eleven-char').success).toBe(false);
+    expect(AdminPassword.safeParse('twelve-chars').success).toBe(true);
   });
 });

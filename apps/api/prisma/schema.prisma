@@ -31,11 +31,33 @@ model OutboxEvent {
   @@schema("platform")
 }
 
+/// The admin log (who, what, when): every Sernus admin log in and action, never edited or deleted.
+/// Shared infrastructure like the outbox, so any module can write an entry in the same transaction
+/// as the action it records. Ids only in `details`, never personal data.
+model AdminAuditEntry {
+  id         String   @id @db.Uuid
+  /// The admin who acted; null for the admin command (run on the server).
+  adminId    String?  @map("admin_id") @db.Uuid
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  details    Json?
+  requestId  String?  @map("request_id")
+  at         DateTime @db.Timestamptz(3)
+
+  @@index([at])
+  @@index([adminId, at])
+  @@map("admin_audit_log")
+  @@schema("platform")
+}
+
 // ── identity ────────────────────────────────────────────────────────────────
 
 enum UserKind {
   customer
   staff
+  /// Sernus admin: email + password, no phone.
+  admin
 
   @@schema("identity")
 }

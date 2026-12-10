@@ -10,7 +10,7 @@ import { VerificationCode } from '../domain/verification-code.js';
 
 /** A row of an account that isn't deleted (every find skips deleted ones). */
 export const toUser = (row: UserRow): User => {
-  if (row.deletedAt || row.phone === null || row.email === null || row.passwordHash === null) {
+  if (row.deletedAt || row.email === null || row.passwordHash === null || (row.phone === null && row.kind !== 'admin')) {
     throw new Error(`User ${row.id} is deleted`);
   }
   return User.restore({
