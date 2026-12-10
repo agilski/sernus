@@ -77,7 +77,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `VerificationSender` port: WhatsApp first, SMS fallback, "Send by SMS" option; fake adapter that logs nothing sensitive (`VERIFICATION_DEV_CODE` for development and staging) ⚠ WhatsApp/SMS provider
 - [x] Sign up → verify phone → account active; `UserRegistered`, `PhoneVerified` events (`POST /auth/customer/sign-up`, `/auth/phone-verification/verify`, `/resend`)
 - [x] Rate limit code sends (throttler): 5 a minute per IP on sending routes, plus 1 a minute and 5 an hour per account
-- [ ] Per-IP rate limits behind Railway: key on `X-Real-IP` (`CLIENT_IP_HEADER`), then check on staging that 6 quick sign-ups get a 429 and a forged `X-Real-IP` doesn't reset the count
+- [x] Per-IP rate limits behind Railway: key on `X-Real-IP` (`CLIENT_IP_HEADER`), then check on staging that 6 quick sign-ups get a 429 and a forged `X-Real-IP` doesn't reset the count
 
 ### 1.2 Log in, tokens and lockout
 - [ ] Phone + password log in; 5 wrong passwords → 15-minute lockout
