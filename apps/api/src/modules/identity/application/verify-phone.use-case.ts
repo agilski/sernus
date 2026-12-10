@@ -3,13 +3,15 @@ import type { VerifyPhoneRequest, VerifyPhoneResponse } from '@sernus/contracts'
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { RuleViolationError } from '../../../shared/domain/index.js';
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from './ports/user-account.repository.js';
+import { SessionIssuer } from './session-issuer.js';
 import { signUpAttempt } from './sign-up-attempt.js';
 
-/** The sign-up code (CA-05 to CA-07): the right one activates the account. */
+/** The sign-up code (CA-05 to CA-07): the right one activates the account and logs this device in. */
 @Injectable()
 export class VerifyPhoneUseCase {
   constructor(
     @Inject(USER_ACCOUNT_REPOSITORY) private readonly accounts: UserAccountRepository,
+    private readonly sessions: SessionIssuer,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -27,6 +29,6 @@ export class VerifyPhoneUseCase {
 
     user.verifyPhone(now);
     await this.accounts.save(user, code);
-    return { userId: user.id, phoneVerifiedAt: now.toISOString() };
+    return { ...(await this.sessions.start(user)), phoneVerifiedAt: now.toISOString() };
   }
 }

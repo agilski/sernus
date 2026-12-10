@@ -1,6 +1,14 @@
 import { normalizeIndonesianPhone, type Locale, type UserKind } from '@sernus/contracts';
-import { AggregateRoot, RuleViolationError } from '../../../shared/domain/index.js';
+import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
 import type { PhoneVerified, UserRegistered } from './events.js';
+
+/** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
+export const MAX_WRONG_PASSWORDS = 5;
+export const LOG_IN_LOCKOUT_MS = 15 * 60_000;
+
+const invalidCredentials = () => new UnauthorizedError('INVALID_CREDENTIALS', 'Wrong phone number or password');
+const logInLocked = (until: Date) =>
+  new RuleViolationError('LOG_IN_LOCKED', 'Too many wrong passwords', { retryAt: until.toISOString() });
 
 export interface UserProps {
   id: string;
@@ -22,6 +30,9 @@ export interface UserProps {
    * the person who started it. Null once the phone is verified.
    */
   signUpTokenHash: string | null;
+  /** Wrong passwords in a row; reset by a right one or once a lockout has passed. */
+  failedLogIns: number;
+  logInLockedUntil: Date | null;
   createdAt: Date;
 }
 
@@ -39,7 +50,14 @@ export interface SignUpDetails {
  * have both). Log in is phone + password; the phone is verified once with a code.
  */
 export class User extends AggregateRoot {
-  private constructor(private state: UserProps) {
+  private constructor(
+    private state: UserProps,
+    /**
+     * The wrong-password count the user was read with (0 for a new user). Saving a log-in
+     * attempt checks the stored count still matches, so parallel guesses are each counted.
+     */
+    readonly loadedFailedLogIns = 0,
+  ) {
     super();
   }
 
@@ -59,12 +77,14 @@ export class User extends AggregateRoot {
       phoneVerifiedAt: null,
       emailConfirmedAt: null,
       signUpTokenHash: input.signUpTokenHash,
+      failedLogIns: 0,
+      logInLockedUntil: null,
       createdAt: input.now,
     });
   }
 
   static restore(props: UserProps): User {
-    return new User({ ...props });
+    return new User({ ...props }, props.failedLogIns);
   }
 
   get id(): string {
@@ -97,6 +117,29 @@ export class User extends AggregateRoot {
       termsAcceptedAt: details.now,
       signUpTokenHash: details.signUpTokenHash,
     };
+  }
+
+  /**
+   * Counts a log-in attempt before its password is checked (save it first), so attempts sent at
+   * once can't each see the same count. Throws LOG_IN_LOCKED while a lockout runs, even before a
+   * right password. The 5th attempt sets the lockout; a right password then clears it.
+   */
+  startLogInAttempt(now: Date): void {
+    const { logInLockedUntil } = this.state;
+    if (logInLockedUntil && now < logInLockedUntil) throw logInLocked(logInLockedUntil);
+    const failedLogIns = (logInLockedUntil ? 0 : this.state.failedLogIns) + 1;
+    const lockedUntil = failedLogIns >= MAX_WRONG_PASSWORDS ? new Date(now.getTime() + LOG_IN_LOCKOUT_MS) : null;
+    this.state = { ...this.state, failedLogIns, logInLockedUntil: lockedUntil };
+  }
+
+  /** The answer to a wrong password: LOG_IN_LOCKED if this attempt set the lockout. */
+  wrongPassword(now: Date): UnauthorizedError | RuleViolationError {
+    const { logInLockedUntil } = this.state;
+    return logInLockedUntil && now < logInLockedUntil ? logInLocked(logInLockedUntil) : invalidCredentials();
+  }
+
+  logInSucceeded(): void {
+    this.state = { ...this.state, failedLogIns: 0, logInLockedUntil: null };
   }
 
   /** The sign-up code was accepted: the account becomes active. */

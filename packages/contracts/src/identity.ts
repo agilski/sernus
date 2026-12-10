@@ -87,11 +87,44 @@ export const VerifyPhoneRequest = z.object({
 });
 export type VerifyPhoneRequest = z.infer<typeof VerifyPhoneRequest>;
 
-export const VerifyPhoneResponse = z.object({
+/**
+ * A logged-in device. The access token is a short-lived JWT for API calls (`Authorization:
+ * Bearer`); the refresh token gets a new pair from `/auth/refresh` and is replaced every time.
+ */
+export const AuthSession = z.object({
   userId: Id,
+  accessToken: z.string(),
+  accessTokenExpiresAt: UtcTimestamp,
+  refreshToken: z.string(),
+  refreshTokenExpiresAt: UtcTimestamp,
+});
+export type AuthSession = z.infer<typeof AuthSession>;
+
+/** Who the access token belongs to (`GET /auth/session`); the server checks the session is still active. */
+export const CurrentSession = z.object({
+  userId: Id,
+  kind: UserKind,
+});
+export type CurrentSession = z.infer<typeof CurrentSession>;
+
+/** The code was right: the account is active and this device is logged in. */
+export const VerifyPhoneResponse = AuthSession.extend({
   phoneVerifiedAt: UtcTimestamp,
 });
 export type VerifyPhoneResponse = z.infer<typeof VerifyPhoneResponse>;
+
+/** Log in (CA-09, PA-01): phone + password. Any non-empty password is checked, so rule changes never lock anyone out. */
+export const LogInRequest = z.object({
+  phone: PhoneNumber,
+  password: z.string().min(1).max(128),
+});
+export type LogInRequest = z.infer<typeof LogInRequest>;
+
+/** Refresh, log out and log out of all devices all take the device's refresh token. */
+export const RefreshTokenRequest = z.object({
+  refreshToken: z.string().min(32).max(128),
+});
+export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequest>;
 
 /** "Resend code" or "Send by SMS" on the verify screen. */
 export const ResendVerificationCodeRequest = z.object({
@@ -120,6 +153,19 @@ export const IdentityErrorCode = z.enum([
   'VERIFICATION_SEND_FAILED',
   /** The phone is already verified. */
   'PHONE_ALREADY_VERIFIED',
+  /** Wrong phone or password (also for an unknown or unverified phone, so it reveals nothing). */
+  'INVALID_CREDENTIALS',
+  /** 5 wrong passwords: log in paused until `details.retryAt` (15 minutes). */
+  'LOG_IN_LOCKED',
+  /**
+   * The refresh token is unknown, expired, logged out or was already used, or the access token's
+   * session has ended (logged out, logged out of all devices, a copied refresh token): log in again.
+   */
+  'SESSION_ENDED',
+  /** No access token, or one that isn't valid (bad signature, malformed): log in again. */
+  'UNAUTHENTICATED',
+  /** The access token is past its 15 minutes: refresh, then retry the request. */
+  'ACCESS_TOKEN_EXPIRED',
   /** The verification token is unknown, was replaced by a later sign-up, or its sign-up finished: sign up again. */
   'SIGN_UP_EXPIRED',
 ]);

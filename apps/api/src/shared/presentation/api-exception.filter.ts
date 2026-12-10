@@ -5,6 +5,7 @@ import { DomainError } from '../domain/errors.js';
 import { currentRequestId } from '../infrastructure/request-context/request-context.js';
 
 const STATUS_BY_KIND: Record<DomainError['kind'], number> = {
+  unauthorized: HttpStatus.UNAUTHORIZED,
   not_found: HttpStatus.NOT_FOUND,
   forbidden: HttpStatus.FORBIDDEN,
   conflict: HttpStatus.CONFLICT,

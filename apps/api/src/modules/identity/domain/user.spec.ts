@@ -100,3 +100,57 @@ describe('User.restartSignUp', () => {
     ).toBe('PHONE_TAKEN');
   });
 });
+
+describe('User log-in lockout (CA-10, PA-02)', () => {
+  const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+  /** n attempts with a wrong password; returns the last answer. */
+  const wrongTimes = (user: User, n: number, when = at(0)) => {
+    let last;
+    for (let i = 0; i < n; i++) {
+      user.startLogInAttempt(when);
+      last = user.wrongPassword(when);
+    }
+    return last;
+  };
+
+  it('counts the attempt before the password is checked, so a guess is never free', () => {
+    const user = aUser().verified().build();
+    user.startLogInAttempt(at(0));
+    expect(user.props().failedLogIns).toBe(1);
+  });
+
+  it('a wrong password says the password was wrong', () => {
+    const user = aUser().verified().build();
+    expect(wrongTimes(user, 1)?.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('pauses log in for 15 minutes on the 5th wrong password', () => {
+    const user = aUser().verified().build();
+    const error = wrongTimes(user, 5);
+    expect(error?.code).toBe('LOG_IN_LOCKED');
+    expect(error?.details).toEqual({ retryAt: at(15).toISOString() });
+    expect(ruleCode(() => user.startLogInAttempt(at(14)))).toBe('LOG_IN_LOCKED');
+  });
+
+  it('lets the person try again after the 15 minutes, starting a fresh count', () => {
+    const user = aUser().verified().build();
+    wrongTimes(user, 5);
+    user.startLogInAttempt(at(15));
+    expect(user.props()).toMatchObject({ failedLogIns: 1, logInLockedUntil: null });
+  });
+
+  it('the right password on the 5th attempt still logs in and clears the count', () => {
+    const user = aUser().verified().build();
+    wrongTimes(user, 4);
+    user.startLogInAttempt(at(0));
+    user.logInSucceeded();
+    expect(user.props()).toMatchObject({ failedLogIns: 0, logInLockedUntil: null });
+  });
+
+  it('remembers the count it was read with, so attempts sent at once are each counted', () => {
+    const user = User.restore({ ...aUser().verified().props(), failedLogIns: 2 });
+    user.startLogInAttempt(at(0));
+    expect(user.loadedFailedLogIns).toBe(2);
+    expect(user.props().failedLogIns).toBe(3);
+  });
+});

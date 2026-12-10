@@ -80,12 +80,12 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Per-IP rate limits behind Railway: key on `X-Real-IP` (`CLIENT_IP_HEADER`), then check on staging that 6 quick sign-ups get a 429 and a forged `X-Real-IP` doesn't reset the count
 
 ### 1.2 Log in, tokens and lockout
-- [ ] Phone + password log in; 5 wrong passwords → 15-minute lockout
-- [ ] Short-lived JWT access tokens and rotating refresh tokens stored on the server (reuse detection)
-- [ ] Log out, log out of all devices
+- [x] Phone + password log in; 5 wrong passwords → 15-minute lockout
+- [x] Short-lived JWT access tokens and rotating refresh tokens stored on the server (reuse detection)
+- [x] Log out, log out of all devices
 
 ### 1.3 Auth guards and policies
-- [ ] JWT guard and `@CurrentUser()`; customer vs staff separation
+- [x] JWT guard and `@CurrentUser()`; customer vs staff separation; the session is checked on every request, so log out is instant
 - [ ] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body
 - [ ] Unit tests for the role capability table in `docs/product.md`
 
@@ -258,7 +258,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 7: Real-time and chat
 
 ### 7.1 Socket gateway
-- [ ] Socket.IO gateway with JWT auth; rooms `booking:{id}`, `user:{id}`, `org:{id}` with access checks
+- [ ] Socket.IO gateway with JWT auth (check the session at connect, and disconnect a session's sockets when it ends, so log out is instant there too); rooms `booking:{id}`, `user:{id}`, `org:{id}` with access checks
 - [ ] Booking status changes broadcast to the booking and org rooms
 - [ ] Reconnect: clients fetch everything after their last id
 

@@ -54,6 +54,14 @@ enum VerificationPurpose {
   @@schema("identity")
 }
 
+enum SessionEndReason {
+  log_out
+  log_out_all
+  token_reuse
+
+  @@schema("identity")
+}
+
 /// Customer and staff accounts are separate, so one phone can have both (unique per kind).
 /// Active = phone verified. An email is reserved only once confirmed (one confirmed email per
 /// kind): a partial unique index added by hand in a migration (users_confirmed_email_key).
@@ -70,12 +78,16 @@ model User {
   /// sha256 of the current sign-up attempt's secret token; null once the phone is verified.
   signUpTokenHash  String?   @unique @map("sign_up_token_hash")
   passwordHash     String    @map("password_hash")
+  /// Wrong passwords in a row; 5 → log in paused until log_in_locked_until (15 minutes).
+  failedLogIns     Int       @default(0) @map("failed_log_ins")
+  logInLockedUntil DateTime? @map("log_in_locked_until") @db.Timestamptz(3)
   locale           String    @default("en")
   termsAcceptedAt  DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
   createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   verificationCodes VerificationCode[]
+  sessions          Session[]
 
   @@unique([kind, phone])
   @@map("users")
@@ -101,5 +113,41 @@ model VerificationCode {
 
   @@index([userId, purpose, createdAt])
   @@map("verification_codes")
+  @@schema("identity")
+}
+
+/// A logged-in device. Ends 30 days after its last refresh, on log out, or when a used refresh
+/// token comes back (token_reuse: someone copied it).
+model Session {
+  id         String            @id @db.Uuid
+  userId     String            @map("user_id") @db.Uuid
+  kind       UserKind
+  createdAt  DateTime          @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime          @map("last_used_at") @db.Timestamptz(3)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+  endedAt    DateTime?         @map("ended_at") @db.Timestamptz(3)
+  endReason  SessionEndReason? @map("end_reason")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+  @@schema("identity")
+}
+
+/// Every refresh token a session was given (sha256 only). Each is used once; a used one coming
+/// back ends the session.
+model RefreshToken {
+  id        String    @id @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @map("created_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
   @@schema("identity")
 }

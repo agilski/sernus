@@ -16,8 +16,8 @@ export const EnvSchema = z.object({
   REDIS_URL: z.url(),
 
   JWT_ACCESS_SECRET: z.string().min(32),
+  // Access tokens are short; sessions last 30 days after their last refresh (domain/session.ts).
   JWT_ACCESS_TTL: z.string().default('15m'),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(30),
 
   // Railway Buckets (S3-compatible, private)
   S3_ENDPOINT: z.url().optional(),

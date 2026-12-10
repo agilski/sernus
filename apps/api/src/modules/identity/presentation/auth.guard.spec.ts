@@ -1,0 +1,99 @@
+import type { ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { UserKind } from '@sernus/contracts';
+import { DomainError } from '../../../shared/domain/errors.js';
+import { AccountKind, Public, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AuthGuard } from './auth.guard.js';
+
+const USER: AuthUser = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer', sessionId: 's1' };
+
+class Routes {
+  open() {}
+  anyone() {}
+  customers() {}
+  staff() {}
+}
+Public()(Routes.prototype, 'open', Object.getOwnPropertyDescriptor(Routes.prototype, 'open')!);
+AccountKind('customer')(Routes.prototype, 'customers', Object.getOwnPropertyDescriptor(Routes.prototype, 'customers')!);
+AccountKind('staff')(Routes.prototype, 'staff', Object.getOwnPropertyDescriptor(Routes.prototype, 'staff')!);
+
+@AccountKind('staff')
+class StaffRoutes {
+  list() {}
+  @AccountKind('customer', 'staff')
+  shared() {}
+}
+
+type Req = { headers: Record<string, string>; user?: AuthUser };
+
+const contextFor = (cls: new () => object, method: string, req: Req, type = 'http'): ExecutionContext =>
+  ({
+    getType: () => type,
+    getHandler: () => (cls.prototype as Record<string, unknown>)[method],
+    getClass: () => cls,
+    switchToHttp: () => ({ getRequest: () => req }),
+  }) as unknown as ExecutionContext;
+
+const setup = (kind: UserKind = 'customer') => {
+  const authenticate = { execute: vi.fn(async (token: string) => (token === 'good' ? { ...USER, kind } : Promise.reject(new Error(token)))) };
+  return { authenticate, guard: new AuthGuard(new Reflector(), authenticate as never) };
+};
+
+const codeOf = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof DomainError) return error.code;
+    throw error;
+  }
+  throw new Error('expected a domain error');
+};
+
+describe('AuthGuard (roadmap 1.3)', () => {
+  it('lets a @Public() route through without a token', async () => {
+    const { guard, authenticate } = setup();
+    await expect(guard.canActivate(contextFor(Routes, 'open', { headers: {} }))).resolves.toBe(true);
+    expect(authenticate.execute).not.toHaveBeenCalled();
+  });
+
+  it('refuses every other route without a bearer token', async () => {
+    const { guard } = setup();
+    for (const authorization of [undefined, '', 'Basic abc', 'Bearer', 'Bearer ']) {
+      const headers: Record<string, string> = authorization === undefined ? {} : { authorization };
+      expect(await codeOf(guard.canActivate(contextFor(Routes, 'anyone', { headers })))).toBe('UNAUTHENTICATED');
+    }
+  });
+
+  it('checks the token (and so the session) on every request, and puts the user on the request', async () => {
+    const { guard, authenticate } = setup();
+    const req: Req = { headers: { authorization: 'Bearer good' } };
+    await expect(guard.canActivate(contextFor(Routes, 'anyone', req))).resolves.toBe(true);
+    await guard.canActivate(contextFor(Routes, 'anyone', req));
+    expect(authenticate.execute).toHaveBeenCalledTimes(2);
+    expect(req.user).toEqual(USER);
+  });
+
+  it('passes on what the session check says', async () => {
+    const { guard } = setup();
+    const req: Req = { headers: { authorization: 'Bearer ended' } };
+    await expect(guard.canActivate(contextFor(Routes, 'anyone', req))).rejects.toThrow('ended');
+    expect(req.user).toBeUndefined();
+  });
+
+  it('keeps customer and staff accounts on their own routes', async () => {
+    const customer = setup('customer').guard;
+    const staff = setup('staff').guard;
+    const req = () => ({ headers: { authorization: 'Bearer good' } });
+    await expect(customer.canActivate(contextFor(Routes, 'customers', req()))).resolves.toBe(true);
+    expect(await codeOf(customer.canActivate(contextFor(Routes, 'staff', req())))).toBe('FORBIDDEN');
+    expect(await codeOf(staff.canActivate(contextFor(Routes, 'customers', req())))).toBe('FORBIDDEN');
+    expect(await codeOf(customer.canActivate(contextFor(StaffRoutes, 'list', req())))).toBe('FORBIDDEN');
+    await expect(customer.canActivate(contextFor(StaffRoutes, 'shared', req()))).resolves.toBe(true);
+  });
+
+  it('leaves WebSocket connections to the gateway (they authenticate when they connect, roadmap 7.1)', async () => {
+    const { guard, authenticate } = setup();
+    await expect(guard.canActivate(contextFor(Routes, 'anyone', { headers: {} }, 'ws'))).resolves.toBe(true);
+    expect(authenticate.execute).not.toHaveBeenCalled();
+  });
+});

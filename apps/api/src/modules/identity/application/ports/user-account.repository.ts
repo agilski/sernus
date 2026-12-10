@@ -10,6 +10,14 @@ export interface UserAccountRepository {
   findByPhone(kind: UserKind, phone: string): Promise<User | null>;
   latestCode(userId: string, purpose: VerificationPurpose): Promise<VerificationCode | null>;
   codesSince(userId: string, purpose: VerificationPurpose, since: Date): Promise<VerificationCode[]>;
+  /**
+   * Saves a started log-in attempt (count and lockout), only if the stored count is still the one
+   * the user was read with (`loadedFailedLogIns`); otherwise throws ConflictError before any
+   * password is checked, so attempts sent at once are each counted.
+   */
+  saveLogInAttempt(user: User): Promise<void>;
+  /** After a right password: the count goes back to 0 and any lockout ends. */
+  clearLogInAttempts(userId: string): Promise<void>;
   /** Saves the user, the code and the user's pending events (to the outbox) in one transaction. */
   save(user: User, code?: VerificationCode): Promise<void>;
 }

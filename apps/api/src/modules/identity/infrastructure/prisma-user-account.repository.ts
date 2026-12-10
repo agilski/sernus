@@ -21,6 +21,8 @@ const toUser = (row: UserRow): User =>
     phoneVerifiedAt: row.phoneVerifiedAt,
     emailConfirmedAt: row.emailConfirmedAt,
     signUpTokenHash: row.signUpTokenHash,
+    failedLogIns: row.failedLogIns,
+    logInLockedUntil: row.logInLockedUntil,
     createdAt: row.createdAt,
   });
 
@@ -88,6 +90,19 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
       orderBy: { createdAt: 'desc' },
     });
     return rows.map(toCode);
+  }
+
+  async saveLogInAttempt(user: User) {
+    const { id, failedLogIns, logInLockedUntil } = user.props();
+    const { count } = await this.prisma.user.updateMany({
+      where: { id, failedLogIns: user.loadedFailedLogIns },
+      data: { failedLogIns, logInLockedUntil },
+    });
+    if (count === 0) throw new ConflictError('Another log-in attempt was just made: try again');
+  }
+
+  async clearLogInAttempts(userId: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { failedLogIns: 0, logInLockedUntil: null } });
   }
 
   async save(user: User, code?: VerificationCode) {

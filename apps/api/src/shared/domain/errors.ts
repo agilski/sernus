@@ -1,9 +1,9 @@
 /**
  * Errors the domain and use cases throw. Plain TypeScript: the presentation layer
- * (ApiExceptionFilter) maps them to HTTP 404 / 403 / 409 / 422 and the ApiError body.
+ * (ApiExceptionFilter) maps them to HTTP 401 / 404 / 403 / 409 / 422 and the ApiError body.
  */
 export abstract class DomainError extends Error {
-  abstract readonly kind: 'not_found' | 'forbidden' | 'conflict' | 'rule_violation';
+  abstract readonly kind: 'unauthorized' | 'not_found' | 'forbidden' | 'conflict' | 'rule_violation';
   /** Stable machine-readable code sent to clients (`ApiError.error.code`). */
   abstract readonly code: string;
   readonly details?: Record<string, unknown>;
@@ -12,6 +12,19 @@ export abstract class DomainError extends Error {
     super(message);
     this.name = new.target.name;
     if (details) this.details = details;
+  }
+}
+
+/** Not logged in, or the credentials or session are no good; `code` says which (`INVALID_CREDENTIALS`, `SESSION_ENDED`). */
+export class UnauthorizedError extends DomainError {
+  readonly kind = 'unauthorized';
+
+  constructor(
+    readonly code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
+    super(message, details);
   }
 }
 

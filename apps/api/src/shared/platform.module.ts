@@ -4,6 +4,7 @@ import { IdempotencyModule, IdempotencyStorage } from '@nestjs/idempotency';
 import * as Sentry from '@sentry/nestjs';
 import type { Redis } from 'ioredis';
 import { PinoLogger } from 'nestjs-pino';
+import type { AuthUser } from './application/auth-user.js';
 import { httpMetricsMiddleware } from './infrastructure/metrics/http-metrics.js';
 import { METER, type Meter } from './infrastructure/metrics/metrics.module.js';
 import { RedisIdempotencyStore } from './infrastructure/idempotency/redis-idempotency.store.js';
@@ -21,7 +22,7 @@ import { createValidationPipe } from './presentation/validation.js';
   imports: [
     IdempotencyModule.forRoot({
       // Runs after guards: each signed-in user gets their own key namespace.
-      scope: (req: { user?: { id: string } }) => req.user?.id,
+      scope: (req: { user?: AuthUser }) => req.user?.userId,
     }),
   ],
   providers: [

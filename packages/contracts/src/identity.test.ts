@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CurrentSession,
+  IdentityErrorCode,
+  AuthSession,
+  LogInRequest,
   PhoneNumber,
+  RefreshTokenRequest,
   ResendVerificationCodeRequest,
   SignUpRequest,
   VerifyPhoneRequest,
+  VerifyPhoneResponse,
   normalizeIndonesianPhone,
 } from './identity.js';
 
@@ -86,5 +92,59 @@ describe('ResendVerificationCodeRequest', () => {
   it('lets the customer pick SMS', () => {
     expect(ResendVerificationCodeRequest.parse({ verificationToken, channel: 'sms' }).channel).toBe('sms');
     expect(ResendVerificationCodeRequest.parse({ verificationToken }).channel).toBeUndefined();
+  });
+});
+
+describe('LogInRequest (CA-09)', () => {
+  it('normalizes the phone the way sign-up does', () => {
+    expect(LogInRequest.parse({ phone: '0812-3456-7890', password: 'secret-pass' }).phone).toBe('+6281234567890');
+  });
+
+  it('takes any non-empty password (old passwords may predate a rule change)', () => {
+    expect(LogInRequest.safeParse({ phone: '081234567890', password: 'x' }).success).toBe(true);
+    expect(LogInRequest.safeParse({ phone: '081234567890', password: '' }).success).toBe(false);
+  });
+});
+
+const session = {
+  userId: '0193b6f2-7c1e-7000-8000-000000000001',
+  accessToken: 'header.payload.signature',
+  accessTokenExpiresAt: '2026-12-10T03:15:00.000Z',
+  refreshToken: verificationToken,
+  refreshTokenExpiresAt: '2027-01-09T03:00:00.000Z',
+};
+
+describe('AuthSession', () => {
+  it('carries both tokens and when each expires', () => {
+    expect(AuthSession.parse(session)).toEqual(session);
+  });
+});
+
+describe('VerifyPhoneResponse', () => {
+  it('logs the customer in: a verified phone comes with a session', () => {
+    const body = { ...session, phoneVerifiedAt: '2026-12-10T03:00:00.000Z' };
+    expect(VerifyPhoneResponse.parse(body)).toEqual(body);
+    expect(VerifyPhoneResponse.safeParse({ userId: session.userId, phoneVerifiedAt: body.phoneVerifiedAt }).success).toBe(false);
+  });
+});
+
+describe('RefreshTokenRequest', () => {
+  it('needs the refresh token', () => {
+    expect(RefreshTokenRequest.safeParse({ refreshToken: verificationToken }).success).toBe(true);
+    expect(RefreshTokenRequest.safeParse({ refreshToken: 'short' }).success).toBe(false);
+  });
+});
+
+describe('CurrentSession (roadmap 1.3)', () => {
+  it('names the account and its kind, nothing else', () => {
+    const session = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer' };
+    expect(CurrentSession.parse(session)).toEqual(session);
+    expect(CurrentSession.safeParse({ ...session, kind: 'admin' }).success).toBe(false);
+  });
+});
+
+describe('IdentityErrorCode', () => {
+  it('tells a client whether to refresh or log in again', () => {
+    expect(IdentityErrorCode.options).toEqual(expect.arrayContaining(['UNAUTHENTICATED', 'ACCESS_TOKEN_EXPIRED', 'SESSION_ENDED']));
   });
 });

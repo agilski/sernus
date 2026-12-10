@@ -5,7 +5,7 @@ import { newId, RuleViolationError } from '../../../shared/domain/index.js';
 import { User } from '../domain/user.js';
 import { PASSWORD_HASHER, type PasswordHasher } from './ports/password-hasher.port.js';
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from './ports/user-account.repository.js';
-import { newSignUpToken } from './sign-up-token.js';
+import { newSecretToken } from './secret-token.js';
 import { VerificationCodeIssuer } from './verification-code-issuer.js';
 
 /**
@@ -27,7 +27,7 @@ export class SignUpCustomerUseCase {
     if (existing?.isActive) throw new RuleViolationError('PHONE_TAKEN', 'This phone already has an account');
 
     const id = existing?.id ?? newId();
-    const token = newSignUpToken();
+    const token = newSecretToken();
     const details = {
       name: request.name,
       email: request.email,

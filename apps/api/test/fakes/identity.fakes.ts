@@ -5,6 +5,13 @@ import type { CodeGenerator } from '../../src/modules/identity/application/ports
 import type { PasswordHasher } from '../../src/modules/identity/application/ports/password-hasher.port.js';
 import type { UserAccountRepository } from '../../src/modules/identity/application/ports/user-account.repository.js';
 import type {
+  AccessTokenClaims,
+  AccessTokenSigner,
+} from '../../src/modules/identity/application/ports/access-token-signer.port.js';
+import type { SessionRepository } from '../../src/modules/identity/application/ports/session.repository.js';
+import { Session, type RefreshTokenProps, type SessionEndReason } from '../../src/modules/identity/domain/session.js';
+import { ConflictError, UnauthorizedError } from '../../src/shared/domain/index.js';
+import type {
   VerificationMessage,
   VerificationSender,
 } from '../../src/modules/identity/application/ports/verification-sender.port.js';
@@ -55,6 +62,18 @@ export class InMemoryUserAccounts implements UserAccountRepository {
       .map((props) => VerificationCode.restore(props));
   }
 
+  async saveLogInAttempt(user: User) {
+    const stored = this.users.get(user.id);
+    if (stored?.failedLogIns !== user.loadedFailedLogIns) throw new ConflictError('Log-in attempt raced');
+    const { failedLogIns, logInLockedUntil } = user.props();
+    this.users.set(user.id, { ...stored, failedLogIns, logInLockedUntil });
+  }
+
+  async clearLogInAttempts(userId: string) {
+    const stored = this.users.get(userId);
+    if (stored) this.users.set(userId, { ...stored, failedLogIns: 0, logInLockedUntil: null });
+  }
+
   async save(user: User, code?: VerificationCode) {
     this.users.set(user.id, user.props());
     if (code) this.codes.set(code.id, code.props());
@@ -96,5 +115,67 @@ export class FakeClock implements Clock {
   }
   advanceMinutes(minutes: number) {
     this.current = new Date(this.current.getTime() + minutes * 60_000);
+  }
+}
+
+/** In-memory SessionRepository: snapshots, like InMemoryUserAccounts. */
+export class InMemorySessions implements SessionRepository {
+  readonly sessions = new Map<string, ReturnType<Session['props']>>();
+  readonly tokens = new Map<string, RefreshTokenProps>();
+
+  async findByRefreshToken(tokenHash: string) {
+    const token = [...this.tokens.values()].find((t) => t.tokenHash === tokenHash);
+    const session = token && this.sessions.get(token.sessionId);
+    return token && session ? { session: Session.restore(session), token: { ...token } } : null;
+  }
+
+  async start(session: Session, token: RefreshTokenProps) {
+    this.sessions.set(session.id, session.props());
+    this.tokens.set(token.id, { ...token });
+  }
+
+  async rotate(session: Session, used: RefreshTokenProps, next: RefreshTokenProps) {
+    if (this.tokens.get(used.id)?.usedAt) throw new ConflictError('Refresh token raced');
+    this.tokens.set(used.id, { ...used });
+    this.sessions.set(session.id, session.props());
+    this.tokens.set(next.id, { ...next });
+  }
+
+  async findById(id: string) {
+    const session = this.sessions.get(id);
+    return session ? Session.restore(session) : null;
+  }
+
+  async save(session: Session) {
+    this.sessions.set(session.id, session.props());
+  }
+
+  async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {
+    for (const [id, s] of this.sessions) {
+      if (s.userId === userId && !s.endedAt) this.sessions.set(id, { ...s, endedAt: now, endReason: reason });
+    }
+  }
+
+  forUser(userId: string) {
+    return [...this.sessions.values()].filter((s) => s.userId === userId);
+  }
+}
+
+/** Access tokens that spell out their claims and expiry (`access:user:kind:session:expMs`), so tests can read and forge them. */
+export class FakeAccessTokenSigner implements AccessTokenSigner {
+  constructor(private readonly clock: Clock) {}
+
+  async sign(claims: AccessTokenClaims) {
+    const expiresAt = new Date(this.clock.now().getTime() + 15 * 60_000);
+    return { token: `access:${claims.userId}:${claims.kind}:${claims.sessionId}:${expiresAt.getTime()}`, expiresAt };
+  }
+
+  async verify(token: string): Promise<AccessTokenClaims> {
+    const [prefix, userId, kind, sessionId, exp] = token.split(':');
+    if (prefix !== 'access' || !userId || (kind !== 'customer' && kind !== 'staff') || !sessionId || !exp) {
+      throw new UnauthorizedError('UNAUTHENTICATED', 'Log in');
+    }
+    if (this.clock.now().getTime() >= Number(exp)) throw new UnauthorizedError('ACCESS_TOKEN_EXPIRED', 'Refresh');
+    return { userId, kind, sessionId };
   }
 }

@@ -1,8 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
+import { Public } from '../shared/presentation/auth.js';
 import { PrismaService } from '../shared/infrastructure/prisma/prisma.service.js';
 
 /** Railway health check and uptime monitor target. */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

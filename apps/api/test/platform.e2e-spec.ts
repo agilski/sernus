@@ -7,12 +7,14 @@ import type { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
 import { NotFoundError } from '../src/shared/domain/errors.js';
+import { Public } from '../src/shared/presentation/auth.js';
 import { METER } from '../src/shared/infrastructure/metrics/metrics.module.js';
 import { createTestMeter } from '../src/shared/infrastructure/metrics/testing.js';
 
 const EchoRequest = z.object({ name: z.string().min(2) });
 let handlerRuns = 0;
 
+@Public()
 @Controller('platform-test')
 class PlatformTestController {
   @Post('echo')

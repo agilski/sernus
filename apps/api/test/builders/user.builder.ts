@@ -20,6 +20,8 @@ export class UserBuilder {
     phoneVerifiedAt: null,
     emailConfirmedAt: null,
     signUpTokenHash: null,
+    failedLogIns: 0,
+    logInLockedUntil: null,
     createdAt: NOW,
   };
 

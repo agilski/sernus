@@ -2,13 +2,16 @@ import type { SignUpRequest } from '@sernus/contracts';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { aUser } from '../../../../test/builders/user.builder.js';
 import {
+  FakeAccessTokenSigner,
   FakeClock,
+  InMemorySessions,
   FakeVerificationSender,
   InMemoryUserAccounts,
   fakeHasher,
   fixedCodes,
 } from '../../../../test/fakes/identity.fakes.js';
 import { ResendVerificationCodeUseCase } from './resend-verification-code.use-case.js';
+import { SessionIssuer } from './session-issuer.js';
 import { SignUpCustomerUseCase } from './sign-up-customer.use-case.js';
 import { VerificationCodeIssuer } from './verification-code-issuer.js';
 import { VerifyPhoneUseCase } from './verify-phone.use-case.js';
@@ -31,12 +34,14 @@ const setup = (codes = ['111111', '222222', '333333']) => {
   const sender = new FakeVerificationSender();
   const clock = new FakeClock(T0);
   const issuer = new VerificationCodeIssuer(repo, sender, fixedCodes(...codes), clock);
+  const sessions = new InMemorySessions();
   return {
     repo,
+    sessions,
     sender,
     clock,
     signUp: new SignUpCustomerUseCase(repo, fakeHasher, issuer, clock),
-    verify: new VerifyPhoneUseCase(repo, clock),
+    verify: new VerifyPhoneUseCase(repo, new SessionIssuer(sessions, new FakeAccessTokenSigner(clock), clock), clock),
     resend: new ResendVerificationCodeUseCase(repo, issuer),
   };
 };
@@ -137,11 +142,17 @@ describe('VerifyPhoneUseCase', () => {
     return { ...ctx, token, userId: stored(ctx.repo).id };
   };
 
-  it('activates the account and writes UserRegistered and PhoneVerified to the outbox', async () => {
-    const { verify, repo, token, userId, clock } = await signedUp();
+  it('activates the account, logs the device in, and writes UserRegistered and PhoneVerified to the outbox', async () => {
+    const { verify, repo, sessions, token, userId, clock } = await signedUp();
     clock.advanceMinutes(3);
     const result = await verify.execute({ verificationToken: token, code: '111111' });
-    expect(result).toEqual({ userId, phoneVerifiedAt: '2026-12-10T03:03:00.000Z' });
+    expect(result).toMatchObject({
+      userId,
+      phoneVerifiedAt: '2026-12-10T03:03:00.000Z',
+      accessTokenExpiresAt: '2026-12-10T03:18:00.000Z',
+      refreshTokenExpiresAt: '2027-01-09T03:03:00.000Z',
+    });
+    expect(sessions.forUser(userId)).toHaveLength(1);
     expect(repo.outbox.map((e) => e.type)).toEqual(['PhoneVerified', 'UserRegistered']);
     expect(stored(repo).signUpTokenHash).toBeNull();
   });
