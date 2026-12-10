@@ -13,3 +13,11 @@ export const clientIp = (req: RequestLike, header: string | undefined): string =
   const first = (Array.isArray(value) ? value[0] : value)?.trim();
   return first || req.ip || 'unknown';
 };
+
+/**
+ * Who a rate limit counts: the user once the auth guard has set `req.user` (so people sharing
+ * an address, such as an office or a mobile carrier's NAT, don't share a budget), otherwise the
+ * client IP (public routes such as sign-up and log in).
+ */
+export const rateLimitKey = (req: RequestLike & { user?: { userId: string } }, header: string | undefined): string =>
+  req.user ? `user:${req.user.userId}` : `ip:${clientIp(req, header)}`;

@@ -8,6 +8,7 @@ import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PlatformModule } from './shared/platform.module.js';
 import { OutboxModule } from './shared/infrastructure/outbox/outbox.module.js';
+import { RateLimitModule } from './shared/infrastructure/rate-limit/rate-limit.module.js';
 import { createThrottlerModule } from './shared/infrastructure/rate-limit/throttler.js';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
@@ -27,6 +28,8 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     OutboxModule,
     HealthModule,
     ...DOMAIN_MODULES,
+    // After the domain modules: its global guard must run after the auth guard (see the module).
+    RateLimitModule,
   ],
 })
 export class AppModule {}

@@ -78,6 +78,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Sign up → verify phone → account active; `UserRegistered`, `PhoneVerified` events (`POST /auth/customer/sign-up`, `/auth/phone-verification/verify`, `/resend`)
 - [x] Rate limit code sends (throttler): 5 a minute per IP on sending routes, plus 1 a minute and 5 an hour per account
 - [x] Per-IP rate limits behind Railway: key on `X-Real-IP` (`CLIENT_IP_HEADER`), then check on staging that 6 quick sign-ups get a 429 and a forged `X-Real-IP` doesn't reset the count
+- [x] Rate limit every route: global throttler guard after the auth guard, 120 a minute per route by default, counted per user when logged in and per IP otherwise
 
 ### 1.2 Log in, tokens and lockout
 - [x] Phone + password log in; 5 wrong passwords → 15-minute lockout
@@ -498,6 +499,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 
 - [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
 - [ ] Tax treatment of the admin fee ⚠
+- [ ] Only if the API will run more than one instance: move the rate-limit counts to Redis first (architecture.md → Auth, roles and multi-tenancy → Rate limits)
 - [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image ready: `apps/api/Dockerfile`; service settings in architecture.md → Deployment on Railway)
 - [ ] Move the Railway setup into Infrastructure as Code (`railway config pull` → `.railway/railway.ts`) once it covers Dockerfile path, watch paths and backups
 - [ ] Grafana dashboards (JSON in `infra/grafana/dashboards/`), the 15 email alerts, uptime checks

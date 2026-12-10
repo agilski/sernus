@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import {
   AuthSession,
   ConfirmEmailRequest,
@@ -35,12 +35,11 @@ const MINUTE = 60_000;
 /**
  * Customer sign-up and phone verification, log in, refresh and log out, email confirmation and
  * forgot password (C08). Public except `GET /auth/session` and resending the confirmation link. Codes cost money
- * and passwords can be guessed, so these routes are throttled per client IP on top of the
- * per-account limits in the domain.
+ * and passwords can be guessed, so these routes tighten the global rate limit with `@Throttle`
+ * (counted per client IP on public routes) on top of the per-account limits in the domain.
  */
 @ApiTags('auth')
 @Controller('auth')
-@UseGuards(ThrottlerGuard)
 export class AuthController {
   constructor(
     private readonly signUpCustomer: SignUpCustomerUseCase,

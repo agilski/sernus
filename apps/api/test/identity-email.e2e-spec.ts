@@ -63,7 +63,7 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
       .useValue(sms)
       .overrideProvider(EMAIL_SENDER)
       .useValue(mail)
-      .overrideGuard(ThrottlerGuard)
+      .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();

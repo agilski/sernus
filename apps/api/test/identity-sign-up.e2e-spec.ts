@@ -46,7 +46,7 @@ describe('Customer sign-up and phone verification (e2e)', () => {
       .overrideProvider(VERIFICATION_SENDER)
       .useValue(sender)
       // The per-IP throttle has its own test below; every request here comes from one address.
-      .overrideGuard(ThrottlerGuard)
+      .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();
