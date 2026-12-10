@@ -1,0 +1,51 @@
+# Sernus security rules
+
+Project rules for the security review, on top of its built-in checks. Sernus is a services
+marketplace: customers, provider staff (owner, admin, operator) in provider orgs, and a Sernus admin.
+Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
+
+## Access and tenancy
+
+- Every provider-scoped query and write MUST filter by `org_id` from the member context
+  (`@CurrentMember()`, resolved by the member guard from the membership). An `orgId`, `org_id`,
+  `role` or `userId` taken from the request body, query or params to decide access is a finding.
+- Provider routes use `@MemberRoute()` or `@MemberCan()`; a controller in a domain module that
+  touches provider data without one of them is a finding. Checks on one record use
+  `assertCan(member.policy, action, subjectOf(...))`, never a hand-written role comparison.
+- Customer routes only return the caller's own rows (`@CurrentUser().userId`). Customer and staff
+  accounts are separate: a route for one kind must be marked `@AccountKind(...)`.
+- Every HTTP route is protected by the global auth guard unless marked `@Public()`. A new
+  `@Public()` route that reads or changes account, booking or provider data is a finding.
+- Anything that must cut access (ban, account deletion, password reset, member removal) must end
+  sessions or remove the membership; access is checked on every request, not cached.
+
+## Secrets, tokens and personal data
+
+- Never log phone numbers, emails, names, addresses, passwords, verification codes, tokens, bank or
+  QRIS details, KTP data, chat text or location points. Logs carry ids and an `event` name only.
+- Secret tokens (sign-up, refresh, email links, invites) come from `crypto.randomBytes(32)` and
+  only their SHA-256 is stored. A readable token in the database, an outbox payload, a BullMQ job,
+  Redis, a log line or a URL query string is a finding (email links put it after `#`).
+- Outbox event payloads carry ids only, never contact details or secrets.
+- Passwords use argon2id; codes and tokens are compared by hash, in constant time for codes.
+- Responses and error `details` must not reveal whether a phone or email has an account on public
+  routes (log in, forgot password): same answer, same work, same timing.
+
+## Concurrency and money
+
+- A read-then-write on a row that other requests also change (booking status, counters, attempts,
+  single-use tokens, payments) must be a conditional update (`updateMany` with the read value or
+  the `version` column in `where`, count 0 → 409 or a domain error). Saving a whole aggregate to
+  record a side effect (an event, one field) can overwrite a concurrent change: write only what
+  changed.
+- Booking status changes go through the server's state machine with the `version` guard, a
+  `booking_status_history` row and an outbox event in one transaction; a client-supplied status
+  or amount that is trusted without that check is a finding.
+- Money is integer Rupiah; amounts come from the server's own records (services, quotes,
+  invoices), never from the request body when charging or recording a payment.
+
+## Uploads and external calls
+
+- Uploads go through presigned URLs from `StoragePort` with size and type limits and an owner;
+  serving a file must check the caller may see its owner (booking, chat, org).
+- URLs fetched by the server must not come from the client (SSRF).
