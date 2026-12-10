@@ -18,6 +18,8 @@ export interface EmailLinkRepository {
    * confirmed first throws RuleViolationError EMAIL_TAKEN.
    */
   useWith(user: User, link: EmailLink): Promise<void>;
+  /** Marks every unused link of the purpose used, so none sent so far works (after a password change). */
+  expireUnused(userId: string, purpose: EmailLinkPurpose, now: Date): Promise<void>;
 }
 
 export const EMAIL_LINK_REPOSITORY = Symbol('EmailLinkRepository');

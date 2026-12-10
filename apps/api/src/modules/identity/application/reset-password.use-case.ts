@@ -27,6 +27,9 @@ export class ResetPasswordUseCase {
     const { link, newestId } = await linkFor(this.links, token, 'reset_password');
     const user = await this.accounts.findById(link.props().userId);
     if (!user?.isActive) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
+    // A link sent to an email the account has since replaced no longer works.
+    const { email, emailConfirmedAt } = user.props();
+    if (!emailConfirmedAt || link.props().email !== email) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
     link.use(this.clock.now(), newestId);
     user.resetPassword(await this.passwords.hash(password));
     await this.links.useWith(user, link);

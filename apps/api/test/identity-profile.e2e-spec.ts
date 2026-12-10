@@ -114,6 +114,20 @@ describe('Profile (e2e, roadmap 1.5)', () => {
     expect((await http().post('/auth/customer/log-in').send({ phone: c.phone, password: 'brand-new-pass' })).status).toBe(200);
   });
 
+  it('a reset link sent before a password change no longer works', async () => {
+    const c = await customer();
+    await runWorker(c.userId);
+    await http().post('/auth/email-confirmation/confirm').send({ token: mail.lastTokenTo(c.email, 'confirm_email') }).expect(200);
+    await http().post('/auth/customer/forgot-password').send({ email: c.email }).expect(202);
+    await runWorker(c.userId);
+    const token = mail.lastTokenTo(c.email, 'reset_password')!;
+
+    await c.me.post('/user/password', { currentPassword: PASSWORD, newPassword: 'brand-new-pass' }).expect(204);
+    const res = await http().post('/auth/reset-password').send({ token, password: 'taken-over-pass' });
+    expect(res.status).toBe(401);
+    expect(errorCode(res.body)).toBe('EMAIL_LINK_EXPIRED');
+  });
+
   it('CA-15: change phone with a code to the new number; log in uses the new number', async () => {
     const c = await customer();
     const digits = newDigits();

@@ -293,6 +293,10 @@ export class InMemoryEmailLinks implements EmailLinkRepository {
     this.links.set(link.id, link.props());
   }
 
+  async expireUnused(userId: string, purpose: EmailLinkPurpose, now: Date) {
+    for (const [id, l] of this.links) if (l.userId === userId && l.purpose === purpose && !l.usedAt) this.links.set(id, { ...l, usedAt: now });
+  }
+
   async useWith(user: User, link: EmailLink) {
     if (this.links.get(link.id)?.usedAt) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Link raced');
     const { kind, email, emailConfirmedAt } = user.props();

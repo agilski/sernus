@@ -23,6 +23,7 @@ import { DeleteAccountUseCase } from './delete-account.use-case.js';
 import { PasswordCheck } from './password-check.js';
 import { GetProfileUseCase, UpdateProfileUseCase } from './profile.use-case.js';
 import { PushTokensUseCase } from './push-tokens.use-case.js';
+import { ResetPasswordUseCase } from './reset-password.use-case.js';
 import { SavedAddressesUseCase } from './saved-addresses.use-case.js';
 import { SendEmailLinkUseCase } from './send-email-link.use-case.js';
 import { VerificationCodeIssuer } from './verification-code-issuer.js';
@@ -69,7 +70,8 @@ const setup = () => {
     changeEmail: new ChangeEmailUseCase(accounts, links, check, clock),
     sendLink: new SendEmailLinkUseCase(accounts, links, emails, clock),
     confirmEmail: new ConfirmEmailUseCase(accounts, links, clock),
-    changePassword: new ChangePasswordUseCase(accounts, check, fakeHasher, sessions, clock),
+    changePassword: new ChangePasswordUseCase(accounts, check, fakeHasher, sessions, links, clock),
+    resetPassword: new ResetPasswordUseCase(accounts, links, sessions, fakeHasher, clock),
     requestPhone: new RequestPhoneChangeUseCase(accounts, check, issuer),
     confirmPhone: new ConfirmPhoneChangeUseCase(accounts, sessions, clock),
     deleteAccount: new DeleteAccountUseCase(accounts, check, checks, clock),
@@ -159,6 +161,31 @@ describe('Change email', () => {
     await rejection(t.changeEmail.execute(t.auth.userId, { email: 'new@example.com', password: 'nope' }));
     expect(t.stored().pendingEmail).toBeNull();
     expect(t.accounts.outbox).toEqual([]);
+  });
+});
+
+describe('Reset links sent before an account change stop working', () => {
+  const resetLink = async (t: ReturnType<typeof setup>, eventId: string) => {
+    await t.sendLink.execute({ eventId, userId: t.user.id, purpose: 'reset_password' });
+    return t.emails.sent.at(-1)!.token;
+  };
+
+  it('a reset link to the old email stops working once a new email is confirmed', async () => {
+    const t = setup();
+    const token = await resetLink(t, 'r1');
+    await t.changeEmail.execute(t.auth.userId, { email: 'new@example.com', password: PASSWORD });
+    await t.sendLink.execute({ eventId: 'c1', userId: t.user.id, purpose: 'confirm_email' });
+    await t.confirmEmail.execute({ token: t.emails.sent.at(-1)!.token });
+    await expect(t.resetPassword.execute({ token, password: 'taken-over' })).rejects.toThrow('Ask for a new link');
+    expect(t.stored().passwordHash).toBe(`hashed:${PASSWORD}`);
+  });
+
+  it('a reset link stops working once the password is changed', async () => {
+    const t = setup();
+    const token = await resetLink(t, 'r2');
+    await t.changePassword.execute(t.auth, { currentPassword: PASSWORD, newPassword: 'brand-new-pass' });
+    await expect(t.resetPassword.execute({ token, password: 'taken-over' })).rejects.toThrow();
+    expect(t.stored().passwordHash).toBe('hashed:brand-new-pass');
   });
 });
 

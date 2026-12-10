@@ -42,6 +42,10 @@ export class PrismaEmailLinkRepository implements EmailLinkRepository {
     await this.prisma.emailLink.update({ where: { id }, data: { sentAt } });
   }
 
+  async expireUnused(userId: string, purpose: EmailLinkPurpose, now: Date) {
+    await this.prisma.emailLink.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: now } });
+  }
+
   async useWith(user: User, link: EmailLink) {
     const { id, purpose, usedAt } = link.props();
     const { email, pendingEmail, emailConfirmedAt, passwordHash, failedLogIns, logInLockedUntil } = user.props();
