@@ -14,7 +14,8 @@ initObservability('api');
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
-  // Railway's edge proxy is one hop: req.ip is the client, so per-IP throttles work (roadmap 19: verify on staging).
+  // Trust one proxy hop for req.ip and req.protocol. Rate limits key on CLIENT_IP_HEADER instead:
+  // behind Railway req.ip changes from request to request (checked on staging 2026-12-09).
   app.set('trust proxy', 1);
   app.useLogger(app.get(Logger));
   const config = app.get<ConfigService<Env, true>>(ConfigService);
