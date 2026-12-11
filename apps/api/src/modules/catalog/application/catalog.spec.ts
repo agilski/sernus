@@ -1,5 +1,6 @@
 import { Area } from '../domain/area.js';
 import { Category, LAUNCH_CATEGORY_RULES } from '../domain/category.js';
+import { InMemoryListings } from '../../../../test/fakes/catalog.fakes.js';
 import { CatalogLookup } from './catalog-lookup.js';
 import { ListAreasUseCase, ListCategoriesUseCase } from './list-catalog.use-case.js';
 import type { AreaRepository, CategoryRepository } from './ports/catalog.repository.js';
@@ -48,7 +49,7 @@ describe('Catalog lookup (for other modules)', () => {
       Area.restore({ id: ids[2]!, slug: 'depok', name: { en: 'Depok' }, status: 'live', hidden: true, sortOrder: 3 }),
     ],
   };
-  const lookup = new CatalogLookup(categories, areas);
+  const lookup = new CatalogLookup(categories, areas, new InMemoryListings());
 
   it('finds a category by id, with its slug', async () => {
     expect(await lookup.category(ids[0]!)).toEqual({ id: ids[0], slug: 'other' });

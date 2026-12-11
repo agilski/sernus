@@ -70,7 +70,8 @@ const setup = () => {
     removePayment: new RemovePaymentMethodUseCase(orgs, media),
     getOwnerId: new GetOwnerIdUseCase(orgs),
     setOwnerId: new SetOwnerIdUseCase(orgs, media, clock),
-    facts: new OrgSetupFacts(orgs),
+    catalog,
+    facts: new OrgSetupFacts(orgs, catalog),
   };
 };
 
@@ -236,12 +237,14 @@ describe('Step 5: Owner ID', () => {
 });
 
 describe('Setup facts', () => {
-  it('come from the business’s data; services wait for 3.4; team counts once someone joins', async () => {
+  it('come from the business’s data and the catalog’s services; team counts once someone joins', async () => {
     const s = setup();
     await s.basics.execute(s.as('owner'), basicsBody);
     await s.addBank.execute(s.as('owner'), bankBody);
     expect(await s.facts.of(ORG)).toMatchObject({ business_basics: true, payment: true, location: false, services: false, team: false });
     s.orgs.members.push({ id: id(801), orgId: ORG, userId: users.operator, role: 'operator', joinedAt: T0, removedAt: null });
     expect((await s.facts.of(ORG)).team).toBe(true);
+    s.catalog.withListings.add(ORG);
+    expect((await s.facts.of(ORG)).services).toBe(true);
   });
 });

@@ -110,7 +110,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 - **Go-live rule: Sernus approves every provider.** The Owner presses **Submit for review**. Sernus checks the profile and services, that the payment account holder matches the Owner, and that the KTP matches the Owner, usually within 2 working days. Outcomes: **approve** (live), **ask for changes** (flagged steps show a note; the Owner resubmits), or **reject** for clear abuse (stays hidden, can't resubmit unless support reopens it).
 - Until approved, the provider is hidden from customers, **including direct profile links**, and can't receive bookings. Bookings shows a "Not live" banner (and "In review" while waiting).
 - The KTP is seen only by Sernus and **deleted 30 days after approval**.
-- After going live, the last service and the last payment method can't be removed.
+- A business always keeps at least one service, during setup too; after going live the last payment method can't be removed.
 
 ## Team and scheduling
 
@@ -124,7 +124,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 
 ## Provider settings after go-live
 
-- **Services**: edit, pause or delete. A new price applies to new bookings only. A paused service is hidden from profile and search, but its existing bookings go ahead. A service with upcoming bookings can't be deleted (the app offers pause). Past bookings and reviews keep a deleted service's name.
+- **Services**: edit, pause or delete. A business always keeps at least one service, during setup too (add another before deleting the last). A service keeps its type (standard or quote). A quote service can hold a default deposit (10–50 %) and refund terms that each of its quotes starts with. A new price applies to new bookings only. A paused service is hidden from profile and search, but its existing bookings go ahead. A service with upcoming bookings can't be deleted (the app offers pause). Past bookings and reviews keep a deleted service's name.
 - **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main. The last method can't be removed.
 - **Quantity** (per standard service): the provider chooses whether customers can pick a quantity. On: price and hours are per unit, with a maximum per booking (for example 10 AC units). Off: every booking is 1 unit and the form shows no stepper. Start times aren't limited by the longer duration; if a long booking won't fit the team's day, the Admin can decline it. The quantity shows with the service ("2 × AC cleaning") on the confirmation, booking details and invoice, for both sides.
 - **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main.

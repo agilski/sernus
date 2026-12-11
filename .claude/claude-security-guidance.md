@@ -53,6 +53,10 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   customer and provider, one default address) must be enforced by a database constraint (a unique
   or partial unique index), not only by an in-app check before the insert: two requests can both
   pass the check. The repository maps the unique violation (P2002) to the domain error.
+- "At least one" rules (the last service, the last payment method) and per-business limits (at
+  most 50 services) must be checked and changed in one transaction under a per-business lock
+  (`pg_advisory_xact_lock`) or the business's `version` guard. A plain count followed by a separate
+  insert or delete lets two requests both pass.
 - Booking status changes go through the server's state machine with the `version` guard, a
   `booking_status_history` row and an outbox event in one transaction; a client-supplied status
   or amount that is trusted without that check is a finding.

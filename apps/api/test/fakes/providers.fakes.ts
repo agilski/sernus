@@ -77,6 +77,12 @@ export class FakeCatalog implements CatalogPort {
   async unavailableAreas(ids: readonly string[]) {
     return ids.filter((id) => !this.liveAreas.has(id));
   }
+
+  readonly withListings = new Set<string>();
+
+  async hasListings(orgId: string) {
+    return this.withListings.has(orgId);
+  }
 }
 
 /** Records attaches and removals; refuses files the test marks as someone else's. */

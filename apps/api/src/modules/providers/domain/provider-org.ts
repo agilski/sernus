@@ -155,6 +155,8 @@ export class ProviderOrg extends AggregateRoot {
   /** Sernus approved it once: the category can't change any more. */
   get categoryLocked() { return this.props.approvedAt !== null; }
   get isLive() { return this.props.status === 'live' || this.props.status === 'suspended'; }
+  /** Not in review or rejected: its setup data and services can change. */
+  get isEditable() { return !LOCKED.has(this.props.status); }
 
   /** Which of its own setup steps are done, from the data each step saves. */
   setupFacts(): Record<OwnSetupStep, boolean> {

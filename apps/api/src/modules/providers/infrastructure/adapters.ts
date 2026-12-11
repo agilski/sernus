@@ -17,6 +17,10 @@ export class CatalogAdapter implements CatalogPort {
   unavailableAreas(ids: readonly string[]) {
     return this.lookup.unavailableAreas(ids);
   }
+
+  hasListings(orgId: string) {
+    return this.lookup.hasListings(orgId);
+  }
 }
 
 /** The media module's exported service, behind setup's port. */

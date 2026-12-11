@@ -1,0 +1,155 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { MAX_LISTINGS, type ListingRequest, type ProviderListing, type ServiceType } from '@sernus/contracts';
+import { assertCan, subjectOf, type MemberContext, type ProviderPolicy } from '../../../shared/application/access/provider-policy.js';
+import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { newId } from '../../../shared/domain/id.js';
+import { Listing } from '../domain/listing.js';
+import { CATEGORY_REPOSITORY, type CategoryRepository } from './ports/catalog.repository.js';
+import { LISTING_REPOSITORY, type ListingRepository } from './ports/listing.repository.js';
+import { ListingOwners } from './ports/listing-owners.js';
+
+type Member = MemberContext & { policy: ProviderPolicy };
+
+export const listingView = (l: Listing): ProviderListing => ({ ...l.details, id: l.id, status: l.status, updatedAt: l.updatedAt.toISOString() });
+
+const conflict = () => new ConflictError('The service was just changed by someone else; reload and try again');
+
+/** Services are part of the business settings: every member reads them, admins and the Owner change them. */
+const assertMay = (member: Member, action: 'read' | 'update') =>
+  assertCan(member.policy, action, subjectOf('BusinessSettings', { orgId: member.orgId }));
+
+/** The business can change (not in review or rejected); returns its category id. */
+const editableBusiness = async (owners: ListingOwners, orgId: string): Promise<string | null> => {
+  const owner = await owners.businessOf(orgId);
+  if (!owner) throw new NotFoundError('No such business');
+  if (!owner.editable) throw new RuleViolationError('BUSINESS_LOCKED', 'This business can’t change while Sernus reviews it or after a rejection');
+  return owner.categoryId;
+};
+
+const allowedTypes = async (categories: CategoryRepository, categoryId: string | null): Promise<readonly ServiceType[]> => {
+  if (!categoryId) throw new RuleViolationError('LISTING_NEEDS_CATEGORY', 'Pick the business’s category first');
+  const category = (await categories.list()).find((c) => c.id === categoryId);
+  if (!category) throw new RuleViolationError('LISTING_NEEDS_CATEGORY', 'The business’s category no longer exists');
+  return category.rules.serviceTypes;
+};
+
+const found = async (listings: ListingRepository, member: Member, id: string) => {
+  const listing = await listings.get(member.orgId, id);
+  if (!listing) throw new NotFoundError('No such service');
+  return listing;
+};
+
+@Injectable()
+export class ListListingsUseCase {
+  constructor(@Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository) {}
+
+  async execute(member: Member): Promise<ProviderListing[]> {
+    assertMay(member, 'read');
+    return (await this.listings.listForOrg(member.orgId)).map(listingView);
+  }
+}
+
+@Injectable()
+export class CreateListingUseCase {
+  constructor(
+    @Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository,
+    private readonly owners: ListingOwners,
+    @Inject(CATEGORY_REPOSITORY) private readonly categories: CategoryRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, input: ListingRequest): Promise<ProviderListing> {
+    assertMay(member, 'update');
+    const types = await allowedTypes(this.categories, await editableBusiness(this.owners, member.orgId));
+    const listing = Listing.create({ id: newId(), orgId: member.orgId, input, allowedTypes: types, now: this.clock.now() });
+    if ((await this.listings.create(listing, MAX_LISTINGS)) === 'too_many') {
+      throw new RuleViolationError('TOO_MANY_LISTINGS', `At most ${MAX_LISTINGS} services`);
+    }
+    return listingView(listing);
+  }
+}
+
+@Injectable()
+export class UpdateListingUseCase {
+  constructor(
+    @Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository,
+    private readonly owners: ListingOwners,
+    @Inject(CATEGORY_REPOSITORY) private readonly categories: CategoryRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, id: string, input: ListingRequest): Promise<ProviderListing> {
+    assertMay(member, 'update');
+    const types = await allowedTypes(this.categories, await editableBusiness(this.owners, member.orgId));
+    const listing = await found(this.listings, member, id);
+    listing.update(input, types, this.clock.now());
+    if (!(await this.listings.save(listing))) throw conflict();
+    return listingView(listing);
+  }
+}
+
+abstract class ChangeStatus {
+  constructor(
+    private readonly listings: ListingRepository,
+    private readonly owners: ListingOwners,
+    private readonly clock: Clock,
+  ) {}
+
+  protected abstract apply(listing: Listing, now: Date): void;
+
+  async execute(member: Member, id: string): Promise<ProviderListing> {
+    assertMay(member, 'update');
+    await editableBusiness(this.owners, member.orgId);
+    const listing = await found(this.listings, member, id);
+    this.apply(listing, this.clock.now());
+    if (!(await this.listings.save(listing))) throw conflict();
+    return listingView(listing);
+  }
+}
+
+/** Hidden from profile and search; existing bookings go ahead. */
+@Injectable()
+export class PauseListingUseCase extends ChangeStatus {
+  constructor(@Inject(LISTING_REPOSITORY) listings: ListingRepository, owners: ListingOwners, @Inject(CLOCK) clock: Clock) {
+    super(listings, owners, clock);
+  }
+
+  protected apply(listing: Listing, now: Date) {
+    listing.pause(now);
+  }
+}
+
+@Injectable()
+export class ResumeListingUseCase extends ChangeStatus {
+  constructor(@Inject(LISTING_REPOSITORY) listings: ListingRepository, owners: ListingOwners, @Inject(CLOCK) clock: Clock) {
+    super(listings, owners, clock);
+  }
+
+  protected apply(listing: Listing, now: Date) {
+    listing.resume(now);
+  }
+}
+
+/**
+ * OB-04: a business always keeps at least one service. Bookings rules (no delete with upcoming
+ * bookings; the app offers pause) are added with the booking module (roadmap Phase 5).
+ */
+@Injectable()
+export class DeleteListingUseCase {
+  constructor(
+    @Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository,
+    private readonly owners: ListingOwners,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, id: string): Promise<void> {
+    assertMay(member, 'update');
+    await editableBusiness(this.owners, member.orgId);
+    const listing = await found(this.listings, member, id);
+    listing.remove(this.clock.now());
+    const result = await this.listings.remove(listing);
+    if (result === 'last') throw new RuleViolationError('LAST_LISTING', 'Add another service before removing this one');
+    if (result === 'conflict') throw conflict();
+  }
+}

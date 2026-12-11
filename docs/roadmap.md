@@ -149,10 +149,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Setup checklist wired to each step's data (services wait for 3.4); edits locked while in review
 
 ### 3.4 Service listings
-- [ ] Standard service: price (integer Rupiah), duration, quantity on/off with a maximum
-- [ ] Quote service: description, optional starting price, minimum notice
-- [ ] Pause and delete rules (pending requests answered first, no delete once used, last service can't be removed after go-live)
-- [ ] Price change applies to new bookings only (snapshot on booking); `ListingChanged` event
+- [x] Standard service: price (integer Rupiah), duration, quantity on/off with a maximum
+- [x] Quote service: description, optional starting price, minimum notice, default deposit and refund terms for its quotes
+- [x] Pause, resume and delete; a business always keeps one service (during setup too); the rules that need bookings move to 6.2
+- [x] Price change applies to new bookings only (snapshot on booking); `ListingChanged` event
 
 ### 3.5 Submit for review and Sernus decision
 - [ ] Submit for review (required steps complete) → `in_review`
@@ -226,6 +226,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Slot re-checked in the transaction → "This time was just taken"
 - [ ] One ongoing service per customer and provider (partial unique index); profile shows View booking instead
 - [ ] Banned customers, paused or suspended providers refused
+- [ ] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with upcoming bookings can't be deleted (the app offers pause); pausing waits until pending requests are answered; bookings snapshot the service's name and price
 - [ ] → Pending; auto-cancel job at +24h (`jobId` = booking id) and a safety sweep
 - [ ] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going
 

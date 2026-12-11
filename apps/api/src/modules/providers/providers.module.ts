@@ -30,6 +30,7 @@ import {
   UpdateBasicsUseCase,
 } from './application/setup.use-case.js';
 import { CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { ListingOwnerSource } from './infrastructure/listing-owner-source.js';
 import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-dates.repository.js';
 import { PrismaMembershipLookup, PrismaProviderOrgRepository } from './infrastructure/prisma-provider-org.repository.js';
 import { ProviderMediaRule } from './infrastructure/provider-media-rule.js';
@@ -46,7 +47,8 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
  *   GET /provider/setup (the 9-step checklist, derived from each step's data),
  *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
  *   /provider/owner-id (step 5).
- * Uses: CatalogLookup (categories, live areas), MediaService (attach and delete files; the
+ * Uses: CatalogLookup (categories, live areas, whether it has services; it registers as the
+ *   catalog's ListingOwners source), MediaService (attach and delete files; the
  *   `provider` media subject rule: team and Sernus admin).
  * Publishes: ProviderApproved, MemberAdded (later phases).
  * Provides: the member guard (org and role from the membership on every provider request, for
@@ -71,6 +73,7 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
     { provide: CATALOG, useClass: CatalogAdapter },
     { provide: PROVIDER_MEDIA, useClass: MediaAdapter },
     ProviderMediaRule,
+    ListingOwnerSource,
     StartBusinessUseCase,
     GetBusinessUseCase,
     GetSetupChecklistUseCase,
