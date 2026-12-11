@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AdminLogInRequest, AuthSession, ForgotPasswordRequest } from '@sernus/contracts';
 import { Public } from '../../../shared/presentation/auth.js';
@@ -21,6 +21,7 @@ export class AdminAuthController {
   ) {}
 
   @Public()
+  @ApiOperation({ summary: 'Log in as Sernus admin' })
   @Post('log-in')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -32,6 +33,7 @@ export class AdminAuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Send a password reset link (Sernus admin)', description: 'Answers the same whether or not the account exists.' })
   @Post('forgot-password')
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: MINUTE } })

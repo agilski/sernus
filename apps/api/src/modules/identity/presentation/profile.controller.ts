@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   ChangeEmailRequest,
@@ -52,18 +52,21 @@ export class ProfileController {
     private readonly addresses: SavedAddressesUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'Get my account' })
   @Get()
   @ApiResponse({ status: 200, description: 'Account details', standardSchema: Profile })
   profile(@CurrentUser() user: AuthUser): Promise<Profile> {
     return this.getProfile.execute(user.userId);
   }
 
+  @ApiOperation({ summary: 'Change my name or language' })
   @Patch()
   @ApiResponse({ status: 200, description: 'Name or language saved', standardSchema: Profile })
   update(@CurrentUser() user: AuthUser, @Body({ schema: UpdateProfileRequest }) body: UpdateProfileRequest): Promise<Profile> {
     return this.updateProfile.execute(user.userId, body);
   }
 
+  @ApiOperation({ summary: 'Change my email', description: 'Asks for the password. A confirmation link goes to the new email; the old one stays in use until it is confirmed.' })
   @Post('email')
   @HttpCode(202)
   @Throttle(PASSWORD_ROUTE)
@@ -73,6 +76,7 @@ export class ProfileController {
     await this.changeEmailTo.execute(user.userId, body);
   }
 
+  @ApiOperation({ summary: 'Change my password', description: 'Asks for the current password. Every other device is logged out.' })
   @Post('password')
   @HttpCode(204)
   @Throttle(PASSWORD_ROUTE)
@@ -82,6 +86,7 @@ export class ProfileController {
     await this.changePasswordTo.execute(user, body);
   }
 
+  @ApiOperation({ summary: 'Change my phone: send a code to the new number', description: 'Asks for the password. Finish with `POST /user/phone/verify`.' })
   @Post('phone')
   @HttpCode(200)
   // Sends a paid code, like sign-up.
@@ -92,6 +97,7 @@ export class ProfileController {
     return this.requestPhoneChange.execute(user.userId, body);
   }
 
+  @ApiOperation({ summary: 'Confirm the new phone with its code', description: 'Every other device is logged out.' })
   @Post('phone/verify')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -101,6 +107,7 @@ export class ProfileController {
     return this.confirmPhoneChange.execute(user, body);
   }
 
+  @ApiOperation({ summary: 'Delete my account', description: 'Asks for the password. Refused with `ACCOUNT_DELETION_BLOCKED` while something is still going (see `details.reason`).' })
   @Post('delete')
   @HttpCode(204)
   @Throttle(PASSWORD_ROUTE)
@@ -110,6 +117,7 @@ export class ProfileController {
     await this.deleteAccountOf.execute(user, body);
   }
 
+  @ApiOperation({ summary: 'Register this device for push notifications' })
   @Put('push-token')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: "This device's push token is saved; log out removes it" })
@@ -117,6 +125,7 @@ export class ProfileController {
     await this.pushTokens.register(user, body);
   }
 
+  @ApiOperation({ summary: 'Stop push notifications on this device' })
   @Delete('push-token')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'No more pushes to this device' })
@@ -124,6 +133,7 @@ export class ProfileController {
     await this.pushTokens.remove(user);
   }
 
+  @ApiOperation({ summary: 'List my saved addresses (customers)' })
   @Get('addresses')
   @AccountKind('customer')
   @ApiResponse({ status: 200, description: 'Saved addresses, default first', standardSchema: SavedAddress.array() })
@@ -131,6 +141,7 @@ export class ProfileController {
     return this.addresses.list(user.userId);
   }
 
+  @ApiOperation({ summary: 'Save an address (customers)' })
   @Post('addresses')
   @AccountKind('customer')
   @Idempotent()
@@ -140,6 +151,7 @@ export class ProfileController {
     return this.addresses.add(user.userId, body);
   }
 
+  @ApiOperation({ summary: 'Edit a saved address (customers)' })
   @Patch('addresses/:id')
   @AccountKind('customer')
   @ApiResponse({ status: 200, description: 'Address saved', standardSchema: SavedAddress })
@@ -152,6 +164,7 @@ export class ProfileController {
     return this.addresses.update(user.userId, id, body);
   }
 
+  @ApiOperation({ summary: 'Delete a saved address (customers)' })
   @Delete('addresses/:id')
   @AccountKind('customer')
   @HttpCode(204)

@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ProviderBusiness, SetupChecklist } from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
@@ -19,6 +19,7 @@ export class BusinessController {
     private readonly submitForReview: SubmitForReviewUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'Start a business as its Owner', description: 'Creates a draft business with the caller as Owner. Called once, right after an Owner verifies the phone at sign-up.' })
   @Post('business')
   @AccountKind('staff')
   @Idempotent()
@@ -28,6 +29,7 @@ export class BusinessController {
     return this.startBusiness.execute(user);
   }
 
+  @ApiOperation({ summary: 'Get my business and my role in it' })
   @Get('business')
   @MemberRoute()
   @ApiResponse({ status: 200, description: 'The business the caller is a member of, with their role', standardSchema: ProviderBusiness })
@@ -36,6 +38,7 @@ export class BusinessController {
     return this.getBusiness.execute(member);
   }
 
+  @ApiOperation({ summary: 'Get the setup checklist (Owner and Admins)', description: 'The 9 setup steps, each done when its data exists; steps 1 to 5 are needed to submit for review.' })
   @Get('setup')
   @MemberRoute()
   @ApiResponse({ status: 200, description: 'The 9 setup steps and whether it can be submitted for review', standardSchema: SetupChecklist })
@@ -44,6 +47,7 @@ export class BusinessController {
     return this.getSetup.execute(member);
   }
 
+  @ApiOperation({ summary: 'Submit the business for Sernus review (Owner)', description: 'Needs steps 1 to 5. Nothing can be edited while Sernus reviews it.' })
   @Post('setup/submit')
   @MemberRoute()
   @HttpCode(200)

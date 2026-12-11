@@ -71,7 +71,8 @@ Path: `apps/api/src/modules/<module>/presentation/`
 - Don't map errors in controllers: the global `ApiExceptionFilter` (`src/shared/presentation/`) turns domain errors into 404 / 403 / 409 / 422 and every error into the `ApiError` body from contracts. Validation failures come back as 400 `VALIDATION_FAILED` with `issues`.
 - Mark every write a mobile app may retry offline (create, transitions, uploads, payments) with `@Idempotent()` from `@nestjs/idempotency`: clients send an `Idempotency-Key` header, and a retry gets the stored response (records in Redis). A key reused with another body gets 422 `IDEMPOTENCY_KEY_REUSED`.
 - When enqueuing a BullMQ job, wrap its data in `withJobContext(data)`; processors run inside `runInJobContext(job, fn)` so logs keep the request id (`src/shared/infrastructure/queues/job-context.ts`).
-- Add `@nestjs/swagger` decorators so `/docs-json` stays accurate for `packages/api-client`.
+- Add `@nestjs/swagger` decorators so `/docs-json` stays accurate for `packages/api-client`: `@ApiTags` on the controller (a tag described in `src/openapi.ts`; add one there for a new area), `@ApiOperation({ summary })` on every route (≤ 80 characters, plus a short `description` when the behaviour isn't obvious), and `@ApiResponse` with `standardSchema` per status. `test/openapi.e2e-spec.ts` fails without them.
+- Response shapes in `@sernus/contracts` must not contain `.transform()`: the docs describe responses in their output form, and one transform breaks the whole document (`/docs-json` answers 500). Keep transforms in request schemas; `src/api-docs.test.ts` in contracts guards this.
 - Return ids and timestamps as strings (ISO-8601 UTC); money as integers.
 
 ## 5. Contracts (if shapes changed)

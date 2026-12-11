@@ -1,5 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Area, Category } from '@sernus/contracts';
 import { z } from 'zod';
 import { Public } from '../../../shared/presentation/auth.js';
@@ -17,6 +17,7 @@ export class CatalogController {
     private readonly listAreas: ListAreasUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'List categories with their rules' })
   @Get('categories')
   @Public()
   @Header('Cache-Control', CACHE_5_MIN)
@@ -25,6 +26,7 @@ export class CatalogController {
     return this.listCategories.execute();
   }
 
+  @ApiOperation({ summary: 'List cities (live and coming soon)' })
   @Get('areas')
   @Public()
   @Header('Cache-Control', CACHE_5_MIN)

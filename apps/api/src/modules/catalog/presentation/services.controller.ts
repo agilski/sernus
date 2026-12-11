@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Id, ListingRequest, ProviderListing } from '@sernus/contracts';
 import { z } from 'zod';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
@@ -33,12 +33,14 @@ export class ServicesController {
     private readonly remove: DeleteListingUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'List the business\'s services' })
   @Get()
   @ApiResponse({ status: 200, description: 'Services, oldest first (paused ones included)', standardSchema: z.array(ProviderListing) })
   services(@CurrentMember() member: Member): Promise<ProviderListing[]> {
     return this.list.execute(member);
   }
 
+  @ApiOperation({ summary: 'Add a service (standard or by quote)' })
   @Post()
   @Idempotent()
   @ApiResponse({ status: 201, description: 'Added, active', standardSchema: ProviderListing })
@@ -47,6 +49,7 @@ export class ServicesController {
     return this.create.execute(member, body);
   }
 
+  @ApiOperation({ summary: 'Edit a service', description: 'A new price applies to new bookings only.' })
   @Put(':id')
   @ApiResponse({ status: 200, description: 'Saved; a new price applies to new bookings only', standardSchema: ProviderListing })
   @ApiResponse({ status: 422, description: `SERVICE_TYPE_LOCKED, SERVICE_TYPE_NOT_ALLOWED, ${LOCKED}` })
@@ -54,6 +57,7 @@ export class ServicesController {
     return this.update.execute(member, id, body);
   }
 
+  @ApiOperation({ summary: 'Pause a service', description: 'Hidden from the profile and search; bookings already made go ahead.' })
   @Post(':id/pause')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Hidden from profile and search; its bookings go ahead', standardSchema: ProviderListing })
@@ -61,6 +65,7 @@ export class ServicesController {
     return this.pause.execute(member, id);
   }
 
+  @ApiOperation({ summary: 'Resume a paused service' })
   @Post(':id/resume')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Bookable again', standardSchema: ProviderListing })
@@ -68,6 +73,7 @@ export class ServicesController {
     return this.resume.execute(member, id);
   }
 
+  @ApiOperation({ summary: 'Delete a service', description: 'Past bookings keep its name.' })
   @Delete(':id')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Deleted (past bookings keep its name)' })

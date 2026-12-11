@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   AdminProviderFilter,
   AdminProviderReview,
@@ -37,18 +37,21 @@ export class AdminProvidersController {
     private readonly reopenProvider: ReopenProviderUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'List providers by review tab' })
   @Get()
   @ApiResponse({ status: 200, description: 'A tab (default To review: oldest submission first)', standardSchema: AdminProviderSummary.array() })
   list(@Query({ schema: AdminProviderFilter }) query: AdminProviderFilter): Promise<AdminProviderSummary[]> {
     return this.listProviders.execute(query.status);
   }
 
+  @ApiOperation({ summary: 'Get a provider\'s review details', description: 'Profile, services, payment methods (account numbers masked to the last 4 digits), whether the KTP is in, and the review history.' })
   @Get(':id')
   @ApiResponse({ status: 200, description: 'What to check before deciding', standardSchema: AdminProviderReview })
   detail(@Param('id', { schema: Id }) id: string): Promise<AdminProviderReview> {
     return this.getReview.execute(id);
   }
 
+  @ApiOperation({ summary: 'Approve a provider: it goes live' })
   @Post(':id/approve')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Live', standardSchema: AdminProviderReview })
@@ -58,6 +61,7 @@ export class AdminProvidersController {
     return this.approveProvider.execute(admin, id);
   }
 
+  @ApiOperation({ summary: 'Ask the provider for changes', description: 'Flag the steps to fix, each with a note. The Owner sees them on the setup checklist.' })
   @Post(':id/request-changes')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Changes requested: the Owner sees the flagged steps', standardSchema: AdminProviderReview })
@@ -67,6 +71,7 @@ export class AdminProvidersController {
     return this.requestChanges.execute(admin, id, body);
   }
 
+  @ApiOperation({ summary: 'Reject a provider', description: 'With a reason. It stays hidden and can\'t be submitted again unless support reopens it.' })
   @Post(':id/reject')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Rejected: stays hidden and can’t be submitted again', standardSchema: AdminProviderReview })
@@ -76,6 +81,7 @@ export class AdminProvidersController {
     return this.rejectProvider.execute(admin, id, body);
   }
 
+  @ApiOperation({ summary: 'Reopen a rejected provider (support)', description: 'Moves it back to changes requested, with a note, so the Owner can fix and resubmit.' })
   @Post(':id/reopen')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Support reopened it: changes requested, with the note', standardSchema: AdminProviderReview })

@@ -3,11 +3,12 @@ import { Logger as NestLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
+import { openApiConfig } from './openapi.js';
 import { RedisIoAdapter } from './shared/infrastructure/realtime/redis-io.adapter.js';
 
 initObservability('api');
@@ -29,12 +30,7 @@ async function bootstrap() {
   app.useWebSocketAdapter(ioAdapter);
 
   // OpenAPI spec at /docs-json feeds packages/api-client.
-  const openApi = new DocumentBuilder()
-    .setTitle('Sernus API')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, openApi));
+  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, openApiConfig()));
 
   const port = config.get('PORT');
   await app.listen(port);

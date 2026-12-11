@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CreateUploadRequest, Id, MediaUpload, MediaView } from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
@@ -23,6 +23,7 @@ export class MediaController {
     private readonly getMedia: GetMediaUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'Start an upload: get a presigned form', description: 'Step 1 of 3. Give the purpose, type and exact size; the form accepts only that file, for 10 minutes.' })
   @Post('uploads')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Idempotent()
@@ -32,6 +33,7 @@ export class MediaController {
     return this.requestUpload.execute(user, body);
   }
 
+  @ApiOperation({ summary: 'Confirm an upload', description: 'Step 3 of 3, after posting the file to the storage. Checks the file; a photo is then cleaned (status processing, then ready), a PDF is ready at once.' })
   @Post(':id/confirm')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Accepted: a photo is processing, a PDF is ready', standardSchema: MediaView })
@@ -40,6 +42,7 @@ export class MediaController {
     return this.confirmUpload.execute(user, id);
   }
 
+  @ApiOperation({ summary: 'Get a file with download links', description: 'Links last 1 hour. Only for the uploader, or whoever may see what the file is attached to.' })
   @Get(':id')
   @ApiResponse({ status: 200, description: 'The file with 1-hour URLs when ready and the caller may open it', standardSchema: MediaView })
   @ApiResponse({ status: 404, description: 'No such file, or not one the caller may see' })

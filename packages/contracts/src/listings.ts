@@ -63,7 +63,11 @@ export const QuoteListing = z.object({
 export const ListingRequest = z.discriminatedUnion('serviceType', [StandardListing, QuoteListing]);
 export type ListingRequest = z.infer<typeof ListingRequest>;
 
-const meta = { id: Id, status: ListingStatus, updatedAt: UtcTimestamp };
+/**
+ * What responses add. `description` is plain here: the request's transform (empty → null) can't be
+ * described in the API docs, and the server always sends the normalised value.
+ */
+const meta = { id: Id, status: ListingStatus, updatedAt: UtcTimestamp, description: z.string().nullable() };
 
 /** A service as its provider's team sees it. */
 export const ProviderListing = z.discriminatedUnion('serviceType', [StandardListing.extend(meta), QuoteListing.extend(meta)]);

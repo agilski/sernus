@@ -1,9 +1,11 @@
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
 import { Public } from '../shared/presentation/auth.js';
 import { PrismaService } from '../shared/infrastructure/prisma/prisma.service.js';
 
 /** Railway health check and uptime monitor target. */
+@ApiTags('health')
 @Public()
 @Controller('health')
 export class HealthController {
@@ -13,6 +15,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
   ) {}
 
+  @ApiOperation({ summary: 'Check the API and its database are up' })
   @Get()
   @HealthCheck()
   check() {

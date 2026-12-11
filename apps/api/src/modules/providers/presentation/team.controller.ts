@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   ActivityFilter,
@@ -50,18 +50,21 @@ export class TeamController {
     private readonly memberActivity: MemberActivityUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'List team members (Owner and Admins)' })
   @Get()
   @ApiResponse({ status: 200, description: 'Active members, the Owner first', standardSchema: TeamMember.array() })
   members(@CurrentMember() member: Member): Promise<TeamMember[]> {
     return this.listTeam.execute(member);
   }
 
+  @ApiOperation({ summary: 'List pending and expired invites', description: 'Each pending invite\'s code and link token show only to someone who may invite that role (an Admin doesn\'t see the codes of Admin invites).' })
   @Get('invites')
   @ApiResponse({ status: 200, description: 'Pending (with the code) and recently expired invites, newest first', standardSchema: ProviderInvite.array() })
   invites(@CurrentMember() member: Member): Promise<ProviderInvite[]> {
     return this.listInvites.execute(member);
   }
 
+  @ApiOperation({ summary: 'Invite someone with a role', description: 'An Admin invites Operators; the Owner invites Admins and Operators. Share the link (`https://sernus.com/j#<linkToken>`) or the 6-character code. Single use, valid 7 days.' })
   @Post('invites')
   @Idempotent()
   @ApiResponse({ status: 201, description: 'A pending invite: share its code or link (valid 7 days, single use)', standardSchema: ProviderInvite })
@@ -71,6 +74,7 @@ export class TeamController {
     return this.createInvite.execute(member, body);
   }
 
+  @ApiOperation({ summary: 'Cancel a pending invite' })
   @Post('invites/:id/revoke')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Revoked: the code no longer works' })
@@ -79,6 +83,7 @@ export class TeamController {
     await this.revokeInvite.execute(member, id);
   }
 
+  @ApiOperation({ summary: 'Send an expired invite again', description: 'Makes a new invite (new code and link) with the same role and retires the expired one.' })
   @Post('invites/:id/resend')
   @Idempotent()
   @ApiResponse({ status: 201, description: 'A new invite with the same role; the expired one is retired', standardSchema: ProviderInvite })
@@ -87,6 +92,7 @@ export class TeamController {
     return this.resendInvite.execute(member, id);
   }
 
+  @ApiOperation({ summary: 'Change a member\'s role (Owner)', description: 'Making an Admin an Operator also cancels the pending Operator invites, since an Admin could see their codes.' })
   @Put('members/:id/role')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Role changed (logged)' })
@@ -96,6 +102,7 @@ export class TeamController {
     await this.changeRole.execute(member, id, body);
   }
 
+  @ApiOperation({ summary: 'Remove a member', description: 'Access ends on their next request. Removing an Admin also cancels the pending Operator invites, since an Admin could see their codes.' })
   @Delete('members/:id')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Removed: access ends at once' })
@@ -105,6 +112,7 @@ export class TeamController {
     await this.removeMember.execute(member, id);
   }
 
+  @ApiOperation({ summary: 'A member\'s activity log' })
   @Get('members/:id/activity')
   @ApiResponse({ status: 200, description: 'Newest first; job events from Phase 6', standardSchema: MemberActivity.array() })
   activity(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Query({ schema: ActivityFilter }) query: ActivityFilter): Promise<MemberActivity[]> {
@@ -125,6 +133,7 @@ export class InvitesController {
     private readonly joinTeam: JoinTeamUseCase,
   ) {}
 
+  @ApiOperation({ summary: 'Preview an invite before joining (no log in)', description: 'Send the link token (`{ token }`) or the typed code (`{ code }`). Wrong typed codes from everyone share one hourly budget; once it is spent, typed codes pause (429 `INVITE_LOOKUPS_PAUSED`) but links keep working.' })
   @Post('preview')
   @Public()
   @HttpCode(200)
@@ -135,6 +144,7 @@ export class InvitesController {
     return this.previewInvite.execute(body);
   }
 
+  @ApiOperation({ summary: 'Join a team with an invite', description: 'For a staff account in no team. Send the link token or the code, as for the preview.' })
   @Post('join')
   @AccountKind('staff')
   @ApiBearerAuth()

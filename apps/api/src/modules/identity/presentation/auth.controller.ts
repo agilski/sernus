@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   AuthSession,
@@ -57,6 +57,7 @@ export class AuthController {
   ) {}
 
   @Public()
+  @ApiOperation({ summary: 'Sign up as a customer', description: 'Creates the account and sends a code to the phone (WhatsApp, SMS fallback). Verify it with `POST /auth/phone-verification/verify`, which logs the device in.' })
   @Post('customer/sign-up')
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
   @ApiResponse({ status: 201, description: 'Account created, code sent', standardSchema: SignUpResponse })
@@ -66,6 +67,7 @@ export class AuthController {
 
   /** A business Owner (provider app). After verifying the phone, the app starts the business: POST /provider/business. */
   @Public()
+  @ApiOperation({ summary: 'Sign up as provider staff', description: 'Same flow as customers, for the provider app. After verifying the phone, a business Owner starts the business (`POST /provider/business`); an invited member joins instead (`POST /invites/join`).' })
   @Post('staff/sign-up')
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
   @ApiResponse({ status: 201, description: 'Staff account created, code sent', standardSchema: SignUpResponse })
@@ -74,6 +76,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Verify the phone with its code and log in' })
   @Post('phone-verification/verify')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -83,6 +86,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Send the verification code again' })
   @Post('phone-verification/resend')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
@@ -92,6 +96,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Log in as a customer' })
   @Post('customer/log-in')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -103,6 +108,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Log in as provider staff' })
   @Post('staff/log-in')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -114,6 +120,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Swap the refresh token for new tokens', description: 'Each refresh token works once and comes back replaced. A used one sent again ends the whole session, because someone copied it.' })
   @Post('refresh')
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: MINUTE } })
@@ -125,6 +132,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Log out this device' })
   @Post('log-out')
   @HttpCode(204)
   @Throttle({ default: { limit: 30, ttl: MINUTE } })
@@ -134,6 +142,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Log out of every device' })
   @Post('log-out-all')
   @HttpCode(204)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -143,6 +152,7 @@ export class AuthController {
     return this.logOutEverywhere.execute(body);
   }
 
+  @ApiOperation({ summary: 'Who is signed in with this token' })
   @Get('session')
   // The admin web asks who is logged in too.
   @AccountKind('customer', 'staff', 'admin')
@@ -153,6 +163,7 @@ export class AuthController {
     return this.currentSession.execute(user);
   }
 
+  @ApiOperation({ summary: 'Send the email confirmation link again' })
   @Post('email-confirmation/resend')
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
@@ -164,6 +175,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Confirm the email with the token from the link' })
   @Post('email-confirmation/confirm')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -175,6 +187,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Send a password reset link (customer)', description: 'Answers the same whether or not the account exists, so it can\'t be used to find accounts.' })
   @Post('customer/forgot-password')
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
@@ -184,6 +197,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Send a password reset link (staff)', description: 'Answers the same whether or not the account exists, so it can\'t be used to find accounts.' })
   @Post('staff/forgot-password')
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
@@ -193,6 +207,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Set a new password with the token from the reset link', description: 'Logs every device out.' })
   @Post('reset-password')
   @HttpCode(204)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
