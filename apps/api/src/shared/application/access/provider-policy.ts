@@ -36,6 +36,8 @@ export interface SubjectFacts {
   PaymentMethods: { orgId: string };
   /** Team size, member since, verification: set by Sernus. */
   BusinessDetails: { orgId: string };
+  /** The setup checklist and Submit for review. */
+  GoLive: { orgId: string };
 }
 
 export interface SubjectActions {
@@ -50,6 +52,7 @@ export interface SubjectActions {
   BusinessSettings: 'read' | 'update';
   PaymentMethods: 'read' | 'update';
   BusinessDetails: 'read' | 'update';
+  GoLive: 'read' | 'submit';
 }
 
 type Name = keyof SubjectFacts;
@@ -92,6 +95,7 @@ export const policyFor = ({ userId, orgId, role }: MemberContext): ProviderPolic
     can('read', 'TeamMember', org);
     can(['read', 'upload_proof'], 'AdminFeeStatement', org);
     can('update', 'BusinessSettings', org);
+    can('read', 'GoLive', org);
   }
 
   if (role === 'admin') {
@@ -102,6 +106,8 @@ export const policyFor = ({ userId, orgId, role }: MemberContext): ProviderPolic
     can(['invite', 'remove', 'change_role'], 'TeamMember', org);
     // Where customers send money: owner only (decided 2026-12-10).
     can('update', 'PaymentMethods', org);
+    // The owner presses Submit for review (product.md → Provider onboarding).
+    can('submit', 'GoLive', org);
   }
 
   return build();

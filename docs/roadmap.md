@@ -87,7 +87,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 1.3 Auth guards and policies
 - [x] JWT guard and `@CurrentUser()`; customer vs staff separation; the session is checked on every request, so log out is instant
-- [x] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body (`MembershipLookup` is a stand-in that finds nobody until 3.2)
+- [x] CASL policy layer; member context resolves `org_id` and role from the membership, never from the request body (`MembershipLookup` reads `provider_members` since 3.2)
 - [x] Unit tests for the role capability table in `docs/product.md`
 
 ### 1.4 Email confirmation and forgot password
@@ -135,9 +135,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Public read endpoints
 
 ### 3.2 Owner sign-up and draft business
-- [ ] Staff account sign-up for the Owner (reuses 1.1)
-- [ ] `provider_orgs` in `draft`, Owner membership; replace the `NoMembershipsYet` stand-in with a Prisma `MembershipLookup` (active members only; suspended orgs decided then)
-- [ ] Setup checklist state: 9 steps, 1–5 required, completion per step
+- [x] Staff account sign-up for the Owner (reuses 1.1): `/auth/staff/sign-up`, `/log-in`, `/forgot-password`
+- [x] `provider_orgs` in `draft`, Owner membership (`POST /provider/business`, one active team per account); Prisma `MembershipLookup` (active members only, any business status, so suspended teams keep access)
+- [x] Setup checklist state: 9 steps, 1–5 required, derived from each step's data (`GET /provider/setup`); each step is wired as it's built in 3.3, 3.4 and 3.6
 
 ### 3.3 Setup steps
 - [ ] Business basics: name, details, experience, one category (locked after approval), suggest a category under Other

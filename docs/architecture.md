@@ -79,11 +79,11 @@ The booking sits at the center. It links a customer, a provider organization, an
 | `email_links` | user_id, purpose (confirm_email/reset_password), email, token_hash, event_id, expires_at, sent_at, used_at | Single use; only the newest link of a purpose works; confirm 7 days, reset 30 minutes. Made by the worker from an outbox event, so the token is never stored, queued or logged readable |
 | `saved_addresses` / `saved_providers` | user_id, label, address, lat, lng (required), is_default; user_id, org_id | Up to 10 per customer, exactly one default (partial unique index); changes take a lock on the user row |
 | `push_tokens` | user_id, session_id (unique), token (unique), platform (android/ios) | One per logged-in device; removed when its session ends (log out), and moved when another account logs in on the device |
-| `provider_orgs` | id, name, category_id, status, review_note, submitted_at, approved_at, suspended_reason | Status: `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`. Only `live` is visible to customers (including direct links) |
+| `provider_orgs` | id, name, category_id, status, version, created_at, review_note, submitted_at, approved_at, suspended_reason | Status: `draft`, `in_review`, `changes_requested`, `rejected`, `live`, `suspended`. Only `live` is visible to customers (including direct links). Starts as a nameless draft (`POST /provider/business`); the setup checklist is derived from each step's data, never stored |
 | `owner_ids` | org_id, ktp_media_id, deleted_at | KTP seen only by Sernus; deleted 30 days after approval |
 | `payment_methods` | org_id, kind (bank/qris), bank, account_name, account_no, qris_media_id, is_main | One main bank account; the last method can't be removed |
 | `working_hours` / `closed_dates` | org_id, weekday, opens, closes; org_id, date, reason | Default Mon–Sat 08:00–17:00 |
-| `provider_members` | org_id, user_id, role, status, joined_at, removed_at | Roles: owner, admin, operator. Status: active, on_leave. One team per staff account |
+| `provider_members` | org_id, user_id, role, status, joined_at, removed_at | Roles: owner, admin, operator. Status: active, on_leave. One team per staff account (partial unique index on user_id where removed_at is null). The membership lookup reads active rows on every provider request, whatever the business's status |
 | `invites` | org_id, role, code, token, created_by, expires_at, used_at, revoked_at | Single-use link or 6-character code, 7 days |
 | `days_off` | member_id, date, status (requested/approved/declined), decided_by | Whole days, only days with no jobs |
 | `member_activity` | member_id, type, payload, at | Job and account events |

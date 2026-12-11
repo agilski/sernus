@@ -27,7 +27,7 @@ import { LogInUseCase } from '../application/log-in.use-case.js';
 import { LogOutAllUseCase, LogOutUseCase } from '../application/log-out.use-case.js';
 import { RefreshSessionUseCase } from '../application/refresh-session.use-case.js';
 import { ResendVerificationCodeUseCase } from '../application/resend-verification-code.use-case.js';
-import { SignUpCustomerUseCase } from '../application/sign-up-customer.use-case.js';
+import { SignUpUseCase } from '../application/sign-up.use-case.js';
 import { VerifyPhoneUseCase } from '../application/verify-phone.use-case.js';
 
 const MINUTE = 60_000;
@@ -42,7 +42,7 @@ const MINUTE = 60_000;
 @Controller('auth')
 export class AuthController {
   constructor(
-    private readonly signUpCustomer: SignUpCustomerUseCase,
+    private readonly signUpUser: SignUpUseCase,
     private readonly verifyPhone: VerifyPhoneUseCase,
     private readonly resendCode: ResendVerificationCodeUseCase,
     private readonly logInUser: LogInUseCase,
@@ -61,7 +61,16 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
   @ApiResponse({ status: 201, description: 'Account created, code sent', standardSchema: SignUpResponse })
   signUp(@Body({ schema: SignUpRequest }) body: SignUpRequest): Promise<SignUpResponse> {
-    return this.signUpCustomer.execute(body);
+    return this.signUpUser.execute('customer', body);
+  }
+
+  /** A business Owner (provider app). After verifying the phone, the app starts the business: POST /provider/business. */
+  @Public()
+  @Post('staff/sign-up')
+  @Throttle({ default: { limit: 5, ttl: MINUTE } })
+  @ApiResponse({ status: 201, description: 'Staff account created, code sent', standardSchema: SignUpResponse })
+  signUpStaff(@Body({ schema: SignUpRequest }) body: SignUpRequest): Promise<SignUpResponse> {
+    return this.signUpUser.execute('staff', body);
   }
 
   @Public()
@@ -91,6 +100,17 @@ export class AuthController {
   @ApiResponse({ status: 422, description: 'LOG_IN_LOCKED (details.retryAt)' })
   logIn(@Body({ schema: LogInRequest }) body: LogInRequest): Promise<AuthSession> {
     return this.logInUser.execute('customer', body);
+  }
+
+  @Public()
+  @Post('staff/log-in')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: MINUTE } })
+  @ApiResponse({ status: 200, description: 'Logged in to the provider app', standardSchema: AuthSession })
+  @ApiResponse({ status: 401, description: 'INVALID_CREDENTIALS' })
+  @ApiResponse({ status: 422, description: 'LOG_IN_LOCKED (details.retryAt)' })
+  logInStaff(@Body({ schema: LogInRequest }) body: LogInRequest): Promise<AuthSession> {
+    return this.logInUser.execute('staff', body);
   }
 
   @Public()
@@ -161,6 +181,15 @@ export class AuthController {
   @ApiResponse({ status: 202, description: 'Same answer whether or not an account confirmed this email; if one did, a reset link is on its way' })
   async forgotPassword(@Body({ schema: ForgotPasswordRequest }) body: ForgotPasswordRequest): Promise<void> {
     await this.forgotPasswordFor.execute('customer', body);
+  }
+
+  @Public()
+  @Post('staff/forgot-password')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 5, ttl: MINUTE } })
+  @ApiResponse({ status: 202, description: 'Same answer whether or not a staff account confirmed this email; if one did, a reset link (to /provider) is on its way' })
+  async forgotPasswordStaff(@Body({ schema: ForgotPasswordRequest }) body: ForgotPasswordRequest): Promise<void> {
+    await this.forgotPasswordFor.execute('staff', body);
   }
 
   @Public()

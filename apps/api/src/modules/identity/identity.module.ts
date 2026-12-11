@@ -29,7 +29,7 @@ import { VERIFICATION_SENDER } from './application/ports/verification-sender.por
 import { RefreshSessionUseCase } from './application/refresh-session.use-case.js';
 import { ResendVerificationCodeUseCase } from './application/resend-verification-code.use-case.js';
 import { SessionIssuer } from './application/session-issuer.js';
-import { SignUpCustomerUseCase } from './application/sign-up-customer.use-case.js';
+import { SignUpUseCase } from './application/sign-up.use-case.js';
 import { VerificationCodeIssuer } from './application/verification-code-issuer.js';
 import { VerifyPhoneUseCase } from './application/verify-phone.use-case.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
@@ -98,7 +98,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
   ],
   controllers: [AuthController, AdminAuthController, ProfileController],
   providers: [
-    SignUpCustomerUseCase,
+    SignUpUseCase,
     VerifyPhoneUseCase,
     ResendVerificationCodeUseCase,
     VerificationCodeIssuer,

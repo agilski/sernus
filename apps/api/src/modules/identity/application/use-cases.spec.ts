@@ -12,7 +12,7 @@ import {
 } from '../../../../test/fakes/identity.fakes.js';
 import { ResendVerificationCodeUseCase } from './resend-verification-code.use-case.js';
 import { SessionIssuer } from './session-issuer.js';
-import { SignUpCustomerUseCase } from './sign-up-customer.use-case.js';
+import { SignUpUseCase } from './sign-up.use-case.js';
 import { VerificationCodeIssuer } from './verification-code-issuer.js';
 import { VerifyPhoneUseCase } from './verify-phone.use-case.js';
 
@@ -40,7 +40,7 @@ const setup = (codes = ['111111', '222222', '333333']) => {
     sessions,
     sender,
     clock,
-    signUp: new SignUpCustomerUseCase(repo, fakeHasher, issuer, clock),
+    signUp: new SignUpUseCase(repo, fakeHasher, issuer, clock),
     verify: new VerifyPhoneUseCase(repo, new SessionIssuer(sessions, new FakeAccessTokenSigner(clock), clock), clock),
     resend: new ResendVerificationCodeUseCase(repo, issuer),
   };
@@ -60,10 +60,10 @@ const rejection = async (promise: Promise<unknown>) => {
   throw new Error('expected a rule violation');
 };
 
-describe('SignUpCustomerUseCase', () => {
+describe('SignUpUseCase', () => {
   it('creates an unverified customer and sends a code by WhatsApp (CA-03)', async () => {
     const { signUp, repo, sender } = setup();
-    const result = await signUp.execute(request());
+    const result = await signUp.execute('customer', request());
 
     expect(stored(repo)).toMatchObject({ kind: 'customer', phone: PHONE, passwordHash: 'hashed:secret-pass', phoneVerifiedAt: null });
     expect(sender.sent).toEqual([{ to: PHONE, code: '111111', channel: 'whatsapp', purpose: 'sign_up', locale: 'en' }]);
@@ -77,7 +77,7 @@ describe('SignUpCustomerUseCase', () => {
 
   it('returns a secret token for this attempt, keeps only its hash, and does not reveal the account id', async () => {
     const { signUp, repo } = setup();
-    const result = await signUp.execute(request());
+    const result = await signUp.execute('customer', request());
     expect(result.verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(result).not.toHaveProperty('userId');
     expect(stored(repo).signUpTokenHash).toMatch(/^[0-9a-f]{64}$/);
@@ -87,7 +87,7 @@ describe('SignUpCustomerUseCase', () => {
   it('falls back to SMS when WhatsApp cannot deliver (CA-04)', async () => {
     const { signUp, sender } = setup();
     sender.failing.add('whatsapp');
-    const result = await signUp.execute(request());
+    const result = await signUp.execute('customer', request());
     expect(result.verification.channel).toBe('sms');
     expect(sender.sent.map((m) => m.channel)).toEqual(['sms']);
   });
@@ -95,34 +95,49 @@ describe('SignUpCustomerUseCase', () => {
   it('saves nothing when no channel can deliver', async () => {
     const { signUp, sender, repo } = setup();
     sender.failing.add('whatsapp').add('sms');
-    expect((await rejection(signUp.execute(request()))).code).toBe('VERIFICATION_SEND_FAILED');
+    expect((await rejection(signUp.execute('customer', request()))).code).toBe('VERIFICATION_SEND_FAILED');
     expect(repo.users.size).toBe(0);
   });
 
   it('refuses a phone that already has an active customer account (CA-08)', async () => {
     const { signUp, repo } = setup();
     repo.add(aUser().withPhone(PHONE).verified().build());
-    expect((await rejection(signUp.execute(request()))).code).toBe('PHONE_TAKEN');
+    expect((await rejection(signUp.execute('customer', request()))).code).toBe('PHONE_TAKEN');
+  });
+
+  it('signs up a staff account for a business Owner (OB-01), separate from a customer account on the same phone', async () => {
+    const { signUp, repo } = setup();
+    repo.add(aUser().withPhone(PHONE).verified().build());
+    await signUp.execute('staff', request());
+    const staff = [...repo.users.values()].find((u) => u.kind === 'staff' && u.phone === PHONE);
+    expect(staff).toMatchObject({ kind: 'staff', phoneVerifiedAt: null });
+    expect([...repo.users.values()].filter((u) => u.phone === PHONE)).toHaveLength(2);
+  });
+
+  it('refuses a phone that already has an active staff account', async () => {
+    const { signUp, repo } = setup();
+    repo.add(aUser().withKind('staff').withPhone(PHONE).verified().build());
+    expect((await rejection(signUp.execute('staff', request()))).code).toBe('PHONE_TAKEN');
   });
 
   it('allows the same phone for a staff account and a customer account', async () => {
     const { signUp, repo } = setup();
     repo.add(aUser().withKind('staff').withPhone(PHONE).verified().build());
-    await expect(signUp.execute(request())).resolves.toBeDefined();
+    await expect(signUp.execute('customer', request())).resolves.toBeDefined();
   });
 
   it('does not refuse an email another account uses: emails are reserved only once confirmed (no email squatting)', async () => {
     const { signUp, repo } = setup();
     repo.add(aUser().withPhone('+6281299990000').withEmail('siti@example.com').verified().build());
-    await expect(signUp.execute(request())).resolves.toBeDefined();
+    await expect(signUp.execute('customer', request())).resolves.toBeDefined();
   });
 
   it('signing up again before verifying replaces the details and the token, and keeps the account id', async () => {
     const { signUp, repo, clock } = setup();
-    const first = await signUp.execute(request());
+    const first = await signUp.execute('customer', request());
     const firstId = stored(repo).id;
     clock.advanceMinutes(2);
-    const second = await signUp.execute(request({ name: 'Budi', password: 'another-pass' }));
+    const second = await signUp.execute('customer', request({ name: 'Budi', password: 'another-pass' }));
     expect(second.verificationToken).not.toBe(first.verificationToken);
     expect(repo.users.size).toBe(1);
     expect(stored(repo)).toMatchObject({ id: firstId, name: 'Budi', passwordHash: 'hashed:another-pass' });
@@ -130,15 +145,15 @@ describe('SignUpCustomerUseCase', () => {
 
   it('signing up again still waits out the 60-second resend gap', async () => {
     const { signUp } = setup();
-    await signUp.execute(request());
-    expect((await rejection(signUp.execute(request()))).code).toBe('VERIFICATION_RESEND_TOO_SOON');
+    await signUp.execute('customer', request());
+    expect((await rejection(signUp.execute('customer', request()))).code).toBe('VERIFICATION_RESEND_TOO_SOON');
   });
 });
 
 describe('VerifyPhoneUseCase', () => {
   const signedUp = async () => {
     const ctx = setup();
-    const { verificationToken: token } = await ctx.signUp.execute(request());
+    const { verificationToken: token } = await ctx.signUp.execute('customer', request());
     return { ...ctx, token, userId: stored(ctx.repo).id };
   };
 
@@ -162,6 +177,7 @@ describe('VerifyPhoneUseCase', () => {
     clock.advanceMinutes(2);
     // Someone else signs up with the owner's phone and their own password.
     const { verificationToken: otherToken } = await signUp.execute(
+      'customer',
       request({ email: 'other@example.com', password: 'not-the-owner' }),
     );
     const codeOnOwnersPhone = sender.lastCodeTo(PHONE)!;
@@ -236,7 +252,7 @@ describe('VerifyPhoneUseCase', () => {
 describe('ResendVerificationCodeUseCase', () => {
   it('sends by SMS when the customer picks Send by SMS (CA-04)', async () => {
     const { signUp, resend, sender, clock } = setup();
-    const { verificationToken } = await signUp.execute(request());
+    const { verificationToken } = await signUp.execute('customer', request());
     clock.advanceMinutes(1);
     const result = await resend.execute({ verificationToken, channel: 'sms' });
     expect(result.channel).toBe('sms');
@@ -245,9 +261,9 @@ describe('ResendVerificationCodeUseCase', () => {
 
   it('refuses a token that a later sign-up replaced', async () => {
     const { signUp, resend, clock } = setup();
-    const { verificationToken: first } = await signUp.execute(request());
+    const { verificationToken: first } = await signUp.execute('customer', request());
     clock.advanceMinutes(2);
-    await signUp.execute(request());
+    await signUp.execute('customer', request());
     clock.advanceMinutes(2);
     expect((await rejection(resend.execute({ verificationToken: first }))).code).toBe('SIGN_UP_EXPIRED');
   });

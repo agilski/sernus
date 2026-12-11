@@ -35,7 +35,7 @@ class AccessTestController {
   }
 }
 
-/** Memberships the test controls (the real table comes with roadmap 3.2). */
+/** Memberships the test controls, so any role can be tried without building a team. */
 class FakeMemberships implements MembershipLookup {
   readonly members = new Map<string, { orgId: string; role: ProviderMemberRole }>();
   async findActive(userId: string) {

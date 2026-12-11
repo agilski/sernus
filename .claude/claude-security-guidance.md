@@ -49,6 +49,10 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   the `version` column in `where`, count 0 → 409 or a domain error). Saving a whole aggregate to
   record a side effect (an event, one field) can overwrite a concurrent change: write only what
   changed.
+- "At most one per account" rules (one active team per staff account, one ongoing booking per
+  customer and provider, one default address) must be enforced by a database constraint (a unique
+  or partial unique index), not only by an in-app check before the insert: two requests can both
+  pass the check. The repository maps the unique violation (P2002) to the domain error.
 - Booking status changes go through the server's state machine with the `version` guard, a
   `booking_status_history` row and an outbox event in one transaction; a client-supplied status
   or amount that is trusted without that check is a finding.

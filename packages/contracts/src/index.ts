@@ -8,3 +8,4 @@ export * from './tracking.js';
 export * from './socket-events.js';
 export * from './identity.js';
 export * from './media.js';
+export * from './providers.js';

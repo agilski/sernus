@@ -1,0 +1,44 @@
+import { Controller, Get, Post } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ProviderBusiness, SetupChecklist } from '@sernus/contracts';
+import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
+import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
+import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from '../application/business.use-case.js';
+
+/** The caller's own provider business: start it (Owner sign-up), read it, and its setup checklist. */
+@ApiTags('provider')
+@ApiBearerAuth()
+@Controller('provider')
+export class BusinessController {
+  constructor(
+    private readonly startBusiness: StartBusinessUseCase,
+    private readonly getBusiness: GetBusinessUseCase,
+    private readonly getSetup: GetSetupChecklistUseCase,
+  ) {}
+
+  @Post('business')
+  @AccountKind('staff')
+  @Idempotent()
+  @ApiResponse({ status: 201, description: 'A draft business with the caller as its Owner', standardSchema: ProviderBusiness })
+  @ApiResponse({ status: 422, description: 'ALREADY_IN_TEAM: this staff account is already in a provider team' })
+  start(@CurrentUser() user: AuthUser): Promise<ProviderBusiness> {
+    return this.startBusiness.execute(user);
+  }
+
+  @Get('business')
+  @MemberRoute()
+  @ApiResponse({ status: 200, description: 'The business the caller is a member of, with their role', standardSchema: ProviderBusiness })
+  @ApiResponse({ status: 403, description: 'NOT_A_MEMBER: this staff account is in no team' })
+  business(@CurrentMember() member: Member): Promise<ProviderBusiness> {
+    return this.getBusiness.execute(member);
+  }
+
+  @Get('setup')
+  @MemberRoute()
+  @ApiResponse({ status: 200, description: 'The 9 setup steps and whether it can be submitted for review', standardSchema: SetupChecklist })
+  @ApiResponse({ status: 403, description: 'Operators don’t see the setup checklist' })
+  setup(@CurrentMember() member: Member): Promise<SetupChecklist> {
+    return this.getSetup.execute(member);
+  }
+}

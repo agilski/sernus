@@ -36,6 +36,7 @@ const statement = subjectOf('AdminFeeStatement', { orgId: ORG });
 const settings = subjectOf('BusinessSettings', { orgId: ORG });
 const paymentMethods = subjectOf('PaymentMethods', { orgId: ORG });
 const details = subjectOf('BusinessDetails', { orgId: ORG });
+const goLive = subjectOf('GoLive', { orgId: ORG });
 
 describe('Provider role capabilities (docs/product.md)', () => {
   describe('Bookings', () => {
@@ -172,6 +173,11 @@ describe('Provider role capabilities (docs/product.md)', () => {
     it('payment methods: everyone can see them; only the owner edits them (decided 2026-12-10)', () => {
       expect([operator, admin, owner].map((p) => p.can('read', paymentMethods))).toEqual([true, true, true]);
       expect([operator, admin, owner].map((p) => p.can('update', paymentMethods))).toEqual([false, false, true]);
+    });
+
+    it('setup checklist: admin and owner see it; only the owner submits for review (product.md → Provider onboarding)', () => {
+      expect([operator, admin, owner].map((p) => p.can('read', goLive))).toEqual([false, true, true]);
+      expect([operator, admin, owner].map((p) => p.can('submit', goLive))).toEqual([false, false, true]);
     });
 
     it('business details are view only for every role', () => {
