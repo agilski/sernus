@@ -139,6 +139,15 @@ export class FakeProviderMedia implements ProviderMedia {
   async remove(mediaIds: readonly string[]) {
     this.removed.push(...mediaIds);
   }
+
+  /** Files the test makes fail to delete. */
+  readonly failing = new Set<string>();
+  readonly deleted: string[] = [];
+
+  async deleteNow(mediaId: string) {
+    if (this.failing.has(mediaId)) throw new Error('storage unavailable');
+    this.deleted.push(mediaId);
+  }
 }
 
 /** Every step undone unless set. */

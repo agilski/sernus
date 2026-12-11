@@ -199,8 +199,10 @@ export class ReopenProviderUseCase extends Decision<ReopenRequest> {
 }
 
 /**
- * Housekeeping (worker): the Owner's KTP is deleted 30 days after approval, its row then its
- * file. A business saved by its team meanwhile is skipped and picked up next run. Returns how many.
+ * Housekeeping (worker): the Owner's KTP is deleted 30 days after approval, its file first, then
+ * its row. A file that fails to delete keeps the row, so the next run tries again (deleting a file
+ * already gone is fine); one failure doesn't stop the others. A business saved by its team
+ * meanwhile is picked up next run. Returns how many were deleted.
  */
 @Injectable()
 export class ForgetOwnerIdsUseCase {
@@ -216,14 +218,22 @@ export class ForgetOwnerIdsUseCase {
     const now = this.clock.now();
     let deleted = 0;
     for (const orgId of await this.orgs.withOwnerIdApprovedBefore(new Date(now.getTime() - KEEP_OWNER_ID_MS))) {
-      const org = await this.orgs.get(orgId);
-      const mediaId = org?.forgetOwnerId(now);
-      if (!org || !mediaId) continue;
-      if (!(await this.orgs.save(org))) continue;
-      await this.media.remove([mediaId]);
-      this.logger.log({ event: 'provider.owner_id_deleted', orgId });
-      deleted += 1;
+      try {
+        if (await this.forget(orgId, now)) deleted += 1;
+      } catch (err) {
+        this.logger.warn({ event: 'provider.owner_id_delete_failed', orgId, err }, 'Could not delete a KTP; tried again next run');
+      }
     }
     return deleted;
+  }
+
+  private async forget(orgId: string, now: Date): Promise<boolean> {
+    const org = await this.orgs.get(orgId);
+    const mediaId = org?.forgetOwnerId(now);
+    if (!org || !mediaId) return false;
+    await this.media.deleteNow(mediaId);
+    if (!(await this.orgs.save(org))) return false;
+    this.logger.log({ event: 'provider.owner_id_deleted', orgId });
+    return true;
   }
 }

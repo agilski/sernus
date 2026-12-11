@@ -48,4 +48,8 @@ export class MediaAdapter implements ProviderMedia {
       }
     }
   }
+
+  deleteNow(mediaId: string) {
+    return this.media.remove(mediaId);
+  }
 }

@@ -208,10 +208,27 @@ describe('KTP deletion, 30 days after approval', () => {
     s.business(4, { status: 'in_review', ownerId: ktp(64) });
     s.clock.advanceMinutes((31 * DAY) / 60_000);
     expect(await s.forget.execute()).toBe(1);
-    expect(s.media.removed).toEqual([id(62)]);
+    expect(s.media.deleted).toEqual([id(62)]);
     expect((await s.orgs.get(id(2)))?.ownerId).toBeNull();
     expect((await s.orgs.get(id(3)))?.ownerId).not.toBeNull();
     expect((await s.orgs.get(id(4)))?.ownerId).not.toBeNull();
     expect(await s.forget.execute()).toBe(0);
+  });
+
+  it('a file that fails to delete keeps its row and is tried again next run; the others still go', async () => {
+    const s = setup();
+    const ktp = (n: number) => ({ mediaId: id(n), uploadedAt: T0 });
+    s.business(2, { status: 'live', approvedAt: T0, ownerId: ktp(62) });
+    s.business(3, { status: 'live', approvedAt: T0, ownerId: ktp(63) });
+    s.media.failing.add(id(62));
+    s.clock.advanceMinutes((31 * DAY) / 60_000);
+    expect(await s.forget.execute()).toBe(1);
+    expect((await s.orgs.get(id(2)))?.ownerId).not.toBeNull();
+    expect((await s.orgs.get(id(3)))?.ownerId).toBeNull();
+
+    s.media.failing.clear();
+    expect(await s.forget.execute()).toBe(1);
+    expect((await s.orgs.get(id(2)))?.ownerId).toBeNull();
+    expect(s.media.deleted).toEqual([id(63), id(62)]);
   });
 });

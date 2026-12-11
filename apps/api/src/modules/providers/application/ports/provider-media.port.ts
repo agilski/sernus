@@ -6,6 +6,8 @@ export interface ProviderMedia {
   attach(mediaId: string, input: { by: string; orgId: string; purposes: readonly MediaPurpose[] }): Promise<void>;
   /** Deletes files the business no longer uses (a replaced photo, QRIS or KTP). */
   remove(mediaIds: readonly string[]): Promise<void>;
+  /** Deletes one file now and throws if it can't (a file already gone is fine): for deletions that must happen, like the KTP. */
+  deleteNow(mediaId: string): Promise<void>;
 }
 
 export const PROVIDER_MEDIA = Symbol('ProviderMedia');

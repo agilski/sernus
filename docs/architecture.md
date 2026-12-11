@@ -145,7 +145,7 @@ Scheduled jobs in the worker (BullMQ, Redis-backed; queue names in `apps/api/src
 - **Admin fee statements**: a monthly job on the 1st generates statements; reminders and overdue marking after the 15th.
 - **KTP deletion**: deletes the Owner's KTP 30 days after approval.
 - **Photo cleaning** (outbox handler `media.process-photo` on `MediaUploaded`): turns the photo upright, removes every metadata field (GPS, device, owner), resizes it to fit 2048 px as WebP with a 400 px thumbnail (sharp), then deletes the original.
-- **KTP clean-up** (every 6 hours, `providers.owner-id-clean-up`): deletes the Owner's KTP row, then its file, 30 days after the business was first approved; a business its team saved meanwhile is picked up next run.
+- **KTP clean-up** (every 6 hours, `providers.owner-id-clean-up`): deletes the Owner's KTP file, then its row, 30 days after the business was first approved; a failed file deletion keeps the row so the next run retries, and a business its team saved meanwhile is picked up next run.
 - **Media clean-up** (hourly, `media.clean-up`): deletes uploads still pending or rejected after 1 hour and ready files no module attached within 7 days, row first, only if nobody confirmed or attached it meanwhile. Periodic tasks register with `HousekeepingTasks`; only the worker schedules them (one BullMQ job scheduler per task, so several workers don't repeat them).
 
 Guard every transition with the `version` column (`UPDATE … WHERE id = ? AND version = ?`), so a customer cancel and a dispatcher confirm arriving at the same moment can't both succeed. Write the history row and the outbox event in the same transaction.
