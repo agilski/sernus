@@ -50,9 +50,20 @@ interface MediaFileProps {
 const isPhoto = (type: MediaContentType) => type !== 'application/pdf';
 
 /**
+ * Where a file's bytes live. `uploads/` holds only files on their way in (pending, or a photo
+ * waiting to be cleaned), so a bucket expiry rule can empty it; every kept file is under `media/`.
+ */
+export const mediaKeys = (id: string) => ({
+  upload: `uploads/${id}`,
+  photo: `media/${id}/full.webp`,
+  thumbnail: `media/${id}/thumb.webp`,
+  pdf: `media/${id}/file.pdf`,
+});
+
+/**
  * One uploaded file. The client gets a presigned form for `uploads/<id>` (pending), uploads straight
  * to the storage and confirms; a photo then waits for the worker to clean it (processing) and is
- * served only as the cleaned WebP copy (ready).
+ * served only as the cleaned WebP copy (ready); a PDF is moved to `media/<id>/file.pdf` (ready).
  */
 export class MediaFile extends AggregateRoot {
   private constructor(private props: MediaFileProps) {
@@ -84,7 +95,7 @@ export class MediaFile extends AggregateRoot {
       status: 'pending',
       contentType,
       size,
-      objectKey: `uploads/${id}`,
+      objectKey: mediaKeys(id).upload,
       thumbnailKey: null,
       subject: null,
       createdAt: now,
@@ -126,7 +137,9 @@ export class MediaFile extends AggregateRoot {
     if (isPhoto(this.props.contentType)) {
       this.props.status = 'processing';
     } else {
+      // The confirm step copies the PDF here before saving (see ConfirmUploadUseCase).
       this.props.status = 'ready';
+      this.props.objectKey = mediaKeys(this.props.id).pdf;
       this.props.readyAt = now;
     }
     this.raise({
@@ -143,8 +156,8 @@ export class MediaFile extends AggregateRoot {
     this.props.status = 'ready';
     this.props.contentType = 'image/webp';
     this.props.size = output.size;
-    this.props.objectKey = `media/${this.props.id}/full.webp`;
-    this.props.thumbnailKey = `media/${this.props.id}/thumb.webp`;
+    this.props.objectKey = mediaKeys(this.props.id).photo;
+    this.props.thumbnailKey = mediaKeys(this.props.id).thumbnail;
     this.props.readyAt = now;
   }
 

@@ -1,5 +1,8 @@
 import {
+  CopyObjectCommand,
   CreateBucketCommand,
+  GetBucketLifecycleConfigurationCommand,
+  PutBucketLifecycleConfigurationCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
@@ -22,6 +25,8 @@ export interface S3StorageConfig {
   /** MinIO locally; Railway Buckets use virtual-hosted URLs (older ones say path style in their Credentials tab). */
   forcePathStyle: boolean;
 }
+
+const UPLOADS_RULE = 'expire-uploads';
 
 const isNotFound = (error: unknown) =>
   error instanceof S3ServiceException && (error.$metadata.httpStatusCode === 404 || error.name === 'NotFound' || error.name === 'NoSuchKey');
@@ -84,9 +89,41 @@ export class S3Storage implements StoragePort {
     await this.#client.send(new PutObjectCommand({ Bucket: this.#bucket, Key: key, Body: body, ContentType: contentType }));
   }
 
+  async copy(from: string, to: string, contentType: string) {
+    // Keys are ids and fixed names only, so no escaping is needed.
+    await this.#client.send(
+      new CopyObjectCommand({ Bucket: this.#bucket, CopySource: `${this.#bucket}/${from}`, Key: to, ContentType: contentType, MetadataDirective: 'REPLACE' }),
+    );
+  }
+
   async remove(keys: readonly string[]) {
     // One request per key: plain DeleteObject is what every S3-compatible store supports.
     await Promise.all(keys.map((key) => this.#client.send(new DeleteObjectCommand({ Bucket: this.#bucket, Key: key }))));
+  }
+
+  /**
+   * The bucket's only lifecycle rule: anything still in `uploads/` after `days` is deleted. A safety
+   * net for the hourly clean-up (worker down, a failed delete); kept files all live under `media/`.
+   * Replaces the bucket's rules, so lifecycle rules are managed here, not in a dashboard.
+   */
+  async expireUploads(days: number) {
+    await this.#client.send(
+      new PutBucketLifecycleConfigurationCommand({
+        Bucket: this.#bucket,
+        LifecycleConfiguration: { Rules: [{ ID: UPLOADS_RULE, Status: 'Enabled', Filter: { Prefix: 'uploads/' }, Expiration: { Days: days } }] },
+      }),
+    );
+  }
+
+  /** The bucket's expiry rules, for checks. */
+  async lifecycleRules(): Promise<{ id: string; prefix: string; days: number }[]> {
+    try {
+      const { Rules = [] } = await this.#client.send(new GetBucketLifecycleConfigurationCommand({ Bucket: this.#bucket }));
+      return Rules.map((r) => ({ id: r.ID ?? '', prefix: r.Filter?.Prefix ?? '', days: r.Expiration?.Days ?? 0 }));
+    } catch (error) {
+      if (error instanceof S3ServiceException && error.name === 'NoSuchLifecycleConfiguration') return [];
+      throw error;
+    }
   }
 
   /** Development and tests only: creates the bucket on a fresh MinIO. */
@@ -111,5 +148,6 @@ export class UnconfiguredStorage implements StoragePort {
   readStart(): never { return this.#fail(); }
   read(): never { return this.#fail(); }
   write(): never { return this.#fail(); }
+  copy(): never { return this.#fail(); }
   remove(): never { return this.#fail(); }
 }

@@ -20,6 +20,8 @@ export interface StoragePort {
   readStart(key: string, bytes: number): Promise<Uint8Array>;
   read(key: string): Promise<Uint8Array>;
   write(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** Copies an object inside the bucket (no bytes through the API), setting its Content-Type. */
+  copy(from: string, to: string, contentType: string): Promise<void>;
   /** Deletes the objects that exist; missing keys are fine. */
   remove(keys: readonly string[]): Promise<void>;
 }

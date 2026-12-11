@@ -79,11 +79,14 @@ describe('Confirm an upload', () => {
     expect(media.events.map((e) => e.type)).toEqual(['MediaUploaded']);
   });
 
-  it('makes a PDF ready with a 1-hour URL and no thumbnail', async () => {
-    const { upload } = setup();
-    const view = await upload(customer, 'payment_proof', pdfBytes(), 'application/pdf' as never);
+  it('makes a PDF ready with a 1-hour URL and no thumbnail, moved out of uploads/', async () => {
+    const { upload, storage } = setup();
+    const body = pdfBytes();
+    const view = await upload(customer, 'payment_proof', body, 'application/pdf' as never);
     expect(view.status).toBe('ready');
-    expect(view.url).toBe(`https://storage.test/bucket/uploads/${view.id}?expires=3600`);
+    expect(view.url).toBe(`https://storage.test/bucket/media/${view.id}/file.pdf?expires=3600`);
+    expect(storage.objects.get(`media/${view.id}/file.pdf`)).toEqual({ body, contentType: 'application/pdf' });
+    expect(storage.objects.has(`uploads/${view.id}`)).toBe(false);
     expect(view.thumbnailUrl).toBeNull();
     expect(view.urlExpiresAt).toBe(new Date(T0.getTime() + HOUR).toISOString());
   });
@@ -197,6 +200,16 @@ describe('MediaService (for other modules)', () => {
     await process.execute(id);
     await service.remove(id);
     expect(await media.get(id)).toBeNull();
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it('a PDF copied but not saved (a crash) is still found and deleted by the clean-up', async () => {
+    const { request, storage, cleanUp, clock } = setup();
+    const { mediaId } = await request.execute(customer, { purpose: 'payment_proof', contentType: 'application/pdf', size: pdfBytes().length });
+    storage.put(`uploads/${mediaId}`, pdfBytes(), 'application/pdf');
+    storage.put(`media/${mediaId}/file.pdf`, pdfBytes(), 'application/pdf');
+    clock.advanceMinutes(61);
+    expect(await cleanUp.execute()).toBe(1);
     expect(storage.objects.size).toBe(0);
   });
 

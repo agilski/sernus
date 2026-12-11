@@ -1,4 +1,4 @@
-import { Inject, Module, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
+import { Inject, Logger, Module, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
@@ -22,6 +22,8 @@ import { SharpImageCleaner } from './infrastructure/sharp-image-cleaner.js';
 import { MediaController } from './presentation/media.controller.js';
 
 const HOUR = 60 * 60 * 1000;
+/** Longer than the clean-up's 1 hour and 7 days, so the rule only catches what the clean-up missed. */
+const UPLOADS_EXPIRE_DAYS = 7;
 
 const createStorage = (config: ConfigService<Env, true>): StoragePort => {
   const endpoint = config.get('S3_ENDPOINT', { infer: true });
@@ -70,6 +72,8 @@ const createStorage = (config: ConfigService<Env, true>): StoragePort => {
   exports: [MediaService],
 })
 export class MediaModule implements OnModuleInit, OnApplicationBootstrap {
+  readonly #logger = new Logger(MediaModule.name);
+
   constructor(
     private readonly handlers: OutboxHandlers,
     private readonly tasks: HousekeepingTasks,
@@ -86,10 +90,18 @@ export class MediaModule implements OnModuleInit, OnApplicationBootstrap {
     this.tasks.every('media.clean-up', HOUR, () => this.cleanUp.execute());
   }
 
-  /** Development and tests: a fresh MinIO has no bucket yet. Staging and production buckets come from Railway. */
+  /**
+   * Development and tests: a fresh MinIO has no bucket yet (staging and production buckets come from
+   * Railway). Everywhere: the bucket expires leftovers in `uploads/` (see S3Storage.expireUploads);
+   * a store that refuses it only loses the safety net, so that is a warning, not a failed start.
+   */
   async onApplicationBootstrap(): Promise<void> {
-    if (this.config.get('NODE_ENV', { infer: true }) !== 'production' && this.storage instanceof S3Storage) {
-      await this.storage.ensureBucket();
+    if (!(this.storage instanceof S3Storage)) return;
+    if (this.config.get('NODE_ENV', { infer: true }) !== 'production') await this.storage.ensureBucket();
+    try {
+      await this.storage.expireUploads(UPLOADS_EXPIRE_DAYS);
+    } catch (err) {
+      this.#logger.warn({ event: 'media.uploads_expiry_not_set', err }, 'The bucket refused the uploads/ expiry rule; the hourly clean-up still runs');
     }
   }
 }

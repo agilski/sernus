@@ -98,6 +98,12 @@ export class FakeStorage implements StoragePort {
     this.objects.set(key, { body, contentType });
   }
 
+  async copy(from: string, to: string, contentType: string) {
+    const object = this.objects.get(from);
+    if (!object) throw new Error(`No object ${from}`);
+    this.objects.set(to, { body: object.body, contentType });
+  }
+
   async remove(keys: readonly string[]) {
     for (const key of keys) this.objects.delete(key);
   }

@@ -11,6 +11,7 @@ import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from '../src/modu
 import { SessionIssuer } from '../src/modules/identity/application/session-issuer.js';
 import { CleanUpMediaUseCase } from '../src/modules/media/application/clean-up-media.use-case.js';
 import { STORAGE, type StoragePort } from '../src/modules/media/application/ports/storage.port.js';
+import type { S3Storage } from '../src/modules/media/infrastructure/s3-storage.js';
 import { newId } from '../src/shared/domain/id.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
@@ -116,6 +117,10 @@ describe('Media (e2e, roadmap 2.1)', () => {
     expect(await storage.head(`uploads/${confirmed.id}`)).toBeNull();
   });
 
+  it('the bucket expires anything left in uploads/ after 7 days (a safety net for the hourly clean-up)', async () => {
+    expect(await (storage as S3Storage).lifecycleRules()).toEqual([{ id: 'expire-uploads', prefix: 'uploads/', days: 7 }]);
+  });
+
   it('takes a PDF receipt as payment proof and serves it as it is', async () => {
     const siti = await account('customer');
     const body = pdf();
@@ -124,6 +129,9 @@ describe('Media (e2e, roadmap 2.1)', () => {
     const res = await fetch(ready.url!);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array(body));
+    // Kept under media/; uploads/ only holds files on their way in.
+    expect(new URL(ready.url!).pathname).toContain(`/media/${ready.id}/file.pdf`);
+    expect(await storage.head(`uploads/${ready.id}`)).toBeNull();
   });
 
   it('the bucket itself refuses a file of another size than announced', async () => {

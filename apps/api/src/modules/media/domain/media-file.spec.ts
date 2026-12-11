@@ -67,6 +67,8 @@ describe('MediaFile.confirm', () => {
     const media = pdf();
     expect(media.confirm({ size: 3_000, sniffedType: 'application/pdf' }, later)).toBe('accepted');
     expect(media.status).toBe('ready');
+    // Kept files live under media/; uploads/ only holds files on their way in.
+    expect(media.objectKey).toBe(`media/${id}/file.pdf`);
     expect(media.pullEvents().map((e) => e.type)).toEqual(['MediaUploaded']);
   });
 
