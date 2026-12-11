@@ -129,10 +129,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 3: Catalog basics and provider onboarding
 
 ### 3.1 Categories and areas
-- [ ] Categories with their Category rules: work word, doer title, note title, evidence photos required, brief field, duration preset, allowed service types
-- [ ] Areas: Bekasi live; Jakarta, Bogor, Depok, Tangerang "Coming soon"; hidden flag
-- [ ] Seed AC, Stove, Massage, Event Organizer; a new category copies the AC values
-- [ ] Public read endpoints
+- [x] Categories with their Category rules: work word, doer title, note title, evidence photos required, brief field, duration preset, allowed service types
+- [x] Areas: Bekasi live; Jakarta, Bogor, Depok, Tangerang "Coming soon"; hidden flag
+- [x] Seed AC, Stove, Massage, Event Organizer; a new category copies the AC values
+- [x] Public read endpoints
 
 ### 3.2 Owner sign-up and draft business
 - [ ] Staff account sign-up for the Owner (reuses 1.1)
@@ -361,7 +361,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 12: Service by Quote
 
 ### 12.1 Quote request
-- [ ] Brief: one or several days, location, budget range, notes, category field (units or guest count), optional files
+- [ ] Brief: one or several days, location, budget range, notes, answers to the category's brief fields (checked against their definitions; stored by key), optional files
 - [ ] Custom request (no service) under the customer's project name; minimum notice for named quote services
 - [ ] → Quote requested; 24h auto-cancel; editable while Quote requested; provider declines with a reason
 
@@ -413,7 +413,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
 - [ ] Ban customers; payment-method re-review after approval
 - [ ] Masked contacts with logged reveal; chats visible only inside a report
-- [ ] Categories and areas management; "Other" suggestions (add, merge, decline)
+- [ ] Categories and areas management, including each category's rules and its brief fields (add, edit, reorder, remove questions); "Other" suggestions (add, merge, decline)
 
 **Done when:** use cases §17, §18 and §19 pass, and every GAP-01 to GAP-24 case is covered by a test.
 

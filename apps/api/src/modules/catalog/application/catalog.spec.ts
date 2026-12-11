@@ -1,0 +1,37 @@
+import { Area } from '../domain/area.js';
+import { Category, LAUNCH_CATEGORY_RULES } from '../domain/category.js';
+import { ListAreasUseCase, ListCategoriesUseCase } from './list-catalog.use-case.js';
+import type { AreaRepository, CategoryRepository } from './ports/catalog.repository.js';
+
+const ids = ['0193a1b2-0000-7000-8000-000000000001', '0193a1b2-0000-7000-8000-000000000002', '0193a1b2-0000-7000-8000-000000000003'];
+
+describe('List categories (public)', () => {
+  it('lists every category with its rules, in sort order', async () => {
+    const categories: CategoryRepository = {
+      list: async () => [
+        Category.restore({ id: ids[1]!, slug: 'massage', name: { en: 'Massage' }, sortOrder: 3, rules: LAUNCH_CATEGORY_RULES.massage }),
+        Category.restore({ id: ids[0]!, slug: 'ac', name: { en: 'AC' }, sortOrder: 1, rules: LAUNCH_CATEGORY_RULES.ac }),
+      ],
+    };
+    expect(await new ListCategoriesUseCase(categories).execute()).toEqual([
+      { id: ids[0], slug: 'ac', name: { en: 'AC' }, ...LAUNCH_CATEGORY_RULES.ac },
+      { id: ids[1], slug: 'massage', name: { en: 'Massage' }, ...LAUNCH_CATEGORY_RULES.massage },
+    ]);
+  });
+});
+
+describe('List areas (public)', () => {
+  it('lists visible areas in sort order and leaves hidden ones out', async () => {
+    const areas: AreaRepository = {
+      list: async () => [
+        Area.restore({ id: ids[2]!, slug: 'depok', name: { en: 'Depok' }, status: 'coming_soon', hidden: false, sortOrder: 4 }),
+        Area.restore({ id: ids[1]!, slug: 'bogor', name: { en: 'Bogor' }, status: 'coming_soon', hidden: true, sortOrder: 3 }),
+        Area.restore({ id: ids[0]!, slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live', hidden: false, sortOrder: 1 }),
+      ],
+    };
+    expect(await new ListAreasUseCase(areas).execute()).toEqual([
+      { id: ids[0], slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live' },
+      { id: ids[2], slug: 'depok', name: { en: 'Depok' }, status: 'coming_soon' },
+    ]);
+  });
+});

@@ -316,3 +316,78 @@ model MediaFile {
   @@map("files")
   @@schema("media")
 }
+
+// ── Catalog ──────────────────────────────────────────────────────────────────
+
+enum WorkWord {
+  job
+  session
+  event
+
+  @@schema("catalog")
+}
+
+enum DoerTitle {
+  technician
+  therapist
+  person_in_charge
+
+  @@schema("catalog")
+}
+
+enum DurationPreset {
+  hours
+  full_day
+
+  @@schema("catalog")
+}
+
+enum ServiceType {
+  standard
+  quote
+
+  @@schema("catalog")
+}
+
+enum AreaStatus {
+  live
+  coming_soon
+
+  @@schema("catalog")
+}
+
+/// A service category and its rules (product.md → Category rules). The launch four are seeded by
+/// the migration; Sernus admins add more (starting with the AC rules).
+model Category {
+  id                     String         @id @db.Uuid
+  slug                   String         @unique
+  /// Per language: { "en": "AC", "id"?: "…" }.
+  name                   Json
+  workWord               WorkWord       @map("work_word")
+  doerTitle              DoerTitle      @map("doer_title")
+  evidencePhotosRequired Boolean        @map("evidence_photos_required")
+  /// Extra questions of a quote brief: [{ key, type, label, required, min?, max? }] (contracts: BriefFields).
+  briefFields            Json           @default("[]") @map("brief_fields")
+  durationPreset         DurationPreset @map("duration_preset")
+  serviceTypes           ServiceType[]  @map("service_types")
+  sortOrder              Int            @map("sort_order")
+  createdAt              DateTime       @map("created_at") @db.Timestamptz(3)
+
+  @@map("categories")
+  @@schema("catalog")
+}
+
+/// A city. Bekasi live at launch; Jakarta, Bogor, Depok, Tangerang coming soon (seeded).
+model Area {
+  id        String     @id @db.Uuid
+  slug      String     @unique
+  name      Json
+  status    AreaStatus
+  /// Hidden from new providers and customer search.
+  hidden    Boolean    @default(false)
+  sortOrder Int        @map("sort_order")
+  createdAt DateTime   @map("created_at") @db.Timestamptz(3)
+
+  @@map("areas")
+  @@schema("catalog")
+}

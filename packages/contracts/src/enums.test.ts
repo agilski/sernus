@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PaymentMethod } from './billing.js';
-import { CategorySlug, ServiceType } from './catalog.js';
+import { LAUNCH_CATEGORIES, ServiceType } from './catalog.js';
 import { ApiError } from './common.js';
 import { ProviderAccessErrorCode, ProviderMemberRole, ProviderOrgStatus } from './roles.js';
 
@@ -35,7 +35,7 @@ describe('payment methods', () => {
 
 describe('catalog', () => {
   it('launches with AC, Stove, Massage and Event Organizer', () => {
-    expect(CategorySlug.options).toEqual(['ac', 'stove', 'massage', 'event_organizer']);
+    expect(LAUNCH_CATEGORIES).toEqual(['ac', 'stove', 'massage', 'event_organizer']);
   });
 
   it('has standard and quote service types', () => {

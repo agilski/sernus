@@ -244,11 +244,12 @@ Every provider has exactly one service category, picked in setup and **locked on
 | Who does the work | Technician | Technician | Therapist | Person in charge |
 | Note title | Technician's note | Technician's note | Therapist's note | Person in charge's note |
 | Work evidence photos | Required, at least 1 | Required, at least 1 | Off (privacy); the note is optional | Required, at least 1 |
-| Extra field in a quote brief | Number of units | Number of units | None | Guest count |
+| Extra questions in a quote brief | Number of units | Number of units | None | Guest count |
 | Duration preset | Hours | Hours | Hours | Full day |
 | Service types allowed | Standard and quote | Standard and quote | Standard and quote (later: standard only) | Standard and quote (later: quote only) |
 
 - The work word replaces "job" everywhere a provider reads it: menu, buttons, statuses, details titles and notifications. Provider-written text (reviews, notes) is never changed. Customers mostly see "booking" and "quote"; the word shows in progress lines ("Session in progress") and the card for the person doing the work ("Your therapist").
+- A category can ask **several extra questions** in a quote brief, or none. Sernus admins will add, change and reorder them per category later (Sernus admin → Categories).
 - The same for every category: the booking workflow (assign, trip and live location, start, finish), quantity, prices, the admin fee, the 2-hour rule, cancellation, payments and chat.
 - Later: restrict service types per category (Event Organizer quote only, Massage standard only); Add service then hides the Service type switch and sets it.
 - The designs use AC Teknik Jaya, so they show the AC values (job, technician, photos required).
