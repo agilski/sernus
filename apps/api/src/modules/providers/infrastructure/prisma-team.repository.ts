@@ -4,7 +4,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import type { CreateInviteResult, InviteRepository } from '../application/ports/invite.repository.js';
+import type { CreateInviteResult, InviteRepository, Inviter } from '../application/ports/invite.repository.js';
 import type { InviteRevocation, TeamRepository } from '../application/ports/team.repository.js';
 import { Invite } from '../domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../domain/member.js';
@@ -44,6 +44,12 @@ const writeMemberChange = async (tx: Tx, outbox: OutboxWriter, member: Member) =
 
 class CodeTaken extends Error {}
 
+/**
+ * The business's invite lock: invite creation and member removals / role changes take it, so an
+ * invite is either saved before a removal (and revoked by it) or sees the inviter gone.
+ */
+const lockInvites = (tx: Tx, orgId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${INVITES_LOCK}::int, hashtext(${orgId}))`;
+
 @Injectable()
 export class PrismaInviteRepository implements InviteRepository {
   constructor(
@@ -51,15 +57,15 @@ export class PrismaInviteRepository implements InviteRepository {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  create(invite: Invite, maxPending: number, now: Date): Promise<CreateInviteResult> {
-    return this.inLock(invite.orgId, maxPending, now, async (tx) => {
+  create(invite: Invite, maxPending: number, now: Date, inviter: Inviter): Promise<CreateInviteResult> {
+    return this.inLock(invite.orgId, maxPending, now, inviter, async (tx) => {
       await this.insert(tx, invite);
       return 'saved';
     });
   }
 
-  resend(old: Invite, fresh: Invite, maxPending: number, now: Date): Promise<CreateInviteResult | 'conflict'> {
-    return this.inLock(fresh.orgId, maxPending, now, async (tx) => {
+  resend(old: Invite, fresh: Invite, maxPending: number, now: Date, inviter: Inviter): Promise<CreateInviteResult | 'conflict'> {
+    return this.inLock(fresh.orgId, maxPending, now, inviter, async (tx) => {
       const { count } = await tx.providerInvite.updateMany({
         where: { id: old.id, orgId: old.orgId, usedAt: null, revokedAt: null, expiresAt: { lte: now } },
         data: { revokedAt: old.snapshot().revokedAt },
@@ -122,10 +128,18 @@ export class PrismaInviteRepository implements InviteRepository {
   }
 
   /** Counts pending invites and saves under a per-business lock, so two adds can't pass the limit. */
-  private async inLock<R extends string>(orgId: string, maxPending: number, now: Date, save: (tx: Tx) => Promise<R>): Promise<R | 'too_many' | 'code_taken'> {
+  private async inLock<R extends string>(
+    orgId: string,
+    maxPending: number,
+    now: Date,
+    inviter: Inviter,
+    save: (tx: Tx) => Promise<R>,
+  ): Promise<R | 'too_many' | 'code_taken' | 'inviter_changed'> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INVITES_LOCK}::int, hashtext(${orgId}))`;
+        await lockInvites(tx, orgId);
+        const active = await tx.providerMember.count({ where: { orgId, userId: inviter.userId, role: inviter.role, removedAt: null } });
+        if (active === 0) return 'inviter_changed' as const;
         const pending = await tx.providerInvite.count({ where: { orgId, usedAt: null, revokedAt: null, expiresAt: { gt: now } } });
         if (pending >= maxPending) return 'too_many' as const;
         return save(tx);
@@ -170,6 +184,7 @@ export class PrismaTeamRepository implements TeamRepository {
   async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
     const { id, orgId, role, removedAt } = member.snapshot();
     return this.prisma.$transaction(async (tx) => {
+      await lockInvites(tx, orgId);
       const { count } = await tx.providerMember.updateMany({ where: { id, orgId, removedAt: null, role: loadedRole }, data: { role, removedAt } });
       if (count === 0) return false;
       if (revoke.roles.length > 0) {

@@ -6,11 +6,15 @@
 export interface InviteGuessBudget {
   /**
    * Takes one try before the code is looked up, atomically, so tries sent at the same moment
-   * can't go past the limit. False once this window's budget is spent.
+   * can't go past the limit. Null once this window's budget is spent; otherwise a ticket naming
+   * the window the try came from.
    */
-  take(): Promise<boolean>;
-  /** The code matched an invite: its try goes back, so only wrong codes use the budget. */
-  giveBack(): Promise<void>;
+  take(): Promise<GuessTicket | null>;
+  /** The code matched an invite: its try goes back to the window it came from, so only wrong codes use the budget. */
+  giveBack(ticket: GuessTicket): Promise<void>;
 }
+
+/** Opaque: which window a try was taken from. */
+export type GuessTicket = string;
 
 export const INVITE_GUESS_BUDGET = Symbol('InviteGuessBudget');

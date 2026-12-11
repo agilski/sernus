@@ -3,7 +3,7 @@ import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { AccountNames } from '../../src/modules/providers/application/ports/account-names.port.js';
 import type { InviteGuessBudget } from '../../src/modules/providers/application/ports/invite-guess-budget.port.js';
 import type { InviteCodes } from '../../src/modules/providers/application/ports/invite-codes.port.js';
-import type { CreateInviteResult, InviteRepository } from '../../src/modules/providers/application/ports/invite.repository.js';
+import type { CreateInviteResult, InviteRepository, Inviter } from '../../src/modules/providers/application/ports/invite.repository.js';
 import type { InviteRevocation, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
 import { Invite } from '../../src/modules/providers/domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../../src/modules/providers/domain/member.js';
@@ -37,11 +37,11 @@ export class FakeInviteGuessBudget implements InviteGuessBudget {
   constructor(readonly limit = Number.POSITIVE_INFINITY) {}
 
   async take() {
-    if (this.misses >= this.limit) return false;
+    if (this.misses >= this.limit) return null;
     this.misses++;
-    return true;
+    return 'ticket';
   }
-  async giveBack() {
+  async giveBack(_ticket: string) {
     this.misses = Math.max(0, this.misses - 1);
   }
 }
@@ -113,7 +113,8 @@ export class InMemoryInvites implements InviteRepository {
     team.invites = this.invites;
   }
 
-  async create(invite: Invite, maxPending: number, now: Date): Promise<CreateInviteResult> {
+  async create(invite: Invite, maxPending: number, now: Date, inviter: Inviter): Promise<CreateInviteResult> {
+    if (!this.#stillInvites(invite.orgId, inviter)) return 'inviter_changed';
     const pending = [...this.invites.values()].filter((i) => i.orgId === invite.orgId && i.statusAt(now) === 'pending');
     if (pending.length >= maxPending) return 'too_many';
     if ([...this.invites.values()].some((i) => i.snapshot().codeHash === invite.snapshot().codeHash)) return 'code_taken';
@@ -121,10 +122,15 @@ export class InMemoryInvites implements InviteRepository {
     return 'saved';
   }
 
-  async resend(old: Invite, fresh: Invite, maxPending: number, now: Date) {
+  #stillInvites(orgId: string, inviter: Inviter) {
+    return this.orgs.members.some((m) => m.orgId === orgId && m.userId === inviter.userId && m.role === inviter.role && m.removedAt === null);
+  }
+
+  async resend(old: Invite, fresh: Invite, maxPending: number, now: Date, inviter: Inviter) {
+    if (!this.#stillInvites(fresh.orgId, inviter)) return 'inviter_changed' as const;
     const stored = this.invites.get(old.id);
     if (!stored || stored.statusAt(now) !== 'expired') return 'conflict' as const;
-    const result = await this.create(fresh, maxPending, now);
+    const result = await this.create(fresh, maxPending, now, inviter);
     if (result === 'saved') this.invites.set(old.id, Invite.restore(old.snapshot()));
     return result;
   }

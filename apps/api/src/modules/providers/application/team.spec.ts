@@ -231,6 +231,16 @@ describe('The team (TM-06, TM-07, TM-13, TM-14)', () => {
     expect(await s.activity.execute(s.owner, s.ids.operator.id, 'jobs')).toEqual([]);
   });
 
+  it('an invite from someone removed or demoted since they were checked isn’t saved', async () => {
+    const s = setup();
+    const staleAdmin = s.admin;
+    await s.remove.execute(s.owner, s.ids.admin.id);
+    await expect(s.create.execute(staleAdmin, { role: 'operator' })).rejects.toBeInstanceOf(ForbiddenError);
+    const staleOperatorTurnedAdmin = s.as({ ...s.ids.operator, role: 'admin' });
+    await expect(s.create.execute(staleOperatorTurnedAdmin, { role: 'operator' })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(s.invites.invites.size).toBe(0);
+  });
+
   it('removing an Admin revokes the pending invites whose codes they could see', async () => {
     const s = setup();
     const byOwner = await s.create.execute(s.owner, { role: 'operator' });

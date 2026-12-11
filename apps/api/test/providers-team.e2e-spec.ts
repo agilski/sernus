@@ -10,6 +10,7 @@ import { SessionIssuer } from '../src/modules/identity/application/session-issue
 import { INVITE_CODES, type InviteCodes } from '../src/modules/providers/application/ports/invite-codes.port.js';
 import { INVITE_GUESS_BUDGET } from '../src/modules/providers/application/ports/invite-guess-budget.port.js';
 import { INVITE_REPOSITORY, type InviteRepository } from '../src/modules/providers/application/ports/invite.repository.js';
+import { Invite } from '../src/modules/providers/domain/invite.js';
 import { newId } from '../src/shared/domain/id.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { aUser } from './builders/user.builder.js';
@@ -128,6 +129,32 @@ describe('Team and invites (e2e, roadmap 3.6)', () => {
     expect(errorCode((await join(admin.auth, seenByAdmin.code!).expect(422)).body)).toBe('INVITE_REVOKED');
     const left = ProviderInvite.array().parse((await http().get('/provider/team/invites').set('authorization', owner.auth).expect(200)).body);
     expect(left.map((i) => i.id)).toEqual([adminInvite.id]);
+  });
+
+  it('an invite created as its Admin is removed never stays usable', async () => {
+    const { orgId, owner } = await business();
+    // The repository refuses an inviter who is no longer an active member with that role.
+    const gone = await joined(owner.auth, 'admin');
+    const goneMember = (await team(owner.auth)).find((m) => m.userId === gone.userId)!;
+    await http().delete(`/provider/team/members/${goneMember.id}`).set('authorization', owner.auth).expect(204);
+    const invites = app.get<InviteRepository>(INVITE_REPOSITORY);
+    const codes = app.get<InviteCodes>(INVITE_CODES);
+    const stale = Invite.create({ id: newId(), orgId, role: 'operator', createdBy: gone.userId, now: new Date(), codeHash: codes.hash(newId()), codeSealed: codes.seal('XXXXXX') });
+    expect(await invites.create(stale, 20, new Date(), { userId: gone.userId, role: 'admin' })).toBe('inviter_changed');
+
+    // Removals and invites sent at the same moment: whatever was created is revoked.
+    for (let round = 0; round < 5; round++) {
+      const admin = await joined(owner.auth, 'admin');
+      const member = (await team(owner.auth)).find((m) => m.userId === admin.userId)!;
+      const [, created] = await Promise.all([
+        http().delete(`/provider/team/members/${member.id}`).set('authorization', owner.auth),
+        http().post('/provider/team/invites').set('authorization', admin.auth).send({ role: 'operator' }),
+      ]);
+      if (created.status === 201) {
+        const row = await prisma.providerInvite.findUniqueOrThrow({ where: { id: ProviderInvite.parse(created.body).id } });
+        expect(row.revokedAt).not.toBeNull();
+      }
+    }
   });
 
   it('too many wrong codes from anyone pause preview and join, even for a right code', async () => {

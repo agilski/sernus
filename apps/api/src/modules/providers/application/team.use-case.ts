@@ -17,7 +17,7 @@ import {
 import { assertCan, policyFor, subjectOf } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
-import { ConflictError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { Invite } from '../domain/invite.js';
 import type { Member as TeamMemberEntity } from '../domain/member.js';
@@ -40,10 +40,11 @@ const CODE_TRIES = 5;
  * Paused for everyone once the budget is spent (see InviteGuessBudget).
  */
 async function inviteByCode(invites: InviteRepository, codes: InviteCodes, guesses: InviteGuessBudget, code: string): Promise<Invite> {
-  if (!(await guesses.take())) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
+  const ticket = await guesses.take();
+  if (!ticket) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
   const invite = await invites.findByCodeHash(codes.hash(code.toUpperCase()));
   if (!invite) throw new NotFoundError('No such invite');
-  await guesses.giveBack();
+  await guesses.giveBack(ticket);
   return invite;
 }
 
@@ -104,6 +105,7 @@ abstract class Invites {
       const result = await save(invite);
       if (result === 'saved') return invite;
       if (result === 'too_many') throw tooMany();
+      if (result === 'inviter_changed') throw new ForbiddenError('You can no longer invite to this team; reload');
       if (result === 'conflict') throw new ConflictError('This invite was just changed; reload');
     }
     throw new Error('No free invite code after several tries');
@@ -121,7 +123,7 @@ abstract class Invites {
 export class CreateInviteUseCase extends Invites {
   async execute(member: Member, input: CreateInviteRequest): Promise<ProviderInvite> {
     invitable(member, input.role);
-    const invite = await this.withFreeCode(member, input.role, (i) => this.invites.create(i, MAX_PENDING_INVITES, this.clock.now()));
+    const invite = await this.withFreeCode(member, input.role, (i) => this.invites.create(i, MAX_PENDING_INVITES, this.clock.now(), { userId: member.userId, role: member.role }));
     return (await this.views([invite], member))[0]!;
   }
 }
@@ -153,7 +155,7 @@ export class ResendInviteUseCase extends Invites {
     const old = await this.load(member, inviteId);
     invitable(member, old.role);
     old.retireForResend(this.clock.now());
-    const fresh = await this.withFreeCode(member, old.role, (i) => this.invites.resend(old, i, MAX_PENDING_INVITES, this.clock.now()));
+    const fresh = await this.withFreeCode(member, old.role, (i) => this.invites.resend(old, i, MAX_PENDING_INVITES, this.clock.now(), { userId: member.userId, role: member.role }));
     return (await this.views([fresh], member))[0]!;
   }
 }
