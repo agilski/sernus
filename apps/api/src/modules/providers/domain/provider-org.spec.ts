@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SetupStepKey } from '@sernus/contracts';
+import type { ProviderOrgStatus, SetupStepKey } from '@sernus/contracts';
 import { ProviderOrg } from './provider-org.js';
 import { setupChecklist } from './setup-checklist.js';
 
@@ -49,5 +49,188 @@ describe('setupChecklist', () => {
     for (const status of ['in_review', 'rejected', 'live', 'suspended'] as const) {
       expect(setupChecklist(all, status).canSubmit).toBe(false);
     }
+  });
+});
+
+// ─── Setup steps (roadmap 3.3) ───────────────────────────────────────────────
+
+const later = new Date('2026-12-12T03:00:00Z');
+const ac = { id: '0193a1b2-0000-7000-8000-0000000000d1', slug: 'ac' };
+const other = { id: '0193a1b2-0000-7000-8000-0000000000d2', slug: 'other' };
+const media = (n: number) => `0193a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const draft = () => ProviderOrg.start({ orgId, memberId, userId, now }).org;
+const withStatus = (status: ProviderOrgStatus, approvedAt: Date | null = null) =>
+  ProviderOrg.restore({ ...draft().snapshot(), status, approvedAt });
+const basics = { name: 'AC Teknik Jaya', details: null, yearsExperience: 8, suggestedCategory: null };
+const bank = (accountNumber = '1234567890') => ({ bank: 'bca' as const, accountNumber, accountHolder: 'Budi' });
+
+describe('A new business', () => {
+  it('starts with Mon–Sat 08:00–17:00 in Jakarta time, not yet saved by the Owner', () => {
+    const org = draft();
+    expect(org.workingHours).toEqual([1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: '08:00', closes: '17:00' })));
+    expect(org.workingHoursSavedAt).toBeNull();
+    expect(org.timeZone).toBe('Asia/Jakarta');
+  });
+
+  it('has no setup step done', () => {
+    expect(draft().setupFacts()).toEqual({
+      business_basics: false,
+      location: false,
+      payment: false,
+      owner_id: false,
+      photos: false,
+      working_hours: false,
+      online_links: false,
+    });
+  });
+});
+
+describe('Step 1: business basics', () => {
+  it('saves the name, details, experience and category', () => {
+    const org = draft();
+    org.updateBasics({ ...basics, category: ac });
+    expect(org).toMatchObject({ name: 'AC Teknik Jaya', yearsExperience: 8, categoryId: ac.id, suggestedCategory: null });
+    expect(org.setupFacts().business_basics).toBe(true);
+  });
+
+  it('Other needs a suggestion; another category drops it (OB-05)', () => {
+    const org = draft();
+    expect(() => org.updateBasics({ ...basics, category: other })).toThrow(expect.objectContaining({ code: 'CATEGORY_SUGGESTION_REQUIRED' }));
+    org.updateBasics({ ...basics, category: other, suggestedCategory: 'Pool cleaning' });
+    expect(org.suggestedCategory).toBe('Pool cleaning');
+    org.updateBasics({ ...basics, category: ac, suggestedCategory: 'Pool cleaning' });
+    expect(org.suggestedCategory).toBeNull();
+  });
+
+  it('the category is locked once Sernus approved; the rest stays editable', () => {
+    const live = ProviderOrg.restore({ ...withStatus('live', later).snapshot(), categoryId: ac.id });
+    expect(live.categoryLocked).toBe(true);
+    expect(() => live.updateBasics({ ...basics, category: other, suggestedCategory: 'Pool' })).toThrow(expect.objectContaining({ code: 'CATEGORY_LOCKED' }));
+    live.updateBasics({ ...basics, name: 'AC Teknik Jaya Bekasi', category: ac });
+    expect(live.name).toBe('AC Teknik Jaya Bekasi');
+  });
+
+  it('nothing changes while in review or after a rejection', () => {
+    for (const status of ['in_review', 'rejected'] as const) {
+      const org = withStatus(status);
+      expect(() => org.updateBasics({ ...basics, category: ac })).toThrow(expect.objectContaining({ code: 'BUSINESS_LOCKED' }));
+      expect(() => org.setLinks({ website: null, instagram: null, facebook: null, googleMaps: null })).toThrow(expect.objectContaining({ code: 'BUSINESS_LOCKED' }));
+      expect(() => org.addBankAccount(media(1), bank())).toThrow(expect.objectContaining({ code: 'BUSINESS_LOCKED' }));
+    }
+  });
+});
+
+describe('Step 2: location and areas', () => {
+  it('is done with a point and at least one area', () => {
+    const org = draft();
+    org.setLocation({ address: 'Jl. Ahmad Yani 1, Bekasi', lat: -6.24, lng: 106.98, areaIds: [media(9)] });
+    expect(org.location).toEqual({ address: 'Jl. Ahmad Yani 1, Bekasi', lat: -6.24, lng: 106.98 });
+    expect(org.areaIds).toEqual([media(9)]);
+    expect(org.setupFacts().location).toBe(true);
+  });
+});
+
+describe('Step 4: payment methods', () => {
+  it('the first bank account is the main one; later ones are backups', () => {
+    const org = draft();
+    org.addBankAccount(media(1), bank());
+    org.addBankAccount(media(2), bank('9876543210'));
+    expect(org.paymentMethods.map((m) => m.kind === 'bank' && m.isMain)).toEqual([true, false]);
+    expect(org.setupFacts().payment).toBe(true);
+  });
+
+  it('refuses the same account twice and more than 5 accounts', () => {
+    const org = draft();
+    org.addBankAccount(media(1), bank());
+    expect(() => org.addBankAccount(media(2), bank())).toThrow(expect.objectContaining({ code: 'BANK_ACCOUNT_EXISTS' }));
+    for (let i = 2; i <= 5; i++) org.addBankAccount(media(i), bank(`10000000${i}0`));
+    expect(() => org.addBankAccount(media(6), bank('1000000060'))).toThrow(expect.objectContaining({ code: 'TOO_MANY_BANK_ACCOUNTS' }));
+  });
+
+  it('QRIS alone counts; a new QRIS replaces the old one and hands back its file', () => {
+    const org = draft();
+    expect(org.setQris(media(1), media(50))).toBeNull();
+    expect(org.setupFacts().payment).toBe(true);
+    expect(org.setQris(media(2), media(51))).toBe(media(50));
+    expect(org.paymentMethods).toEqual([{ id: media(1), kind: 'qris', mediaId: media(51) }]);
+  });
+
+  it('the main account goes only after another is made main', () => {
+    const org = draft();
+    org.addBankAccount(media(1), bank());
+    org.addBankAccount(media(2), bank('9876543210'));
+    expect(() => org.removePaymentMethod(media(1))).toThrow(expect.objectContaining({ code: 'MAIN_ACCOUNT_REMOVAL' }));
+    org.makeMainAccount(media(2));
+    org.removePaymentMethod(media(1));
+    expect(org.paymentMethods).toEqual([expect.objectContaining({ id: media(2), isMain: true })]);
+  });
+
+  it('during setup the last method can go; once live it stays', () => {
+    const setup = draft();
+    setup.addBankAccount(media(1), bank());
+    setup.removePaymentMethod(media(1));
+    expect(setup.setupFacts().payment).toBe(false);
+
+    const live = withStatus('live', later);
+    live.addBankAccount(media(1), bank());
+    expect(() => live.removePaymentMethod(media(1))).toThrow(expect.objectContaining({ code: 'LAST_PAYMENT_METHOD' }));
+  });
+
+  it('removing QRIS hands back its file; an unknown id is not found', () => {
+    const org = draft();
+    org.addBankAccount(media(1), bank());
+    org.setQris(media(2), media(50));
+    expect(org.removePaymentMethod(media(2))).toBe(media(50));
+    expect(() => org.removePaymentMethod(media(3))).toThrow(expect.objectContaining({ name: 'NotFoundError' }));
+    expect(() => org.makeMainAccount(media(3))).toThrow(expect.objectContaining({ name: 'NotFoundError' }));
+  });
+});
+
+describe('Step 5: Owner ID', () => {
+  it('a new KTP replaces the old one and hands back its file', () => {
+    const org = draft();
+    expect(org.setOwnerId(media(60), now)).toBeNull();
+    expect(org.setupFacts().owner_id).toBe(true);
+    expect(org.setOwnerId(media(61), later)).toBe(media(60));
+    expect(org.ownerId).toEqual({ mediaId: media(61), uploadedAt: later });
+  });
+
+  it('is only taken before approval', () => {
+    for (const status of ['live', 'suspended'] as const) {
+      expect(() => withStatus(status, later).setOwnerId(media(60), now)).toThrow(expect.objectContaining({ code: 'OWNER_ID_LOCKED' }));
+    }
+    expect(withStatus('changes_requested').setOwnerId(media(60), now)).toBeNull();
+  });
+});
+
+describe('Step 6: photos', () => {
+  it('hands back the photos no longer used, and what is new to attach', () => {
+    const org = draft();
+    const first = org.setPhotos({ coverMediaId: media(1), profileMediaId: media(2), galleryMediaIds: [media(3), media(4)] });
+    expect(first).toEqual({ added: [media(1), media(2), media(3), media(4)], removed: [] });
+    expect(org.setupFacts().photos).toBe(true);
+    const second = org.setPhotos({ coverMediaId: media(1), profileMediaId: null, galleryMediaIds: [media(4), media(5)] });
+    expect(second).toEqual({ added: [media(5)], removed: [media(2), media(3)] });
+    expect(org.setupFacts().photos).toBe(false);
+  });
+});
+
+describe('Step 7: working hours', () => {
+  it('saves the open days in weekday order and counts as done', () => {
+    const org = draft();
+    org.setWorkingHours([{ weekday: 7, opens: '10:00', closes: '14:00' }, { weekday: 1, opens: '08:00', closes: '17:00' }], later);
+    expect(org.workingHours.map((d) => d.weekday)).toEqual([1, 7]);
+    expect(org.workingHoursSavedAt).toEqual(later);
+    expect(org.setupFacts().working_hours).toBe(true);
+  });
+});
+
+describe('Step 8: online links', () => {
+  it('is done once at least one link is shown', () => {
+    const org = draft();
+    org.setLinks({ website: { value: 'https://a.id', on: false }, instagram: null, facebook: null, googleMaps: null });
+    expect(org.setupFacts().online_links).toBe(false);
+    org.setLinks({ website: { value: 'https://a.id', on: true }, instagram: null, facebook: null, googleMaps: null });
+    expect(org.setupFacts().online_links).toBe(true);
   });
 });

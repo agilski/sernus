@@ -1,0 +1,14 @@
+import type { MediaPurpose } from '@sernus/contracts';
+
+/** Files the business uses (photos, QRIS, KTP), through the media module's exported service. */
+export interface ProviderMedia {
+  /** Ties an uploaded file to the business; only its uploader can, and only for these purposes. */
+  attach(mediaId: string, input: { by: string; orgId: string; purposes: readonly MediaPurpose[] }): Promise<void>;
+  /** Deletes files the business no longer uses (a replaced photo, QRIS or KTP). */
+  remove(mediaIds: readonly string[]): Promise<void>;
+}
+
+export const PROVIDER_MEDIA = Symbol('ProviderMedia');
+
+/** The media subject type for files attached to a business. */
+export const PROVIDER_MEDIA_SUBJECT = 'provider';

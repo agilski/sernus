@@ -2,20 +2,52 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { MEMBERSHIP_LOOKUP } from '../../shared/application/access/membership-lookup.port.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { MediaModule } from '../media/media.module.js';
 import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from './application/business.use-case.js';
+import { OrgSetupFacts } from './application/org-setup-facts.js';
+import { GetOwnerIdUseCase, SetOwnerIdUseCase } from './application/owner-id.use-case.js';
+import {
+  AddBankAccountUseCase,
+  ListPaymentMethodsUseCase,
+  MakeMainAccountUseCase,
+  RemovePaymentMethodUseCase,
+  SetQrisUseCase,
+} from './application/payment-methods.use-case.js';
+import { CATALOG } from './application/ports/catalog.port.js';
+import { CLOSED_DATES_REPOSITORY } from './application/ports/closed-dates.repository.js';
+import { PROVIDER_MEDIA } from './application/ports/provider-media.port.js';
 import { PROVIDER_ORG_REPOSITORY } from './application/ports/provider-org.repository.js';
 import { SETUP_FACTS } from './application/ports/setup-facts.port.js';
-import { ModuleSetupFacts } from './infrastructure/module-setup-facts.js';
+import {
+  AddClosedDateUseCase,
+  GetProfileUseCase,
+  RemoveClosedDateUseCase,
+  SetLinksUseCase,
+  SetLocationUseCase,
+  SetPhotosUseCase,
+  SetWorkingHoursUseCase,
+  UpdateBasicsUseCase,
+} from './application/setup.use-case.js';
+import { CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-dates.repository.js';
 import { PrismaMembershipLookup, PrismaProviderOrgRepository } from './infrastructure/prisma-provider-org.repository.js';
+import { ProviderMediaRule } from './infrastructure/provider-media-rule.js';
 import { BusinessController } from './presentation/business.controller.js';
 import { MemberGuard } from './presentation/member.guard.js';
+import { OwnerIdController, PaymentMethodsController, ProfileController } from './presentation/setup.controller.js';
 
 /**
  * Providers bounded context.
  * Owns: provider businesses (provider_orgs) and their members (provider_members, one active team
- *   per staff account); later service areas, payment methods, owner KTP, hours, invites.
+ *   per staff account); setup data: served areas, photos, working hours, closed dates, payment
+ *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids). Later invites.
  * Routes: POST/GET /provider/business (start a draft business as its Owner, read it),
- *   GET /provider/setup (the 9-step setup checklist, derived from each step's data).
+ *   GET /provider/setup (the 9-step checklist, derived from each step's data),
+ *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
+ *   /provider/owner-id (step 5).
+ * Uses: CatalogLookup (categories, live areas), MediaService (attach and delete files; the
+ *   `provider` media subject rule: team and Sernus admin).
  * Publishes: ProviderApproved, MemberAdded (later phases).
  * Provides: the member guard (org and role from the membership on every provider request, for
  *   `@MemberRoute()` / `@MemberCan()` routes) and MEMBERSHIP_LOOKUP.
@@ -28,16 +60,35 @@ import { MemberGuard } from './presentation/member.guard.js';
  *   presentation/    HTTP controllers and WebSocket gateways
  */
 @Module({
-  imports: [],
-  controllers: [BusinessController],
+  imports: [CatalogModule, MediaModule],
+  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
     { provide: MEMBERSHIP_LOOKUP, useClass: PrismaMembershipLookup },
     { provide: PROVIDER_ORG_REPOSITORY, useClass: PrismaProviderOrgRepository },
-    { provide: SETUP_FACTS, useClass: ModuleSetupFacts },
+    { provide: CLOSED_DATES_REPOSITORY, useClass: PrismaClosedDatesRepository },
+    { provide: SETUP_FACTS, useClass: OrgSetupFacts },
+    { provide: CATALOG, useClass: CatalogAdapter },
+    { provide: PROVIDER_MEDIA, useClass: MediaAdapter },
+    ProviderMediaRule,
     StartBusinessUseCase,
     GetBusinessUseCase,
     GetSetupChecklistUseCase,
+    GetProfileUseCase,
+    UpdateBasicsUseCase,
+    SetLocationUseCase,
+    SetPhotosUseCase,
+    SetWorkingHoursUseCase,
+    SetLinksUseCase,
+    AddClosedDateUseCase,
+    RemoveClosedDateUseCase,
+    ListPaymentMethodsUseCase,
+    AddBankAccountUseCase,
+    SetQrisUseCase,
+    MakeMainAccountUseCase,
+    RemovePaymentMethodUseCase,
+    GetOwnerIdUseCase,
+    SetOwnerIdUseCase,
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
     { provide: APP_GUARD, useClass: MemberGuard },
   ],

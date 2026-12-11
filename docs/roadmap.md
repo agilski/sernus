@@ -140,12 +140,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Setup checklist state: 9 steps, 1–5 required, derived from each step's data (`GET /provider/setup`); each step is wired as it's built in 3.3, 3.4 and 3.6
 
 ### 3.3 Setup steps
-- [ ] Business basics: name, details, experience, one category (locked after approval), suggest a category under Other
-- [ ] Location (lat/lng) and service area coverage
-- [ ] Payment methods: bank accounts (one main, backups) and QRIS; last method can't be removed after go-live
-- [ ] Owner KTP upload (through Media)
-- [ ] Working hours (default Mon–Sat 08:00–17:00) and closed dates with optional reason
-- [ ] Photos (cover, gallery) and online links
+- [x] Business basics: name, details, experience, one category (locked after approval), suggest a category under Other (`other` category seeded)
+- [x] Location (lat/lng) and service area coverage (live catalog cities)
+- [x] Payment methods: bank accounts (one main, backups) and QRIS; last method can't be removed after go-live
+- [x] Owner KTP upload (through Media)
+- [x] Working hours (default Mon–Sat 08:00–17:00) and closed dates with optional reason
+- [x] Photos (cover, profile photo, gallery) and online links
+- [x] Setup checklist wired to each step's data (services wait for 3.4); edits locked while in review
 
 ### 3.4 Service listings
 - [ ] Standard service: price (integer Rupiah), duration, quantity on/off with a maximum

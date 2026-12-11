@@ -94,16 +94,19 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 ## Provider onboarding and go-live
 
 - The Owner verifies their phone and lands on a **setup checklist of 9 steps**:
-  1. Business basics (name, details, experience, and **one category, locked once Sernus approves** (see Category rules); can **suggest a category** under Other)
-  2. Location (picked on the map) and area coverage
+  1. Business basics (name, details, experience, and **one category, locked once Sernus approves** (see Category rules); can **suggest a category** under Other: the provider picks the **Other** category, types the category it wants, and keeps AC's rules until Sernus moves it to the new category)
+  2. Location (picked on the map) and area coverage: **one or more live cities** from Sernus's list (Bekasi at launch); coming-soon cities become choosable when Sernus opens them
   3. Services and prices (at least one, standard or quote)
   4. Payment (bank account and/or QRIS)
   5. **Owner ID (photo of the Owner's KTP)**
-  6. Working hours (default Mon–Sat 08:00–17:00)
-  7. Photos (cover and gallery)
+  6. Photos (cover, profile photo and gallery)
+  7. Working hours (default Mon–Sat 08:00–17:00)
   8. Online links (website, Instagram, Facebook, Google Maps)
   9. Team (invite later)
 - **Steps 1–5 are required**; 6–9 are recommended and can be done after going live.
+- **A step is done** when its data is there: name and category (1); a map point and at least one city (2); at least one service (3); a bank account or QRIS (4); the KTP (5); a cover and a profile photo (6); the hours saved once, even if unchanged (7); at least one link turned on (8); anyone besides the Owner in the team (9). Removing that data undoes the step.
+- **While Sernus reviews the business (In review) nothing can be edited**, so Sernus reviews exactly what was submitted; editing opens again on Changes requested or after going live (except the category, locked, and the KTP, deleted). A rejected business stays locked.
+- Admins edit the setup steps too, except payment methods and the KTP (Owner only).
 - **Go-live rule: Sernus approves every provider.** The Owner presses **Submit for review**. Sernus checks the profile and services, that the payment account holder matches the Owner, and that the KTP matches the Owner, usually within 2 working days. Outcomes: **approve** (live), **ask for changes** (flagged steps show a note; the Owner resubmits), or **reject** for clear abuse (stays hidden, can't resubmit unless support reopens it).
 - Until approved, the provider is hidden from customers, **including direct profile links**, and can't receive bookings. Bookings shows a "Not live" banner (and "In review" while waiting).
 - The KTP is seen only by Sernus and **deleted 30 days after approval**.

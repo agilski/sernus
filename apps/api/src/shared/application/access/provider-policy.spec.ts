@@ -37,6 +37,7 @@ const settings = subjectOf('BusinessSettings', { orgId: ORG });
 const paymentMethods = subjectOf('PaymentMethods', { orgId: ORG });
 const details = subjectOf('BusinessDetails', { orgId: ORG });
 const goLive = subjectOf('GoLive', { orgId: ORG });
+const ownerIdDoc = subjectOf('OwnerId', { orgId: ORG });
 
 describe('Provider role capabilities (docs/product.md)', () => {
   describe('Bookings', () => {
@@ -178,6 +179,12 @@ describe('Provider role capabilities (docs/product.md)', () => {
     it('setup checklist: admin and owner see it; only the owner submits for review (product.md → Provider onboarding)', () => {
       expect([operator, admin, owner].map((p) => p.can('read', goLive))).toEqual([false, true, true]);
       expect([operator, admin, owner].map((p) => p.can('submit', goLive))).toEqual([false, false, true]);
+    });
+
+    it('the Owner’s KTP: only the owner uploads it or sees whether it is there (setup step 5)', () => {
+      for (const action of ['read', 'update'] as const) {
+        expect([operator, admin, owner].map((p) => p.can(action, ownerIdDoc))).toEqual([false, false, true]);
+      }
     });
 
     it('business details are view only for every role', () => {

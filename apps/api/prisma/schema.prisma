@@ -421,19 +421,137 @@ enum ProviderMemberStatus {
 }
 
 /// A provider business. Starts as a draft its Owner sets up; only `live` is visible to customers.
+/// Its setup data lives here and in the tables below; every save checks and bumps `version`.
 model ProviderOrg {
-  id         String            @id @db.Uuid
-  /// Set in setup step 1 (business basics).
-  name       String?
-  status     ProviderOrgStatus @default(draft)
-  /// Catalog category id (no relation across schemas).
-  categoryId String?           @map("category_id") @db.Uuid
-  createdAt  DateTime          @map("created_at") @db.Timestamptz(3)
-  version    Int               @default(1)
-  members    ProviderMember[]
+  id                  String                  @id @db.Uuid
+  /// Setup step 1 (business basics).
+  name                String?
+  details             String?
+  yearsExperience     Int?                    @map("years_experience")
+  status              ProviderOrgStatus       @default(draft)
+  /// Catalog category id (no relation across schemas); locked once approved.
+  categoryId          String?                 @map("category_id") @db.Uuid
+  /// What the provider typed under Other, for Sernus to check.
+  suggestedCategory   String?                 @map("suggested_category")
+  /// Setup step 2: the base picked on the map.
+  address             String?
+  lat                 Float?
+  lng                 Float?
+  /// Setup step 8: { website, instagram, facebook, googleMaps }, each { value, on } or null.
+  links               Json                    @default("{}")
+  /// Setup step 7 counts once the hours were saved.
+  workingHoursSavedAt DateTime?               @map("working_hours_saved_at") @db.Timestamptz(3)
+  /// IANA zone of the hours and closed dates.
+  timeZone            String                  @default("Asia/Jakarta") @map("time_zone")
+  createdAt           DateTime                @map("created_at") @db.Timestamptz(3)
+  approvedAt          DateTime?               @map("approved_at") @db.Timestamptz(3)
+  version             Int                     @default(1)
+  members             ProviderMember[]
+  areas               ProviderArea[]
+  photos              ProviderPhoto[]
+  workingHours        WorkingHours[]
+  closedDates         ClosedDate[]
+  paymentMethods      ProviderPaymentMethod[]
+  ownerId             OwnerId?
 
   @@index([categoryId])
   @@map("provider_orgs")
+  @@schema("providers")
+}
+
+/// A live catalog area (city) the business serves (no relation across schemas).
+model ProviderArea {
+  orgId  String      @map("org_id") @db.Uuid
+  org    ProviderOrg @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  areaId String      @map("area_id") @db.Uuid
+
+  @@id([orgId, areaId])
+  @@index([areaId])
+  @@map("provider_areas")
+  @@schema("providers")
+}
+
+enum ProviderPhotoKind {
+  cover
+  profile
+  gallery
+
+  @@schema("providers")
+}
+
+/// A photo (media id, no relation across schemas). One cover and one profile photo per business
+/// (partial unique indexes, added by hand); gallery photos in `position` order.
+model ProviderPhoto {
+  mediaId  String            @id @map("media_id") @db.Uuid
+  orgId    String            @map("org_id") @db.Uuid
+  org      ProviderOrg       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind     ProviderPhotoKind
+  position Int               @default(0)
+
+  @@index([orgId])
+  @@map("provider_photos")
+  @@schema("providers")
+}
+
+/// One open day: 1 = Monday … 7 = Sunday; minutes from midnight in the business's time zone.
+model WorkingHours {
+  orgId        String      @map("org_id") @db.Uuid
+  org          ProviderOrg @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  weekday      Int         @db.SmallInt
+  opensMinute  Int         @map("opens_minute") @db.SmallInt
+  closesMinute Int         @map("closes_minute") @db.SmallInt
+
+  @@id([orgId, weekday])
+  @@map("working_hours")
+  @@schema("providers")
+}
+
+/// A business-wide closed date (a public holiday) in the business's time zone.
+model ClosedDate {
+  orgId  String      @map("org_id") @db.Uuid
+  org    ProviderOrg @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  date   DateTime    @db.Date
+  reason String?
+
+  @@id([orgId, date])
+  @@map("closed_dates")
+  @@schema("providers")
+}
+
+enum PaymentMethodKind {
+  bank
+  qris
+
+  @@schema("providers")
+}
+
+/// Where customers pay: bank accounts (one main) and at most one QRIS image (media id).
+/// Partial unique indexes and a check on the fields per kind are added by hand in the migration.
+model ProviderPaymentMethod {
+  id            String            @id @db.Uuid
+  orgId         String            @map("org_id") @db.Uuid
+  org           ProviderOrg       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind          PaymentMethodKind
+  bank          String?
+  accountNumber String?           @map("account_number")
+  accountHolder String?           @map("account_holder")
+  qrisMediaId   String?           @map("qris_media_id") @db.Uuid
+  isMain        Boolean           @default(false) @map("is_main")
+  createdAt     DateTime          @map("created_at") @db.Timestamptz(3)
+
+  @@index([orgId])
+  @@map("payment_methods")
+  @@schema("providers")
+}
+
+/// The Owner's KTP photo (media id): seen only by Sernus, deleted 30 days after approval.
+model OwnerId {
+  orgId      String      @id @map("org_id") @db.Uuid
+  org        ProviderOrg @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ktpMediaId String      @map("ktp_media_id") @db.Uuid
+  uploadedAt DateTime    @map("uploaded_at") @db.Timestamptz(3)
+
+  @@map("owner_ids")
   @@schema("providers")
 }
 

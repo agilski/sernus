@@ -27,6 +27,8 @@ export const LAUNCH_CATEGORY_RULES = {
   stove: AC,
   massage: { ...AC, workWord: 'session', doerTitle: 'therapist', evidencePhotosRequired: false, briefFields: [] },
   event_organizer: { ...AC, workWord: 'event', doerTitle: 'person_in_charge', briefFields: [{ key: 'guest_count', type: 'number', label: { en: 'Guest count' }, required: true, min: 1 }], durationPreset: 'full_day' },
+  /** Providers whose category isn't listed yet (they type a suggestion): AC's rules, no brief questions. */
+  other: { ...AC, briefFields: [] },
 } as const satisfies Record<string, CategoryRules>;
 
 const copy = (rules: CategoryRules): CategoryRules => ({

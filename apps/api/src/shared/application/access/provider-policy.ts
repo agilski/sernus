@@ -38,6 +38,8 @@ export interface SubjectFacts {
   BusinessDetails: { orgId: string };
   /** The setup checklist and Submit for review. */
   GoLive: { orgId: string };
+  /** The Owner's KTP (setup step 5): only the owner, and only Sernus ever sees the photo. */
+  OwnerId: { orgId: string };
 }
 
 export interface SubjectActions {
@@ -53,6 +55,7 @@ export interface SubjectActions {
   PaymentMethods: 'read' | 'update';
   BusinessDetails: 'read' | 'update';
   GoLive: 'read' | 'submit';
+  OwnerId: 'read' | 'update';
 }
 
 type Name = keyof SubjectFacts;
@@ -108,6 +111,7 @@ export const policyFor = ({ userId, orgId, role }: MemberContext): ProviderPolic
     can('update', 'PaymentMethods', org);
     // The owner presses Submit for review (product.md → Provider onboarding).
     can('submit', 'GoLive', org);
+    can(['read', 'update'], 'OwnerId', org);
   }
 
   return build();

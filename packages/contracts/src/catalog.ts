@@ -5,6 +5,12 @@ import type { Locale } from './identity.js';
 /** Launch categories, seeded by the catalog migration. Sernus admins add more later. */
 export const LAUNCH_CATEGORIES = ['ac', 'stove', 'massage', 'event_organizer'] as const;
 
+/**
+ * Where a provider goes when its category isn't listed yet: it types a suggestion that Sernus
+ * checks, and keeps the AC rules until Sernus moves it to the new category.
+ */
+export const OTHER_CATEGORY = 'other';
+
 /** A stable code for a category or an area: lowercase words joined by `_` (`event_organizer`). */
 export const Slug = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 export type Slug = z.infer<typeof Slug>;

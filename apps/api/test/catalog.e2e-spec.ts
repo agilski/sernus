@@ -26,7 +26,7 @@ describe('Categories and areas (e2e, roadmap 3.1)', () => {
     await app.close();
   });
 
-  it('lists the launch categories with their rules, without logging in', async () => {
+  it('lists the launch categories and Other last, with their rules, without logging in', async () => {
     const res = await http().get('/categories').expect(200);
     expect(res.headers['cache-control']).toBe('public, max-age=300');
     const categories = z.array(Category).parse(res.body);
@@ -36,6 +36,7 @@ describe('Categories and areas (e2e, roadmap 3.1)', () => {
       ['stove', 'Stove', 'job', 'technician', true, 'units:number:Number of units:true:1', 'hours'],
       ['massage', 'Massage', 'session', 'therapist', false, '', 'hours'],
       ['event_organizer', 'Event Organizer', 'event', 'person_in_charge', true, 'guest_count:number:Guest count:true:1', 'full_day'],
+      ['other', 'Other', 'job', 'technician', true, '', 'hours'],
     ]);
     expect(categories.every((c) => c.serviceTypes.join() === 'standard,quote')).toBe(true);
   });

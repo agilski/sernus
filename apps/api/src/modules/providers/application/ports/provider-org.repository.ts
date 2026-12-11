@@ -7,6 +7,13 @@ export interface ProviderOrgRepository {
    */
   start(org: ProviderOrg, owner: MemberProps): Promise<boolean>;
   get(orgId: string): Promise<ProviderOrg | null>;
+  /**
+   * Saves the business and its setup data if nobody saved it since it was loaded (its `version`),
+   * bumping the version. Returns false, saving nothing, when someone did.
+   */
+  save(org: ProviderOrg): Promise<boolean>;
+  /** Active members of the business (step 9 counts as done with more than the Owner). */
+  countMembers(orgId: string): Promise<number>;
 }
 
 export const PROVIDER_ORG_REPOSITORY = Symbol('ProviderOrgRepository');

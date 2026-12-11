@@ -1,16 +1,16 @@
 import { z } from 'zod';
-import { Id } from './common.js';
+import { Id, UtcTimestamp } from './common.js';
 import { ProviderMemberRole, ProviderOrgStatus } from './roles.js';
 
-/** product.md → Provider onboarding: the setup checklist, in order. Steps 1 to 5 are required to submit. */
+/** product.md → Provider onboarding: the setup checklist, in order (as in Figma P07). Steps 1 to 5 are required to submit. */
 export const SetupStepKey = z.enum([
   'business_basics',
   'location',
   'services',
   'payment',
   'owner_id',
-  'working_hours',
   'photos',
+  'working_hours',
   'online_links',
   'team',
 ]);
@@ -43,9 +43,260 @@ export const ProviderBusiness = z.object({
 });
 export type ProviderBusiness = z.infer<typeof ProviderBusiness>;
 
+// ─── Setup steps (roadmap 3.3) ────────────────────────────────────────────────
+
+const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => (value ? value : null));
+const uniqueIds = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+/** Step 1. Picking the `other` category needs a suggestion (Sernus checks it); otherwise it is dropped. */
+export const BusinessBasicsRequest = z.object({
+  name: trimmed(2, 80),
+  details: optionalText(500),
+  yearsExperience: z.number().int().min(0).max(99).nullish().transform((value) => value ?? null),
+  categoryId: Id,
+  suggestedCategory: optionalText(60),
+});
+export type BusinessBasicsRequest = z.infer<typeof BusinessBasicsRequest>;
+
+/** Roughly Indonesia, to catch a swapped latitude and longitude or a point picked by mistake. */
+const INDONESIA = { minLat: -11.5, maxLat: 6.5, minLng: 94.5, maxLng: 141.5 };
+
+/** Step 2: the base picked on the map, and the live catalog areas (cities) served. */
+export const LocationRequest = z.object({
+  address: trimmed(5, 300),
+  lat: z.number().min(INDONESIA.minLat).max(INDONESIA.maxLat),
+  lng: z.number().min(INDONESIA.minLng).max(INDONESIA.maxLng),
+  areaIds: z.array(Id).min(1).max(20).refine(uniqueIds, 'Each area once'),
+});
+export type LocationRequest = z.infer<typeof LocationRequest>;
+
+/** Banks customers transfer to (codes; the apps show the names in BANK_NAMES). */
+export const BANKS = [
+  'bca',
+  'mandiri',
+  'bri',
+  'bni',
+  'bsi',
+  'btn',
+  'cimb_niaga',
+  'permata',
+  'danamon',
+  'ocbc',
+  'panin',
+  'maybank',
+  'mega',
+  'sinarmas',
+  'btpn_jenius',
+  'jago',
+  'seabank',
+  'blu',
+] as const;
+export const Bank = z.enum(BANKS);
+export type Bank = z.infer<typeof Bank>;
+
+/** Bank names are proper nouns: the same in every language. */
+export const BANK_NAMES: Record<Bank, string> = {
+  bca: 'BCA',
+  mandiri: 'Mandiri',
+  bri: 'BRI',
+  bni: 'BNI',
+  bsi: 'BSI',
+  btn: 'BTN',
+  cimb_niaga: 'CIMB Niaga',
+  permata: 'Permata',
+  danamon: 'Danamon',
+  ocbc: 'OCBC',
+  panin: 'Panin',
+  maybank: 'Maybank',
+  mega: 'Bank Mega',
+  sinarmas: 'Bank Sinarmas',
+  btpn_jenius: 'Jenius (BTPN)',
+  jago: 'Bank Jago',
+  seabank: 'SeaBank',
+  blu: 'blu by BCA Digital',
+};
+
+/** At most this many bank accounts per provider (one main, the rest backups). */
+export const MAX_BANK_ACCOUNTS = 5;
+
+/** Step 4. The first bank account becomes the main account customers pay into. */
+export const AddBankAccountRequest = z.object({
+  bank: Bank,
+  accountNumber: z.string().regex(/^\d{10,16}$/),
+  /** Customers see it to check who they pay; Sernus checks it matches the Owner. */
+  accountHolder: trimmed(2, 100),
+});
+export type AddBankAccountRequest = z.infer<typeof AddBankAccountRequest>;
+
+/** Step 4: the QRIS image (an uploaded `qris_code`); one per provider, a new one replaces it. */
+export const SetQrisRequest = z.object({ mediaId: Id });
+export type SetQrisRequest = z.infer<typeof SetQrisRequest>;
+
+export const ProviderPaymentMethod = z.discriminatedUnion('kind', [
+  z.object({ id: Id, kind: z.literal('bank'), bank: Bank, accountNumber: z.string(), accountHolder: z.string(), isMain: z.boolean() }),
+  z.object({ id: Id, kind: z.literal('qris'), mediaId: Id }),
+]);
+export type ProviderPaymentMethod = z.infer<typeof ProviderPaymentMethod>;
+
+/** Step 5: the Owner's KTP photo (an uploaded `ktp`). Only Sernus sees it; deleted 30 days after approval. */
+export const SetOwnerIdRequest = z.object({ mediaId: Id });
+export type SetOwnerIdRequest = z.infer<typeof SetOwnerIdRequest>;
+
+export const OwnerIdView = z.object({ uploaded: z.boolean(), uploadedAt: UtcTimestamp.nullable() });
+export type OwnerIdView = z.infer<typeof OwnerIdView>;
+
+export const MAX_GALLERY_PHOTOS = 24;
+
+/** Step 6: every photo at once (uploaded `provider_photo`s); photos left out are deleted. */
+export const PhotosRequest = z
+  .object({
+    coverMediaId: Id.nullable(),
+    profileMediaId: Id.nullable(),
+    /** In display order: the first 3 show on the profile. */
+    galleryMediaIds: z.array(Id).max(MAX_GALLERY_PHOTOS),
+  })
+  .refine(
+    (p) => uniqueIds([p.coverMediaId, p.profileMediaId, ...p.galleryMediaIds].filter((v): v is string => v !== null)),
+    'Each photo once',
+  );
+export type PhotosRequest = z.infer<typeof PhotosRequest>;
+
+/** Wall-clock time in the provider's time zone, on the hour or half hour. */
+export const TimeOfDay = z.string().regex(/^([01]\d|2[0-3]):(00|30)$/);
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/** 1 = Monday … 7 = Sunday (ISO). */
+export const Weekday = z.number().int().min(1).max(7);
+
+export const OpenDay = z
+  .object({ weekday: Weekday, opens: TimeOfDay, closes: TimeOfDay })
+  .refine((d) => minutes(d.opens) < minutes(d.closes), 'Opens before it closes');
+export type OpenDay = z.infer<typeof OpenDay>;
+
+/** Step 7: the open days; days left out are off. New businesses start Mon–Sat 08:00–17:00. */
+export const WorkingHoursRequest = z.object({
+  days: z
+    .array(OpenDay)
+    .min(1)
+    .max(7)
+    .refine((days) => new Set(days.map((d) => d.weekday)).size === days.length, 'Each weekday once'),
+});
+export type WorkingHoursRequest = z.infer<typeof WorkingHoursRequest>;
+
+/** A calendar date in the provider's time zone. */
+export const LocalDate = z.iso.date();
+
+/** A business-wide closed date (a public holiday); customers see "Closed" and the reason. */
+export const AddClosedDateRequest = z.object({ date: LocalDate, reason: optionalText(100) });
+export type AddClosedDateRequest = z.infer<typeof AddClosedDateRequest>;
+
+export const ClosedDate = z.object({ date: LocalDate, reason: z.string().nullable() });
+export type ClosedDate = z.infer<typeof ClosedDate>;
+
+/**
+ * Host and path of an https URL, without the URL class: React Native's URL can't read them, and
+ * these schemas run in the apps too.
+ */
+const partsOf = (url: string) => {
+  const match = /^https:\/\/([^/?#:@]+)(?=[:/?#]|$)(?::\d+)?([^?#]*)/i.exec(url);
+  return match ? { host: match[1]!.toLowerCase(), path: match[2] || '/' } : null;
+};
+
+const httpsUrl = z.url({ protocol: /^https$/ }).max(300);
+const link = <T extends z.ZodType<string>>(value: T) =>
+  z
+    .object({ value, on: z.boolean() })
+    .nullish()
+    .transform((v) => v ?? null);
+
+const facebookUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((raw) => (/^https?:\/\//i.test(raw) ? raw.replace(/^http:/i, 'https:') : `https://${raw}`))
+  .transform((url) => url.replace(/^https:\/\/(m\.|web\.)?facebook\.com/i, 'https://www.facebook.com'))
+  .refine((url) => ['www.facebook.com', 'fb.com'].includes(partsOf(url)?.host ?? ''), 'A facebook.com link');
+
+const GOOGLE_MAPS_HOSTS = ['maps.app.goo.gl', 'goo.gl', 'www.google.com', 'google.com', 'maps.google.com'];
+const googleMapsUrl = httpsUrl.refine((url) => {
+  const parts = partsOf(url);
+  if (!parts || !GOOGLE_MAPS_HOSTS.includes(parts.host)) return false;
+  return parts.host === 'maps.app.goo.gl' || parts.host === 'maps.google.com' || parts.path.startsWith('/maps');
+}, 'A Google Maps link');
+
+/** Step 8: each link with whether it shows on the profile. */
+export const OnlineLinksRequest = z.object({
+  website: link(httpsUrl),
+  instagram: link(
+    z
+      .string()
+      .trim()
+      .regex(/^@?[A-Za-z0-9._]{1,30}$/)
+      .transform((handle) => handle.replace(/^@/, '')),
+  ),
+  facebook: link(facebookUrl),
+  googleMaps: link(googleMapsUrl),
+});
+export type OnlineLinksRequest = z.infer<typeof OnlineLinksRequest>;
+
+const LinkView = z.object({ value: z.string(), on: z.boolean() }).nullable();
+
+/** Everything the setup steps (and later Settings) edit, for the provider team. */
+export const ProviderProfile = z.object({
+  id: Id,
+  status: ProviderOrgStatus,
+  name: z.string().nullable(),
+  details: z.string().nullable(),
+  yearsExperience: z.number().int().nullable(),
+  categoryId: Id.nullable(),
+  suggestedCategory: z.string().nullable(),
+  /** Locked once Sernus approves the business. */
+  categoryLocked: z.boolean(),
+  location: z.object({ address: z.string(), lat: z.number(), lng: z.number() }).nullable(),
+  areaIds: z.array(Id),
+  photos: z.object({ coverMediaId: Id.nullable(), profileMediaId: Id.nullable(), galleryMediaIds: z.array(Id) }),
+  workingHours: z.array(OpenDay),
+  /** The pre-set hours were saved (looked at) at least once. */
+  workingHoursSaved: z.boolean(),
+  /** Today and later. */
+  closedDates: z.array(ClosedDate),
+  links: z.object({ website: LinkView, instagram: LinkView, facebook: LinkView, googleMaps: LinkView }),
+  /** IANA zone the hours and dates are in. */
+  timeZone: z.string(),
+});
+export type ProviderProfile = z.infer<typeof ProviderProfile>;
+
 /** `error.code` values from the business routes. */
 export const ProviderErrorCode = z.enum([
   /** The staff account is already in a team (one team at a time): it can't start a business. */
   'ALREADY_IN_TEAM',
+  /** In review (or rejected): nothing can change until Sernus decides (or support reopens it). */
+  'BUSINESS_LOCKED',
+  /** The category can't change once Sernus approved the business. */
+  'CATEGORY_LOCKED',
+  /** No such category. */
+  'CATEGORY_UNKNOWN',
+  /** `other` was picked without saying which category. */
+  'CATEGORY_SUGGESTION_REQUIRED',
+  /** An area that doesn't exist, is hidden or isn't live yet. */
+  'AREA_NOT_AVAILABLE',
+  /** This bank account is already added. */
+  'BANK_ACCOUNT_EXISTS',
+  'TOO_MANY_BANK_ACCOUNTS',
+  /** Make another bank account the main one first. */
+  'MAIN_ACCOUNT_REMOVAL',
+  /** A live business keeps at least one payment method. */
+  'LAST_PAYMENT_METHOD',
+  /** The KTP is only taken before approval. */
+  'OWNER_ID_LOCKED',
+  'CLOSED_DATE_IN_PAST',
+  'CLOSED_DATE_TOO_FAR',
 ]);
 export type ProviderErrorCode = z.infer<typeof ProviderErrorCode>;

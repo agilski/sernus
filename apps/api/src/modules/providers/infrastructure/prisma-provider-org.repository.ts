@@ -1,9 +1,76 @@
 import { Injectable } from '@nestjs/common';
+import { Bank, ProviderProfile } from '@sernus/contracts';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { ProviderOrgRepository } from '../application/ports/provider-org.repository.js';
-import { ProviderOrg, type MemberProps } from '../domain/provider-org.js';
+import { ProviderOrg, type Links, type MemberProps, type PaymentMethod } from '../domain/provider-org.js';
+
+type Tx = Prisma.TransactionClient;
+
+const WITH_SETUP = {
+  areas: { orderBy: { areaId: 'asc' } },
+  photos: { orderBy: { position: 'asc' } },
+  workingHours: { orderBy: { weekday: 'asc' } },
+  paymentMethods: { orderBy: { id: 'asc' } },
+  ownerId: true,
+} as const satisfies Prisma.ProviderOrgInclude;
+
+type Row = Prisma.ProviderOrgGetPayload<{ include: typeof WITH_SETUP }>;
+
+const NO_LINKS: Links = { website: null, instagram: null, facebook: null, googleMaps: null };
+const toTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+const toMinute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+const toDomain = (row: Row): ProviderOrg => {
+  const photo = (kind: 'cover' | 'profile') => row.photos.find((p) => p.kind === kind)?.mediaId ?? null;
+  return ProviderOrg.restore({
+    id: row.id,
+    name: row.name,
+    details: row.details,
+    yearsExperience: row.yearsExperience,
+    status: row.status,
+    categoryId: row.categoryId,
+    suggestedCategory: row.suggestedCategory,
+    location: row.address !== null && row.lat !== null && row.lng !== null ? { address: row.address, lat: row.lat, lng: row.lng } : null,
+    areaIds: row.areas.map((a) => a.areaId),
+    photos: {
+      coverMediaId: photo('cover'),
+      profileMediaId: photo('profile'),
+      galleryMediaIds: row.photos.filter((p) => p.kind === 'gallery').map((p) => p.mediaId),
+    },
+    workingHours: row.workingHours.map((h) => ({ weekday: h.weekday, opens: toTime(h.opensMinute), closes: toTime(h.closesMinute) })),
+    workingHoursSavedAt: row.workingHoursSavedAt,
+    links: ProviderProfile.shape.links.parse({ ...NO_LINKS, ...(row.links as object) }),
+    paymentMethods: row.paymentMethods.map((m): PaymentMethod =>
+      m.kind === 'bank'
+        ? { id: m.id, kind: 'bank', bank: Bank.parse(m.bank), accountNumber: m.accountNumber!, accountHolder: m.accountHolder!, isMain: m.isMain }
+        : { id: m.id, kind: 'qris', mediaId: m.qrisMediaId! },
+    ),
+    ownerId: row.ownerId ? { mediaId: row.ownerId.ktpMediaId, uploadedAt: row.ownerId.uploadedAt } : null,
+    timeZone: row.timeZone,
+    createdAt: row.createdAt,
+    approvedAt: row.approvedAt,
+    version: row.version,
+  });
+};
+
+/** The business's own columns (not its id, creation time or version). */
+const columns = (org: ProviderOrg) => ({
+  name: org.name,
+  details: org.details,
+  yearsExperience: org.yearsExperience,
+  status: org.status,
+  categoryId: org.categoryId,
+  suggestedCategory: org.suggestedCategory,
+  address: org.location?.address ?? null,
+  lat: org.location?.lat ?? null,
+  lng: org.location?.lng ?? null,
+  links: org.links as unknown as Prisma.InputJsonValue,
+  workingHoursSavedAt: org.workingHoursSavedAt,
+  timeZone: org.timeZone,
+  approvedAt: org.approvedAt,
+});
 
 @Injectable()
 export class PrismaProviderOrgRepository implements ProviderOrgRepository {
@@ -12,12 +79,11 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
   async start(org: ProviderOrg, owner: MemberProps): Promise<boolean> {
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.providerOrg.create({
-          data: { id: org.id, name: org.name, status: org.status, categoryId: org.categoryId, createdAt: org.createdAt, version: org.version },
-        });
+        await tx.providerOrg.create({ data: { id: org.id, createdAt: org.createdAt, version: org.version, ...columns(org) } });
         await tx.providerMember.create({
           data: { id: owner.id, orgId: owner.orgId, userId: owner.userId, role: owner.role, joinedAt: owner.joinedAt, removedAt: owner.removedAt },
         });
+        await this.writeSetup(tx, org);
       });
       return true;
     } catch (error) {
@@ -28,10 +94,69 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
   }
 
   async get(orgId: string): Promise<ProviderOrg | null> {
-    const row = await this.prisma.providerOrg.findUnique({ where: { id: orgId } });
-    return row
-      ? ProviderOrg.restore({ id: row.id, name: row.name, status: row.status, categoryId: row.categoryId, createdAt: row.createdAt, version: row.version })
-      : null;
+    const row = await this.prisma.providerOrg.findUnique({ where: { id: orgId }, include: WITH_SETUP });
+    return row ? toDomain(row) : null;
+  }
+
+  async save(org: ProviderOrg): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.providerOrg.updateMany({
+        where: { id: org.id, version: org.version },
+        data: { ...columns(org), version: { increment: 1 } },
+      });
+      if (count === 0) return false;
+      await this.writeSetup(tx, org);
+      return true;
+    });
+  }
+
+  async countMembers(orgId: string): Promise<number> {
+    return this.prisma.providerMember.count({ where: { orgId, removedAt: null } });
+  }
+
+  /**
+   * Rewrites the setup tables to match the business. Runs inside the version-guarded transaction,
+   * so nobody else writes them meanwhile.
+   */
+  private async writeSetup(tx: Tx, org: ProviderOrg): Promise<void> {
+    const orgId = org.id;
+    const { photos, paymentMethods, ownerId } = org;
+
+    await tx.providerArea.deleteMany({ where: { orgId } });
+    await tx.providerArea.createMany({ data: org.areaIds.map((areaId) => ({ orgId, areaId })) });
+
+    await tx.providerPhoto.deleteMany({ where: { orgId } });
+    await tx.providerPhoto.createMany({
+      data: [
+        ...(photos.coverMediaId ? [{ orgId, mediaId: photos.coverMediaId, kind: 'cover' as const, position: 0 }] : []),
+        ...(photos.profileMediaId ? [{ orgId, mediaId: photos.profileMediaId, kind: 'profile' as const, position: 0 }] : []),
+        ...photos.galleryMediaIds.map((mediaId, position) => ({ orgId, mediaId, kind: 'gallery' as const, position })),
+      ],
+    });
+
+    await tx.workingHours.deleteMany({ where: { orgId } });
+    await tx.workingHours.createMany({
+      data: org.workingHours.map((d) => ({ orgId, weekday: d.weekday, opensMinute: toMinute(d.opens), closesMinute: toMinute(d.closes) })),
+    });
+
+    // Payment methods keep their ids and creation times; the main flag is cleared first so the
+    // one-main index never sees two.
+    await tx.providerPaymentMethod.deleteMany({ where: { orgId, id: { notIn: paymentMethods.map((m) => m.id) } } });
+    await tx.providerPaymentMethod.updateMany({ where: { orgId }, data: { isMain: false } });
+    for (const m of paymentMethods) {
+      const fields =
+        m.kind === 'bank'
+          ? { kind: 'bank' as const, bank: m.bank, accountNumber: m.accountNumber, accountHolder: m.accountHolder, qrisMediaId: null, isMain: m.isMain }
+          : { kind: 'qris' as const, bank: null, accountNumber: null, accountHolder: null, qrisMediaId: m.mediaId, isMain: false };
+      await tx.providerPaymentMethod.upsert({ where: { id: m.id }, create: { id: m.id, orgId, createdAt: new Date(), ...fields }, update: fields });
+    }
+
+    if (ownerId) {
+      const data = { ktpMediaId: ownerId.mediaId, uploadedAt: ownerId.uploadedAt };
+      await tx.ownerId.upsert({ where: { orgId }, create: { orgId, ...data }, update: data });
+    } else {
+      await tx.ownerId.deleteMany({ where: { orgId } });
+    }
   }
 }
 

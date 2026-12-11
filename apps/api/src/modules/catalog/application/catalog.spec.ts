@@ -1,5 +1,6 @@
 import { Area } from '../domain/area.js';
 import { Category, LAUNCH_CATEGORY_RULES } from '../domain/category.js';
+import { CatalogLookup } from './catalog-lookup.js';
 import { ListAreasUseCase, ListCategoriesUseCase } from './list-catalog.use-case.js';
 import type { AreaRepository, CategoryRepository } from './ports/catalog.repository.js';
 
@@ -33,5 +34,33 @@ describe('List areas (public)', () => {
       { id: ids[0], slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live' },
       { id: ids[2], slug: 'depok', name: { en: 'Depok' }, status: 'coming_soon' },
     ]);
+  });
+});
+
+describe('Catalog lookup (for other modules)', () => {
+  const categories: CategoryRepository = {
+    list: async () => [Category.restore({ id: ids[0]!, slug: 'other', name: { en: 'Other' }, sortOrder: 1000, rules: LAUNCH_CATEGORY_RULES.other })],
+  };
+  const areas: AreaRepository = {
+    list: async () => [
+      Area.restore({ id: ids[0]!, slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live', hidden: false, sortOrder: 1 }),
+      Area.restore({ id: ids[1]!, slug: 'jakarta', name: { en: 'Jakarta' }, status: 'coming_soon', hidden: false, sortOrder: 2 }),
+      Area.restore({ id: ids[2]!, slug: 'depok', name: { en: 'Depok' }, status: 'live', hidden: true, sortOrder: 3 }),
+    ],
+  };
+  const lookup = new CatalogLookup(categories, areas);
+
+  it('finds a category by id, with its slug', async () => {
+    expect(await lookup.category(ids[0]!)).toEqual({ id: ids[0], slug: 'other' });
+    expect(await lookup.category(ids[1]!)).toBeNull();
+  });
+
+  it('tells which areas are open to providers: live and not hidden', async () => {
+    expect(await lookup.unavailableAreas([ids[0]!, ids[1]!, ids[2]!, '0193a1b2-0000-7000-8000-00000000000f'])).toEqual([
+      ids[1],
+      ids[2],
+      '0193a1b2-0000-7000-8000-00000000000f',
+    ]);
+    expect(await lookup.unavailableAreas([ids[0]!])).toEqual([]);
   });
 });
