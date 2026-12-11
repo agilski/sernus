@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  InvitableRole,
   MAX_PENDING_INVITES,
   type ActivityFilter,
   type ChangeRoleRequest,
@@ -13,7 +14,7 @@ import {
   type ProviderMemberRole,
   type TeamMember,
 } from '@sernus/contracts';
-import { assertCan, subjectOf } from '../../../shared/application/access/provider-policy.js';
+import { assertCan, policyFor, subjectOf } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { ConflictError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
@@ -26,7 +27,7 @@ import { INVITE_CODES, type InviteCodes } from './ports/invite-codes.port.js';
 import { INVITE_GUESS_BUDGET, type InviteGuessBudget } from './ports/invite-guess-budget.port.js';
 import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } from './ports/invite.repository.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
-import { TEAM_REPOSITORY, type TeamRepository } from './ports/team.repository.js';
+import { TEAM_REPOSITORY, type InviteRevocation, type TeamRepository } from './ports/team.repository.js';
 
 /** Expired invites stay on the Team page this long, to resend. */
 const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -34,18 +35,19 @@ const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_TRIES = 5;
 
 /**
- * Finds the invite for a typed code, spending the shared guess budget on codes that match nothing.
+ * Finds the invite for a typed code. Every try takes from the shared guess budget first; a right
+ * code gives it back, so only wrong codes use it up.
  * Paused for everyone once the budget is spent (see InviteGuessBudget).
  */
 async function inviteByCode(invites: InviteRepository, codes: InviteCodes, guesses: InviteGuessBudget, code: string): Promise<Invite> {
-  if (!(await guesses.allows())) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
+  if (!(await guesses.take())) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
   const invite = await invites.findByCodeHash(codes.hash(code.toUpperCase()));
-  if (!invite) {
-    await guesses.recordMiss();
-    throw new NotFoundError('No such invite');
-  }
+  if (!invite) throw new NotFoundError('No such invite');
+  await guesses.giveBack();
   return invite;
 }
+
+const INVITABLE_ROLES = InvitableRole.options;
 
 const tooMany = () => new RuleViolationError('TOO_MANY_INVITES', `At most ${MAX_PENDING_INVITES} pending invites`);
 const invitable = (member: Member, role: ProviderMemberRole) => assertCan(member.policy, 'invite', subjectOf('TeamMember', { orgId: member.orgId, role }));
@@ -240,8 +242,23 @@ const loadMember = async (team: TeamRepository, member: Member, memberId: string
   return target;
 };
 
-const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, loadedRole: ProviderMemberRole) => {
-  if (!(await team.save(target, loadedRole))) throw new ConflictError('This member was just changed; reload the team');
+/** Roles whose pending invite codes someone with `role` sees on the Team page (who may invite them). */
+const codesSeenBy = (orgId: string, role: ProviderMemberRole | null): InvitableRole[] => {
+  if (!role) return [];
+  const policy = policyFor({ userId: '', orgId, role });
+  return INVITABLE_ROLES.filter((r) => policy.can('invite', subjectOf('TeamMember', { orgId, role: r })));
+};
+
+/**
+ * Saves a removal or role change. Codes the member could see but no longer may (a removed or
+ * demoted Admin saw every pending Operator code) are revoked with it, so nobody walks back in
+ * with a code they saw; the Owner sends new invites.
+ */
+const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, loadedRole: ProviderMemberRole, now: Date) => {
+  const { orgId, removedAt, role } = target.snapshot();
+  const after = codesSeenBy(orgId, removedAt ? null : role);
+  const revoke: InviteRevocation = { roles: codesSeenBy(orgId, loadedRole).filter((r) => !after.includes(r)), at: now };
+  if (!(await team.save(target, loadedRole, revoke))) throw new ConflictError('This member was just changed; reload the team');
 };
 
 /** TM-07: the Owner changes an Admin or Operator's role. */
@@ -256,7 +273,8 @@ export class ChangeRoleUseCase {
     const target = await loadMember(this.team, member, memberId);
     const loadedRole = target.role;
     assertCan(member.policy, 'change_role', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
-    if (target.changeRole(input.role, { by: member.userId, now: this.clock.now() })) await saveOrConflict(this.team, target, loadedRole);
+    const now = this.clock.now();
+    if (target.changeRole(input.role, { by: member.userId, now })) await saveOrConflict(this.team, target, loadedRole, now);
   }
 }
 
@@ -272,8 +290,9 @@ export class RemoveMemberUseCase {
     const target = await loadMember(this.team, member, memberId);
     const loadedRole = target.role;
     assertCan(member.policy, 'remove', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
-    target.remove({ by: member.userId, now: this.clock.now() });
-    await saveOrConflict(this.team, target, loadedRole);
+    const now = this.clock.now();
+    target.remove({ by: member.userId, now });
+    await saveOrConflict(this.team, target, loadedRole, now);
   }
 }
 

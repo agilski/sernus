@@ -231,6 +231,30 @@ describe('The team (TM-06, TM-07, TM-13, TM-14)', () => {
     expect(await s.activity.execute(s.owner, s.ids.operator.id, 'jobs')).toEqual([]);
   });
 
+  it('removing an Admin revokes the pending invites whose codes they could see', async () => {
+    const s = setup();
+    const byOwner = await s.create.execute(s.owner, { role: 'operator' });
+    const byAdmin = await s.create.execute(s.admin, { role: 'operator' });
+    const adminInvite = await s.create.execute(s.owner, { role: 'admin' });
+    await s.remove.execute(s.owner, s.ids.admin.id);
+    const revoked = (id: string) => s.invites.invites.get(id)!.snapshot().revokedAt;
+    expect(revoked(byOwner.id)).toEqual(T0);
+    expect(revoked(byAdmin.id)).toEqual(T0);
+    expect(revoked(adminInvite.id)).toBeNull();
+    // The removed Admin can't come back with a code they saw.
+    await expect(s.join.execute(staff(902), { code: byOwner.code! })).rejects.toMatchObject({ code: 'INVITE_REVOKED' });
+  });
+
+  it('demoting an Admin revokes those invites too; removing an Operator or promoting revokes none', async () => {
+    const s = setup();
+    const pending = await s.create.execute(s.owner, { role: 'operator' });
+    await s.changeRole.execute(s.owner, s.ids.operator.id, { role: 'admin' });
+    await s.remove.execute(s.owner, s.add(906, 'operator').id);
+    expect(s.invites.invites.get(pending.id)!.snapshot().revokedAt).toBeNull();
+    await s.changeRole.execute(s.owner, s.ids.admin.id, { role: 'operator' });
+    expect(s.invites.invites.get(pending.id)!.snapshot().revokedAt).toEqual(T0);
+  });
+
   it('an Admin removes Operators only; access ends at once; the Owner can’t be removed', async () => {
     const s = setup();
     await expect(s.remove.execute(s.admin, s.ids.owner.id)).rejects.toBeInstanceOf(ForbiddenError);

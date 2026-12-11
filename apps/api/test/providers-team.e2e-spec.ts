@@ -116,6 +116,20 @@ describe('Team and invites (e2e, roadmap 3.6)', () => {
     await http().post('/invites/join').send({ code: pending.code }).expect(401);
   });
 
+  it('a removed Admin can’t rejoin with an Operator code they saw; the Owner’s Admin invites stay', async () => {
+    const { owner } = await business();
+    const admin = await joined(owner.auth, 'admin');
+    const seenByAdmin = await invite(owner.auth, 'operator');
+    const adminInvite = await invite(owner.auth, 'admin');
+    const adminsView = ProviderInvite.array().parse((await http().get('/provider/team/invites').set('authorization', admin.auth).expect(200)).body);
+    expect(adminsView.find((i) => i.id === seenByAdmin.id)?.code).toBe(seenByAdmin.code);
+    const adminMember = (await team(owner.auth)).find((m) => m.userId === admin.userId)!;
+    await http().delete(`/provider/team/members/${adminMember.id}`).set('authorization', owner.auth).expect(204);
+    expect(errorCode((await join(admin.auth, seenByAdmin.code!).expect(422)).body)).toBe('INVITE_REVOKED');
+    const left = ProviderInvite.array().parse((await http().get('/provider/team/invites').set('authorization', owner.auth).expect(200)).body);
+    expect(left.map((i) => i.id)).toEqual([adminInvite.id]);
+  });
+
   it('too many wrong codes from anyone pause preview and join, even for a right code', async () => {
     const { owner } = await business();
     const pending = await invite(owner.auth, 'operator');

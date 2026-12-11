@@ -27,17 +27,19 @@ export class RedisInviteGuessBudget implements InviteGuessBudget {
     private readonly options: GuessBudgetOptions = INVITE_GUESS_DEFAULTS,
   ) {}
 
-  async allows(): Promise<boolean> {
-    const count = Number((await this.redis.get(this.#key())) ?? 0);
-    return count < this.options.limit;
-  }
-
-  async recordMiss(): Promise<void> {
+  /** INCR hands each caller its own count, so exactly `limit` tries get through per window. */
+  async take(): Promise<boolean> {
     const key = this.#key();
     const [[, count] = []] = (await this.redis.multi().incr(key).expire(key, this.options.windowSeconds * 2).exec()) ?? [];
-    if (count === this.options.limit) {
+    if (count === this.options.limit + 1) {
       this.#logger.warn({ event: 'providers.invite_lookups_paused', limit: this.options.limit }, 'Too many wrong invite codes; preview and join pause until the hour ends');
     }
+    return typeof count === 'number' && count <= this.options.limit;
+  }
+
+  /** Only after a right code. Floored at 0, so a try taken just before the window changed can't add budget to the new one. */
+  async giveBack(): Promise<void> {
+    await this.redis.eval("if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then return redis.call('DECR', KEYS[1]) end return 0", 1, this.#key());
   }
 
   #key(): string {

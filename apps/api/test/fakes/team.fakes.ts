@@ -4,7 +4,7 @@ import type { AccountNames } from '../../src/modules/providers/application/ports
 import type { InviteGuessBudget } from '../../src/modules/providers/application/ports/invite-guess-budget.port.js';
 import type { InviteCodes } from '../../src/modules/providers/application/ports/invite-codes.port.js';
 import type { CreateInviteResult, InviteRepository } from '../../src/modules/providers/application/ports/invite.repository.js';
-import type { TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
+import type { InviteRevocation, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
 import { Invite } from '../../src/modules/providers/domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../../src/modules/providers/domain/member.js';
 import type { InMemoryProviderOrgs } from './providers.fakes.js';
@@ -31,16 +31,18 @@ export class FakeInviteCodes implements InviteCodes {
   }
 }
 
-/** Counts wrong codes; spent once `limit` misses are recorded. */
+/** `misses` = tries taken and not given back (wrong codes); spent once it reaches `limit`. */
 export class FakeInviteGuessBudget implements InviteGuessBudget {
   misses = 0;
   constructor(readonly limit = Number.POSITIVE_INFINITY) {}
 
-  async allows() {
-    return this.misses < this.limit;
-  }
-  async recordMiss() {
+  async take() {
+    if (this.misses >= this.limit) return false;
     this.misses++;
+    return true;
+  }
+  async giveBack() {
+    this.misses = Math.max(0, this.misses - 1);
   }
 }
 
@@ -73,11 +75,20 @@ export class InMemoryTeam implements TeamRepository {
     return this.orgs.members.some((x) => x.id === memberId && x.orgId === orgId);
   }
 
-  async save(member: Member, loadedRole: TeamMemberProps['role']) {
+  /** Set by InMemoryInvites, so a removal can revoke invites. */
+  invites = new Map<string, Invite>();
+
+  async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
     const stored = this.orgs.members.find((x) => x.id === member.id);
     if (!stored || stored.removedAt !== null || stored.role !== loadedRole) return false;
     const { role, removedAt } = member.snapshot();
     Object.assign(stored, { role, removedAt });
+    for (const [id, invite] of this.invites) {
+      const i = invite.snapshot();
+      if (i.orgId === member.snapshot().orgId && revoke.roles.includes(i.role) && invite.statusAt(revoke.at) === 'pending') {
+        this.invites.set(id, Invite.restore({ ...i, revokedAt: revoke.at }));
+      }
+    }
     this.record(member);
     return true;
   }
@@ -98,7 +109,9 @@ export class InMemoryInvites implements InviteRepository {
   constructor(
     private readonly orgs: InMemoryProviderOrgs,
     private readonly team: InMemoryTeam,
-  ) {}
+  ) {
+    team.invites = this.invites;
+  }
 
   async create(invite: Invite, maxPending: number, now: Date): Promise<CreateInviteResult> {
     const pending = [...this.invites.values()].filter((i) => i.orgId === invite.orgId && i.statusAt(now) === 'pending');

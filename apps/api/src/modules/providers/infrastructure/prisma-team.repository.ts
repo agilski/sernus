@@ -5,7 +5,7 @@ import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { CreateInviteResult, InviteRepository } from '../application/ports/invite.repository.js';
-import type { TeamRepository } from '../application/ports/team.repository.js';
+import type { InviteRevocation, TeamRepository } from '../application/ports/team.repository.js';
 import { Invite } from '../domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../domain/member.js';
 
@@ -167,11 +167,18 @@ export class PrismaTeamRepository implements TeamRepository {
     return (await this.prisma.providerMember.count({ where: { id: memberId, orgId } })) > 0;
   }
 
-  async save(member: Member, loadedRole: TeamMemberProps['role']) {
+  async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
     const { id, orgId, role, removedAt } = member.snapshot();
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.providerMember.updateMany({ where: { id, orgId, removedAt: null, role: loadedRole }, data: { role, removedAt } });
       if (count === 0) return false;
+      if (revoke.roles.length > 0) {
+        // A join racing this either used the invite first (stays used) or finds it revoked.
+        await tx.providerInvite.updateMany({
+          where: { orgId, role: { in: [...revoke.roles] }, usedAt: null, revokedAt: null, expiresAt: { gt: revoke.at } },
+          data: { revokedAt: revoke.at },
+        });
+      }
       await writeMemberChange(tx, this.outbox, member);
       return true;
     });
