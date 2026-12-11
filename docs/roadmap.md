@@ -115,11 +115,12 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 2: Media
 
 ### 2.1 Presigned uploads
-- [ ] `StoragePort` with a Railway Buckets (S3) adapter and a local/minio setup for development
-- [ ] Presigned upload and download URLs; uploads go straight to the bucket
-- [ ] Media record: owner, purpose (KTP, provider photo, payment proof, work evidence, chat photo, brief file), size and type limits, confirmed-upload check
-- [ ] Access rules per purpose (KTP only for Sernus admin)
-- [ ] `MediaUploaded` event
+- [x] `StoragePort` with a Railway Buckets (S3) adapter and a local/minio setup for development
+- [x] Presigned upload and download URLs; uploads go straight to the bucket
+- [x] Media record: owner, purpose (KTP, provider photo, payment proof, work evidence, chat photo, brief file), size and type limits, confirmed-upload check
+- [x] Access rules per purpose (KTP only for Sernus admin)
+- [x] `MediaUploaded` event
+- [x] Photo cleaning in the worker (metadata removed, 2048 px WebP + thumbnail) and hourly clean-up of abandoned files
 
 **Done when:** a client can upload a photo and read it back only if allowed.
 
@@ -500,6 +501,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [ ] Resolve open decisions and swap fake adapters: WhatsApp/SMS, email, maps ⚠
 - [ ] Tax treatment of the admin fee ⚠
 - [ ] Decide on two-factor for Sernus admin log in (deferred 2026-12-10)
+- [ ] Production bucket: create it, set the `S3_*` references on api and worker, and add a CORS rule for each web origin (architecture.md → Deployment on Railway → Object storage)
 - [ ] Create the production Sernus admin with the admin command (README → Scripts)
 - [ ] Only if the API will run more than one instance: move the rate-limit counts to Redis first (architecture.md → Auth, roles and multi-tenancy → Rate limits)
 - [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image ready: `apps/api/Dockerfile`; service settings in architecture.md → Deployment on Railway)

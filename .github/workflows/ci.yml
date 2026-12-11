@@ -1,5 +1,5 @@
 # Roadmap 0.4. Typecheck, lint and unit tests for every workspace, plus the API's end-to-end
-# suite against real Postgres (PostGIS) and Redis. Coverage is reported, not gated.
+# suite against real Postgres (PostGIS), Redis and S3 storage (MinIO). Coverage is reported, not gated.
 name: CI
 
 on:
@@ -83,6 +83,11 @@ jobs:
       DATABASE_URL: postgresql://sernus:sernus@localhost:5432/sernus
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+      S3_ENDPOINT: http://localhost:9000
+      S3_BUCKET: sernus-ci
+      S3_ACCESS_KEY_ID: sernus
+      S3_SECRET_ACCESS_KEY: sernus-ci-secret
+      S3_FORCE_PATH_STYLE: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -92,6 +97,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build --filter "./packages/*"
+      # A service container can't be given a start command, so MinIO runs as a step (same image as docker-compose).
+      - name: Start S3 storage (MinIO)
+        run: |
+          docker run -d --name storage -p 9000:9000 \
+            -e MINIO_ROOT_USER=$S3_ACCESS_KEY_ID -e MINIO_ROOT_PASSWORD=$S3_SECRET_ACCESS_KEY \
+            cgr.dev/chainguard/minio:latest server /data
+          for i in $(seq 30); do curl -sf http://localhost:9000/minio/health/live && exit 0; sleep 1; done
+          docker logs storage; exit 1
       - name: Apply migrations
         run: pnpm --filter @sernus/api prisma:deploy
       - run: pnpm --filter @sernus/api test:e2e

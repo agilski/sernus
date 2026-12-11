@@ -1,4 +1,4 @@
-# Local Postgres (with PostGIS for later distance search) and Redis for development.
+# Local Postgres (with PostGIS for later distance search), Redis and S3 storage (MinIO) for development.
 services:
   postgres:
     image: postgis/postgis:17-3.5
@@ -17,5 +17,20 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+  # S3-compatible storage standing in for Railway Buckets. MinIO no longer publishes images;
+  # Chainguard's build is free and patched. The API creates the bucket (S3_BUCKET) on start outside
+  # production. Credentials match apps/api/.env.example; the web console is on :9001.
+  storage:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: sernus
+      MINIO_ROOT_PASSWORD: sernus-dev-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - storagedata:/data
 volumes:
   pgdata:
+  storagedata:

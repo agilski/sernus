@@ -38,14 +38,14 @@ Each module owns its own Postgres schema (`booking.*`, `billing.*`, …), which 
 - Node.js 24, at least 24.12 (`nvm use`; firebase-admin needs ≥ 24.12)
 - pnpm 12 via Corepack: `corepack enable`. Remove any standalone pnpm install so it can't shadow Corepack's.
 - Installs are strict: `pnpm install` refuses to run on another Node major or on pnpm < 12 (`engines` in `package.json`, `engineStrict` in `pnpm-workspace.yaml` and `.npmrc`).
-- Docker, for local Postgres (PostGIS) and Redis
+- Docker, for local Postgres (PostGIS), Redis and S3 storage (MinIO)
 
 ## First run
 
 ```bash
 corepack enable
 pnpm install                 # also runs `prisma generate` for apps/api
-pnpm infra:up                # Postgres on 5432, Redis on 6379 (5432 taken? put POSTGRES_PORT=5433 in a root .env and use that port in apps/api/.env)
+pnpm infra:up                # Postgres on 5432, Redis on 6379, MinIO on 9000 (console 9001) (5432 taken? put POSTGRES_PORT=5433 in a root .env and use that port in apps/api/.env)
 
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
@@ -69,7 +69,7 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 | `pnpm dev` / `build` / `typecheck` / `lint` / `test` | Runs that task across the workspace through Turborepo |
 | `pnpm db:migrate` | `prisma migrate dev` in apps/api |
 | `pnpm db:generate` | `prisma generate` in apps/api |
-| `pnpm infra:up` / `infra:down` | Starts or stops local Postgres and Redis |
+| `pnpm infra:up` / `infra:down` | Starts or stops local Postgres, Redis and MinIO (S3 storage; the API creates its bucket on start) |
 | `pnpm --filter @sernus/api admin:create -- --email <email> --name <name>` | Creates a Sernus admin locally; asks for the password twice at a hidden prompt (12+ characters). On Railway: `railway ssh -s @sernus/api`, then `node dist/admin-cli.js create --email <email> --name <name>`. Never pass the password as an argument |
 
 ## Notes

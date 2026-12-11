@@ -27,6 +27,9 @@ export const EnvSchema = z.object({
   S3_BUCKET: z.string().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  // MinIO (local, CI): true. Railway Buckets: false (virtual-hosted URLs), unless the bucket's
+  // Credentials tab says path style.
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
 
   // Firebase Cloud Messaging (service account JSON, base64-encoded)
   FIREBASE_SERVICE_ACCOUNT_B64: z.string().optional(),

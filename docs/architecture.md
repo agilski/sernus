@@ -59,7 +59,7 @@ Each bounded context owns its tables (in its own Postgres schema), exposes a sma
 | Reviews | Star rating and optional comment (after payment), one provider reply, flags and Sernus decisions | `ReviewPosted`, `ReviewFlagged` |
 | Notifications | Customer flat list; provider Needs action (open until resolved) and Updates; push delivery; channel preferences; menu dots | none (listens only) |
 | Support | Reports and disputes (reference, status, Sernus replies, requested refunds, Sernus-paid refunds), cash-not-received cases, warnings (Sernus admin accounts live in Identity; the admin audit log is shared platform code) | `ReportOpened`, `ReportResolved` |
-| Media | Uploads through presigned URLs, image processing | `MediaUploaded` |
+| Media | Uploaded files (purpose, owner, status, attached subject): presigned uploads and downloads, the confirm check, photo cleaning in the worker, clean-up of abandoned files. Exports `MediaService` (attach, remove) and `MediaAccessRules` (who may see a subject's files) | `MediaUploaded` |
 
 How modules interact:
 - **In-process events** (`@nestjs/event-emitter`) for reactions that can be rebuilt, like refreshing a cache.
@@ -105,6 +105,7 @@ The booking sits at the center. It links a customer, a provider organization, an
 | `reviews` / `review_flags` | booking_id, rating, comment, reply, replied_at, hidden_at; review_id, reason, decision | One per booking, only after payment; a hidden review no longer counts |
 | `reports` | reference_no, reporter_id, subject (booking/chat/provider/other), reason, status, resolution | Statuses: sent, reviewing, waiting_on_provider, resolved |
 | `admin_audit_log` (`platform` schema) | admin_id (null when made by the admin command), action, target_type, target_id, details, at | Every Sernus admin log in, failed or locked log in, password reset and admin action, including revealing contact details. Append-only: a database trigger refuses updates and deletes. Writes that go with a change use `AdminAuditWriter.append(tx, …)` in the same transaction |
+| `files` (`media` schema) | owner_id, purpose (ktp/profile_photo/provider_photo/qris_code/payment_proof/work_evidence/chat_photo/brief_file), status (pending/processing/ready/rejected), content_type, size, object_key, thumbnail_key, subject_type, subject_id, confirmed_at, ready_at | One row per file; the bytes live in the bucket under ids, never a client file name. Other tables keep only the media id (`ktp_media_id`, `proof_media_id`) |
 | `notifications` | user_id, type, payload, read_at | Feeds the single flat notification list |
 | `outbox_events` | id, type, payload, occurred_at, request_id, published_at | Read by the worker; partial index on unpublished rows |
 
@@ -139,6 +140,8 @@ Scheduled jobs in the worker (BullMQ, Redis-backed; queue names in `apps/api/src
 - **Invite expiry**: invites are checked against `expires_at` at use; no job needed.
 - **Admin fee statements**: a monthly job on the 1st generates statements; reminders and overdue marking after the 15th.
 - **KTP deletion**: deletes the Owner's KTP 30 days after approval.
+- **Photo cleaning** (outbox handler `media.process-photo` on `MediaUploaded`): turns the photo upright, removes every metadata field (GPS, device, owner), resizes it to fit 2048 px as WebP with a 400 px thumbnail (sharp), then deletes the original.
+- **Media clean-up** (hourly, `media.clean-up`): deletes uploads still pending or rejected after 1 hour and ready files no module attached within 7 days, row first, only if nobody confirmed or attached it meanwhile. Periodic tasks register with `HousekeepingTasks`; only the worker schedules them (one BullMQ job scheduler per task, so several workers don't repeat them).
 
 Guard every transition with the `version` column (`UPDATE … WHERE id = ? AND version = ?`), so a customer cancel and a dispatcher confirm arriving at the same moment can't both succeed. Write the history row and the outbox event in the same transaction.
 
@@ -287,7 +290,13 @@ One Railway project with two environments, staging and production. Each runs the
 - **Migrations** run as a pre-deploy command on `api` (`prisma migrate deploy`), so a failed migration blocks the release instead of breaking it.
 - **Build**: both services build `apps/api/Dockerfile` from the repo root (Railway's Railpack builder is still experimental), chosen with the service variable `RAILWAY_DOCKERFILE_PATH=apps/api/Dockerfile`. Start, pre-deploy, health-check and restart settings are set in each service's dashboard settings (Railway deprecated `railway.json`); they move to Infrastructure as Code (`.railway/railway.ts`, imported with `railway config pull`) once it covers the Dockerfile path, watch paths and backups. Optional watch paths: `apps/api/**`, `packages/contracts/**`, `pnpm-lock.yaml`. `APP_ENV` and `GIT_SHA` default to Railway's `RAILWAY_ENVIRONMENT_NAME` and `RAILWAY_GIT_COMMIT_SHA`, so staging and production stay apart in logs, Sentry and metrics even though both run `NODE_ENV=production`.
 - **Region**: deploy in the region closest to Indonesia that your Railway plan offers.
-- **Object storage**: Railway Buckets (private, S3-compatible, one bucket per environment) behind a `StoragePort` interface. Clients upload directly with presigned URLs, so large files never pass through the API.
+- **Object storage**: Railway Buckets (private, S3-compatible, run on Tigris, one bucket per environment, bucket egress free) behind a `StoragePort` interface. Clients upload directly with presigned URLs, so large files never pass through the API:
+  1. `POST /media/uploads` {purpose, contentType, size} gives a presigned **POST** form valid 10 minutes whose policy pins the key (`uploads/<id>`), the Content-Type and the **exact size**, so the bucket refuses any other file. Limits: JPEG, PNG or WebP up to 10 MB for every purpose; PDF too for `payment_proof` and `brief_file`; no HEIC (the apps send JPEG). Each account kind uploads only its own purposes (customers: profile, payment proof, chat, brief; staff: also KTP, provider photos, QRIS, work evidence; admins: none yet).
+  2. The client posts the file straight to the bucket.
+  3. `POST /media/:id/confirm` checks the stored size and the file's first bytes against the announced type (an HTML page sent as a JPEG is deleted and answered `UPLOAD_REJECTED`), then a PDF is ready and a photo goes to the worker for cleaning (`MediaUploaded`).
+  - `GET /media/:id` returns presigned GET URLs valid 1 hour, only for a ready file the caller may see: its uploader, or whoever the rule of the subject it is attached to allows (registered by the owning module). A **KTP opens only for Sernus admin**, and each view is written to the admin audit log (`media.ktp_viewed`); everyone else gets 404.
+  - Variables: `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (as Railway references to the bucket's `ENDPOINT`, `BUCKET`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`) and `S3_FORCE_PATH_STYLE` (false on Railway). Without them the API starts and media routes answer 503 `STORAGE_UNAVAILABLE`. Browser uploads need a CORS rule per web origin on the bucket (Settings → Browser access); the mobile apps don't.
+  - Locally and in CI: MinIO (Chainguard image, since MinIO stopped publishing images) from `pnpm infra:up`; the API creates the bucket on start outside production.
 - **Mobile releases** go through Expo EAS for both apps, each with its own build profile: EAS Build for store binaries, EAS Update for JS-only fixes.
 - **Observability**: see Logging and monitoring below.
 - **CI**: GitHub Actions runs type checks and the test suites described under Testing below. Railway then deploys `main` to staging and tagged releases to production.

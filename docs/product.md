@@ -17,6 +17,7 @@ Source of truth: [Sernus: Business & Workflow](https://claude.ai/artifact/UPcxcp
 | Language | Every app launches in **English** with translation support built in. Bahasa Indonesia comes later, with a language switch in Profile saved on the user's account. Provider-written content (service names, quotes, invoices) and chat are not translated |
 | Brand | Clean, friendly and trustworthy; Very Peri `#6667AA` with Eggshell Blue `#9CC9C6`, Figtree font, Interlock logo with the lowercase wordmark "sernus" (see `design.md`) |
 | Contact privacy | Customer and technician phone numbers are never shown to each other. Chat ships first; masked calls come later |
+| Files and photos | Photos (JPEG, PNG or WebP) up to **10 MB**; payment proofs and quote brief files can also be a PDF. Sernus removes location and camera details from every photo before anyone sees it. A file is visible only to whoever the booking, chat or profile it belongs to allows; the Owner's KTP only to Sernus. Files uploaded but never used are deleted after 7 days |
 
 ## Apps and roles
 

@@ -262,3 +262,57 @@ model PushToken {
   @@map("push_tokens")
   @@schema("identity")
 }
+
+// ── Media ────────────────────────────────────────────────────────────────────
+
+enum MediaPurpose {
+  ktp
+  profile_photo
+  provider_photo
+  qris_code
+  payment_proof
+  work_evidence
+  chat_photo
+  brief_file
+
+  @@schema("media")
+}
+
+enum MediaStatus {
+  /// Upload URL issued, file not confirmed yet.
+  pending
+  /// A photo waiting for the worker to clean it.
+  processing
+  ready
+  /// Not the file announced, or unreadable; its object is deleted.
+  rejected
+
+  @@schema("media")
+}
+
+/// One uploaded file. Bytes live in the bucket under `object_key` (uploads/<id> until a photo is
+/// cleaned, then media/<id>/full.webp and thumb.webp); never a client file name.
+model MediaFile {
+  id           String       @id @db.Uuid
+  /// The user who uploaded it (identity user id, no relation across schemas).
+  ownerId      String       @map("owner_id") @db.Uuid
+  purpose      MediaPurpose
+  status       MediaStatus
+  contentType  String       @map("content_type")
+  size         Int
+  objectKey    String       @map("object_key")
+  thumbnailKey String?      @map("thumbnail_key")
+  /// What uses it (`booking`, `chat_thread`, …), set once by the owning module.
+  subjectType  String?      @map("subject_type")
+  subjectId    String?      @map("subject_id") @db.Uuid
+  createdAt    DateTime     @map("created_at") @db.Timestamptz(3)
+  confirmedAt  DateTime?    @map("confirmed_at") @db.Timestamptz(3)
+  readyAt      DateTime?    @map("ready_at") @db.Timestamptz(3)
+
+  @@index([ownerId])
+  @@index([subjectType, subjectId])
+  /// The hourly clean-up: by status and age.
+  @@index([status, createdAt])
+  @@map("files")
+  @@schema("media")
+}

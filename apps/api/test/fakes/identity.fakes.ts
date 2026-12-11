@@ -179,6 +179,9 @@ export class FakeClock implements Clock {
   advanceMinutes(minutes: number) {
     this.current = new Date(this.current.getTime() + minutes * 60_000);
   }
+  set(now: Date) {
+    this.current = now;
+  }
 }
 
 /** In-memory SessionRepository: snapshots, like InMemoryUserAccounts. */

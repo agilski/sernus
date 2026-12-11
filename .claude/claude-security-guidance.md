@@ -57,6 +57,9 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 
 ## Uploads and external calls
 
-- Uploads go through presigned URLs from `StoragePort` with size and type limits and an owner;
-  serving a file must check the caller may see its owner (booking, chat, org).
+- Files are uploaded only through `POST /media/uploads` presigned forms (exact size and type in the
+  policy); bucket keys come from the media id, never from a client file name or key. A module that
+  takes a media id from a client must call `MediaService.attach` with the caller's user id and the
+  purposes it accepts. Files are served only through `GetMediaUseCase` and `MediaAccessRules`;
+  presigning a URL outside the media module, or serving a KTP to anyone but Sernus admin, is a finding.
 - URLs fetched by the server must not come from the client (SSRF).
