@@ -20,6 +20,10 @@ export class FakeInviteCodes implements InviteCodes {
     const n = this.#next++;
     return `K7M2${INVITE_CODE_ALPHABET[24 + Math.floor(n / 32)]}${INVITE_CODE_ALPHABET[(n + 24) % 32]}`;
   }
+  #nextLink = 0;
+  generateLinkToken() {
+    return `L${String(this.#nextLink++).padStart(21, '0')}`;
+  }
   hash(code: string) {
     return `hash:${code}`;
   }
@@ -138,6 +142,11 @@ export class InMemoryInvites implements InviteRepository {
   async get(orgId: string, id: string) {
     const i = this.invites.get(id);
     return i && i.orgId === orgId ? Invite.restore(i.snapshot()) : null;
+  }
+
+  async findByLinkHash(linkHash: string) {
+    const i = [...this.invites.values()].find((x) => x.snapshot().linkHash === linkHash);
+    return i ? Invite.restore(i.snapshot()) : null;
   }
 
   async findByCodeHash(codeHash: string) {

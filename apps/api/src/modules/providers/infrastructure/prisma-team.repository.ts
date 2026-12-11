@@ -22,6 +22,8 @@ const toInvite = (r: InviteRow) =>
     role: InvitableRole.parse(r.role),
     codeHash: r.codeHash,
     codeSealed: r.codeSealed,
+    linkHash: r.linkHash,
+    linkSealed: r.linkSealed,
     createdBy: r.createdBy,
     createdAt: r.createdAt,
     expiresAt: r.expiresAt,
@@ -78,6 +80,11 @@ export class PrismaInviteRepository implements InviteRepository {
 
   async get(orgId: string, id: string) {
     const row = await this.prisma.providerInvite.findFirst({ where: { id, orgId } });
+    return row ? toInvite(row) : null;
+  }
+
+  async findByLinkHash(linkHash: string) {
+    const row = await this.prisma.providerInvite.findUnique({ where: { linkHash } });
     return row ? toInvite(row) : null;
   }
 

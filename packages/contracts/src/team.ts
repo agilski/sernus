@@ -4,8 +4,9 @@ import { ProviderMemberRole } from './roles.js';
 
 /**
  * Team and invites (roadmap 3.6, Figma P06 and P10). People join a provider only by invite: an
- * Admin or the Owner creates a single-use 6-character code (the link carries the same code),
- * valid 7 days, with the role. A business has one Owner.
+ * Admin or the Owner creates a single-use invite, valid 7 days, with the role. It has two secrets:
+ * a link token for the shared link (`https://sernus.com/j#<token>`) and a 6-character code to type.
+ * A business has one Owner.
  */
 
 /** No I, O, 0 or 1, so a code read aloud or typed can't be mistaken. */
@@ -20,6 +21,16 @@ export const InviteCode = z
   .transform((code) => code.toUpperCase())
   .pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/, 'A 6-character invite code'));
 export type InviteCode = z.infer<typeof InviteCode>;
+
+export const INVITE_LINK_TOKEN_LENGTH = 22;
+
+/**
+ * The secret in the invite link, after `#` so it never reaches a server log: 16 random bytes
+ * (128 bits) as base64url. Too long to guess, so link lookups skip the wrong-code budget that
+ * typed codes share, and keep working while typed codes are paused.
+ */
+export const InviteLinkToken = z.string().regex(/^[A-Za-z0-9_-]{22}$/, 'A 22-character invite link token');
+export type InviteLinkToken = z.infer<typeof InviteLinkToken>;
 
 /** The roles an invite or a role change can give: the Owner is the one who started the business. */
 export const InvitableRole = ProviderMemberRole.exclude(['owner']);
@@ -38,6 +49,8 @@ export const ProviderInvite = z.object({
   status: InviteStatus,
   /** While pending, to copy or share again, for whoever may manage invites of this role; null otherwise. */
   code: InviteCode.nullable(),
+  /** Same rule as `code`. Clients build the link: `https://sernus.com/j#<linkToken>`. */
+  linkToken: InviteLinkToken.nullable(),
   createdBy: Id,
   createdByName: z.string().nullable(),
   createdAt: UtcTimestamp,
@@ -55,9 +68,17 @@ export const InvitePreview = z.object({
 });
 export type InvitePreview = z.infer<typeof InvitePreview>;
 
-/** A staff account in no team joins with the code (from the link or typed). */
-export const JoinTeamRequest = z.object({ code: InviteCode });
-export type JoinTeamRequest = z.infer<typeof JoinTeamRequest>;
+/** An invite's secret: the link token (from the link) or the code (typed). Exactly one. */
+export const InviteSecret = z.union([z.strictObject({ token: InviteLinkToken }), z.strictObject({ code: InviteCode })]);
+export type InviteSecret = z.infer<typeof InviteSecret>;
+
+/** The invite screen before joining (public). */
+export const InvitePreviewRequest = InviteSecret;
+export type InvitePreviewRequest = InviteSecret;
+
+/** A staff account in no team joins with the link token or the code. */
+export const JoinTeamRequest = InviteSecret;
+export type JoinTeamRequest = InviteSecret;
 
 export const ProviderMemberStatus = z.enum(['active', 'on_leave']);
 export type ProviderMemberStatus = z.infer<typeof ProviderMemberStatus>;

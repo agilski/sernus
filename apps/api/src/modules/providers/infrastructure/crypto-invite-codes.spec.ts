@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { INVITE_CODE_ALPHABET, InviteCode } from '@sernus/contracts';
+import { INVITE_CODE_ALPHABET, InviteCode, InviteLinkToken } from '@sernus/contracts';
 import { describe, expect, it } from 'vitest';
 import { CryptoInviteCodes } from './crypto-invite-codes.js';
 
@@ -13,6 +13,13 @@ describe('CryptoInviteCodes', () => {
     for (const code of made) expect(InviteCode.parse(code)).toBe(code);
     expect(new Set(made).size).toBeGreaterThan(195);
     expect(new Set(made.join('')).size).toBeGreaterThan(INVITE_CODE_ALPHABET.length - 4);
+  });
+
+  it('makes 128-bit link tokens: 22 base64url characters, different each time', () => {
+    const made = Array.from({ length: 200 }, () => codes.generateLinkToken());
+    for (const token of made) expect(InviteLinkToken.parse(token)).toBe(token);
+    expect(new Set(made).size).toBe(200);
+    expect(Buffer.from(made[0]!, 'base64url')).toHaveLength(16);
   });
 
   it('hashes with the key: same code same hash, another key another hash, never the code', () => {

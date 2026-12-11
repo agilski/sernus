@@ -13,7 +13,7 @@ const admin = id(902);
 const joiner = id(903);
 
 const invite = () =>
-  Invite.create({ id: id(10), orgId: ORG, role: 'operator', createdBy: admin, now: T0, codeHash: 'hash', codeSealed: 'sealed' });
+  Invite.create({ id: id(10), orgId: ORG, role: 'operator', createdBy: admin, now: T0, codeHash: 'hash', codeSealed: 'sealed', linkHash: 'link-hash', linkSealed: 'link-sealed' });
 
 describe('Invite', () => {
   it('is pending for 7 days, then expired (TM-01, TM-03)', () => {

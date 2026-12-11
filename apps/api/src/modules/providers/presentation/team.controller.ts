@@ -8,6 +8,7 @@ import {
   CreateInviteRequest,
   Id,
   InvitePreview,
+  InvitePreviewRequest,
   JoinTeamRequest,
   MemberActivity,
   ProviderBusiness,
@@ -112,8 +113,9 @@ export class TeamController {
 }
 
 /**
- * Before and at joining (P10 Join Team). The code is a secret, so it travels in the body (never in
- * a URL that request logs would keep), and both routes are tightly rate limited.
+ * Before and at joining (P10 Join Team), with the link token (from `https://sernus.com/j#<token>`)
+ * or the typed code. Both are secrets, so they travel in the body (never in a URL that request
+ * logs would keep), and both routes are tightly rate limited.
  */
 @ApiTags('provider')
 @Controller('invites')
@@ -128,9 +130,9 @@ export class InvitesController {
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
   @ApiResponse({ status: 200, description: 'The business, role, inviter and whether it can still be used', standardSchema: InvitePreview })
-  @ApiResponse({ status: 404, description: 'No invite with this code' })
-  preview(@Body({ schema: JoinTeamRequest }) body: JoinTeamRequest): Promise<InvitePreview> {
-    return this.previewInvite.execute(body.code);
+  @ApiResponse({ status: 404, description: 'No invite with this link token or code' })
+  preview(@Body({ schema: InvitePreviewRequest }) body: InvitePreviewRequest): Promise<InvitePreview> {
+    return this.previewInvite.execute(body);
   }
 
   @Post('join')
@@ -140,7 +142,7 @@ export class InvitesController {
   @Idempotent()
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
   @ApiResponse({ status: 200, description: 'Joined with the invite’s role', standardSchema: ProviderBusiness })
-  @ApiResponse({ status: 404, description: 'No invite with this code' })
+  @ApiResponse({ status: 404, description: 'No invite with this link token or code' })
   @ApiResponse({ status: 422, description: 'INVITE_EXPIRED, INVITE_USED, INVITE_REVOKED, ALREADY_IN_TEAM' })
   join(@CurrentUser() user: AuthUser, @Body({ schema: JoinTeamRequest }) body: JoinTeamRequest): Promise<ProviderBusiness> {
     return this.joinTeam.execute(user, body);

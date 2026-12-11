@@ -661,6 +661,9 @@ model ProviderInvite {
   role       ProviderMemberRole
   codeHash   String             @unique @map("code_hash")
   codeSealed String             @map("code_sealed")
+  /// The link token's keyed hash and sealed copy (null only on invites made before links had a token).
+  linkHash   String?            @unique @map("link_hash")
+  linkSealed String?            @map("link_sealed")
   /// The inviter's identity user id (no relation across schemas).
   createdBy  String             @map("created_by") @db.Uuid
   createdAt  DateTime           @map("created_at") @db.Timestamptz(3)

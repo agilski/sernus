@@ -165,6 +165,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Invites: single-use link or 6-character code, 7 days, role set by the inviter; pending, expired, revoked; copy, revoke, resend
 - [x] Join by invite: staff account, phone verified, membership; one team per staff account
 - [x] Wrong-code budget shared by all clients (100 an hour in Redis), then preview and join pause (429)
+- [x] Invite link token (128 bits, `https://sernus.com/j#<token>`) that skips the budget; web `/j` page and Android App Links come with the clients
 - [x] Role rules: Admin manages Operators only; Owner any role; only an Owner changes or removes an Admin; Owner can't leave (one Owner per business)
 - [x] Remove member (immediate access loss; replacement for open jobs is finished in 6.4)
 - [x] Member activity log (account events now, job events from Phase 6)

@@ -24,6 +24,7 @@ export interface InviteRepository {
   /** One of the business's invites (never another business's). */
   get(orgId: string, id: string): Promise<Invite | null>;
   findByCodeHash(codeHash: string): Promise<Invite | null>;
+  findByLinkHash(linkHash: string): Promise<Invite | null>;
   /** Not used and not revoked, created since `since`, newest first: pending and expired. */
   listOpen(orgId: string, since: Date): Promise<Invite[]>;
   /** Saves a revoke if the invite is still unused and not revoked. */

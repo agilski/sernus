@@ -9,6 +9,9 @@ export interface InviteProps {
   /** Keyed hash of the code, to find it; the code itself is only kept sealed (encrypted). */
   codeHash: string;
   codeSealed: string;
+  /** The same for the link token; null only on invites made before links had their own token. */
+  linkHash: string | null;
+  linkSealed: string | null;
   /** The inviter's user id. */
   createdBy: string;
   createdAt: Date;
@@ -25,7 +28,7 @@ const rule = (code: string, message: string) => new RuleViolationError(code, mes
 export class Invite {
   private constructor(private props: InviteProps) {}
 
-  static create(input: { id: string; orgId: string; role: InvitableRole; createdBy: string; now: Date; codeHash: string; codeSealed: string }): Invite {
+  static create(input: { id: string; orgId: string; role: InvitableRole; createdBy: string; now: Date; codeHash: string; codeSealed: string; linkHash: string; linkSealed: string }): Invite {
     const { now, ...rest } = input;
     return new Invite({ ...rest, createdAt: now, expiresAt: new Date(now.getTime() + TTL_MS), usedAt: null, usedBy: null, revokedAt: null });
   }
@@ -45,6 +48,7 @@ export class Invite {
   get createdAt() { return this.props.createdAt; }
   get expiresAt() { return this.props.expiresAt; }
   get codeSealed() { return this.props.codeSealed; }
+  get linkSealed() { return this.props.linkSealed; }
 
   /** Expiry is checked when used: no job needed. */
   statusAt(now: Date): InviteStatus {

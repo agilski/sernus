@@ -45,7 +45,10 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Invite codes are the one short secret (6 characters, typed by hand): the database keeps only an
   HMAC hash and an AES-GCM sealed copy (keys from `INVITE_CODE_KEY`), and every lookup by code goes
   through the shared wrong-code budget (`InviteGuessBudget`). A new route that finds an invite by
-  code without it, or a code shown to someone who may not invite that role, is a finding.
+  code without it, or a code or link token shown to someone who may not invite that role, is a
+  finding. Invite link tokens (128 bits) are stored the same way and are the only invite secret
+  allowed to skip the budget; links put them after `#`, and the web page clears them from the
+  address bar after reading.
 - Secret codes and tokens travel in request bodies or headers, never in URL paths or query
   strings (they end up in access logs, proxies and browser history).
 - Anything short enough to guess (codes, PINs) needs a limit that holds across many IPs and

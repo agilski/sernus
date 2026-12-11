@@ -101,8 +101,8 @@ describe('Invites (TM-01, TM-05)', () => {
     const ad = await s.create.execute(s.owner, { role: 'admin' });
     const op = await s.create.execute(s.admin, { role: 'operator' });
     const seen = await s.list.execute(s.admin);
-    expect(seen.find((i) => i.id === ad.id)).toMatchObject({ status: 'pending', code: null });
-    expect(seen.find((i) => i.id === op.id)?.code).toBe(op.code);
+    expect(seen.find((i) => i.id === ad.id)).toMatchObject({ status: 'pending', code: null, linkToken: null });
+    expect(seen.find((i) => i.id === op.id)).toMatchObject({ code: op.code, linkToken: op.linkToken });
     expect((await s.list.execute(s.owner)).find((i) => i.id === ad.id)?.code).toBe(ad.code);
   });
 
@@ -152,13 +152,13 @@ describe('Joining (TM-02, TM-03, TM-04)', () => {
   it('preview shows the business, role and inviter; the code joins with that role, once', async () => {
     const s = setup();
     const { code } = await s.create.execute(s.owner, { role: 'admin' });
-    expect(await s.preview.execute('k7m222')).toEqual({ businessName: 'AC Teknik Jaya', role: 'admin', inviterName: 'Budi', status: 'pending', expiresAt: '2026-12-18T03:00:00.000Z' });
+    expect(await s.preview.execute({ code: 'k7m222' })).toEqual({ businessName: 'AC Teknik Jaya', role: 'admin', inviterName: 'Budi', status: 'pending', expiresAt: '2026-12-18T03:00:00.000Z' });
     const joined = await s.join.execute(staff(904), { code: code! });
     expect(joined).toMatchObject({ id: ORG, name: 'AC Teknik Jaya', role: 'admin' });
     expect(await s.orgs.findActive(id(904))).toEqual({ orgId: ORG, role: 'admin' });
     expect(s.team.events.map((e) => e.type)).toEqual(['MemberJoined']);
     await expect(s.join.execute(staff(905), { code: code! })).rejects.toMatchObject({ code: 'INVITE_USED' });
-    expect((await s.preview.execute(code!)).status).toBe('used');
+    expect((await s.preview.execute({ code: code! })).status).toBe('used');
   });
 
   it('expired, revoked or unknown codes don’t join', async () => {
@@ -170,14 +170,46 @@ describe('Joining (TM-02, TM-03, TM-04)', () => {
     s.clock.advanceMinutes(8 * DAY_MINUTES);
     await expect(s.join.execute(staff(904), { code: a.code! })).rejects.toMatchObject({ code: 'INVITE_EXPIRED' });
     await expect(s.join.execute(staff(904), { code: 'ZZZZZZ' })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(s.preview.execute('ZZZZZZ')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.preview.execute({ code: 'ZZZZZZ' })).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('someone already in a team must be removed first; the invite stays usable', async () => {
     const s = setup();
     const { code } = await s.create.execute(s.owner, { role: 'operator' });
     await expect(s.join.execute(staff(951), { code: code! })).rejects.toMatchObject({ code: 'ALREADY_IN_TEAM' });
-    expect((await s.preview.execute(code!)).status).toBe('pending');
+    expect((await s.preview.execute({ code: code! })).status).toBe('pending');
+  });
+});
+
+describe('Invite links', () => {
+  it('each invite gets its own link token, shown like the code', async () => {
+    const s = setup();
+    const a = await s.create.execute(s.owner, { role: 'operator' });
+    const b = await s.create.execute(s.owner, { role: 'operator' });
+    expect(a.linkToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(b.linkToken).not.toBe(a.linkToken);
+    expect(s.invites.invites.get(a.id)!.snapshot()).toMatchObject({ linkHash: `hash:${a.linkToken}`, linkSealed: `sealed:${a.linkToken}` });
+  });
+
+  it('the link previews and joins without the wrong-code budget, even while typed codes are paused', async () => {
+    const s = setup({ guessLimit: 0 });
+    const { code, linkToken } = await s.create.execute(s.owner, { role: 'operator' });
+    await expect(s.preview.execute({ code: code! })).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
+    expect(await s.preview.execute({ token: linkToken! })).toMatchObject({ businessName: 'AC Teknik Jaya', role: 'operator', status: 'pending' });
+    expect(await s.join.execute(staff(904), { token: linkToken! })).toMatchObject({ id: ORG, role: 'operator' });
+    await expect(s.join.execute(staff(905), { token: linkToken! })).rejects.toMatchObject({ code: 'INVITE_USED' });
+    await expect(s.preview.execute({ token: 'A'.repeat(22) })).rejects.toBeInstanceOf(NotFoundError);
+    expect(s.guesses.misses).toBe(0);
+  });
+
+  it('resend gives a new link; the old one stops working', async () => {
+    const s = setup();
+    const old = await s.create.execute(s.owner, { role: 'operator' });
+    s.clock.advanceMinutes(8 * DAY_MINUTES);
+    const fresh = await s.resend.execute(s.owner, old.id);
+    expect(fresh.linkToken).not.toBe(old.linkToken);
+    await expect(s.join.execute(staff(904), { token: old.linkToken! })).rejects.toMatchObject({ code: 'INVITE_REVOKED' });
+    expect(await s.join.execute(staff(904), { token: fresh.linkToken! })).toMatchObject({ role: 'operator' });
   });
 });
 
@@ -185,9 +217,9 @@ describe('Guessing codes', () => {
   it('after too many wrong codes from anyone, preview and join pause, even for a right code', async () => {
     const s = setup({ guessLimit: 2 });
     const { code } = await s.create.execute(s.owner, { role: 'operator' });
-    await expect(s.preview.execute('ZZZZZZ')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.preview.execute({ code: 'ZZZZZZ' })).rejects.toBeInstanceOf(NotFoundError);
     await expect(s.join.execute(staff(904), { code: 'YYYYYY' })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(s.preview.execute(code!)).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
+    await expect(s.preview.execute({ code: code! })).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
     await expect(s.join.execute(staff(904), { code: code! })).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
     expect(s.guesses.misses).toBe(2);
     expect(await s.orgs.findActive(id(904))).toBeNull();
@@ -198,7 +230,7 @@ describe('Guessing codes', () => {
     const a = await s.create.execute(s.owner, { role: 'operator' });
     const b = await s.create.execute(s.owner, { role: 'operator' });
     await s.revoke.execute(s.owner, b.id);
-    await s.preview.execute(a.code!);
+    await s.preview.execute({ code: a.code! });
     await expect(s.join.execute(staff(951), { code: a.code! })).rejects.toMatchObject({ code: 'ALREADY_IN_TEAM' });
     await expect(s.join.execute(staff(905), { code: b.code! })).rejects.toMatchObject({ code: 'INVITE_REVOKED' });
     await s.join.execute(staff(904), { code: a.code! });

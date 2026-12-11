@@ -5,8 +5,8 @@ import {
   type ActivityFilter,
   type ChangeRoleRequest,
   type CreateInviteRequest,
-  type InviteCode,
   type InvitePreview,
+  type InviteSecret,
   type JoinTeamRequest,
   type MemberActivity,
   type ProviderBusiness,
@@ -35,11 +35,18 @@ const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_TRIES = 5;
 
 /**
- * Finds the invite for a typed code. Every try takes from the shared guess budget first; a right
- * code gives it back, so only wrong codes use it up.
- * Paused for everyone once the budget is spent (see InviteGuessBudget).
+ * Finds the invite for its link token or typed code. A link token is too long to guess, so it
+ * skips the budget and works while typed codes are paused. Every typed code takes from the shared
+ * guess budget first and a right one gives it back, so only wrong codes use it up; paused for
+ * everyone once the budget is spent (see InviteGuessBudget).
  */
-async function inviteByCode(invites: InviteRepository, codes: InviteCodes, guesses: InviteGuessBudget, code: string): Promise<Invite> {
+async function findInvite(invites: InviteRepository, codes: InviteCodes, guesses: InviteGuessBudget, secret: InviteSecret): Promise<Invite> {
+  if ('token' in secret) {
+    const invite = await invites.findByLinkHash(codes.hash(secret.token));
+    if (!invite) throw new NotFoundError('No such invite');
+    return invite;
+  }
+  const code = secret.code;
   const ticket = await guesses.take();
   if (!ticket) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
   const invite = await invites.findByCodeHash(codes.hash(code.toUpperCase()));
@@ -77,6 +84,7 @@ abstract class Invites {
         role: i.role,
         status,
         code: status === 'pending' && mayShare(i) ? this.codes.open(i.codeSealed) : null,
+        linkToken: status === 'pending' && mayShare(i) && i.linkSealed ? this.codes.open(i.linkSealed) : null,
         createdBy: i.createdBy,
         createdByName: names.get(i.createdBy) ?? null,
         createdAt: i.createdAt.toISOString(),
@@ -93,6 +101,7 @@ abstract class Invites {
   ): Promise<Invite> {
     for (let i = 0; i < CODE_TRIES; i++) {
       const code = this.codes.generate();
+      const linkToken = this.codes.generateLinkToken();
       const invite = Invite.create({
         id: newId(),
         orgId: member.orgId,
@@ -101,6 +110,8 @@ abstract class Invites {
         now: this.clock.now(),
         codeHash: this.codes.hash(code),
         codeSealed: this.codes.seal(code),
+        linkHash: this.codes.hash(linkToken),
+        linkSealed: this.codes.seal(linkToken),
       });
       const result = await save(invite);
       if (result === 'saved') return invite;
@@ -172,8 +183,8 @@ export class PreviewInviteUseCase {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(code: InviteCode): Promise<InvitePreview> {
-    const invite = await inviteByCode(this.invites, this.codes, this.guesses, code);
+  async execute(secret: InviteSecret): Promise<InvitePreview> {
+    const invite = await findInvite(this.invites, this.codes, this.guesses, secret);
     const org = await this.orgs.get(invite.orgId);
     if (!org) throw new NotFoundError('No such invite');
     const names = await this.names.namesOf([invite.createdBy]);
@@ -199,7 +210,7 @@ export class JoinTeamUseCase {
   ) {}
 
   async execute(user: AuthUser, input: JoinTeamRequest): Promise<ProviderBusiness> {
-    const invite = await inviteByCode(this.invites, this.codes, this.guesses, input.code);
+    const invite = await findInvite(this.invites, this.codes, this.guesses, input);
     const org = await this.orgs.get(invite.orgId);
     if (!org) throw new NotFoundError('No such invite');
     const member = invite.accept({ memberId: newId(), userId: user.userId, now: this.clock.now() });

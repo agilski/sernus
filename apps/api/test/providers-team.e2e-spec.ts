@@ -139,7 +139,7 @@ describe('Team and invites (e2e, roadmap 3.6)', () => {
     await http().delete(`/provider/team/members/${goneMember.id}`).set('authorization', owner.auth).expect(204);
     const invites = app.get<InviteRepository>(INVITE_REPOSITORY);
     const codes = app.get<InviteCodes>(INVITE_CODES);
-    const stale = Invite.create({ id: newId(), orgId, role: 'operator', createdBy: gone.userId, now: new Date(), codeHash: codes.hash(newId()), codeSealed: codes.seal('XXXXXX') });
+    const stale = Invite.create({ id: newId(), orgId, role: 'operator', createdBy: gone.userId, now: new Date(), codeHash: codes.hash(newId()), codeSealed: codes.seal('XXXXXX'), linkHash: codes.hash(newId()), linkSealed: codes.seal('x') });
     expect(await invites.create(stale, 20, new Date(), { userId: gone.userId, role: 'admin' })).toBe('inviter_changed');
 
     // Removals and invites sent at the same moment: whatever was created is revoked.
@@ -155,6 +155,32 @@ describe('Team and invites (e2e, roadmap 3.6)', () => {
         expect(row.revokedAt).not.toBeNull();
       }
     }
+  });
+
+  it('the link token previews and joins, also while typed codes are paused; it shows only to who may share it', async () => {
+    const { owner } = await business();
+    const admin = await joined(owner.auth, 'admin');
+    const adminInvite = await invite(owner.auth, 'admin');
+    const pending = await invite(admin.auth, 'operator');
+    expect(pending.linkToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const adminsView = ProviderInvite.array().parse((await http().get('/provider/team/invites').set('authorization', admin.auth).expect(200)).body);
+    expect(adminsView.find((i) => i.id === adminInvite.id)?.linkToken).toBeNull();
+    // Nothing readable in the database.
+    const row = await prisma.providerInvite.findUniqueOrThrow({ where: { id: pending.id } });
+    expect(JSON.stringify(row)).not.toContain(pending.linkToken!);
+
+    guesses.misses = guesses.limit;
+    try {
+      await http().post('/invites/preview').send({ code: pending.code }).expect(429);
+      expect(InvitePreview.parse((await http().post('/invites/preview').send({ token: pending.linkToken }).expect(200)).body)).toMatchObject({ role: 'operator', status: 'pending' });
+      const invitee = await account();
+      expect(ProviderBusiness.parse((await http().post('/invites/join').set('authorization', invitee.auth).send({ token: pending.linkToken }).expect(200)).body).role).toBe('operator');
+      await http().post('/invites/preview').send({ token: 'A'.repeat(22) }).expect(404);
+    } finally {
+      guesses.misses = 0;
+    }
+    await http().post('/invites/preview').send({ token: pending.linkToken, code: pending.code }).expect(400);
+    await http().post('/invites/preview').send({ token: 'short' }).expect(400);
   });
 
   it('too many wrong codes from anyone pause preview and join, even for a right code', async () => {

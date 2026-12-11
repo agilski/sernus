@@ -6,8 +6,9 @@ const derive = (key: Buffer, label: string) => Buffer.from(hkdfSync('sha256', ke
 const b64 = (b: Buffer) => b.toString('base64url');
 
 /**
- * Invite codes from `crypto.randomInt` (uniform over the 32-letter alphabet). Two keys derived
- * from INVITE_CODE_KEY (HKDF): one for the lookup hash (HMAC-SHA256), one to seal the code
+ * Invite codes from `crypto.randomInt` (uniform over the 32-letter alphabet) and link tokens from
+ * `crypto.randomBytes`. Two keys derived from INVITE_CODE_KEY (HKDF): one for the lookup hash
+ * (HMAC-SHA256, for codes and tokens alike; they live in separate columns), one to seal them
  * (AES-256-GCM, a fresh IV each time) so a pending invite can be copied again. Rotating the key
  * makes pending invites unusable: send them again.
  */
@@ -24,6 +25,11 @@ export class CryptoInviteCodes implements InviteCodes {
 
   generate(): string {
     return Array.from({ length: INVITE_CODE_LENGTH }, () => INVITE_CODE_ALPHABET[randomInt(INVITE_CODE_ALPHABET.length)]).join('');
+  }
+
+  /** 16 random bytes: 22 base64url characters. */
+  generateLinkToken(): string {
+    return randomBytes(16).toString('base64url');
   }
 
   hash(code: string): string {
