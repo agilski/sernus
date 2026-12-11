@@ -162,12 +162,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `ProviderSubmitted`, `ProviderApproved` events (plus changes requested, rejected, reopened); audit log entries
 
 ### 3.6 Team and invites
-- [ ] Invites: single-use link or 6-character code, 7 days, role set by the inviter; pending, expired, revoked; copy, revoke, resend
-- [ ] Join by invite: staff account, phone verified, membership; one team per staff account
-- [ ] Role rules: Admin manages Operators only; Owner any role; only an Owner changes or removes an Admin; Owner can't leave
-- [ ] Remove member (immediate access loss; replacement for open jobs is finished in 6.4)
-- [ ] Member activity log (account events now, job events from Phase 6)
-- [ ] `MemberJoined`, `MemberRemoved` events
+- [x] Invites: single-use link or 6-character code, 7 days, role set by the inviter; pending, expired, revoked; copy, revoke, resend
+- [x] Join by invite: staff account, phone verified, membership; one team per staff account
+- [x] Wrong-code budget shared by all clients (100 an hour in Redis), then preview and join pause (429)
+- [x] Role rules: Admin manages Operators only; Owner any role; only an Owner changes or removes an Admin; Owner can't leave (one Owner per business)
+- [x] Remove member (immediate access loss; replacement for open jobs is finished in 6.4)
+- [x] Member activity log (account events now, job events from Phase 6)
+- [x] `MemberJoined`, `MemberRemoved` events
 
 **Done when:** use cases §12–§15 pass; an approved org is visible and a draft one returns 404 even by direct link.
 
@@ -414,7 +415,6 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Review flag decisions: hide, keep, ask the customer; both sides told
 - [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
 - [ ] Ban customers; payment-method re-review after approval
-- [ ] The Owner's name in the provider review detail (S01), from identity through an exported lookup (providers can't import identity, which imports providers; from 3.5)
 - [ ] Masked contacts with logged reveal; chats visible only inside a report
 - [ ] Categories and areas management, including each category's rules and its brief fields (add, edit, reorder, remove questions); "Other" suggestions (add, merge, decline)
 

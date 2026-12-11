@@ -74,8 +74,9 @@ export type ReviewHistoryEntry = z.infer<typeof ReviewHistoryEntry>;
 /** S01 Provider Review / Detail: what Sernus checks before deciding. */
 export const AdminProviderReview = z.object({
   profile: ProviderProfile.omit({ closedDates: true }),
-  /** The Owner's account (their name comes from the account, roadmap 17). */
+  /** The Owner's account and name, to compare with the KTP and the bank account holder. */
   ownerUserId: Id.nullable(),
+  ownerName: z.string().nullable(),
   services: z.array(ProviderListing),
   paymentMethods: z.array(AdminPaymentMethod),
   /** The KTP (Sernus only); null once deleted, 30 days after approval. */

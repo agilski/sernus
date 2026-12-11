@@ -7,6 +7,7 @@ import { createLoggingModule } from './shared/infrastructure/logging/logging.mod
 import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { HousekeepingModule, HousekeepingWorkerModule } from './shared/infrastructure/housekeeping/housekeeping.module.js';
+import { AccessModule } from './shared/infrastructure/access/access.module.js';
 import { AdminAuditModule } from './shared/infrastructure/admin-audit/admin-audit.module.js';
 import { OutboxModule, OutboxRelayModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { createThrottlerModule } from './shared/infrastructure/rate-limit/throttler.js';
@@ -31,6 +32,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     QueuesModule,
     OutboxModule,
     AdminAuditModule,
+    AccessModule,
     OutboxRelayModule,
     HousekeepingModule,
     HousekeepingWorkerModule,

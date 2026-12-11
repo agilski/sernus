@@ -16,6 +16,7 @@ import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
 import { KEEP_OWNER_ID_MS, type ProviderOrg } from '../domain/provider-org.js';
 import { setupChecklist } from '../domain/setup-checklist.js';
 import { loadFor, profileView, saveOrConflict, type Member } from './business-editing.js';
+import { ACCOUNT_NAMES, type AccountNames } from './ports/account-names.port.js';
 import { CATALOG, type CatalogPort } from './ports/catalog.port.js';
 import { PROVIDER_MEDIA, type ProviderMedia } from './ports/provider-media.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
@@ -86,6 +87,7 @@ export class GetProviderReviewUseCase {
     @Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository,
     @Inject(REVIEW_HISTORY) private readonly reviews: ReviewHistory,
     @Inject(CATALOG) private readonly catalog: CatalogPort,
+    @Inject(ACCOUNT_NAMES) private readonly names: AccountNames,
   ) {}
 
   async execute(orgId: string): Promise<AdminProviderReview> {
@@ -93,9 +95,11 @@ export class GetProviderReviewUseCase {
     if (!org) throw new NotFoundError('No such business');
     const [ownerUserId, services, history] = await Promise.all([this.orgs.ownerOf(orgId), this.catalog.listings(orgId), this.reviews.history(orgId)]);
     const { closedDates: _, ...profile } = profileView(org, []);
+    const ownerName = ownerUserId ? ((await this.names.namesOf([ownerUserId])).get(ownerUserId) ?? null) : null;
     return {
       profile,
       ownerUserId,
+      ownerName,
       services,
       paymentMethods: adminPaymentMethods(org),
       ownerId: org.ownerId ? { mediaId: org.ownerId.mediaId, uploadedAt: org.ownerId.uploadedAt.toISOString() } : null,

@@ -1,0 +1,254 @@
+import type { ProviderMemberRole } from '@sernus/contracts';
+import { policyFor } from '../../../shared/application/access/provider-policy.js';
+import { ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
+import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
+import { InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
+import { FakeAccountNames, FakeInviteCodes, FakeInviteGuessBudget, InMemoryInvites, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
+import { ProviderOrg } from '../domain/provider-org.js';
+import {
+  ChangeRoleUseCase,
+  CreateInviteUseCase,
+  JoinTeamUseCase,
+  ListInvitesUseCase,
+  ListTeamUseCase,
+  MemberActivityUseCase,
+  PreviewInviteUseCase,
+  RemoveMemberUseCase,
+  ResendInviteUseCase,
+  RevokeInviteUseCase,
+} from './team.use-case.js';
+
+const T0 = new Date('2026-12-11T03:00:00.000Z');
+const DAY_MINUTES = 24 * 60;
+const id = (n: number) => `0193a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const ORG = id(1);
+const OTHER_ORG = id(2);
+
+const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
+  const guesses = new FakeInviteGuessBudget(guessLimit);
+  const orgs = new InMemoryProviderOrgs();
+  const team = new InMemoryTeam(orgs);
+  const invites = new InMemoryInvites(orgs, team);
+  const codes = new FakeInviteCodes();
+  const names = new FakeAccountNames();
+  const clock = new FakeClock(T0);
+  const business = (orgId: string, ownerUserId: string, name: string) => {
+    const { org, owner } = ProviderOrg.start({ orgId, memberId: id(Number(ownerUserId.slice(-3)) + 100), userId: ownerUserId, now: T0 });
+    orgs.orgs.set(orgId, ProviderOrg.restore({ ...org.snapshot(), name }));
+    orgs.members.push(owner);
+    return owner;
+  };
+  const owner = business(ORG, id(901), 'AC Teknik Jaya');
+  business(OTHER_ORG, id(951), 'Other');
+  names.names.set(id(901), 'Budi');
+  const add = (n: number, role: ProviderMemberRole, orgId = ORG) => {
+    const m = { id: id(n + 100), orgId, userId: id(n), role, joinedAt: T0, removedAt: null };
+    orgs.members.push(m);
+    return m;
+  };
+  const admin = add(902, 'admin');
+  const operator = add(903, 'operator');
+  const as = (m: { userId: string; orgId: string; role: ProviderMemberRole }) => {
+    const context = { userId: m.userId, orgId: m.orgId, role: m.role };
+    return { ...context, policy: policyFor(context) };
+  };
+  return {
+    orgs,
+    team,
+    invites,
+    guesses,
+    codes,
+    names,
+    clock,
+    owner: as(owner),
+    admin: as(admin),
+    operator: as(operator),
+    ids: { owner, admin, operator },
+    add,
+    as,
+    create: new CreateInviteUseCase(invites, codes, clock, names),
+    list: new ListInvitesUseCase(invites, codes, clock, names),
+    revoke: new RevokeInviteUseCase(invites, codes, clock, names),
+    resend: new ResendInviteUseCase(invites, codes, clock, names),
+    preview: new PreviewInviteUseCase(invites, codes, guesses, orgs, names, clock),
+    join: new JoinTeamUseCase(invites, codes, guesses, orgs, clock),
+    listTeam: new ListTeamUseCase(team, names),
+    changeRole: new ChangeRoleUseCase(team, clock),
+    remove: new RemoveMemberUseCase(team, clock),
+    activity: new MemberActivityUseCase(team, names),
+  };
+};
+const staff = (n: number) => ({ userId: id(n), kind: 'staff' as const, sessionId: id(n + 500) });
+
+describe('Invites (TM-01, TM-05)', () => {
+  it('an Admin invites an Operator: a pending code to copy, sealed in storage', async () => {
+    const s = setup();
+    const invite = await s.create.execute(s.admin, { role: 'operator' });
+    expect(invite).toMatchObject({ role: 'operator', status: 'pending', code: 'K7M222', createdBy: s.ids.admin.userId, expiresAt: '2026-12-18T03:00:00.000Z' });
+    expect(s.invites.invites.get(invite.id)?.snapshot()).toMatchObject({ codeHash: 'hash:K7M222', codeSealed: 'sealed:K7M222' });
+    expect((await s.list.execute(s.owner)).map((i) => [i.id, i.code])).toEqual([[invite.id, 'K7M222']]);
+  });
+
+  it('only the Owner invites an Admin; Operators can’t invite', async () => {
+    const s = setup();
+    await expect(s.create.execute(s.admin, { role: 'admin' })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.create.execute(s.operator, { role: 'operator' })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await s.create.execute(s.owner, { role: 'admin' })).role).toBe('admin');
+  });
+
+  it('an Admin sees an Admin invite but not its code (only the Owner may share it)', async () => {
+    const s = setup();
+    const ad = await s.create.execute(s.owner, { role: 'admin' });
+    const op = await s.create.execute(s.admin, { role: 'operator' });
+    const seen = await s.list.execute(s.admin);
+    expect(seen.find((i) => i.id === ad.id)).toMatchObject({ status: 'pending', code: null });
+    expect(seen.find((i) => i.id === op.id)?.code).toBe(op.code);
+    expect((await s.list.execute(s.owner)).find((i) => i.id === ad.id)?.code).toBe(ad.code);
+  });
+
+  it('a code already taken is replaced by another', async () => {
+    const s = setup();
+    s.codes.queued.push('AAAAAA', 'AAAAAA', 'BBBBBB');
+    await s.create.execute(s.owner, { role: 'operator' });
+    expect((await s.create.execute(s.owner, { role: 'operator' })).code).toBe('BBBBBB');
+  });
+
+  it('at most 20 pending', async () => {
+    const s = setup();
+    for (let i = 0; i < 20; i++) await s.create.execute(s.owner, { role: 'operator' });
+    await expect(s.create.execute(s.owner, { role: 'operator' })).rejects.toMatchObject({ code: 'TOO_MANY_INVITES' });
+  });
+
+  it('revoke a pending invite; an Admin can’t revoke an Admin invite', async () => {
+    const s = setup();
+    const op = await s.create.execute(s.admin, { role: 'operator' });
+    const ad = await s.create.execute(s.owner, { role: 'admin' });
+    await expect(s.revoke.execute(s.admin, ad.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await s.revoke.execute(s.admin, op.id);
+    expect((await s.list.execute(s.owner)).map((i) => i.id)).toEqual([ad.id]);
+    await expect(s.revoke.execute(s.owner, op.id)).rejects.toMatchObject({ code: 'INVITE_NOT_PENDING' });
+  });
+
+  it('expired: no code shown; resend makes a new one and retires the old (TM-03)', async () => {
+    const s = setup();
+    const old = await s.create.execute(s.owner, { role: 'operator' });
+    await expect(s.resend.execute(s.owner, old.id)).rejects.toMatchObject({ code: 'INVITE_NOT_EXPIRED' });
+    s.clock.advanceMinutes(8 * DAY_MINUTES);
+    expect(await s.list.execute(s.owner)).toMatchObject([{ id: old.id, status: 'expired', code: null }]);
+    const fresh = await s.resend.execute(s.owner, old.id);
+    expect(fresh).toMatchObject({ role: 'operator', status: 'pending' });
+    expect((await s.list.execute(s.owner)).map((i) => i.id)).toEqual([fresh.id]);
+  });
+
+  it('another business’s invite is not found', async () => {
+    const s = setup();
+    const invite = await s.create.execute(s.owner, { role: 'operator' });
+    const otherOwner = s.as({ userId: id(951), orgId: OTHER_ORG, role: 'owner' });
+    await expect(s.revoke.execute(otherOwner, invite.id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('Joining (TM-02, TM-03, TM-04)', () => {
+  it('preview shows the business, role and inviter; the code joins with that role, once', async () => {
+    const s = setup();
+    const { code } = await s.create.execute(s.owner, { role: 'admin' });
+    expect(await s.preview.execute('k7m222')).toEqual({ businessName: 'AC Teknik Jaya', role: 'admin', inviterName: 'Budi', status: 'pending', expiresAt: '2026-12-18T03:00:00.000Z' });
+    const joined = await s.join.execute(staff(904), { code: code! });
+    expect(joined).toMatchObject({ id: ORG, name: 'AC Teknik Jaya', role: 'admin' });
+    expect(await s.orgs.findActive(id(904))).toEqual({ orgId: ORG, role: 'admin' });
+    expect(s.team.events.map((e) => e.type)).toEqual(['MemberJoined']);
+    await expect(s.join.execute(staff(905), { code: code! })).rejects.toMatchObject({ code: 'INVITE_USED' });
+    expect((await s.preview.execute(code!)).status).toBe('used');
+  });
+
+  it('expired, revoked or unknown codes don’t join', async () => {
+    const s = setup();
+    const a = await s.create.execute(s.owner, { role: 'operator' });
+    const b = await s.create.execute(s.owner, { role: 'operator' });
+    await s.revoke.execute(s.owner, b.id);
+    await expect(s.join.execute(staff(905), { code: b.code! })).rejects.toMatchObject({ code: 'INVITE_REVOKED' });
+    s.clock.advanceMinutes(8 * DAY_MINUTES);
+    await expect(s.join.execute(staff(904), { code: a.code! })).rejects.toMatchObject({ code: 'INVITE_EXPIRED' });
+    await expect(s.join.execute(staff(904), { code: 'ZZZZZZ' })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.preview.execute('ZZZZZZ')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('someone already in a team must be removed first; the invite stays usable', async () => {
+    const s = setup();
+    const { code } = await s.create.execute(s.owner, { role: 'operator' });
+    await expect(s.join.execute(staff(951), { code: code! })).rejects.toMatchObject({ code: 'ALREADY_IN_TEAM' });
+    expect((await s.preview.execute(code!)).status).toBe('pending');
+  });
+});
+
+describe('Guessing codes', () => {
+  it('after too many wrong codes from anyone, preview and join pause, even for a right code', async () => {
+    const s = setup({ guessLimit: 2 });
+    const { code } = await s.create.execute(s.owner, { role: 'operator' });
+    await expect(s.preview.execute('ZZZZZZ')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.join.execute(staff(904), { code: 'YYYYYY' })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.preview.execute(code!)).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
+    await expect(s.join.execute(staff(904), { code: code! })).rejects.toMatchObject({ code: 'INVITE_LOOKUPS_PAUSED' });
+    expect(s.guesses.misses).toBe(2);
+    expect(await s.orgs.findActive(id(904))).toBeNull();
+  });
+
+  it('codes that exist are not misses, even used, revoked or expired ones', async () => {
+    const s = setup({ guessLimit: 1 });
+    const a = await s.create.execute(s.owner, { role: 'operator' });
+    const b = await s.create.execute(s.owner, { role: 'operator' });
+    await s.revoke.execute(s.owner, b.id);
+    await s.preview.execute(a.code!);
+    await expect(s.join.execute(staff(951), { code: a.code! })).rejects.toMatchObject({ code: 'ALREADY_IN_TEAM' });
+    await expect(s.join.execute(staff(905), { code: b.code! })).rejects.toMatchObject({ code: 'INVITE_REVOKED' });
+    await s.join.execute(staff(904), { code: a.code! });
+    await expect(s.join.execute(staff(906), { code: a.code! })).rejects.toMatchObject({ code: 'INVITE_USED' });
+    expect(s.guesses.misses).toBe(0);
+  });
+});
+
+describe('The team (TM-06, TM-07, TM-13, TM-14)', () => {
+  it('lists active members, Owner first, with names; Operators don’t see it', async () => {
+    const s = setup();
+    s.names.names.set(id(902), 'Sari');
+    const members = await s.listTeam.execute(s.admin);
+    expect(members.map((m) => [m.role, m.name, m.isYou])).toEqual([
+      ['owner', 'Budi', false],
+      ['admin', 'Sari', true],
+      ['operator', null, false],
+    ]);
+    await expect(s.listTeam.execute(s.operator)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('only the Owner changes roles; never the Owner’s; logged', async () => {
+    const s = setup();
+    await expect(s.changeRole.execute(s.admin, s.ids.operator.id, { role: 'admin' })).rejects.toBeInstanceOf(ForbiddenError);
+    await s.changeRole.execute(s.owner, s.ids.operator.id, { role: 'admin' });
+    expect(await s.orgs.findActive(s.ids.operator.userId)).toEqual({ orgId: ORG, role: 'admin' });
+    await expect(s.changeRole.execute(s.owner, s.ids.owner.id, { role: 'admin' })).rejects.toMatchObject({ code: 'OWNER_STAYS' });
+    const log = await s.activity.execute(s.owner, s.ids.operator.id, 'all');
+    expect(log).toMatchObject([{ kind: 'role_changed', category: 'account', role: 'admin', previousRole: 'operator', actorId: s.ids.owner.userId, actorName: 'Budi' }]);
+    expect(await s.activity.execute(s.owner, s.ids.operator.id, 'jobs')).toEqual([]);
+  });
+
+  it('an Admin removes Operators only; access ends at once; the Owner can’t be removed', async () => {
+    const s = setup();
+    await expect(s.remove.execute(s.admin, s.ids.owner.id)).rejects.toBeInstanceOf(ForbiddenError);
+    const otherAdmin = s.add(906, 'admin');
+    await expect(s.remove.execute(s.admin, otherAdmin.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await s.remove.execute(s.admin, s.ids.operator.id);
+    expect(await s.orgs.findActive(s.ids.operator.userId)).toBeNull();
+    expect(s.team.events.map((e) => e.type)).toEqual(['MemberRemoved']);
+    await expect(s.remove.execute(s.owner, s.ids.owner.id)).rejects.toMatchObject({ code: 'OWNER_STAYS' });
+    await expect(s.remove.execute(s.owner, s.ids.operator.id)).rejects.toBeInstanceOf(NotFoundError);
+    // A removed member's log stays readable.
+    expect((await s.activity.execute(s.owner, s.ids.operator.id, 'account')).map((a) => a.kind)).toEqual(['removed']);
+  });
+
+  it('another business’s member is not found', async () => {
+    const s = setup();
+    const stranger = s.add(960, 'operator', OTHER_ORG);
+    await expect(s.remove.execute(s.owner, stranger.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.activity.execute(s.owner, stranger.id, 'all')).rejects.toBeInstanceOf(NotFoundError);
+  });
+});

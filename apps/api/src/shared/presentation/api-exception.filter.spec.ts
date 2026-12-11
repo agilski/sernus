@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus, NotFoundException, type ArgumentsHost } from '@nestjs/common';
 import { ApiError } from '@sernus/contracts';
-import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, UnauthorizedError } from '../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, TooManyAttemptsError, UnauthorizedError } from '../domain/errors.js';
 import { runWithRequestContext } from '../infrastructure/request-context/request-context.js';
 import { ApiExceptionFilter } from './api-exception.filter.js';
 import { validationException } from './validation.js';
@@ -29,6 +29,7 @@ describe('ApiExceptionFilter', () => {
     [new ConflictError('This booking was just updated by Siti', { name: 'Siti' }), 409, 'CONFLICT'],
     [new RuleViolationError('BOOKING_LOCKED', 'Cannot cancel within 2 hours'), 422, 'BOOKING_LOCKED'],
     [new UnauthorizedError('SESSION_ENDED', 'Log in again'), 401, 'SESSION_ENDED'],
+    [new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Try again later'), 429, 'INVITE_LOOKUPS_PAUSED'],
   ])('maps the domain error %s to %i %s', (error, status, code) => {
     const { filter } = setup();
     const { host, sent } = httpHost();

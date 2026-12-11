@@ -83,6 +83,8 @@ jobs:
       DATABASE_URL: postgresql://sernus:sernus@localhost:5432/sernus
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+      # CI only: 32 bytes, base64.
+      INVITE_CODE_KEY: Y2ktb25seS1pbnZpdGUta2V5LTMyLWJ5dGVzLWxvbmc=
       S3_ENDPOINT: http://localhost:9000
       S3_BUCKET: sernus-ci
       S3_ACCESS_KEY_ID: sernus

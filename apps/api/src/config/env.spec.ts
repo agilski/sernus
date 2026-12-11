@@ -5,6 +5,7 @@ describe('validateEnv', () => {
     DATABASE_URL: 'postgresql://sernus:sernus@localhost:5432/sernus',
     REDIS_URL: 'redis://localhost:6379',
     JWT_ACCESS_SECRET: 'x'.repeat(32),
+    INVITE_CODE_KEY: Buffer.alloc(32, 7).toString('base64'),
   };
 
   it('applies defaults to a minimal environment', () => {
@@ -46,5 +47,7 @@ describe('validateEnv', () => {
 
   it('rejects a short JWT secret', () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/Invalid environment/);
+    expect(() => validateEnv({ ...base, INVITE_CODE_KEY: Buffer.alloc(16).toString('base64') })).toThrow(/INVITE_CODE_KEY/);
+    expect(() => validateEnv({ ...base, INVITE_CODE_KEY: undefined })).toThrow(/INVITE_CODE_KEY/);
   });
 });

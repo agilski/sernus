@@ -10,6 +10,7 @@ const STATUS_BY_KIND: Record<DomainError['kind'], number> = {
   forbidden: HttpStatus.FORBIDDEN,
   conflict: HttpStatus.CONFLICT,
   rule_violation: HttpStatus.UNPROCESSABLE_ENTITY,
+  too_many_attempts: HttpStatus.TOO_MANY_REQUESTS,
 };
 
 /** `NOT_FOUND` for 404 and so on, for HTTP exceptions thrown without an errorCode. */
@@ -23,7 +24,7 @@ export interface ErrorLogger {
 
 /**
  * Turns every error from an HTTP handler into the one ApiError body. Domain errors map to
- * 404/403/409/422; Nest HTTP exceptions keep their status and errorCode; anything else is a
+ * 401/404/403/409/422/429; Nest HTTP exceptions keep their status and errorCode; anything else is a
  * 500 whose details stay in the logs and Sentry, never in the response.
  */
 @Catch()

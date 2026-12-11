@@ -39,9 +39,17 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 
 - Never log phone numbers, emails, names, addresses, passwords, verification codes, tokens, bank or
   QRIS details, KTP data, chat text or location points. Logs carry ids and an `event` name only.
-- Secret tokens (sign-up, refresh, email links, invites) come from `crypto.randomBytes(32)` and
+- Secret tokens (sign-up, refresh, email links) come from `crypto.randomBytes(32)` and
   only their SHA-256 is stored. A readable token in the database, an outbox payload, a BullMQ job,
   Redis, a log line or a URL query string is a finding (email links put it after `#`).
+- Invite codes are the one short secret (6 characters, typed by hand): the database keeps only an
+  HMAC hash and an AES-GCM sealed copy (keys from `INVITE_CODE_KEY`), and every lookup by code goes
+  through the shared wrong-code budget (`InviteGuessBudget`). A new route that finds an invite by
+  code without it, or a code shown to someone who may not invite that role, is a finding.
+- Secret codes and tokens travel in request bodies or headers, never in URL paths or query
+  strings (they end up in access logs, proxies and browser history).
+- Anything short enough to guess (codes, PINs) needs a limit that holds across many IPs and
+  accounts, not only the per-client throttler.
 - Outbox event payloads carry ids only, never contact details or secrets.
 - Passwords use argon2id; codes and tokens are compared by hash, in constant time for codes.
 - Responses and error `details` must not reveal whether a phone or email has an account on public

@@ -6,6 +6,7 @@ import type { Env } from '../../config/env.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
+import { AccountDirectory } from './application/account-directory.js';
 import { ConfirmEmailUseCase } from './application/confirm-email.use-case.js';
 import { ForgotPasswordUseCase } from './application/forgot-password.use-case.js';
 import { GetCurrentSessionUseCase } from './application/get-current-session.use-case.js';
@@ -45,7 +46,6 @@ import { ProfileController } from './presentation/profile.controller.js';
 import { AdminAuthController } from './presentation/admin-auth.controller.js';
 import { AdminLogInUseCase } from './application/admin-log-in.use-case.js';
 import { CreateAdminUseCase } from './application/create-admin.use-case.js';
-import { ProvidersModule } from '../providers/providers.module.js';
 import { ChangeEmailUseCase } from './application/change-email.use-case.js';
 import { ChangePasswordUseCase } from './application/change-password.use-case.js';
 import { ConfirmPhoneChangeUseCase, RequestPhoneChangeUseCase } from './application/change-phone.use-case.js';
@@ -71,6 +71,8 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
  *   UserDeleted (outbox).
  * Reacts to: its own UserRegistered / EmailConfirmationRequested / PasswordResetRequested by
  *   emailing a confirmation or reset link (worker, `identity.send-email-link`).
+ * Exports: AccountDirectory (display names for team lists and the Sernus review). Asks
+ *   MEMBERSHIP_LOOKUP (filled in by providers) whether a staff account is still in a team.
  * Provides: the global auth guard (access token + session checked on every request); routes use
  *   `@Public()`, `@AccountKind()` and `@CurrentUser()` from shared/presentation/auth.ts.
  * Postgres schema: identity.* (no other module reads these tables).
@@ -83,8 +85,6 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
  */
 @Module({
   imports: [
-    // MEMBERSHIP_LOOKUP: a staff account still in a team can't be deleted.
-    ProvidersModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>): JwtModuleOptions => ({
@@ -98,6 +98,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
   ],
   controllers: [AuthController, AdminAuthController, ProfileController],
   providers: [
+    AccountDirectory,
     SignUpUseCase,
     VerifyPhoneUseCase,
     ResendVerificationCodeUseCase,
@@ -155,7 +156,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       useFactory: (meter: Meter) => new MeteredVerificationSender(new LoggingVerificationSender(), meter),
     },
   ],
-  exports: [],
+  exports: [AccountDirectory],
 })
 export class IdentityModule implements OnModuleInit {
   constructor(

@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { MediaPurpose } from '@sernus/contracts';
 import { CatalogLookup } from '../../catalog/application/catalog-lookup.js';
+import { AccountDirectory } from '../../identity/application/account-directory.js';
 import { MediaService } from '../../media/application/media.service.js';
+import type { AccountNames } from '../application/ports/account-names.port.js';
 import type { CatalogPort } from '../application/ports/catalog.port.js';
 import { PROVIDER_MEDIA_SUBJECT, type ProviderMedia } from '../application/ports/provider-media.port.js';
 
@@ -51,5 +53,15 @@ export class MediaAdapter implements ProviderMedia {
 
   deleteNow(mediaId: string) {
     return this.media.remove(mediaId);
+  }
+}
+
+/** Identity's exported account directory, behind the team's port. */
+@Injectable()
+export class AccountNamesAdapter implements AccountNames {
+  constructor(private readonly directory: AccountDirectory) {}
+
+  namesOf(userIds: readonly string[]) {
+    return this.directory.namesOf(userIds);
   }
 }

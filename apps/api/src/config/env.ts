@@ -18,6 +18,9 @@ export const EnvSchema = z.object({
   REDIS_URL: z.url(),
 
   JWT_ACCESS_SECRET: z.string().min(32),
+  // Seals and hashes invite codes (32 bytes, base64: `openssl rand -base64 32`). Rotating it
+  // makes pending invites unusable (send them again).
+  INVITE_CODE_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'INVITE_CODE_KEY must be 32 bytes, base64-encoded'),
   // Access tokens are short; sessions last 30 days after their last refresh (domain/session.ts).
   JWT_ACCESS_TTL: z.string().default('15m'),
 

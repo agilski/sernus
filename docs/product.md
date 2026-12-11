@@ -85,7 +85,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 - Staff accounts are separate from customer accounts; the same phone number can have both.
 - Same rules as customers: phone + password log in for every role, WhatsApp/SMS codes, email confirmed by link, forgot password by email link (staff without email access ask their Owner), same lockouts.
 - **Owner sign-up** creates the business, then the setup checklist (below).
-- **Joining a team**: only by invite. An Admin or Owner creates a **single-use invite link or 6-character code, valid 7 days**, and picks the role, so nobody picks their own role. The invite shows the business, role and inviter; the invitee creates a staff account, verifies the phone and lands in the app.
+- **Joining a team**: only by invite. An Admin or Owner creates a **single-use invite link or 6-character code, valid 7 days**, and picks the role, so nobody picks their own role. The link carries the same code; a pending invite can be copied again any time. At most 20 pending invites per business. If too many wrong codes are tried in an hour (from anyone), entering a code pauses for everyone until the hour ends ("Too many tries, try again later"). The invite shows the business, role and inviter; the invitee creates a staff account, verifies the phone and lands in the app.
 - A staff account belongs to **one team at a time**. To move, the current Admin or Owner removes them first.
 - No extra identity check for invited members for now (the Owner gives a KTP to go live).
 - Every role can edit their photo, name and email (new email confirmed by link). Changing the phone sends a code to the new number.
@@ -114,7 +114,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 
 ## Team and scheduling
 
-- **Who can change what**: an Admin adds and removes Operators only. An Owner can set any role, including promoting to Admin or Owner. Only an Owner changes or removes an Admin.
+- **Who can change what**: an Admin adds and removes Operators only. The Owner invites, promotes and removes Admins and Operators. Only the Owner changes or removes an Admin. **A business has one Owner** (the person who started it, decided 2026-12-11): nobody is invited or promoted to Owner, and the Owner can't be removed or change role; moving ownership is a support request for now. Nobody removes themselves or changes their own role.
 - **Statuses**: members are Active or On leave. Invites are Pending, Expired or Revoked; pending invites can be copied or revoked, expired ones resent. No Paused status.
 - **Removing a member** with open jobs needs one available replacement who takes **all** of those jobs at once; if nobody is free for every job, removal is blocked. Access ends immediately. A removed member stays named on past jobs and in logs.
 - **Scheduling rules**: jobs use **hourly slots**. One person can't have two jobs in the same hour. Keep **at least 1 hour of travel time** between jobs. A daily job (such as an event) blocks the whole day. Pickers (assign operator, assign PIC, replacement) grey out anyone who can't take the job and show why: overlapping hours, < 1 hour travel time, an all-day job, or on leave. A busy operator shows a warning.

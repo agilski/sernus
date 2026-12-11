@@ -1,0 +1,305 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  MAX_PENDING_INVITES,
+  type ActivityFilter,
+  type ChangeRoleRequest,
+  type CreateInviteRequest,
+  type InviteCode,
+  type InvitePreview,
+  type JoinTeamRequest,
+  type MemberActivity,
+  type ProviderBusiness,
+  type ProviderInvite,
+  type ProviderMemberRole,
+  type TeamMember,
+} from '@sernus/contracts';
+import { assertCan, subjectOf } from '../../../shared/application/access/provider-policy.js';
+import type { AuthUser } from '../../../shared/application/auth-user.js';
+import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { ConflictError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
+import { newId } from '../../../shared/domain/id.js';
+import { Invite } from '../domain/invite.js';
+import type { Member as TeamMemberEntity } from '../domain/member.js';
+import type { Member } from './business-editing.js';
+import { ACCOUNT_NAMES, type AccountNames } from './ports/account-names.port.js';
+import { INVITE_CODES, type InviteCodes } from './ports/invite-codes.port.js';
+import { INVITE_GUESS_BUDGET, type InviteGuessBudget } from './ports/invite-guess-budget.port.js';
+import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } from './ports/invite.repository.js';
+import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
+import { TEAM_REPOSITORY, type TeamRepository } from './ports/team.repository.js';
+
+/** Expired invites stay on the Team page this long, to resend. */
+const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** Tries before giving up on a free code (a collision is about 1 in 50 million per try at launch). */
+const CODE_TRIES = 5;
+
+/**
+ * Finds the invite for a typed code, spending the shared guess budget on codes that match nothing.
+ * Paused for everyone once the budget is spent (see InviteGuessBudget).
+ */
+async function inviteByCode(invites: InviteRepository, codes: InviteCodes, guesses: InviteGuessBudget, code: string): Promise<Invite> {
+  if (!(await guesses.allows())) throw new TooManyAttemptsError('INVITE_LOOKUPS_PAUSED', 'Too many wrong invite codes were tried; try again in an hour');
+  const invite = await invites.findByCodeHash(codes.hash(code.toUpperCase()));
+  if (!invite) {
+    await guesses.recordMiss();
+    throw new NotFoundError('No such invite');
+  }
+  return invite;
+}
+
+const tooMany = () => new RuleViolationError('TOO_MANY_INVITES', `At most ${MAX_PENDING_INVITES} pending invites`);
+const invitable = (member: Member, role: ProviderMemberRole) => assertCan(member.policy, 'invite', subjectOf('TeamMember', { orgId: member.orgId, role }));
+
+/** Shared by the invite use cases: making codes and showing invites. */
+abstract class Invites {
+  constructor(
+    @Inject(INVITE_REPOSITORY) protected readonly invites: InviteRepository,
+    @Inject(INVITE_CODES) protected readonly codes: InviteCodes,
+    @Inject(CLOCK) protected readonly clock: Clock,
+    @Inject(ACCOUNT_NAMES) protected readonly names: AccountNames,
+  ) {}
+
+  /**
+   * The code shows only to someone who may manage invites of that role: an Admin sees that the
+   * Owner invited an Admin, never the code (sharing it would add an Admin, which only the Owner may).
+   */
+  protected async views(list: readonly Invite[], member: Member): Promise<ProviderInvite[]> {
+    const now = this.clock.now();
+    const mayShare = (i: Invite) => member.policy.can('invite', subjectOf('TeamMember', { orgId: member.orgId, role: i.role }));
+    const names = await this.names.namesOf(list.map((i) => i.createdBy));
+    return list.map((i) => {
+      const status = i.statusAt(now);
+      return {
+        id: i.id,
+        role: i.role,
+        status,
+        code: status === 'pending' && mayShare(i) ? this.codes.open(i.codeSealed) : null,
+        createdBy: i.createdBy,
+        createdByName: names.get(i.createdBy) ?? null,
+        createdAt: i.createdAt.toISOString(),
+        expiresAt: i.expiresAt.toISOString(),
+      };
+    });
+  }
+
+  /** A new invite with a free code, saved by `save` (create or resend). */
+  protected async withFreeCode<R extends string>(
+    member: Member,
+    role: Invite['role'],
+    save: (invite: Invite) => Promise<R | CreateInviteResult>,
+  ): Promise<Invite> {
+    for (let i = 0; i < CODE_TRIES; i++) {
+      const code = this.codes.generate();
+      const invite = Invite.create({
+        id: newId(),
+        orgId: member.orgId,
+        role,
+        createdBy: member.userId,
+        now: this.clock.now(),
+        codeHash: this.codes.hash(code),
+        codeSealed: this.codes.seal(code),
+      });
+      const result = await save(invite);
+      if (result === 'saved') return invite;
+      if (result === 'too_many') throw tooMany();
+      if (result === 'conflict') throw new ConflictError('This invite was just changed; reload');
+    }
+    throw new Error('No free invite code after several tries');
+  }
+
+  protected async load(member: Member, inviteId: string): Promise<Invite> {
+    const invite = await this.invites.get(member.orgId, inviteId);
+    if (!invite) throw new NotFoundError('No such invite');
+    return invite;
+  }
+}
+
+/** TM-01: an Admin invites Operators; the Owner invites Admins and Operators. */
+@Injectable()
+export class CreateInviteUseCase extends Invites {
+  async execute(member: Member, input: CreateInviteRequest): Promise<ProviderInvite> {
+    invitable(member, input.role);
+    const invite = await this.withFreeCode(member, input.role, (i) => this.invites.create(i, MAX_PENDING_INVITES, this.clock.now()));
+    return (await this.views([invite], member))[0]!;
+  }
+}
+
+/** P06 Invited: pending (with the code to copy) and recently expired invites. */
+@Injectable()
+export class ListInvitesUseCase extends Invites {
+  async execute(member: Member): Promise<ProviderInvite[]> {
+    assertCan(member.policy, 'read', subjectOf('TeamMember', { orgId: member.orgId, role: 'operator' }));
+    return this.views(await this.invites.listOpen(member.orgId, new Date(this.clock.now().getTime() - LIST_WINDOW_MS)), member);
+  }
+}
+
+/** TM-05. */
+@Injectable()
+export class RevokeInviteUseCase extends Invites {
+  async execute(member: Member, inviteId: string): Promise<void> {
+    const invite = await this.load(member, inviteId);
+    invitable(member, invite.role);
+    invite.revoke(this.clock.now());
+    if (!(await this.invites.saveRevoke(invite))) throw new RuleViolationError('INVITE_NOT_PENDING', 'Only a pending invite can be cancelled');
+  }
+}
+
+/** TM-03: an expired invite is sent again as a new code with the same role. */
+@Injectable()
+export class ResendInviteUseCase extends Invites {
+  async execute(member: Member, inviteId: string): Promise<ProviderInvite> {
+    const old = await this.load(member, inviteId);
+    invitable(member, old.role);
+    old.retireForResend(this.clock.now());
+    const fresh = await this.withFreeCode(member, old.role, (i) => this.invites.resend(old, i, MAX_PENDING_INVITES, this.clock.now()));
+    return (await this.views([fresh], member))[0]!;
+  }
+}
+
+/** P10 Join Team: what the invite screen shows before the invitee signs up (public, rate limited). */
+@Injectable()
+export class PreviewInviteUseCase {
+  constructor(
+    @Inject(INVITE_REPOSITORY) private readonly invites: InviteRepository,
+    @Inject(INVITE_CODES) private readonly codes: InviteCodes,
+    @Inject(INVITE_GUESS_BUDGET) private readonly guesses: InviteGuessBudget,
+    @Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository,
+    @Inject(ACCOUNT_NAMES) private readonly names: AccountNames,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(code: InviteCode): Promise<InvitePreview> {
+    const invite = await inviteByCode(this.invites, this.codes, this.guesses, code);
+    const org = await this.orgs.get(invite.orgId);
+    if (!org) throw new NotFoundError('No such invite');
+    const names = await this.names.namesOf([invite.createdBy]);
+    return {
+      businessName: org.name,
+      role: invite.role,
+      inviterName: names.get(invite.createdBy) ?? null,
+      status: invite.statusAt(this.clock.now()),
+      expiresAt: invite.expiresAt.toISOString(),
+    };
+  }
+}
+
+/** TM-02: a staff account in no team joins with the code, in the role the inviter picked. */
+@Injectable()
+export class JoinTeamUseCase {
+  constructor(
+    @Inject(INVITE_REPOSITORY) private readonly invites: InviteRepository,
+    @Inject(INVITE_CODES) private readonly codes: InviteCodes,
+    @Inject(INVITE_GUESS_BUDGET) private readonly guesses: InviteGuessBudget,
+    @Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(user: AuthUser, input: JoinTeamRequest): Promise<ProviderBusiness> {
+    const invite = await inviteByCode(this.invites, this.codes, this.guesses, input.code);
+    const org = await this.orgs.get(invite.orgId);
+    if (!org) throw new NotFoundError('No such invite');
+    const member = invite.accept({ memberId: newId(), userId: user.userId, now: this.clock.now() });
+    const result = await this.invites.join(invite, member);
+    if (result === 'already_in_team') throw new RuleViolationError('ALREADY_IN_TEAM', 'This account is already in a provider team; ask its Owner to remove you first');
+    if (result === 'invite_gone') throw new RuleViolationError('INVITE_USED', 'This invite was just used or cancelled');
+    return { id: org.id, name: org.name, status: org.status, categoryId: org.categoryId, role: member.role };
+  }
+}
+
+const ROLE_ORDER: Record<ProviderMemberRole, number> = { owner: 0, admin: 1, operator: 2 };
+
+/** P06 Team: Admins and the Owner. */
+@Injectable()
+export class ListTeamUseCase {
+  constructor(
+    @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(ACCOUNT_NAMES) private readonly names: AccountNames,
+  ) {}
+
+  async execute(member: Member): Promise<TeamMember[]> {
+    assertCan(member.policy, 'read', subjectOf('TeamMember', { orgId: member.orgId, role: 'operator' }));
+    const members = await this.team.listActive(member.orgId);
+    const names = await this.names.namesOf(members.map((m) => m.userId));
+    return members
+      .toSorted((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.joinedAt.getTime() - b.joinedAt.getTime())
+      .map((m) => ({
+        id: m.id,
+        userId: m.userId,
+        name: names.get(m.userId) ?? null,
+        role: m.role,
+        status: m.status,
+        joinedAt: m.joinedAt.toISOString(),
+        isYou: m.userId === member.userId,
+      }));
+  }
+}
+
+const loadMember = async (team: TeamRepository, member: Member, memberId: string): Promise<TeamMemberEntity> => {
+  const target = await team.get(member.orgId, memberId);
+  if (!target) throw new NotFoundError('No such member');
+  return target;
+};
+
+const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, loadedRole: ProviderMemberRole) => {
+  if (!(await team.save(target, loadedRole))) throw new ConflictError('This member was just changed; reload the team');
+};
+
+/** TM-07: the Owner changes an Admin or Operator's role. */
+@Injectable()
+export class ChangeRoleUseCase {
+  constructor(
+    @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, memberId: string, input: ChangeRoleRequest): Promise<void> {
+    const target = await loadMember(this.team, member, memberId);
+    const loadedRole = target.role;
+    assertCan(member.policy, 'change_role', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
+    if (target.changeRole(input.role, { by: member.userId, now: this.clock.now() })) await saveOrConflict(this.team, target, loadedRole);
+  }
+}
+
+/** An Admin removes Operators; the Owner removes Admins and Operators. Access ends at once. */
+@Injectable()
+export class RemoveMemberUseCase {
+  constructor(
+    @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, memberId: string): Promise<void> {
+    const target = await loadMember(this.team, member, memberId);
+    const loadedRole = target.role;
+    assertCan(member.policy, 'remove', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
+    target.remove({ by: member.userId, now: this.clock.now() });
+    await saveOrConflict(this.team, target, loadedRole);
+  }
+}
+
+/** TM-14: a member's activity, newest first; job events come with Phase 6. */
+@Injectable()
+export class MemberActivityUseCase {
+  constructor(
+    @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(ACCOUNT_NAMES) private readonly names: AccountNames,
+  ) {}
+
+  async execute(member: Member, memberId: string, filter: ActivityFilter['filter']): Promise<MemberActivity[]> {
+    assertCan(member.policy, 'read', subjectOf('TeamMember', { orgId: member.orgId, role: 'operator' }));
+    if (!(await this.team.exists(member.orgId, memberId))) throw new NotFoundError('No such member');
+    if (filter === 'jobs') return [];
+    const lines = await this.team.activity(member.orgId, memberId);
+    const names = await this.names.namesOf(lines.flatMap((l) => (l.actorId ? [l.actorId] : [])));
+    return lines.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      category: 'account',
+      actorId: l.actorId,
+      actorName: l.actorId ? (names.get(l.actorId) ?? null) : null,
+      role: l.role,
+      previousRole: l.previousRole,
+      at: l.at.toISOString(),
+    }));
+  }
+}

@@ -1,0 +1,42 @@
+import { Redis } from 'ioredis';
+import { RedisInviteGuessBudget } from '../src/modules/providers/infrastructure/redis-invite-guess-budget.js';
+import { FakeClock } from './fakes/identity.fakes.js';
+
+// Requires Redis: `pnpm infra:up` from the repo root.
+describe('RedisInviteGuessBudget', () => {
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+  // A prefix per test keeps runs apart from each other and from real data in the dev Redis.
+  let n = 0;
+  const prefix = () => `test:invite-guesses:${Date.now()}:${n++}:`;
+  const budget = (clock: FakeClock, p = prefix()) => ({ prefix: p, budget: new RedisInviteGuessBudget(redis, clock, { limit: 3, windowSeconds: 3600, prefix: p }) });
+
+  afterAll(async () => {
+    const keys = await redis.keys('test:invite-guesses:*');
+    if (keys.length) await redis.del(...keys);
+    await redis.quit();
+  });
+
+  it('allows until the limit of misses, shared by every caller', async () => {
+    const clock = new FakeClock(new Date('2026-12-11T03:10:00.000Z'));
+    const a = budget(clock);
+    const b = new RedisInviteGuessBudget(redis, clock, { limit: 3, windowSeconds: 3600, prefix: a.prefix });
+    await a.budget.recordMiss();
+    await b.recordMiss();
+    expect(await a.budget.allows()).toBe(true);
+    await a.budget.recordMiss();
+    expect(await a.budget.allows()).toBe(false);
+    expect(await b.allows()).toBe(false);
+  });
+
+  it('starts again in the next window, and the count expires on its own', async () => {
+    const clock = new FakeClock(new Date('2026-12-11T03:59:00.000Z'));
+    const { budget: guesses, prefix: p } = budget(clock);
+    for (let i = 0; i < 3; i++) await guesses.recordMiss();
+    expect(await guesses.allows()).toBe(false);
+    const [key] = await redis.keys(`${p}*`);
+    expect(await redis.ttl(key!)).toBeGreaterThan(3600);
+    expect(await redis.ttl(key!)).toBeLessThanOrEqual(7200);
+    clock.advanceMinutes(1);
+    expect(await guesses.allows()).toBe(true);
+  });
+});

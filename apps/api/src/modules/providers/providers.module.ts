@@ -1,9 +1,14 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
 import { APP_GUARD } from '@nestjs/core';
-import { MEMBERSHIP_LOOKUP } from '../../shared/application/access/membership-lookup.port.js';
-import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import type { Redis } from 'ioredis';
+import { CLOCK, systemClock, type Clock } from '../../shared/application/clock.js';
+import { REDIS } from '../../shared/infrastructure/redis/redis.module.js';
+import { MembershipRegistry } from '../../shared/infrastructure/access/membership-registry.js';
 import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { IdentityModule } from '../identity/identity.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from './application/business.use-case.js';
 import { OrgSetupFacts } from './application/org-setup-facts.js';
@@ -20,6 +25,23 @@ import { CLOSED_DATES_REPOSITORY } from './application/ports/closed-dates.reposi
 import { PROVIDER_MEDIA } from './application/ports/provider-media.port.js';
 import { PROVIDER_ORG_REPOSITORY } from './application/ports/provider-org.repository.js';
 import { REVIEW_HISTORY } from './application/ports/review-history.port.js';
+import { ACCOUNT_NAMES } from './application/ports/account-names.port.js';
+import { INVITE_CODES } from './application/ports/invite-codes.port.js';
+import { INVITE_GUESS_BUDGET } from './application/ports/invite-guess-budget.port.js';
+import { INVITE_REPOSITORY } from './application/ports/invite.repository.js';
+import { TEAM_REPOSITORY } from './application/ports/team.repository.js';
+import {
+  ChangeRoleUseCase,
+  CreateInviteUseCase,
+  JoinTeamUseCase,
+  ListInvitesUseCase,
+  ListTeamUseCase,
+  MemberActivityUseCase,
+  PreviewInviteUseCase,
+  RemoveMemberUseCase,
+  ResendInviteUseCase,
+  RevokeInviteUseCase,
+} from './application/team.use-case.js';
 import { SETUP_FACTS } from './application/ports/setup-facts.port.js';
 import {
   ApproveProviderUseCase,
@@ -41,7 +63,10 @@ import {
   SetWorkingHoursUseCase,
   UpdateBasicsUseCase,
 } from './application/setup.use-case.js';
-import { CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { AccountNamesAdapter, CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { CryptoInviteCodes } from './infrastructure/crypto-invite-codes.js';
+import { RedisInviteGuessBudget } from './infrastructure/redis-invite-guess-budget.js';
+import { PrismaInviteRepository, PrismaTeamRepository } from './infrastructure/prisma-team.repository.js';
 import { ListingOwnerSource } from './infrastructure/listing-owner-source.js';
 import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-dates.repository.js';
 import { PrismaMembershipLookup, PrismaProviderOrgRepository, PrismaReviewHistory } from './infrastructure/prisma-provider-org.repository.js';
@@ -50,26 +75,32 @@ import { AdminProvidersController } from './presentation/admin-providers.control
 import { BusinessController } from './presentation/business.controller.js';
 import { MemberGuard } from './presentation/member.guard.js';
 import { OwnerIdController, PaymentMethodsController, ProfileController } from './presentation/setup.controller.js';
+import { InvitesController, TeamController } from './presentation/team.controller.js';
 
 /**
  * Providers bounded context.
  * Owns: provider businesses (provider_orgs) and their members (provider_members, one active team
  *   per staff account); setup data: served areas, photos, working hours, closed dates, payment
  *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids); the review history
- *   (provider_reviews, append-only). Later invites.
+ *   (provider_reviews, append-only); invites (code sealed and hashed, never stored readable) and
+ *   each member's activity log (member_activity, append-only). One active Owner per business.
  * Routes: POST/GET /provider/business (start a draft business as its Owner, read it),
  *   GET /provider/setup (the 9-step checklist, derived from each step's data),
  *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
  *   /provider/owner-id (step 5), POST /provider/setup/submit (Owner: submit for review).
+ *   /provider/team (members, invites, role change, removal, activity: Admins and the Owner),
+ *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
+ *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
  *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
- * Uses: CatalogLookup (categories, live areas, whether it has services; it registers as the
+ * Uses: AccountDirectory (identity: display names), CatalogLookup (categories, live areas, whether it has services; it registers as the
  *   catalog's ListingOwners source), MediaService (attach and delete files; the
  *   `provider` media subject rule: team and Sernus admin).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
- *   ProviderReopened; MemberJoined, MemberRemoved later (3.6).
+ *   ProviderReopened, MemberJoined, MemberRemoved.
  * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval.
  * Provides: the member guard (org and role from the membership on every provider request, for
- *   `@MemberRoute()` / `@MemberCan()` routes) and MEMBERSHIP_LOOKUP.
+ *   `@MemberRoute()` / `@MemberCan()` routes); registers its membership lookup as the source of
+ *   the shared MEMBERSHIP_LOOKUP (so identity needn't import providers).
  * Postgres schema: providers.* (no other module reads these tables).
  *
  * Layers:
@@ -79,15 +110,24 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
  *   presentation/    HTTP controllers and WebSocket gateways
  */
 @Module({
-  imports: [CatalogModule, MediaModule],
-  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController],
+  imports: [CatalogModule, MediaModule, IdentityModule],
+  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
-    { provide: MEMBERSHIP_LOOKUP, useClass: PrismaMembershipLookup },
+    PrismaMembershipLookup,
     { provide: PROVIDER_ORG_REPOSITORY, useClass: PrismaProviderOrgRepository },
     { provide: CLOSED_DATES_REPOSITORY, useClass: PrismaClosedDatesRepository },
     { provide: SETUP_FACTS, useClass: OrgSetupFacts },
     { provide: REVIEW_HISTORY, useClass: PrismaReviewHistory },
+    { provide: INVITE_REPOSITORY, useClass: PrismaInviteRepository },
+    { provide: TEAM_REPOSITORY, useClass: PrismaTeamRepository },
+    { provide: ACCOUNT_NAMES, useClass: AccountNamesAdapter },
+    {
+      provide: INVITE_CODES,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => new CryptoInviteCodes(config.get('INVITE_CODE_KEY', { infer: true })),
+    },
+    { provide: INVITE_GUESS_BUDGET, inject: [REDIS, CLOCK], useFactory: (redis: Redis, clock: Clock) => new RedisInviteGuessBudget(redis, clock) },
     { provide: CATALOG, useClass: CatalogAdapter },
     { provide: PROVIDER_MEDIA, useClass: MediaAdapter },
     ProviderMediaRule,
@@ -118,18 +158,30 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
     RejectProviderUseCase,
     ReopenProviderUseCase,
     ForgetOwnerIdsUseCase,
+    CreateInviteUseCase,
+    ListInvitesUseCase,
+    RevokeInviteUseCase,
+    ResendInviteUseCase,
+    PreviewInviteUseCase,
+    JoinTeamUseCase,
+    ListTeamUseCase,
+    ChangeRoleUseCase,
+    RemoveMemberUseCase,
+    MemberActivityUseCase,
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
     { provide: APP_GUARD, useClass: MemberGuard },
   ],
-  exports: [MEMBERSHIP_LOOKUP],
 })
 export class ProvidersModule implements OnModuleInit {
   constructor(
     private readonly tasks: HousekeepingTasks,
     private readonly forgetOwnerIds: ForgetOwnerIdsUseCase,
+    private readonly memberships: MembershipRegistry,
+    private readonly membershipSource: PrismaMembershipLookup,
   ) {}
 
   onModuleInit(): void {
+    this.memberships.use(this.membershipSource);
     this.tasks.every('providers.owner-id-clean-up', 6 * 60 * 60 * 1000, () => this.forgetOwnerIds.execute());
   }
 }

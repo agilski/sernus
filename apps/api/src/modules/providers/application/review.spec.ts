@@ -3,6 +3,7 @@ import { policyFor } from '../../../shared/application/access/provider-policy.js
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { FakeCatalog, FakeProviderMedia, FakeSetupFacts, InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
+import { FakeAccountNames } from '../../../../test/fakes/team.fakes.js';
 import { ProviderOrg, type ProviderOrgProps } from '../domain/provider-org.js';
 import { GetSetupChecklistUseCase } from './business.use-case.js';
 import {
@@ -42,7 +43,9 @@ const setup = () => {
     const context = { userId: users[role], orgId: ORG, role };
     return { ...context, policy: policyFor(context) };
   };
-  const review = new GetProviderReviewUseCase(orgs, orgs, catalog);
+  const names = new FakeAccountNames();
+  names.names.set(users.owner, 'Budi Santoso');
+  const review = new GetProviderReviewUseCase(orgs, orgs, catalog, names);
   return {
     orgs,
     clock,
@@ -127,6 +130,7 @@ describe('Sernus admin: the review detail', () => {
     expect(detail).toMatchObject({
       profile: { id: ORG, name: 'Business 1', status: 'in_review' },
       ownerUserId: users.owner,
+      ownerName: 'Budi Santoso',
       services: [service],
       paymentMethods: [{ id: id(50), kind: 'bank', bank: 'bca', accountNumberLast4: '7890', accountHolder: 'Budi Santoso', isMain: true }],
       ownerId: { mediaId: id(60), uploadedAt: T0.toISOString() },
