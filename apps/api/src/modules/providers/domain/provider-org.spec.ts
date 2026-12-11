@@ -234,3 +234,106 @@ describe('Step 8: online links', () => {
     expect(org.setupFacts().online_links).toBe(true);
   });
 });
+
+// ─── Submit for review and Sernus decision (roadmap 3.5) ─────────────────────
+
+const adminId = '0193a1b2-0000-7000-8000-0000000000e1';
+const ready = facts(['business_basics', 'location', 'services', 'payment', 'owner_id']);
+const inReview = () => {
+  const org = draft();
+  org.submit(ready, { by: userId, now });
+  org.pullEvents();
+  return org;
+};
+const changes = { steps: [{ step: 'photos' as const, note: 'Use a photo of your shop' }], note: null };
+
+describe('Submit for review', () => {
+  it('a ready draft goes in review, with when and an event (OB-06)', () => {
+    const org = draft();
+    org.submit(ready, { by: userId, now });
+    expect(org).toMatchObject({ status: 'in_review', submittedAt: now });
+    expect(org.pullEvents()).toEqual([{ type: 'ProviderSubmitted', occurredAt: now, payload: { orgId, by: userId, resubmitted: false } }]);
+    expect(() => org.updateBasics({ ...basics, category: ac })).toThrow(expect.objectContaining({ code: 'BUSINESS_LOCKED' }));
+  });
+
+  it('needs steps 1 to 5 done', () => {
+    const notReady = facts(['business_basics', 'location', 'services', 'payment', 'photos', 'team']);
+    expect(() => draft().submit(notReady, { by: userId, now })).toThrow(expect.objectContaining({ code: 'SETUP_INCOMPLETE' }));
+  });
+
+  it('only from draft or after Sernus asked for changes', () => {
+    const asked = inReview();
+    asked.requestChanges(changes, { by: adminId, now });
+    asked.submit(ready, { by: userId, now: later });
+    expect(asked).toMatchObject({ status: 'in_review', submittedAt: later });
+    expect(asked.pullEvents().at(-1)?.payload).toMatchObject({ resubmitted: true });
+    for (const status of ['in_review', 'rejected', 'live', 'suspended'] as const) {
+      expect(() => withStatus(status).submit(ready, { by: userId, now })).toThrow(expect.objectContaining({ code: 'SUBMIT_NOT_ALLOWED' }));
+    }
+  });
+});
+
+describe('Sernus decides', () => {
+  it('approve: live from now, the category locks (OB-07)', () => {
+    const org = inReview();
+    org.approve({ by: adminId, now: later });
+    expect(org).toMatchObject({ status: 'live', approvedAt: later, isLive: true, categoryLocked: true });
+    expect(org.pullEvents()).toEqual([{ type: 'ProviderApproved', occurredAt: later, payload: { orgId, by: adminId } }]);
+  });
+
+  it('ask for changes: editable again, with the flagged steps (OB-08)', () => {
+    const org = inReview();
+    org.requestChanges({ ...changes, note: 'Almost there' }, { by: adminId, now: later });
+    expect(org).toMatchObject({ status: 'changes_requested', isEditable: true });
+    expect(org.pullEvents()).toEqual([
+      { type: 'ProviderChangesRequested', occurredAt: later, payload: { orgId, by: adminId, steps: ['photos'] } },
+    ]);
+  });
+
+  it('reject: stays locked and hidden, can’t submit again (OB-09)', () => {
+    const org = inReview();
+    org.reject({ reason: 'fake_business', note: null }, { by: adminId, now: later });
+    expect(org).toMatchObject({ status: 'rejected', isEditable: false, isLive: false });
+    expect(org.pullEvents()).toEqual([
+      { type: 'ProviderRejected', occurredAt: later, payload: { orgId, by: adminId, reason: 'fake_business' } },
+    ]);
+    expect(() => org.submit(ready, { by: userId, now: later })).toThrow(expect.objectContaining({ code: 'SUBMIT_NOT_ALLOWED' }));
+  });
+
+  it('decides only while in review', () => {
+    for (const status of ['draft', 'changes_requested', 'rejected', 'live', 'suspended'] as const) {
+      const org = withStatus(status);
+      expect(() => org.approve({ by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_IN_REVIEW' }));
+      expect(() => org.requestChanges(changes, { by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_IN_REVIEW' }));
+      expect(() => org.reject({ reason: 'other', note: 'x' }, { by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_IN_REVIEW' }));
+    }
+  });
+
+  it('support reopens a rejected business: changes requested, with a note', () => {
+    const org = withStatus('rejected');
+    org.reopen('Upload your own KTP', { by: adminId, now });
+    expect(org.status).toBe('changes_requested');
+    expect(org.pullEvents()).toEqual([{ type: 'ProviderReopened', occurredAt: now, payload: { orgId, by: adminId } }]);
+    expect(org.pullReviewRecords()).toMatchObject([{ action: 'reopened', note: 'Upload your own KTP' }]);
+    expect(() => withStatus('in_review').reopen('x', { by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_REJECTED' }));
+  });
+});
+
+describe('The KTP after approval', () => {
+  const approvedWithKtp = () => ProviderOrg.restore({ ...withStatus('live', now).snapshot(), ownerId: { mediaId: media(9), uploadedAt: now } });
+  const days = (n: number) => new Date(now.getTime() + n * 24 * 60 * 60 * 1000);
+
+  it('is deleted 30 days after approval, not before', () => {
+    const org = approvedWithKtp();
+    expect(org.forgetOwnerId(days(30 - 0.001))).toBeNull();
+    expect(org.ownerId).not.toBeNull();
+    expect(org.forgetOwnerId(days(30))).toBe(media(9));
+    expect(org.ownerId).toBeNull();
+    expect(org.forgetOwnerId(days(31))).toBeNull();
+  });
+
+  it('stays while the business isn’t approved', () => {
+    const org = ProviderOrg.restore({ ...withStatus('in_review').snapshot(), ownerId: { mediaId: media(9), uploadedAt: now } });
+    expect(org.forgetOwnerId(days(365))).toBeNull();
+  });
+});

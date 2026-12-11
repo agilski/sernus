@@ -1,7 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { MEMBERSHIP_LOOKUP } from '../../shared/application/access/membership-lookup.port.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from './application/business.use-case.js';
@@ -18,7 +19,18 @@ import { CATALOG } from './application/ports/catalog.port.js';
 import { CLOSED_DATES_REPOSITORY } from './application/ports/closed-dates.repository.js';
 import { PROVIDER_MEDIA } from './application/ports/provider-media.port.js';
 import { PROVIDER_ORG_REPOSITORY } from './application/ports/provider-org.repository.js';
+import { REVIEW_HISTORY } from './application/ports/review-history.port.js';
 import { SETUP_FACTS } from './application/ports/setup-facts.port.js';
+import {
+  ApproveProviderUseCase,
+  ForgetOwnerIdsUseCase,
+  GetProviderReviewUseCase,
+  ListProvidersUseCase,
+  RejectProviderUseCase,
+  ReopenProviderUseCase,
+  RequestChangesUseCase,
+  SubmitForReviewUseCase,
+} from './application/review.use-case.js';
 import {
   AddClosedDateUseCase,
   GetProfileUseCase,
@@ -32,8 +44,9 @@ import {
 import { CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
 import { ListingOwnerSource } from './infrastructure/listing-owner-source.js';
 import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-dates.repository.js';
-import { PrismaMembershipLookup, PrismaProviderOrgRepository } from './infrastructure/prisma-provider-org.repository.js';
+import { PrismaMembershipLookup, PrismaProviderOrgRepository, PrismaReviewHistory } from './infrastructure/prisma-provider-org.repository.js';
 import { ProviderMediaRule } from './infrastructure/provider-media-rule.js';
+import { AdminProvidersController } from './presentation/admin-providers.controller.js';
 import { BusinessController } from './presentation/business.controller.js';
 import { MemberGuard } from './presentation/member.guard.js';
 import { OwnerIdController, PaymentMethodsController, ProfileController } from './presentation/setup.controller.js';
@@ -42,15 +55,19 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
  * Providers bounded context.
  * Owns: provider businesses (provider_orgs) and their members (provider_members, one active team
  *   per staff account); setup data: served areas, photos, working hours, closed dates, payment
- *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids). Later invites.
+ *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids); the review history
+ *   (provider_reviews, append-only). Later invites.
  * Routes: POST/GET /provider/business (start a draft business as its Owner, read it),
  *   GET /provider/setup (the 9-step checklist, derived from each step's data),
  *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
- *   /provider/owner-id (step 5).
+ *   /provider/owner-id (step 5), POST /provider/setup/submit (Owner: submit for review).
+ *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
  * Uses: CatalogLookup (categories, live areas, whether it has services; it registers as the
  *   catalog's ListingOwners source), MediaService (attach and delete files; the
  *   `provider` media subject rule: team and Sernus admin).
- * Publishes: ProviderApproved, MemberAdded (later phases).
+ * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
+ *   ProviderReopened; MemberJoined, MemberRemoved later (3.6).
+ * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval.
  * Provides: the member guard (org and role from the membership on every provider request, for
  *   `@MemberRoute()` / `@MemberCan()` routes) and MEMBERSHIP_LOOKUP.
  * Postgres schema: providers.* (no other module reads these tables).
@@ -63,13 +80,14 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
  */
 @Module({
   imports: [CatalogModule, MediaModule],
-  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController],
+  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
     { provide: MEMBERSHIP_LOOKUP, useClass: PrismaMembershipLookup },
     { provide: PROVIDER_ORG_REPOSITORY, useClass: PrismaProviderOrgRepository },
     { provide: CLOSED_DATES_REPOSITORY, useClass: PrismaClosedDatesRepository },
     { provide: SETUP_FACTS, useClass: OrgSetupFacts },
+    { provide: REVIEW_HISTORY, useClass: PrismaReviewHistory },
     { provide: CATALOG, useClass: CatalogAdapter },
     { provide: PROVIDER_MEDIA, useClass: MediaAdapter },
     ProviderMediaRule,
@@ -92,9 +110,26 @@ import { OwnerIdController, PaymentMethodsController, ProfileController } from '
     RemovePaymentMethodUseCase,
     GetOwnerIdUseCase,
     SetOwnerIdUseCase,
+    SubmitForReviewUseCase,
+    ListProvidersUseCase,
+    GetProviderReviewUseCase,
+    ApproveProviderUseCase,
+    RequestChangesUseCase,
+    RejectProviderUseCase,
+    ReopenProviderUseCase,
+    ForgetOwnerIdsUseCase,
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
     { provide: APP_GUARD, useClass: MemberGuard },
   ],
   exports: [MEMBERSHIP_LOOKUP],
 })
-export class ProvidersModule {}
+export class ProvidersModule implements OnModuleInit {
+  constructor(
+    private readonly tasks: HousekeepingTasks,
+    private readonly forgetOwnerIds: ForgetOwnerIdsUseCase,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.every('providers.owner-id-clean-up', 6 * 60 * 60 * 1000, () => this.forgetOwnerIds.execute());
+  }
+}

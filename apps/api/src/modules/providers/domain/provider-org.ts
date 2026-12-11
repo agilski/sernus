@@ -1,13 +1,18 @@
 import {
   MAX_BANK_ACCOUNTS,
   OTHER_CATEGORY,
+  SETUP_STEPS,
   type Bank,
+  type FlaggedStep,
+  type ReviewAction,
   type OpenDay,
   type ProviderMemberRole,
   type ProviderOrgStatus,
+  type RejectionReason,
   type SetupStepKey,
 } from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 
 export interface Link {
@@ -32,6 +37,34 @@ export interface Photos {
 export type PaymentMethod =
   | { id: string; kind: 'bank'; bank: Bank; accountNumber: string; accountHolder: string; isMain: boolean }
   | { id: string; kind: 'qris'; mediaId: string };
+
+/** The Owner submitted the business for Sernus review (again, after changes were asked for). */
+export type ProviderSubmitted = DomainEvent<'ProviderSubmitted', { orgId: string; by: string; resubmitted: boolean }>;
+/** Sernus approved: the business is live (search, notifications and the KTP deletion follow). */
+export type ProviderApproved = DomainEvent<'ProviderApproved', { orgId: string; by: string }>;
+/** The flagged step keys only: notes stay in the review history (outbox payloads carry ids and codes). */
+export type ProviderChangesRequested = DomainEvent<'ProviderChangesRequested', { orgId: string; by: string; steps: SetupStepKey[] }>;
+export type ProviderRejected = DomainEvent<'ProviderRejected', { orgId: string; by: string; reason: RejectionReason }>;
+/** Support reopened a rejected business: back to changes requested. */
+export type ProviderReopened = DomainEvent<'ProviderReopened', { orgId: string; by: string }>;
+export type ReviewEvent = ProviderSubmitted | ProviderApproved | ProviderChangesRequested | ProviderRejected | ProviderReopened;
+
+/** One line of a business's review history (`provider_reviews`), with the notes the events leave out. */
+export interface ReviewRecord {
+  orgId: string;
+  action: ReviewAction;
+  actorId: string;
+  reason: RejectionReason | null;
+  note: string | null;
+  steps: FlaggedStep[];
+  at: Date;
+}
+
+/** Who did it, and when. */
+export interface Act {
+  by: string;
+  now: Date;
+}
 
 export interface ProviderOrgProps {
   id: string;
@@ -58,6 +91,9 @@ export interface ProviderOrgProps {
   /** IANA zone the hours and closed dates are in. */
   timeZone: string;
   createdAt: Date;
+  /** Last submitted for review. */
+  submittedAt: Date | null;
+  /** First approved: the category locks, and the KTP goes 30 days later. */
   approvedAt: Date | null;
   /** Optimistic lock: every save of the business or its setup data checks and bumps it. */
   version: number;
@@ -84,6 +120,10 @@ const NO_LINKS: Links = { website: null, instagram: null, facebook: null, google
 const LOCKED: ReadonlySet<ProviderOrgStatus> = new Set(['in_review', 'rejected']);
 /** The KTP is only needed until Sernus approves; it is deleted 30 days after. */
 const TAKES_OWNER_ID: ReadonlySet<ProviderOrgStatus> = new Set(['draft', 'changes_requested']);
+/** Statuses a business can be submitted for review from. */
+export const SUBMITTABLE: ReadonlySet<ProviderOrgStatus> = new Set(['draft', 'changes_requested']);
+/** product.md → Provider onboarding: the KTP is deleted this long after approval. */
+export const KEEP_OWNER_ID_MS = 30 * 24 * 60 * 60 * 1000;
 
 const rule = (code: string, message: string) => new RuleViolationError(code, message);
 
@@ -93,8 +133,17 @@ const rule = (code: string, message: string) => new RuleViolationError(code, mes
  * location, photos, hours, links, payment methods, KTP) changes only through the rules here.
  */
 export class ProviderOrg extends AggregateRoot {
+  #reviewRecords: ReviewRecord[] = [];
+
   private constructor(private props: ProviderOrgProps) {
     super();
+  }
+
+  /** The review history lines since the last pull; the repository saves them with the events. */
+  pullReviewRecords(): ReviewRecord[] {
+    const records = this.#reviewRecords;
+    this.#reviewRecords = [];
+    return records;
   }
 
   /** A staff account starts a business: a nameless draft, with the starter as its Owner. */
@@ -117,6 +166,7 @@ export class ProviderOrg extends AggregateRoot {
       ownerId: null,
       timeZone: 'Asia/Jakarta',
       createdAt: input.now,
+      submittedAt: null,
       approvedAt: null,
       version: 1,
     });
@@ -150,6 +200,7 @@ export class ProviderOrg extends AggregateRoot {
   get ownerId() { return this.props.ownerId; }
   get timeZone() { return this.props.timeZone; }
   get createdAt() { return this.props.createdAt; }
+  get submittedAt() { return this.props.submittedAt; }
   get approvedAt() { return this.props.approvedAt; }
   get version() { return this.props.version; }
   /** Sernus approved it once: the category can't change any more. */
@@ -285,11 +336,83 @@ export class ProviderOrg extends AggregateRoot {
     this.props.links = structuredClone(links);
   }
 
+  /**
+   * The Owner submits for Sernus review (OB-06): steps 1 to 5 done, from a draft or after Sernus
+   * asked for changes. Nothing can change while in review. `done` is each step's fact now.
+   */
+  submit(done: Record<SetupStepKey, boolean>, act: Act): void {
+    if (!SUBMITTABLE.has(this.props.status)) {
+      throw rule('SUBMIT_NOT_ALLOWED', 'Only a draft, or a business Sernus asked to change, can be submitted');
+    }
+    if (SETUP_STEPS.some((s) => s.required && !done[s.key])) {
+      throw rule('SETUP_INCOMPLETE', 'Finish the required setup steps first');
+    }
+    const resubmitted = this.props.status === 'changes_requested';
+    this.props.status = 'in_review';
+    this.props.submittedAt = act.now;
+    this.emit<ProviderSubmitted>('ProviderSubmitted', act.now, { orgId: this.id, by: act.by, resubmitted });
+    this.record('submitted', act);
+  }
+
+  /** Sernus approves (OB-07): live, visible to customers. */
+  approve(act: Act): void {
+    this.assertInReview();
+    this.props.status = 'live';
+    this.props.approvedAt ??= act.now;
+    this.emit<ProviderApproved>('ProviderApproved', act.now, { orgId: this.id, by: act.by });
+    this.record('approved', act);
+  }
+
+  /** Sernus asks for changes (OB-08): editable again; the Owner fixes the flagged steps and resubmits. */
+  requestChanges(input: { steps: FlaggedStep[]; note: string | null }, act: Act): void {
+    this.assertInReview();
+    this.props.status = 'changes_requested';
+    this.emit<ProviderChangesRequested>('ProviderChangesRequested', act.now, { orgId: this.id, by: act.by, steps: input.steps.map((s) => s.step) });
+    this.record('changes_requested', act, { note: input.note, steps: input.steps.map((s) => ({ ...s })) });
+  }
+
+  /** Sernus rejects for clear abuse (OB-09): stays hidden and locked; only support can reopen it. */
+  reject(input: { reason: RejectionReason; note: string | null }, act: Act): void {
+    this.assertInReview();
+    this.props.status = 'rejected';
+    this.emit<ProviderRejected>('ProviderRejected', act.now, { orgId: this.id, by: act.by, reason: input.reason });
+    this.record('rejected', act, { reason: input.reason, note: input.note });
+  }
+
+  /** Support reopens a rejected business: back to changes requested, so the Owner can fix and resubmit. */
+  reopen(note: string, act: Act): void {
+    if (this.props.status !== 'rejected') throw rule('NOT_REJECTED', 'Only a rejected business can be reopened');
+    this.props.status = 'changes_requested';
+    this.emit<ProviderReopened>('ProviderReopened', act.now, { orgId: this.id, by: act.by });
+    this.record('reopened', act, { note });
+  }
+
+  /** 30 days after approval the KTP goes: returns its media id to delete, or null when not due (or gone). */
+  forgetOwnerId(now: Date): string | null {
+    const approvedAt = this.props.approvedAt;
+    if (!this.props.ownerId || !approvedAt || now.getTime() - approvedAt.getTime() < KEEP_OWNER_ID_MS) return null;
+    const { mediaId } = this.props.ownerId;
+    this.props.ownerId = null;
+    return mediaId;
+  }
+
   /** In review or rejected: nothing changes (closed dates too). */
   assertEditable(): void {
     if (LOCKED.has(this.props.status)) {
       throw rule('BUSINESS_LOCKED', this.props.status === 'in_review' ? 'Sernus is reviewing this business' : 'This business was not approved');
     }
+  }
+
+  private assertInReview(): void {
+    if (this.props.status !== 'in_review') throw rule('NOT_IN_REVIEW', 'This business isn’t waiting for review');
+  }
+
+  private record(action: ReviewAction, act: Act, extra: Partial<Pick<ReviewRecord, 'reason' | 'note' | 'steps'>> = {}): void {
+    this.#reviewRecords.push({ orgId: this.id, action, actorId: act.by, reason: null, note: null, steps: [], ...extra, at: act.now });
+  }
+
+  private emit<E extends ReviewEvent>(type: E['type'], occurredAt: Date, payload: E['payload']): void {
+    this.raise({ type, occurredAt, payload });
   }
 
   private banks() {

@@ -35,6 +35,7 @@ describe('Setup checklist', () => {
       steps: SETUP_STEPS.map((s) => ({ ...s, done: false })),
       requiredLeft: 5,
       canSubmit: false,
+      review: null,
     };
     expect(SetupChecklist.parse(checklist)).toEqual(checklist);
   });

@@ -9,4 +9,5 @@ export * from './socket-events.js';
 export * from './identity.js';
 export * from './media.js';
 export * from './listings.js';
+export * from './provider-review.js';
 export * from './providers.js';

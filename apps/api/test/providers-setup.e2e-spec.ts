@@ -80,7 +80,7 @@ describe('Provider setup steps (e2e, roadmap 3.3)', () => {
   const location = (overrides: object = {}) => ({ address: 'Jl. Ahmad Yani No. 1, Bekasi', lat: -6.2383, lng: 106.9756, areaIds: [area('bekasi')], ...overrides });
   const bank = (accountNumber = '1234567890') => ({ bank: 'bca', accountNumber, accountHolder: 'Budi Santoso' });
   const setStatus = (orgId: string, status: 'in_review' | 'live', approvedAt: Date | null = null) =>
-    prisma.providerOrg.update({ where: { id: orgId }, data: { status, approvedAt } });
+    prisma.providerOrg.update({ where: { id: orgId }, data: { status, approvedAt, submittedAt: new Date() } });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

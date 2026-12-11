@@ -1,16 +1,26 @@
-import type { ClosedDate, MediaPurpose, ProviderMemberRole, SetupStepKey } from '@sernus/contracts';
+import type { ClosedDate, MediaPurpose, ProviderListing, ProviderMemberRole, ProviderOrgStatus, SetupStepKey } from '@sernus/contracts';
+import type { AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
+import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { MembershipLookup } from '../../src/shared/application/access/membership-lookup.port.js';
 import type { CatalogPort } from '../../src/modules/providers/application/ports/catalog.port.js';
 import type { ClosedDatesRepository } from '../../src/modules/providers/application/ports/closed-dates.repository.js';
 import type { ProviderMedia } from '../../src/modules/providers/application/ports/provider-media.port.js';
 import type { ProviderOrgRepository } from '../../src/modules/providers/application/ports/provider-org.repository.js';
+import type { ReviewHistory } from '../../src/modules/providers/application/ports/review-history.port.js';
 import type { SetupFacts } from '../../src/modules/providers/application/ports/setup-facts.port.js';
 import { ProviderOrg, type MemberProps } from '../../src/modules/providers/domain/provider-org.js';
+import type { ReviewRecord } from '../../src/modules/providers/domain/review-history.js';
 
-/** Businesses and memberships in memory; also the membership lookup the member guard uses. */
-export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLookup {
+/**
+ * Businesses and memberships in memory; also the membership lookup the member guard uses and the
+ * review history. A save keeps its events, review lines and admin log entries, like the Prisma one.
+ */
+export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLookup, ReviewHistory {
   readonly orgs = new Map<string, ProviderOrg>();
   readonly members: MemberProps[] = [];
+  readonly events: DomainEvent[] = [];
+  readonly reviews: ReviewRecord[] = [];
+  readonly audit: AdminAuditRecord[] = [];
 
   async start(org: ProviderOrg, owner: MemberProps) {
     if (await this.findActive(owner.userId)) return false;
@@ -24,11 +34,36 @@ export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLo
     return org ? ProviderOrg.restore(org.snapshot()) : null;
   }
 
-  async save(org: ProviderOrg) {
+  async save(org: ProviderOrg, audit: readonly AdminAuditRecord[] = []) {
     const stored = this.orgs.get(org.id);
     if (!stored || stored.version !== org.version) return false;
     this.orgs.set(org.id, ProviderOrg.restore({ ...org.snapshot(), version: org.version + 1 }));
+    const events = org.pullEvents();
+    this.events.push(...events);
+    this.reviews.push(...org.pullReviewRecords());
+    this.audit.push(...audit.map((a) => ({ ...a })));
     return true;
+  }
+
+  async ownerOf(orgId: string) {
+    return this.members.find((m) => m.orgId === orgId && m.role === 'owner' && m.removedAt === null)?.userId ?? null;
+  }
+
+  async list(statuses: readonly ProviderOrgStatus[] | null, limit: number) {
+    const time = (d: Date | null) => d?.getTime() ?? Infinity;
+    return [...this.orgs.values()]
+      .filter((o) => statuses === null || statuses.includes(o.status))
+      .sort((a, b) => time(a.submittedAt) - time(b.submittedAt) || b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((o) => ProviderOrg.restore(o.snapshot()));
+  }
+
+  async withOwnerIdApprovedBefore(cutoff: Date) {
+    return [...this.orgs.values()].filter((o) => o.ownerId && o.approvedAt && o.approvedAt < cutoff).map((o) => o.id);
+  }
+
+  async history(orgId: string) {
+    return this.reviews.filter((r) => r.orgId === orgId);
   }
 
   async countMembers(orgId: string) {
@@ -79,9 +114,14 @@ export class FakeCatalog implements CatalogPort {
   }
 
   readonly withListings = new Set<string>();
+  readonly listingsByOrg = new Map<string, ProviderListing[]>();
 
   async hasListings(orgId: string) {
     return this.withListings.has(orgId);
+  }
+
+  async listings(orgId: string) {
+    return this.listingsByOrg.get(orgId) ?? [];
   }
 }
 

@@ -21,6 +21,29 @@ export const SETUP_STEPS: readonly { key: SetupStepKey; required: boolean }[] = 
 export const SetupStep = z.object({ key: SetupStepKey, required: z.boolean(), done: z.boolean() });
 export type SetupStep = z.infer<typeof SetupStep>;
 
+// ─── Sernus review (roadmap 3.5) ──────────────────────────────────────────────
+
+/** Why Sernus turned a business down (S01 Reject): clear abuse only. */
+export const RejectionReason = z.enum(['fake_business', 'service_not_allowed', 'id_mismatch', 'other']);
+export type RejectionReason = z.infer<typeof RejectionReason>;
+
+/** A setup step Sernus asks the Owner to fix, with what to change. */
+export const FlaggedStep = z.object({ step: SetupStepKey, note: z.string().trim().min(1).max(500) });
+export type FlaggedStep = z.infer<typeof FlaggedStep>;
+
+/** Sernus's latest decision the Owner has to act on (asked for changes, or rejected), for Getting started. */
+export const ReviewFeedback = z.object({
+  decision: z.enum(['changes_requested', 'rejected']),
+  /** Rejected only. */
+  reason: RejectionReason.nullable(),
+  /** The note to the Owner. */
+  note: z.string().nullable(),
+  /** Asked for changes only: the flagged steps and their notes. */
+  steps: z.array(FlaggedStep),
+  at: UtcTimestamp,
+});
+export type ReviewFeedback = z.infer<typeof ReviewFeedback>;
+
 /** Worked out from the business's data each time (a step done can become undone). */
 export const SetupChecklist = z.object({
   steps: z.array(SetupStep).length(9),
@@ -28,6 +51,8 @@ export const SetupChecklist = z.object({
   requiredLeft: z.number().int().min(0).max(5),
   /** Every required step is done and the business is a draft (or Sernus asked for changes). */
   canSubmit: z.boolean(),
+  /** While changes are requested or after a rejection: what Sernus said. */
+  review: ReviewFeedback.nullable(),
 });
 export type SetupChecklist = z.infer<typeof SetupChecklist>;
 
@@ -298,5 +323,13 @@ export const ProviderErrorCode = z.enum([
   'OWNER_ID_LOCKED',
   'CLOSED_DATE_IN_PAST',
   'CLOSED_DATE_TOO_FAR',
+  /** Submit for review: a required step (1 to 5) isn't done. */
+  'SETUP_INCOMPLETE',
+  /** Submit for review: only a draft, or a business Sernus asked to change, can be submitted. */
+  'SUBMIT_NOT_ALLOWED',
+  /** A Sernus decision on a business that isn't waiting for review. */
+  'NOT_IN_REVIEW',
+  /** Support reopens only a rejected business. */
+  'NOT_REJECTED',
 ]);
 export type ProviderErrorCode = z.infer<typeof ProviderErrorCode>;

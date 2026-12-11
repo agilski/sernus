@@ -8,7 +8,9 @@ import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors
 import { newId } from '../../../shared/domain/id.js';
 import { ProviderOrg } from '../domain/provider-org.js';
 import { setupChecklist } from '../domain/setup-checklist.js';
+import { feedbackFrom } from '../domain/review-history.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
+import { REVIEW_HISTORY, type ReviewHistory } from './ports/review-history.port.js';
 import { SETUP_FACTS, type SetupFacts } from './ports/setup-facts.port.js';
 
 type Member = MemberContext & { policy: ProviderPolicy };
@@ -54,18 +56,20 @@ export class GetBusinessUseCase {
   }
 }
 
-/** The 9-step setup checklist (P07 Getting started): admins and the Owner. */
+/** The 9-step setup checklist (P07 Getting started), with Sernus's notes to act on: admins and the Owner. */
 @Injectable()
 export class GetSetupChecklistUseCase {
   constructor(
     @Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository,
     @Inject(SETUP_FACTS) private readonly facts: SetupFacts,
+    @Inject(REVIEW_HISTORY) private readonly reviews: ReviewHistory,
   ) {}
 
   async execute(member: Member): Promise<SetupChecklist> {
     assertCan(member.policy, 'read', subjectOf('GoLive', { orgId: member.orgId }));
     const org = await this.orgs.get(member.orgId);
     if (!org) throw new NotFoundError('No such business');
-    return setupChecklist(await this.facts.of(org.id), org.status);
+    const review = feedbackFrom(org.status, await this.reviews.history(org.id));
+    return setupChecklist(await this.facts.of(org.id), org.status, review);
   }
 }

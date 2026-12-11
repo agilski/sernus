@@ -1,10 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { Bank, ProviderProfile } from '@sernus/contracts';
+import { Bank, FlaggedStep, ProviderProfile, type ProviderOrgStatus } from '@sernus/contracts';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
+import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
+import { newId } from '../../../shared/domain/id.js';
+import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
+import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { ProviderOrgRepository } from '../application/ports/provider-org.repository.js';
+import type { ReviewHistory } from '../application/ports/review-history.port.js';
 import { ProviderOrg, type Links, type MemberProps, type PaymentMethod } from '../domain/provider-org.js';
+import type { ReviewRecord } from '../domain/review-history.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -50,6 +56,7 @@ const toDomain = (row: Row): ProviderOrg => {
     ownerId: row.ownerId ? { mediaId: row.ownerId.ktpMediaId, uploadedAt: row.ownerId.uploadedAt } : null,
     timeZone: row.timeZone,
     createdAt: row.createdAt,
+    submittedAt: row.submittedAt,
     approvedAt: row.approvedAt,
     version: row.version,
   });
@@ -69,12 +76,17 @@ const columns = (org: ProviderOrg) => ({
   links: org.links as unknown as Prisma.InputJsonValue,
   workingHoursSavedAt: org.workingHoursSavedAt,
   timeZone: org.timeZone,
+  submittedAt: org.submittedAt,
   approvedAt: org.approvedAt,
 });
 
 @Injectable()
 export class PrismaProviderOrgRepository implements ProviderOrgRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxWriter,
+    private readonly adminAudit: AdminAuditWriter,
+  ) {}
 
   async start(org: ProviderOrg, owner: MemberProps): Promise<boolean> {
     try {
@@ -98,7 +110,9 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     return row ? toDomain(row) : null;
   }
 
-  async save(org: ProviderOrg): Promise<boolean> {
+  async save(org: ProviderOrg, audit: readonly AdminAuditRecord[] = []): Promise<boolean> {
+    const events = org.pullEvents();
+    const reviews = org.pullReviewRecords();
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.providerOrg.updateMany({
         where: { id: org.id, version: org.version },
@@ -106,12 +120,53 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
       });
       if (count === 0) return false;
       await this.writeSetup(tx, org);
+      await this.outbox.append(tx, events);
+      if (reviews.length > 0) {
+        await tx.providerReview.createMany({
+          data: reviews.map((r) => ({
+            id: newId(),
+            orgId: r.orgId,
+            action: r.action,
+            actorId: r.actorId,
+            reason: r.reason,
+            note: r.note,
+            steps: r.steps as unknown as Prisma.InputJsonValue,
+            at: r.at,
+          })),
+        });
+      }
+      await this.adminAudit.append(tx, audit);
       return true;
     });
   }
 
   async countMembers(orgId: string): Promise<number> {
     return this.prisma.providerMember.count({ where: { orgId, removedAt: null } });
+  }
+
+  async ownerOf(orgId: string): Promise<string | null> {
+    const owner = await this.prisma.providerMember.findFirst({ where: { orgId, role: 'owner', removedAt: null }, select: { userId: true } });
+    return owner?.userId ?? null;
+  }
+
+  async list(statuses: readonly ProviderOrgStatus[] | null, limit: number): Promise<ProviderOrg[]> {
+    const rows = await this.prisma.providerOrg.findMany({
+      where: statuses ? { status: { in: [...statuses] } } : {},
+      orderBy: [{ submittedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'asc' }],
+      take: limit,
+      include: WITH_SETUP,
+    });
+    return rows.map(toDomain);
+  }
+
+  async withOwnerIdApprovedBefore(cutoff: Date): Promise<string[]> {
+    const rows = await this.prisma.providerOrg.findMany({
+      where: { approvedAt: { lt: cutoff }, ownerId: { isNot: null } },
+      select: { id: true },
+      orderBy: { approvedAt: 'asc' },
+      take: 500,
+    });
+    return rows.map((r) => r.id);
   }
 
   /**
@@ -157,6 +212,25 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     } else {
       await tx.ownerId.deleteMany({ where: { orgId } });
     }
+  }
+}
+
+/** The review history, written by the business repository's save. */
+@Injectable()
+export class PrismaReviewHistory implements ReviewHistory {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async history(orgId: string): Promise<ReviewRecord[]> {
+    const rows = await this.prisma.providerReview.findMany({ where: { orgId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
+    return rows.map((r) => ({
+      orgId: r.orgId,
+      action: r.action,
+      actorId: r.actorId,
+      reason: r.reason,
+      note: r.note,
+      steps: FlaggedStep.array().parse(r.steps),
+      at: r.at,
+    }));
   }
 }
 

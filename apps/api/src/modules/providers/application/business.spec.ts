@@ -16,7 +16,7 @@ const setup = () => {
     facts,
     start: new StartBusinessUseCase(orgs, orgs, new FakeClock(T0)),
     get: new GetBusinessUseCase(orgs),
-    checklist: new GetSetupChecklistUseCase(orgs, facts),
+    checklist: new GetSetupChecklistUseCase(orgs, facts, orgs),
   };
 };
 const asMember = async (orgs: InMemoryProviderOrgs, userId: string) => {

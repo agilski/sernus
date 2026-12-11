@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { ProviderListing } from '@sernus/contracts';
 import { AREA_REPOSITORY, CATEGORY_REPOSITORY, type AreaRepository, type CategoryRepository } from './ports/catalog.repository.js';
+import { listingView } from './listings.use-case.js';
 import { LISTING_REPOSITORY, type ListingRepository } from './ports/listing.repository.js';
 
 /** What other modules may ask the catalog (exported by CatalogModule); never its tables. */
@@ -25,5 +27,10 @@ export class CatalogLookup {
   /** Setup step 3: the business has a service (paused ones count; deleted ones don't). */
   async hasListings(orgId: string): Promise<boolean> {
     return (await this.listings.listForOrg(orgId)).length > 0;
+  }
+
+  /** The business's services as its team sees them (paused ones too), for the Sernus review. */
+  async listingsOf(orgId: string): Promise<ProviderListing[]> {
+    return (await this.listings.listForOrg(orgId)).map(listingView);
   }
 }

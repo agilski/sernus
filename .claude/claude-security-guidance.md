@@ -29,6 +29,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   writes its audit entry with `AdminAuditWriter.append(tx, …)` in the same transaction as the
   change; an admin write without one, any update or delete of `platform.admin_audit_log` rows, or
   contact details, passwords or tokens in an entry's `details` is a finding.
+- Free text written by a Sernus admin (review notes, rejection or suspension notes, report
+  replies) never goes into the admin log `details` or an outbox payload: those carry ids and codes
+  (reason codes, step keys) only; the text lives in its own module's table. Admin views show bank
+  account numbers masked to their last 4 digits; a full account number in an admin response is a
+  finding.
 
 ## Secrets, tokens and personal data
 

@@ -158,7 +158,7 @@ describe('Provider services (e2e, roadmap 3.4)', () => {
   it('nothing changes while Sernus reviews the business', async () => {
     const { orgId, owner } = await team();
     const { id } = ProviderListing.parse((await add(owner.auth, standard).expect(201)).body);
-    await prisma.providerOrg.update({ where: { id: orgId }, data: { status: 'in_review' } });
+    await prisma.providerOrg.update({ where: { id: orgId }, data: { status: 'in_review', submittedAt: new Date() } });
     expect(errorCode((await add(owner.auth, quote).expect(422)).body)).toBe('BUSINESS_LOCKED');
     expect(errorCode((await http().post(`/provider/services/${id}/pause`).set('authorization', owner.auth).expect(422)).body)).toBe('BUSINESS_LOCKED');
   });

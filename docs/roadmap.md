@@ -155,11 +155,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Price change applies to new bookings only (snapshot on booking); `ListingChanged` event
 
 ### 3.5 Submit for review and Sernus decision
-- [ ] Submit for review (required steps complete) → `in_review`
-- [ ] Sernus approves, asks for changes (note per flagged step; Owner resubmits) or rejects
-- [ ] Hidden until `live`, including direct profile links (404)
-- [ ] KTP deletion job 30 days after approval
-- [ ] `ProviderSubmitted`, `ProviderApproved` events; audit log entries
+- [x] Submit for review (required steps complete) → `in_review`
+- [x] Sernus approves, asks for changes (note per flagged step; Owner resubmits) or rejects; support reopens a rejected business
+- [ ] Hidden until `live`, including direct profile links (404): no customer route lists providers yet; done with 4.1
+- [x] KTP deletion job 30 days after approval
+- [x] `ProviderSubmitted`, `ProviderApproved` events (plus changes requested, rejected, reopened); audit log entries
 
 ### 3.6 Team and invites
 - [ ] Invites: single-use link or 6-character code, 7 days, role set by the inviter; pending, expired, revoked; copy, revoke, resend
@@ -182,7 +182,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Public provider profile: services, photos, links, rating summary placeholder
 - [ ] Search suggestions endpoint (recent searches stay on the device)
 - [ ] Saved providers (heart) for customers
-- [ ] Hide suspended, paused and not-live providers
+- [ ] Hide suspended, paused and not-live providers, including direct profile links (404; from 3.5)
 
 **Done when:** use cases §2 pass (availability labels are added in 5.1).
 
@@ -414,6 +414,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Review flag decisions: hide, keep, ask the customer; both sides told
 - [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
 - [ ] Ban customers; payment-method re-review after approval
+- [ ] The Owner's name in the provider review detail (S01), from identity through an exported lookup (providers can't import identity, which imports providers; from 3.5)
 - [ ] Masked contacts with logged reveal; chats visible only inside a report
 - [ ] Categories and areas management, including each category's rules and its brief fields (add, edit, reorder, remove questions); "Other" suggestions (add, merge, decline)
 

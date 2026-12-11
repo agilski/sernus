@@ -492,9 +492,13 @@ model ProviderOrg {
   /// IANA zone of the hours and closed dates.
   timeZone            String                  @default("Asia/Jakarta") @map("time_zone")
   createdAt           DateTime                @map("created_at") @db.Timestamptz(3)
+  /// Last submitted for Sernus review.
+  submittedAt         DateTime?               @map("submitted_at") @db.Timestamptz(3)
+  /// First approved: the category locks; the KTP is deleted 30 days later.
   approvedAt          DateTime?               @map("approved_at") @db.Timestamptz(3)
   version             Int                     @default(1)
   members             ProviderMember[]
+  reviews             ProviderReview[]
   areas               ProviderArea[]
   photos              ProviderPhoto[]
   workingHours        WorkingHours[]
@@ -503,7 +507,49 @@ model ProviderOrg {
   ownerId             OwnerId?
 
   @@index([categoryId])
+  @@index([status, submittedAt])
   @@map("provider_orgs")
+  @@schema("providers")
+}
+
+/// The review history, append-only: each submission and Sernus decision (written from its event).
+model ProviderReview {
+  id      String                   @id @db.Uuid
+  orgId   String                   @map("org_id") @db.Uuid
+  org     ProviderOrg              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  action  ProviderReviewAction
+  /// The Owner (submitted) or the Sernus admin (identity account id, no relation across schemas).
+  actorId String                   @map("actor_id") @db.Uuid
+  /// Rejected only.
+  reason  ProviderRejectionReason?
+  note    String?
+  /// Changes requested only: [{ step, note }].
+  steps   Json                     @default("[]")
+  at      DateTime                 @db.Timestamptz(3)
+
+  @@index([orgId, at])
+  @@map("provider_reviews")
+  @@schema("providers")
+}
+
+enum ProviderReviewAction {
+  submitted
+  approved
+  changes_requested
+  rejected
+  reopened
+
+  @@map("provider_review_action")
+  @@schema("providers")
+}
+
+enum ProviderRejectionReason {
+  fake_business
+  service_not_allowed
+  id_mismatch
+  other
+
+  @@map("provider_rejection_reason")
   @@schema("providers")
 }
 

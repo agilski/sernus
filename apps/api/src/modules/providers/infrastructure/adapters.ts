@@ -21,6 +21,10 @@ export class CatalogAdapter implements CatalogPort {
   hasListings(orgId: string) {
     return this.lookup.hasListings(orgId);
   }
+
+  listings(orgId: string) {
+    return this.lookup.listingsOf(orgId);
+  }
 }
 
 /** The media module's exported service, behind setup's port. */

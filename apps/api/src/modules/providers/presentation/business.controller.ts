@@ -1,12 +1,13 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ProviderBusiness, SetupChecklist } from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
 import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from '../application/business.use-case.js';
+import { SubmitForReviewUseCase } from '../application/review.use-case.js';
 
-/** The caller's own provider business: start it (Owner sign-up), read it, and its setup checklist. */
+/** The caller's own provider business: start it (Owner sign-up), read it, its setup checklist, and submit it for review. */
 @ApiTags('provider')
 @ApiBearerAuth()
 @Controller('provider')
@@ -15,6 +16,7 @@ export class BusinessController {
     private readonly startBusiness: StartBusinessUseCase,
     private readonly getBusiness: GetBusinessUseCase,
     private readonly getSetup: GetSetupChecklistUseCase,
+    private readonly submitForReview: SubmitForReviewUseCase,
   ) {}
 
   @Post('business')
@@ -40,5 +42,16 @@ export class BusinessController {
   @ApiResponse({ status: 403, description: 'Operators don’t see the setup checklist' })
   setup(@CurrentMember() member: Member): Promise<SetupChecklist> {
     return this.getSetup.execute(member);
+  }
+
+  @Post('setup/submit')
+  @MemberRoute()
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'In review: nothing can change until Sernus decides', standardSchema: SetupChecklist })
+  @ApiResponse({ status: 403, description: 'Only the Owner submits' })
+  @ApiResponse({ status: 422, description: 'SETUP_INCOMPLETE (steps 1 to 5), SUBMIT_NOT_ALLOWED (not a draft or changes requested)' })
+  submit(@CurrentMember() member: Member): Promise<SetupChecklist> {
+    return this.submitForReview.execute(member);
   }
 }
