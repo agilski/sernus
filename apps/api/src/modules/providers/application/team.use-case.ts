@@ -12,6 +12,7 @@ import {
   type ProviderBusiness,
   type ProviderInvite,
   type ProviderMemberRole,
+  type TakesJobsRequest,
   type TeamMember,
 } from '@sernus/contracts';
 import { assertCan, policyFor, subjectOf } from '../../../shared/application/access/provider-policy.js';
@@ -20,7 +21,7 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { Invite } from '../domain/invite.js';
-import type { Member as TeamMemberEntity } from '../domain/member.js';
+import { takesJobs, type Member as TeamMemberEntity } from '../domain/member.js';
 import type { Member } from './business-editing.js';
 import { ACCOUNT_NAMES, type AccountNames } from './ports/account-names.port.js';
 import { INVITE_CODES, type InviteCodes } from './ports/invite-codes.port.js';
@@ -245,6 +246,7 @@ export class ListTeamUseCase {
         status: m.status,
         joinedAt: m.joinedAt.toISOString(),
         isYou: m.userId === member.userId,
+        takesJobs: takesJobs(m),
       }));
   }
 }
@@ -288,6 +290,28 @@ export class ChangeRoleUseCase {
     assertCan(member.policy, 'change_role', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
     const now = this.clock.now();
     if (target.changeRole(input.role, { by: member.userId, now })) await saveOrConflict(this.team, target, loadedRole, now);
+  }
+}
+
+/**
+ * 5.1 Takes jobs: whether customers can book the Owner's or an Admin's time. The Owner sets it for
+ * themselves or an Admin; an Admin for themselves only. Operators always take jobs.
+ */
+@Injectable()
+export class SetTakesJobsUseCase {
+  constructor(
+    @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(member: Member, memberId: string, input: TakesJobsRequest): Promise<void> {
+    assertCan(member.policy, 'read', subjectOf('TeamMember', { orgId: member.orgId, role: 'operator' }));
+    const target = await loadMember(this.team, member, memberId);
+    const self = target.userId === member.userId;
+    const allowed = member.role === 'owner' ? self || target.role === 'admin' : member.role === 'admin' && self;
+    if (!allowed && target.role !== 'operator') throw new ForbiddenError('Only the Owner sets this for someone else');
+    const loadedRole = target.role;
+    if (target.setTakesJobs(input.takesJobs)) await saveOrConflict(this.team, target, loadedRole, this.clock.now());
   }
 }
 

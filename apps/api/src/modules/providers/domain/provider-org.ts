@@ -107,6 +107,8 @@ export interface MemberProps {
   joinedAt: Date;
   /** Set when removed: access ends at once (the membership lookup only sees active members). */
   removedAt: Date | null;
+  /** The Takes jobs switch (the Owner starts with it on, so a one-person business is bookable). */
+  takesJobs: boolean;
 }
 
 /** Steps whose facts live on the business itself (services come from the catalog, team from members). */
@@ -170,7 +172,7 @@ export class ProviderOrg extends AggregateRoot {
       approvedAt: null,
       version: 1,
     });
-    const owner: MemberProps = { id: input.memberId, orgId: input.orgId, userId: input.userId, role: 'owner', joinedAt: input.now, removedAt: null };
+    const owner: MemberProps = { id: input.memberId, orgId: input.orgId, userId: input.userId, role: 'owner', joinedAt: input.now, removedAt: null, takesJobs: true };
     return { org, owner };
   }
 

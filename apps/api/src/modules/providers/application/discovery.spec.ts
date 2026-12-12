@@ -3,8 +3,13 @@ import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { FakeCatalog, FakeCustomers, FakeProviderMedia, InMemoryProviderOrgs, InMemoryProviderSearch } from '../../../../test/fakes/providers.fakes.js';
+import { InMemoryScheduleSource, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
+import { AvailabilityService } from '../../scheduling/application/availability.service.js';
+import { ScheduleSources } from '../../scheduling/application/ports/schedule-source.js';
+import type { WeeklyHours } from '../../scheduling/domain/availability.js';
 import { ProviderOrg } from '../domain/provider-org.js';
 import {
+  GetAvailabilityUseCase,
   GetPublicProfileUseCase,
   ListSavedProvidersUseCase,
   SaveProviderUseCase,
@@ -12,7 +17,12 @@ import {
   SuggestProvidersUseCase,
 } from './discovery.use-case.js';
 
+/** Friday 2026-12-11, 10:00 in Jakarta: the first bookable slot today is 12:00 (2 hours' notice). */
 const T0 = new Date('2026-12-11T03:00:00.000Z');
+const hours = (opens: number, closes: number, weekdays = [1, 2, 3, 4, 5, 6, 7]): WeeklyHours[] =>
+  weekdays.map((weekday) => ({ weekday, opensMinute: opens * 60, closesMinute: closes * 60 }));
+/** A local Jakarta time on a date, as the API's UTC timestamp. */
+const wib = (date: string, time: string) => new Date(`${date}T${time}:00+07:00`).toISOString();
 const id = (n: number) => `0193a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const AC = id(501);
 const MASSAGE = id(502);
@@ -37,12 +47,28 @@ const setup = () => {
   customers.addresses.set(`${ana.userId}:${HOME}`, home);
   const search = new InMemoryProviderSearch(orgs);
   const clock = new FakeClock(T0);
+  const schedules = new InMemoryScheduleSource();
+  const sources = new ScheduleSources();
+  sources.use(schedules);
+  const availability = new AvailabilityService(sources, new NoCommitments(), clock);
 
   let n = 0;
-  /** A business with this name, category, base and served areas. */
-  const business = (name: string, opts: { category?: string; lat?: number; lng?: number; areas?: string[]; status?: ProviderOrgStatus } = {}) => {
+  /**
+   * A business with this name, category, base and served areas. Open 08:00–17:00 every day with
+   * one member who takes jobs, unless `hours` or `jobTakers` say otherwise.
+   */
+  const business = (
+    name: string,
+    opts: { category?: string; lat?: number; lng?: number; areas?: string[]; status?: ProviderOrgStatus; hours?: WeeklyHours[]; jobTakers?: number } = {},
+  ) => {
     n += 1;
     const { org } = ProviderOrg.start({ orgId: id(n), memberId: id(100 + n), userId: id(200 + n), now: T0 });
+    schedules.businesses.set(org.id, {
+      orgId: org.id,
+      timeZone: 'Asia/Jakarta',
+      hours: opts.hours ?? hours(8, 17),
+      jobTakers: Array.from({ length: opts.jobTakers ?? 1 }, (_, i) => id(1000 + n * 10 + i)),
+    });
     orgs.orgs.set(
       org.id,
       ProviderOrg.restore({
@@ -63,11 +89,13 @@ const setup = () => {
     media,
     customers,
     business,
-    search: new SearchProvidersUseCase(search, catalog, media, customers),
-    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers),
+    schedules,
+    search: new SearchProvidersUseCase(search, catalog, media, customers, availability),
+    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability),
+    availability: new GetAvailabilityUseCase(orgs, availability),
     suggest: new SuggestProvidersUseCase(search, catalog),
     save: new SaveProviderUseCase(orgs, customers),
-    saved: new ListSavedProvidersUseCase(search, catalog, media, customers),
+    saved: new ListSavedProvidersUseCase(search, catalog, media, customers, availability),
     clock,
   };
 };
@@ -155,9 +183,106 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
       distanceMeters: null,
       rating: { average: null, count: 0 },
       saved: true,
+      available: true,
+      nextFreeSlot: wib('2026-12-11', '12:00'),
+      // Today 12:00–16:00, then 9 a day for 6 days.
+      freeInWindow: { count: 5 + 6 * 9, first: wib('2026-12-11', '12:00') },
     });
     expect((await s.search.execute(budi, { areaIds: [], page: 1 })).items[0]?.saved).toBe(false);
     expect((await s.search.execute(null, { areaIds: [], page: 1 })).items[0]?.saved).toBe(false);
+  });
+});
+
+describe('Availability on search (roadmap 5.1)', () => {
+  const standard = (s: ReturnType<typeof setup>, org: string) => s.catalog.publicListings.set(org, [ac('AC cleaning')]);
+
+  it('demotes, never hides: free first, then quote-only, then full; quote-only cards carry no slots', async () => {
+    const s = setup();
+    standard(s, s.business('Alpha Full', { jobTakers: 0 }));
+    s.catalog.publicListings.set(s.business('Beta Quote'), [{ ...ac('AC install'), serviceType: 'quote', priceFrom: null, minimumNoticeDays: 1, deposit: null } as PublicListing]);
+    standard(s, s.business('Gamma Free'));
+    const { items } = await s.search.execute(null, { areaIds: [], page: 1 });
+    expect(items.map((c) => [c.name, c.available, c.nextFreeSlot, c.freeInWindow])).toEqual([
+      ['Gamma Free', true, wib('2026-12-11', '12:00'), { count: 59, first: wib('2026-12-11', '12:00') }],
+      ['Beta Quote', false, null, null],
+      ['Alpha Full', false, null, { count: 0, first: null }],
+    ]);
+  });
+
+  it('a picked date and time of day: counts that day; earliest first unless sorted by relevance', async () => {
+    const s = setup();
+    standard(s, s.business('Alpha Late', { hours: hours(14, 17) }));
+    standard(s, s.business('Beta Early'));
+    const monday = '2026-12-14';
+    const afternoon = await s.search.execute(null, { areaIds: [], when: monday, timeOfDay: 'afternoon', page: 1 });
+    expect(afternoon.items.map((c) => [c.name, c.freeInWindow])).toEqual([
+      ['Beta Early', { count: 5, first: wib(monday, '12:00') }],
+      ['Alpha Late', { count: 3, first: wib(monday, '14:00') }],
+    ]);
+    expect(names(await s.search.execute(null, { areaIds: [], when: monday, timeOfDay: 'afternoon', sort: 'relevance', page: 1 }))).toEqual(['Alpha Late', 'Beta Early']);
+    const morning = await s.search.execute(null, { areaIds: [], when: monday, timeOfDay: 'morning', page: 1 });
+    expect(morning.items.map((c) => [c.name, c.available, c.freeInWindow?.count])).toEqual([
+      ['Beta Early', true, 4],
+      ['Alpha Late', false, 0],
+    ]);
+  });
+
+  it('a closed date makes a provider full that day; still listed', async () => {
+    const s = setup();
+    const closed = s.business('Alpha Holiday');
+    standard(s, closed);
+    standard(s, s.business('Beta Open'));
+    s.schedules.closed.push({ orgId: closed, date: '2026-12-12', reason: null });
+    const { items } = await s.search.execute(null, { areaIds: [], when: 'tomorrow', page: 1 });
+    expect(items.map((c) => [c.name, c.available])).toEqual([
+      ['Beta Open', true],
+      ['Alpha Holiday', false],
+    ]);
+  });
+
+  it('pages after ordering by availability', async () => {
+    const s = setup();
+    for (let i = 0; i < 20; i += 1) standard(s, s.business(`A full ${String(i).padStart(2, '0')}`, { jobTakers: 0 }));
+    standard(s, s.business('Z free'));
+    const first = await s.search.execute(null, { areaIds: [], page: 1 });
+    expect([first.items[0]?.name, first.items.length, first.hasMore]).toEqual(['Z free', 20, true]);
+    expect(names(await s.search.execute(null, { areaIds: [], page: 2 }))).toEqual(['A full 19']);
+  });
+
+  it('saved providers carry availability too', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    standard(s, org);
+    await s.customers.saveProvider(ana.userId, org);
+    expect((await s.saved.execute(ana, {}))[0]).toMatchObject({ available: true, nextFreeSlot: wib('2026-12-11', '12:00') });
+  });
+});
+
+describe('Availability on the profile and for the booking form (roadmap 5.1)', () => {
+  it('the profile shows today’s hours, Open now and the next free slot', async () => {
+    const s = setup();
+    const open = s.business('Open AC');
+    s.catalog.publicListings.set(open, [ac('AC cleaning')]);
+    expect(await s.profile.execute(null, open, {})).toMatchObject({
+      openToday: { opens: '08:00', closes: '17:00' },
+      openNow: true,
+      nextFreeSlot: wib('2026-12-11', '12:00'),
+    });
+    const weekdaysOnly = s.business('Weekend Off', { hours: hours(11, 17, [1, 2, 3, 4]) });
+    s.catalog.publicListings.set(weekdaysOnly, [ac('AC cleaning')]);
+    expect(await s.profile.execute(null, weekdaysOnly, {})).toMatchObject({ openToday: null, openNow: false, nextFreeSlot: wib('2026-12-14', '11:00') });
+  });
+
+  it('free slots by day for a live provider; not found unless live', async () => {
+    const s = setup();
+    const live = s.business('Live AC');
+    const result = await s.availability.execute(live, { days: 2 });
+    expect(result.days.map((d) => [d.date, d.slots.length, d.slots[0]?.time])).toEqual([
+      ['2026-12-11', 5, '12:00'],
+      ['2026-12-12', 9, '08:00'],
+    ]);
+    const draft = s.business('Draft AC', { status: 'draft' });
+    await expect(s.availability.execute(draft, { days: 2 })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 
@@ -200,6 +325,9 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       servesAddress: null,
       saved: false,
       timeZone: 'Asia/Jakarta',
+      openToday: { opens: '08:00', closes: '17:00' },
+      openNow: true,
+      nextFreeSlot: wib('2026-12-11', '12:00'),
     });
   });
 

@@ -13,3 +13,4 @@ export * from './provider-review.js';
 export * from './providers.js';
 export * from './team.js';
 export * from './discovery.js';
+export * from './scheduling.js';

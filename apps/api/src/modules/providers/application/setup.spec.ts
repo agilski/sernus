@@ -242,7 +242,7 @@ describe('Setup facts', () => {
     await s.basics.execute(s.as('owner'), basicsBody);
     await s.addBank.execute(s.as('owner'), bankBody);
     expect(await s.facts.of(ORG)).toMatchObject({ business_basics: true, payment: true, location: false, services: false, team: false });
-    s.orgs.members.push({ id: id(801), orgId: ORG, userId: users.operator, role: 'operator', joinedAt: T0, removedAt: null });
+    s.orgs.members.push({ id: id(801), orgId: ORG, userId: users.operator, role: 'operator', joinedAt: T0, removedAt: null, takesJobs: false });
     expect((await s.facts.of(ORG)).team).toBe(true);
     s.catalog.withListings.add(ORG);
     expect((await s.facts.of(ORG)).services).toBe(true);

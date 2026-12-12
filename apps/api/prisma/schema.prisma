@@ -734,6 +734,8 @@ model ProviderMember {
   status    ProviderMemberStatus @default(active)
   joinedAt  DateTime             @map("joined_at") @db.Timestamptz(3)
   removedAt DateTime?            @map("removed_at") @db.Timestamptz(3)
+  /// Takes jobs switch for the Owner and Admins; Operators always take jobs (role decides).
+  takesJobs Boolean              @default(false) @map("takes_jobs")
 
   @@index([orgId])
   @@index([userId])

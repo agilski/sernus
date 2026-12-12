@@ -1,3 +1,6 @@
+import { AvailabilityService } from '../scheduling/application/availability.service.js';
+import { SchedulingModule } from '../scheduling/scheduling.module.js';
+import { ScheduleSource } from './infrastructure/schedule-source.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
@@ -20,6 +23,7 @@ import {
   RemovePaymentMethodUseCase,
   SetQrisUseCase,
 } from './application/payment-methods.use-case.js';
+import { AVAILABILITY } from './application/ports/availability.port.js';
 import { CATALOG } from './application/ports/catalog.port.js';
 import { CLOSED_DATES_REPOSITORY } from './application/ports/closed-dates.repository.js';
 import { PROVIDER_MEDIA } from './application/ports/provider-media.port.js';
@@ -32,6 +36,7 @@ import { INVITE_REPOSITORY } from './application/ports/invite.repository.js';
 import { TEAM_REPOSITORY } from './application/ports/team.repository.js';
 import {
   ChangeRoleUseCase,
+  SetTakesJobsUseCase,
   CreateInviteUseCase,
   JoinTeamUseCase,
   ListInvitesUseCase,
@@ -67,6 +72,7 @@ import { AccountNamesAdapter, CatalogAdapter, CustomersAdapter, MediaAdapter } f
 import { PrismaProviderSearch } from './infrastructure/prisma-provider-search.js';
 import { DiscoveryController } from './presentation/discovery.controller.js';
 import {
+  GetAvailabilityUseCase,
   GetPublicProfileUseCase,
   ListSavedProvidersUseCase,
   SaveProviderUseCase,
@@ -99,18 +105,21 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   GET /provider/setup (the 9-step checklist, derived from each step's data),
  *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
  *   /provider/owner-id (step 5), POST /provider/setup/submit (Owner: submit for review).
- *   /provider/team (members, invites, role change, removal, activity: Admins and the Owner),
+ *   /provider/team (members, invites, role change, Takes jobs, removal, activity: Admins and the Owner),
  *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
  *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
  *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
  *   Customers (open to guests): GET /providers (search: live only; nearest first from a saved
- *   address, else A–Z), /providers/suggestions, /providers/:id (public profile, 404 unless live),
+ *   address, else A–Z; ordered free, quote-only, full by availability), /providers/suggestions,
+ *   /providers/:id (public profile, 404 unless live), /providers/:id/availability (free slots by day),
  *   PUT/DELETE /providers/:id/saved and GET /providers/saved (the heart, customers).
  * Uses: AccountDirectory (identity: display names), CustomerDirectory (identity: a customer's saved
  *   address, saved providers), CatalogLookup (categories, live areas, whether it has services, the
  *   city of a map point, active services for customers; it registers as the catalog's ListingOwners
  *   source), MediaService (attach and delete files, public photo links for live businesses; the
- *   `provider` media subject rule: team and Sernus admin).
+ *   `provider` media subject rule: team and Sernus admin), AvailabilityService (scheduling: free
+ *   slots; it registers as scheduling's ScheduleSources source: time zone, hours, closed dates and
+ *   the members who take jobs).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
  *   ProviderReopened, MemberJoined, MemberRemoved.
  * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval.
@@ -126,7 +135,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   presentation/    HTTP controllers and WebSocket gateways
  */
 @Module({
-  imports: [CatalogModule, MediaModule, IdentityModule],
+  imports: [CatalogModule, MediaModule, IdentityModule, SchedulingModule],
   controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
@@ -151,6 +160,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     SearchProvidersUseCase,
     SuggestProvidersUseCase,
     GetPublicProfileUseCase,
+    GetAvailabilityUseCase,
+    { provide: AVAILABILITY, useExisting: AvailabilityService },
     SaveProviderUseCase,
     ListSavedProvidersUseCase,
     ProviderMediaRule,
@@ -189,9 +200,11 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     JoinTeamUseCase,
     ListTeamUseCase,
     ChangeRoleUseCase,
+    SetTakesJobsUseCase,
     RemoveMemberUseCase,
     MemberActivityUseCase,
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
+    ScheduleSource,
     { provide: APP_GUARD, useClass: MemberGuard },
   ],
 })

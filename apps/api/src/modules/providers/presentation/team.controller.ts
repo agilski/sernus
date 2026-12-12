@@ -13,6 +13,7 @@ import {
   MemberActivity,
   ProviderBusiness,
   ProviderInvite,
+  TakesJobsRequest,
   TeamMember,
 } from '@sernus/contracts';
 import { AccountKind, CurrentUser, Public, type AuthUser } from '../../../shared/presentation/auth.js';
@@ -28,6 +29,7 @@ import {
   RemoveMemberUseCase,
   ResendInviteUseCase,
   RevokeInviteUseCase,
+  SetTakesJobsUseCase,
 } from '../application/team.use-case.js';
 
 const MINUTE = 60_000;
@@ -48,6 +50,7 @@ export class TeamController {
     private readonly changeRole: ChangeRoleUseCase,
     private readonly removeMember: RemoveMemberUseCase,
     private readonly memberActivity: MemberActivityUseCase,
+    private readonly setTakesJobs: SetTakesJobsUseCase,
   ) {}
 
   @ApiOperation({ summary: 'List team members (Owner and Admins)' })
@@ -100,6 +103,19 @@ export class TeamController {
   @ApiResponse({ status: 422, description: 'OWNER_STAYS, NOT_YOURSELF' })
   async role(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: ChangeRoleRequest }) body: ChangeRoleRequest): Promise<void> {
     await this.changeRole.execute(member, id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Turn Takes jobs on or off for the Owner or an Admin',
+    description: 'Whether customers can book their time (free slots count members who take jobs). The Owner sets it for themselves or an Admin; an Admin for themselves. Operators always take jobs.',
+  })
+  @Put('members/:id/takes-jobs')
+  @HttpCode(204)
+  @ApiResponse({ status: 204, description: 'Saved' })
+  @ApiResponse({ status: 403, description: 'Only the Owner sets it for someone else' })
+  @ApiResponse({ status: 422, description: 'OPERATORS_TAKE_JOBS' })
+  async takesJobs(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: TakesJobsRequest }) body: TakesJobsRequest): Promise<void> {
+    await this.setTakesJobs.execute(member, id, body);
   }
 
   @ApiOperation({ summary: 'Remove a member', description: 'Access ends on their next request. Removing an Admin also cancels the pending Operator invites, since an Admin could see their codes.' })

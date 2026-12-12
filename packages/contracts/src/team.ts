@@ -94,12 +94,18 @@ export const TeamMember = z.object({
   joinedAt: UtcTimestamp,
   /** The caller's own row. */
   isYou: z.boolean(),
+  /** Customers can book their time: always for Operators; the Owner and Admins by the Takes jobs switch. */
+  takesJobs: z.boolean(),
 });
 export type TeamMember = z.infer<typeof TeamMember>;
 
 /** The Owner changes an Admin or Operator's role (TM-07). */
 export const ChangeRoleRequest = z.object({ role: InvitableRole });
 export type ChangeRoleRequest = z.infer<typeof ChangeRoleRequest>;
+
+/** The Owner sets it for themselves or an Admin; an Admin for themselves (Operators always take jobs). */
+export const TakesJobsRequest = z.strictObject({ takesJobs: z.boolean() });
+export type TakesJobsRequest = z.infer<typeof TakesJobsRequest>;
 
 /** Account events now; job events (assigned, trip started, evidence uploaded, finished) from Phase 6. */
 export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed']);

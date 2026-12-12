@@ -9,7 +9,7 @@ export interface TeamRepository {
   /** Whether the business has (or had) this member: a removed member's log stays readable. */
   exists(orgId: string, memberId: string): Promise<boolean>;
   /**
-   * Saves a role change or removal, with its activity lines and events, only if the member is
+   * Saves a role change, removal or Takes jobs switch, with its activity lines and events, only if the member is
    * still active with the role it was loaded with (`loadedRole`). False, saving nothing, otherwise.
    * In the same transaction, revokes the business's pending invites for `revoke.roles`.
    */

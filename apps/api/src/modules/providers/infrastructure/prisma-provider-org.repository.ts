@@ -93,7 +93,7 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
       await this.prisma.$transaction(async (tx) => {
         await tx.providerOrg.create({ data: { id: org.id, createdAt: org.createdAt, version: org.version, ...columns(org) } });
         await tx.providerMember.create({
-          data: { id: owner.id, orgId: owner.orgId, userId: owner.userId, role: owner.role, joinedAt: owner.joinedAt, removedAt: owner.removedAt },
+          data: { id: owner.id, orgId: owner.orgId, userId: owner.userId, role: owner.role, joinedAt: owner.joinedAt, removedAt: owner.removedAt, takesJobs: owner.takesJobs },
         });
         await this.writeSetup(tx, org);
       });

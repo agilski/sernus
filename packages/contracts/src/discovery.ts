@@ -2,11 +2,15 @@ import { z } from 'zod';
 import { ServiceType } from './catalog.js';
 import { Id, UtcTimestamp } from './common.js';
 import { QuoteListing, StandardListing } from './listings.js';
+import { LocalDate, TimeOfDay } from './providers.js';
+import { TimeOfDayFilter } from './scheduling.js';
 
 /** Providers per page of results. */
 export const PROVIDER_PAGE_SIZE = 20;
-/** Deepest page a search can ask for (10,000 results). */
-export const MAX_PROVIDER_PAGE = 500;
+/** Matches a search ranks by availability; past this many the rest are left out. */
+export const MAX_RANKED_PROVIDERS = 1000;
+/** Deepest page a search can ask for (all 1,000 ranked results). */
+export const MAX_PROVIDER_PAGE = MAX_RANKED_PROVIDERS / PROVIDER_PAGE_SIZE;
 /** Each kind of suggestion (categories, services, providers) lists at most this many. */
 export const SUGGESTIONS_PER_KIND = 5;
 
@@ -25,16 +29,31 @@ const areaIdList = z
   .pipe(z.array(Id).max(20))
   .transform((ids) => [...new Set(ids)]);
 
+/** The When filter: a day on each provider's own calendar (weekend: Saturday and Sunday; on a Sunday, that Sunday). */
+export const ProviderWhen = z.union([z.enum(['today', 'tomorrow', 'weekend']), LocalDate]);
+export type ProviderWhen = z.infer<typeof ProviderWhen>;
+
+/** relevance: nearest first from an address, else A–Z; earliest: the first free slot in the window first. */
+export const ProviderSort = z.enum(['relevance', 'earliest']);
+export type ProviderSort = z.infer<typeof ProviderSort>;
+
 /**
  * C02 Providers: live providers only, 20 a page. With an address (one of the customer's saved
  * addresses) the nearest come first and cards show the distance; without one, A–Z by name.
  * `areaIds` keeps providers whose service area includes any of those cities.
+ *
+ * Availability never hides a provider; it orders them: those with a free Book now slot in the
+ * window first (the When days, else the next 7, within `timeOfDay`), then quote-only providers,
+ * then full ones. `sort` defaults to earliest when `when` is given, else relevance.
  */
 export const ProviderSearchQuery = z.strictObject({
   categoryId: Id.optional(),
   areaIds: areaIdList.default([]),
   q: searchText.optional(),
   addressId: Id.optional(),
+  when: ProviderWhen.optional(),
+  timeOfDay: TimeOfDayFilter.optional(),
+  sort: ProviderSort.optional(),
   page: z.coerce.number().int().min(1).max(MAX_PROVIDER_PAGE).default(1),
 });
 export type ProviderSearchQuery = z.infer<typeof ProviderSearchQuery>;
@@ -82,6 +101,15 @@ export const ProviderCard = z.object({
   rating: RatingSummary,
   /** Saved by the logged-in customer (the heart); false for guests. */
   saved: z.boolean(),
+  /**
+   * A free Book now slot in the window (the When days, else the next 7 days, within the time of
+   * day). False greys the card, except for quote-only providers (no slots to book), always false.
+   */
+  available: z.boolean(),
+  /** The first free slot in the next 7 days ("Available today", "Next: Mon 23 Nov"); null shows "Full this week". Null for quote-only. */
+  nextFreeSlot: UtcTimestamp.nullable(),
+  /** Free slots in the window: "3 slots", "From 10:30", "1 slot left". Null for quote-only. */
+  freeInWindow: z.object({ count: z.number().int().nonnegative(), first: UtcTimestamp.nullable() }).nullable(),
 });
 export type ProviderCard = z.infer<typeof ProviderCard>;
 
@@ -121,6 +149,12 @@ export const PublicProviderProfile = z.object({
   saved: z.boolean(),
   /** IANA zone of its hours. */
   timeZone: z.string(),
+  /** Today's hours on its calendar; null when it doesn't open today (or it's a closed date). */
+  openToday: z.object({ opens: TimeOfDay, closes: TimeOfDay }).nullable(),
+  /** Within today's hours right now ("Open now"). */
+  openNow: z.boolean(),
+  /** The first free Book now slot in the next 7 days; null: full this week (or quote-only). */
+  nextFreeSlot: UtcTimestamp.nullable(),
 });
 export type PublicProviderProfile = z.infer<typeof PublicProviderProfile>;
 

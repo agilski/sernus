@@ -52,6 +52,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-09 | Paused service | Edge | Hidden from profile and search | Rule only |
 | DS-10 | See all reviews, filter by stars | Positive | Rating breakdown, filters, provider replies | C02 Provider Reviews |
 | DS-11 | See all photos | Positive | Gallery grid and photo viewer | C02 Provider Gallery |
+| DS-12 | Browse with no date picked | Positive | Cards show "Available today", "Tomorrow", "Next: Mon 23 Nov" or "Full this week" (next 7 days); quote-only shows "Quote only" | C02 |
+| DS-13 | Pick a date (and a time of day) | Positive | Sort switches to Earliest available; cards show "3 slots", "From 10:30" or "1 slot left" for that day | C02 |
+| DS-14 | A provider has no free slot in the window | Edge | Still listed, at the bottom and greyed out; quote-only providers come before it | Rule only |
+| DS-15 | Profile during opening hours | Positive | "Open now · 08:00 - 17:00 today · Next free slot 13:00"; no Open now on a day it doesn't open | C02 |
 
 ## 3. Standard booking (C03)
 
@@ -71,6 +75,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | BK-12 | Pick 2 units of a service with quantity on | Positive | Price and hours multiply (2 × AC cleaning = Rp 300.000, 2 hours); the summary shows Quantity 2 | C03 Booking / Form – 2 units |
 | BK-13 | Go below 1 or above the provider's maximum | Negative | Minus is disabled at 1; plus stops at the maximum (10 in the sample) | C03 Booking / Form |
 | BK-14 | Book a service with quantity off | Positive | No stepper; the booking is for 1 unit | Rule only (P05 Edit – Quantity off) |
+| BK-17 | Customer looks for a slot less than 2 hours away | Negative | Not offered (the first slot today is at least 2 hours from now) | Rule only |
+| BK-18 | Customer looks more than 30 days ahead | Negative | No slots past today + 29 days | Rule only |
+| BK-19 | The only members who take jobs are off or busy (or nobody takes jobs: Admins with the switch off) | Edge | No slots that day; the day still shows its hours | Rule only |
 | BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |
 | BK-16 | Quantity after booking | Positive | The service reads "1 × AC cleaning" on the confirmation, booking detail, invoice and the provider's booking and job screens | C03 Confirmation, P01, P02, P04 |
 

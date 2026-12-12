@@ -28,7 +28,12 @@ export interface TeamMemberProps {
   status: ProviderMemberStatus;
   joinedAt: Date;
   removedAt: Date | null;
+  /** The Takes jobs switch for the Owner and Admins (on for the Owner at start); Operators always take jobs. */
+  takesJobs: boolean;
 }
+
+/** Operators always take jobs; the Owner and Admins only with the switch on (scheduling counts these members). */
+export const takesJobs = (m: { role: ProviderMemberRole; takesJobs: boolean }) => m.role === 'operator' || m.takesJobs;
 
 const rule = (code: string, message: string) => new RuleViolationError(code, message);
 
@@ -45,8 +50,8 @@ export class Member extends AggregateRoot {
   }
 
   /** A new member, joining by an invite (`Invite.accept`). */
-  static join(props: Omit<TeamMemberProps, 'status' | 'removedAt'>, invitedBy: string): Member {
-    const member = new Member({ ...props, status: 'active', removedAt: null });
+  static join(props: Omit<TeamMemberProps, 'status' | 'removedAt' | 'takesJobs'>, invitedBy: string): Member {
+    const member = new Member({ ...props, status: 'active', removedAt: null, takesJobs: false });
     const { id: memberId, orgId, userId, role, joinedAt } = props;
     member.raise({ type: 'MemberJoined', occurredAt: joinedAt, payload: { orgId, memberId, userId, role } } satisfies MemberJoined);
     member.log('joined', invitedBy, joinedAt, role, null);
@@ -64,6 +69,8 @@ export class Member extends AggregateRoot {
   get id() { return this.props.id; }
   get userId() { return this.props.userId; }
   get role() { return this.props.role; }
+  /** Whether customers can book this member's time: Operators always, the Owner and Admins by their switch. */
+  get takesJobs() { return takesJobs(this.props); }
 
   /** The activity lines since the last pull; the repository saves them with the change. */
   pullActivity(): ActivityRecord[] {
@@ -88,6 +95,15 @@ export class Member extends AggregateRoot {
     const previous = this.props.role;
     this.props.role = to;
     this.log('role_changed', act.by, act.now, to, previous);
+    return true;
+  }
+
+  /** The Owner's or an Admin's Takes jobs switch; returns false when unchanged. Who may flip it is the use case's. */
+  setTakesJobs(on: boolean): boolean {
+    if (this.props.removedAt) throw new NotFoundError('No such member');
+    if (this.props.role === 'operator') throw rule('OPERATORS_TAKE_JOBS', 'Operators always take jobs');
+    if (this.props.takesJobs === on) return false;
+    this.props.takesJobs = on;
     return true;
   }
 

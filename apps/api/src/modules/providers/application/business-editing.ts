@@ -26,9 +26,7 @@ export const saveOrConflict = async (orgs: ProviderOrgRepository, org: ProviderO
   if (!(await orgs.save(org))) throw new ConflictError('The business was just changed by someone else; reload and try again');
 };
 
-/** `YYYY-MM-DD` of `at` in the time zone. */
-export const localDate = (at: Date, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+export { localDate } from '../../../shared/domain/zoned-time.js';
 
 export const profileView = (org: ProviderOrg, closedDates: ClosedDate[]): ProviderProfile => ({
   id: org.id,

@@ -121,7 +121,7 @@ export class PrismaInviteRepository implements InviteRepository {
         });
         if (count === 0) return 'invite_gone' as const;
         await tx.providerMember.create({
-          data: { id: m.id, orgId: m.orgId, userId: m.userId, role: m.role, status: m.status, joinedAt: m.joinedAt, removedAt: null },
+          data: { id: m.id, orgId: m.orgId, userId: m.userId, role: m.role, status: m.status, joinedAt: m.joinedAt, removedAt: null, takesJobs: m.takesJobs },
         });
         await writeMemberChange(tx, this.outbox, member);
         return 'joined' as const;
@@ -189,10 +189,10 @@ export class PrismaTeamRepository implements TeamRepository {
   }
 
   async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
-    const { id, orgId, role, removedAt } = member.snapshot();
+    const { id, orgId, role, removedAt, takesJobs } = member.snapshot();
     return this.prisma.$transaction(async (tx) => {
       await lockInvites(tx, orgId);
-      const { count } = await tx.providerMember.updateMany({ where: { id, orgId, removedAt: null, role: loadedRole }, data: { role, removedAt } });
+      const { count } = await tx.providerMember.updateMany({ where: { id, orgId, removedAt: null, role: loadedRole }, data: { role, removedAt, takesJobs } });
       if (count === 0) return false;
       if (revoke.roles.length > 0) {
         // A join racing this either used the invite first (stays used) or finds it revoked.

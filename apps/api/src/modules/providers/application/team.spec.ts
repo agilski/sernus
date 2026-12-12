@@ -16,6 +16,7 @@ import {
   RemoveMemberUseCase,
   ResendInviteUseCase,
   RevokeInviteUseCase,
+  SetTakesJobsUseCase,
 } from './team.use-case.js';
 
 const T0 = new Date('2026-12-11T03:00:00.000Z');
@@ -42,7 +43,7 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
   business(OTHER_ORG, id(951), 'Other');
   names.names.set(id(901), 'Budi');
   const add = (n: number, role: ProviderMemberRole, orgId = ORG) => {
-    const m = { id: id(n + 100), orgId, userId: id(n), role, joinedAt: T0, removedAt: null };
+    const m = { id: id(n + 100), orgId, userId: id(n), role, joinedAt: T0, removedAt: null, takesJobs: false };
     orgs.members.push(m);
     return m;
   };
@@ -75,6 +76,7 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
     listTeam: new ListTeamUseCase(team, names),
     changeRole: new ChangeRoleUseCase(team, clock),
     remove: new RemoveMemberUseCase(team, clock),
+    takesJobs: new SetTakesJobsUseCase(team, clock),
     activity: new MemberActivityUseCase(team, names),
   };
 };
@@ -317,4 +319,22 @@ describe('The team (TM-06, TM-07, TM-13, TM-14)', () => {
     await expect(s.remove.execute(s.owner, stranger.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(s.activity.execute(s.owner, stranger.id, 'all')).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('Takes jobs: the Owner sets it for themselves or an Admin; an Admin for themselves only (5.1)', async () => {
+    const s = setup();
+    const flag = async () => Object.fromEntries((await s.listTeam.execute(s.owner)).map((m) => [m.role, m.takesJobs]));
+    expect(await flag()).toEqual({ owner: true, admin: false, operator: true });
+    await s.takesJobs.execute(s.owner, s.ids.admin.id, { takesJobs: true });
+    await s.takesJobs.execute(s.owner, s.ids.owner.id, { takesJobs: false });
+    expect(await flag()).toEqual({ owner: false, admin: true, operator: true });
+    await s.takesJobs.execute(s.admin, s.ids.admin.id, { takesJobs: false });
+    expect(await flag()).toMatchObject({ admin: false });
+    await expect(s.takesJobs.execute(s.admin, s.ids.owner.id, { takesJobs: true })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.takesJobs.execute(s.admin, s.add(906, 'admin').id, { takesJobs: true })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.takesJobs.execute(s.operator, s.ids.operator.id, { takesJobs: false })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(s.takesJobs.execute(s.owner, s.ids.operator.id, { takesJobs: false })).rejects.toMatchObject({ code: 'OPERATORS_TAKE_JOBS' });
+    const stranger = s.add(960, 'admin', OTHER_ORG);
+    await expect(s.takesJobs.execute(s.owner, stranger.id, { takesJobs: true })).rejects.toBeInstanceOf(NotFoundError);
+  });
 });
+

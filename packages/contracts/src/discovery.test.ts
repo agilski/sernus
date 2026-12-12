@@ -31,7 +31,16 @@ describe('Provider search query', () => {
   it('reads the page from the query string', () => {
     expect(ProviderSearchQuery.parse({ page: '3' }).page).toBe(3);
     expect(ProviderSearchQuery.safeParse({ page: '0' }).success).toBe(false);
-    expect(ProviderSearchQuery.safeParse({ page: '501' }).success).toBe(false);
+    expect(ProviderSearchQuery.parse({ page: '50' }).page).toBe(50);
+    expect(ProviderSearchQuery.safeParse({ page: '51' }).success).toBe(false);
+  });
+
+  it('takes When as today, tomorrow, weekend or a date, with a time of day and a sort', () => {
+    for (const when of ['today', 'tomorrow', 'weekend', '2026-12-20']) expect(ProviderSearchQuery.parse({ when }).when).toBe(when);
+    for (const when of ['soon', '2026-13-01', '20-12-2026']) expect(ProviderSearchQuery.safeParse({ when }).success).toBe(false);
+    expect(ProviderSearchQuery.parse({ timeOfDay: 'evening', sort: 'earliest' })).toMatchObject({ timeOfDay: 'evening', sort: 'earliest' });
+    expect(ProviderSearchQuery.safeParse({ timeOfDay: 'night' }).success).toBe(false);
+    expect(ProviderSearchQuery.safeParse({ sort: 'rating' }).success).toBe(false);
   });
 
   it('takes a category and a saved address by id', () => {
@@ -78,6 +87,9 @@ describe('Provider card and profile', () => {
       distanceMeters: null,
       rating: { average: null, count: 0 },
       saved: false,
+      available: true,
+      nextFreeSlot: '2026-12-11T05:00:00.000Z',
+      freeInWindow: { count: 3, first: '2026-12-11T05:00:00.000Z' },
     };
     expect(ProviderCard.parse(card)).toEqual(card);
   });
@@ -101,6 +113,9 @@ describe('Provider card and profile', () => {
       servesAddress: false,
       saved: true,
       timeZone: 'Asia/Jakarta',
+      openToday: { opens: '08:00', closes: '17:00' },
+      openNow: true,
+      nextFreeSlot: null,
     };
     expect(PublicProviderProfile.parse(profile)).toEqual(profile);
   });

@@ -52,8 +52,8 @@ describe('Invite', () => {
   });
 });
 
-const member = (role: 'owner' | 'admin' | 'operator', userId = joiner) =>
-  Member.restore({ id: id(30), orgId: ORG, userId, role, status: 'active', joinedAt: T0, removedAt: null });
+const member = (role: 'owner' | 'admin' | 'operator', userId = joiner, takesJobs = role === 'owner') =>
+  Member.restore({ id: id(30), orgId: ORG, userId, role, status: 'active', joinedAt: T0, removedAt: null, takesJobs });
 
 describe('Member', () => {
   it('removal ends the membership, with an event and the activity line', () => {
@@ -84,5 +84,27 @@ describe('Member', () => {
     const m = member('operator');
     m.remove({ by: admin, now: at(1) });
     expect(() => m.remove({ by: admin, now: at(2) })).toThrow(NotFoundError);
+  });
+
+  it('Takes jobs: Operators always; the Owner and Admins by their switch (5.1)', () => {
+    expect(member('operator').takesJobs).toBe(true);
+    expect(member('owner', owner).takesJobs).toBe(true);
+    expect(member('admin', admin).takesJobs).toBe(false);
+    const a = member('admin', admin);
+    expect(a.setTakesJobs(true)).toBe(true);
+    expect(a.takesJobs).toBe(true);
+    expect(a.setTakesJobs(true)).toBe(false);
+    expect(() => member('operator').setTakesJobs(false)).toThrow(expect.objectContaining({ code: 'OPERATORS_TAKE_JOBS' }));
+    const o = member('owner', owner);
+    expect(o.setTakesJobs(false)).toBe(true);
+    expect(o.takesJobs).toBe(false);
+  });
+
+  it('a new member joins with the switch off; promoted Operators start with it off', () => {
+    const m = invite().accept({ memberId: id(20), userId: joiner, now: at(1) });
+    expect(m.snapshot().takesJobs).toBe(false);
+    const promoted = member('operator');
+    promoted.changeRole('admin', { by: owner, now: at(1) });
+    expect(promoted.takesJobs).toBe(false);
   });
 });

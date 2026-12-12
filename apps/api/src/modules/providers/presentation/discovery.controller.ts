@@ -1,7 +1,9 @@
 import { Controller, Delete, Get, HttpCode, Param, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
+  AvailabilityQuery,
   Id,
+  ProviderAvailability,
   ProviderCard,
   ProviderProfileQuery,
   ProviderSearchQuery,
@@ -13,6 +15,7 @@ import {
 } from '@sernus/contracts';
 import { AccountKind, CurrentUser, OptionalUser, PublicWithUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import {
+  GetAvailabilityUseCase,
   GetPublicProfileUseCase,
   ListSavedProvidersUseCase,
   SaveProviderUseCase,
@@ -35,12 +38,13 @@ export class DiscoveryController {
     private readonly getProfile: GetPublicProfileUseCase,
     private readonly saveProvider: SaveProviderUseCase,
     private readonly listSaved: ListSavedProvidersUseCase,
+    private readonly getAvailability: GetAvailabilityUseCase,
   ) {}
 
   @ApiOperation({
     summary: 'Search live providers',
     description:
-      'Filters by category, cities served (`areaIds`, a comma list) and text (provider name, service title or category name). With `addressId` (a logged-in customer’s saved address) the nearest come first and cards show the distance; otherwise A–Z by name. 20 a page.',
+      'Filters by category, cities served (`areaIds`, a comma list) and text (provider name, service title or category name). With `addressId` (a logged-in customer’s saved address) the nearest come first and cards show the distance; otherwise A–Z by name. 20 a page. Availability orders the results without hiding any: providers with a free Book now slot in the window (`when`: today, tomorrow, weekend or a date, on each provider’s calendar; else the next 7 days; within `timeOfDay`) first, then quote-only, then full. `sort=earliest` (the default with `when`) puts the earliest free slot first.',
   })
   @Get()
   @PublicWithUser()
@@ -82,6 +86,18 @@ export class DiscoveryController {
     @Query({ schema: ProviderProfileQuery }) query: ProviderProfileQuery,
   ): Promise<PublicProviderProfile> {
     return this.getProfile.execute(viewer, id, query);
+  }
+
+  @ApiOperation({
+    summary: 'Get a provider’s free slots by day (booking form)',
+    description: 'From `from` (default: today on the provider’s calendar) for `days` days (1–30). Slots start hourly from opening, at least 2 hours from now and within 30 days; a slot is free while a member who takes jobs is free. Closed dates come with their reason.',
+  })
+  @Get(':id/availability')
+  @PublicWithUser()
+  @ApiResponse({ status: 200, description: 'Days with free slots', standardSchema: ProviderAvailability })
+  @ApiResponse({ status: 404, description: 'No such live provider' })
+  availability(@Param('id', { schema: Id }) id: string, @Query({ schema: AvailabilityQuery }) query: AvailabilityQuery): Promise<ProviderAvailability> {
+    return this.getAvailability.execute(id, query);
   }
 
   @ApiOperation({ summary: 'Save a provider (the heart; customers)', description: 'Saving one already saved changes nothing.' })

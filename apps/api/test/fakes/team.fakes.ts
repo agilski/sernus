@@ -85,8 +85,8 @@ export class InMemoryTeam implements TeamRepository {
   async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
     const stored = this.orgs.members.find((x) => x.id === member.id);
     if (!stored || stored.removedAt !== null || stored.role !== loadedRole) return false;
-    const { role, removedAt } = member.snapshot();
-    Object.assign(stored, { role, removedAt });
+    const { role, removedAt, takesJobs } = member.snapshot();
+    Object.assign(stored, { role, removedAt, takesJobs });
     for (const [id, invite] of this.invites) {
       const i = invite.snapshot();
       if (i.orgId === member.snapshot().orgId && revoke.roles.includes(i.role) && invite.statusAt(revoke.at) === 'pending') {
@@ -173,8 +173,8 @@ export class InMemoryInvites implements InviteRepository {
     if (!stored || stored.snapshot().usedAt || stored.snapshot().revokedAt) return 'invite_gone' as const;
     if (await this.orgs.findActive(member.userId)) return 'already_in_team' as const;
     this.invites.set(invite.id, Invite.restore(invite.snapshot()));
-    const { id, orgId, userId, role, joinedAt, removedAt } = member.snapshot();
-    this.orgs.members.push({ id, orgId, userId, role, joinedAt, removedAt });
+    const { id, orgId, userId, role, joinedAt, removedAt, takesJobs } = member.snapshot();
+    this.orgs.members.push({ id, orgId, userId, role, joinedAt, removedAt, takesJobs });
     this.team.record(member);
     return 'joined' as const;
   }

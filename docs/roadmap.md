@@ -188,17 +188,19 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Hide suspended and not-live providers, including direct profile links (404; from 3.5), and paused services
 - [ ] Hide providers whose bookings are paused for an unpaid statement: needs `bookings_paused` (13.2 Admin fee statements); search and booking creation check it then
 
-**Done when:** use cases §2 pass (availability labels are added in 5.1).
+**Done when:** use cases §2 pass (availability labels added in 5.1).
 
 ---
 
 ## Phase 5: Scheduling
 
 ### 5.1 Availability
-- [ ] Hourly slots = working hours − closed dates − booked slots − days the whole team is off
-- [ ] Card labels: "Available today", "Tomorrow", "Next: Mon 23 Nov", "Full this week"; with a date "3 slots", "From 10:30", "1 slot left"; "Quote only"
-- [ ] Filters When and Time of day; "Earliest available" sort; "Open now" line on the profile
-- [ ] Timezone handling: store UTC, compute in Asia/Jakarta for Bekasi
+- [x] Hourly slots = working hours − closed dates − booked slots − days the whole team is off; free while ≥ 1 member who takes jobs is free; 2-hour lead time, 30-day horizon (jobs and days off plug into `TeamCommitments` in 6.x and 5.3)
+- [x] Takes jobs switch for the Owner and Admins (Operators always)
+- [x] Card data for the labels: `available`, `nextFreeSlot`, `freeInWindow`; "Quote only" from service types (the clients write the words)
+- [x] Filters When and Time of day; "Earliest available" sort; full providers demoted, never hidden; "Open now" data on the profile
+- [x] Free slots by day for the booking form (`GET /providers/:id/availability`)
+- [x] Timezone handling: store UTC, compute in each provider's zone (Asia/Jakarta for Bekasi)
 
 ### 5.2 Member availability
 - [ ] Overlap check, ≥ 1 hour travel gap, all-day jobs block the day, leave

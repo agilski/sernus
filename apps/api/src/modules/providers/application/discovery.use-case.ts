@@ -1,12 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  MAX_RANKED_PROVIDERS,
   PROVIDER_PAGE_SIZE,
   SUGGESTIONS_PER_KIND,
+  type AvailabilityQuery,
+  type ProviderAvailability,
   type ProviderCard,
   type ProviderProfileQuery,
   type ProviderSearchQuery,
   type ProviderSearchResult,
   type ProviderSuggestions,
+  type ProviderWhen,
+  type PublicListing,
   type PublicPhoto,
   type PublicProviderProfile,
   type SavedProvidersQuery,
@@ -15,6 +20,7 @@ import {
 } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { NotFoundError } from '../../../shared/domain/errors.js';
+import { AVAILABILITY, type AvailabilityPort, type AvailabilitySummary, type When } from './ports/availability.port.js';
 import { CATALOG, type CatalogPort } from './ports/catalog.port.js';
 import { CUSTOMERS, type Customers } from './ports/customers.port.js';
 import { PROVIDER_MEDIA, type ProviderMedia } from './ports/provider-media.port.js';
@@ -40,22 +46,36 @@ const pickedAddress = async (customers: Customers, viewer: AuthUser | null, addr
   return address;
 };
 
-/** Cards for providers in the given order: photos, service types, the heart. */
+const takesBookings = (listings: readonly PublicListing[] | undefined) => (listings ?? []).some((l) => l.serviceType === 'standard');
+
+/** The When filter on each business's own calendar. */
+const whenOf = (when: ProviderWhen | undefined): When | undefined =>
+  when === undefined ? undefined : when === 'today' || when === 'tomorrow' || when === 'weekend' ? { kind: when } : { kind: 'date', date: when };
+
+/** A card's availability: quote-only providers have no slots to book. */
+const cardAvailability = (bookable: boolean, summary: AvailabilitySummary | undefined): Pick<ProviderCard, 'available' | 'nextFreeSlot' | 'freeInWindow'> => {
+  if (!bookable) return { available: false, nextFreeSlot: null, freeInWindow: null };
+  const window = summary?.window ?? { count: 0, first: null };
+  return { available: window.count > 0, nextFreeSlot: summary?.nextFreeSlot ?? null, freeInWindow: window };
+};
+
+/** Cards for providers in the given order: photos, service types, availability, the heart. */
 const cardsFor = async (
   providers: readonly ListedProvider[],
   viewer: AuthUser | null,
   deps: { catalog: CatalogPort; media: ProviderMedia; customers: Customers },
+  known: { listings: Map<string, PublicListing[]>; availability: Map<string, AvailabilitySummary> },
 ): Promise<ProviderCard[]> => {
   const ids = providers.map((p) => p.id);
   const userId = customerOf(viewer);
-  const [listings, saved, photos] = await Promise.all([
-    deps.catalog.publicListingsOf(ids),
+  const [saved, photos] = await Promise.all([
     userId ? deps.customers.savedAmong(userId, ids) : Promise.resolve(new Set<string>()),
     Promise.all(providers.map((p) => deps.media.publicPhotos(p.id, [p.coverMediaId, p.profileMediaId].filter((m): m is string => m !== null)))),
   ]);
   return providers.map((p, i) => {
     const { photos: links, expiresAt } = photos[i]!;
-    const types = new Set((listings.get(p.id) ?? []).map((l) => l.serviceType));
+    const listings = known.listings.get(p.id);
+    const types = new Set((listings ?? []).map((l) => l.serviceType));
     return {
       id: p.id,
       name: p.name,
@@ -68,11 +88,19 @@ const cardsFor = async (
       distanceMeters: p.distanceMeters,
       rating: NO_RATING,
       saved: saved.has(p.id),
+      ...cardAvailability(takesBookings(listings), known.availability.get(p.id)),
     };
   });
 };
 
-/** C02 Providers: live providers, filtered and searched; nearest first from a saved address, else A–Z. */
+/** Free first, then quote-only (nothing to book), then full. */
+const rankOf = (bookable: boolean, summary: AvailabilitySummary | undefined) => (!bookable ? 1 : (summary?.window.count ?? 0) > 0 ? 0 : 2);
+
+/**
+ * C02 Providers: live providers, filtered and searched; nearest first from a saved address, else
+ * A–Z. Availability orders them (free, quote-only, full; never hidden), so every match up to
+ * MAX_RANKED_PROVIDERS is ranked and the page is cut after.
+ */
 @Injectable()
 export class SearchProvidersUseCase {
   constructor(
@@ -80,6 +108,7 @@ export class SearchProvidersUseCase {
     @Inject(CATALOG) private readonly catalog: CatalogPort,
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
+    @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
   ) {}
 
   async execute(viewer: AuthUser | null, query: ProviderSearchQuery): Promise<ProviderSearchResult> {
@@ -96,13 +125,33 @@ export class SearchProvidersUseCase {
       areaIds: query.areaIds,
       text,
       from,
-      offset: (query.page - 1) * PROVIDER_PAGE_SIZE,
-      limit: PROVIDER_PAGE_SIZE + 1,
+      offset: 0,
+      limit: MAX_RANKED_PROVIDERS,
     });
-    const page = found.slice(0, PROVIDER_PAGE_SIZE);
-    return { items: await cardsFor(page, viewer, { catalog: this.catalog, media: this.media, customers: this.customers }), page: query.page, hasMore: found.length > PROVIDER_PAGE_SIZE };
+    const ids = found.map((p) => p.id);
+    const [listings, availability] = await Promise.all([
+      this.catalog.publicListingsOf(ids),
+      this.availability.summaries(ids, { when: whenOf(query.when), timeOfDay: query.timeOfDay }),
+    ]);
+    const earliest = (query.sort ?? (query.when ? 'earliest' : 'relevance')) === 'earliest';
+    const ranked = found
+      .map((p, order) => {
+        const summary = availability.get(p.id);
+        return { p, order, rank: rankOf(takesBookings(listings.get(p.id)), summary), first: summary?.window.first ?? null };
+      })
+      .sort((a, b) => a.rank - b.rank || (earliest ? byFirst(a.first, b.first) : 0) || a.order - b.order);
+    const offset = (query.page - 1) * PROVIDER_PAGE_SIZE;
+    const page = ranked.slice(offset, offset + PROVIDER_PAGE_SIZE).map((r) => r.p);
+    return {
+      items: await cardsFor(page, viewer, { catalog: this.catalog, media: this.media, customers: this.customers }, { listings, availability }),
+      page: query.page,
+      hasMore: ranked.length > offset + PROVIDER_PAGE_SIZE,
+    };
   }
 }
+
+/** Earlier first slot first; providers without one keep their place after. */
+const byFirst = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
 
 /** C02 provider profile: any visitor; 404 unless live, even by direct link. */
 @Injectable()
@@ -113,6 +162,7 @@ export class GetPublicProfileUseCase {
     @Inject(CATALOG) private readonly catalog: CatalogPort,
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
+    @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
   ) {}
 
   async execute(viewer: AuthUser | null, orgId: string, query: ProviderProfileQuery): Promise<PublicProviderProfile> {
@@ -121,13 +171,16 @@ export class GetPublicProfileUseCase {
     const address = await pickedAddress(this.customers, viewer, query.addressId);
     const userId = customerOf(viewer);
     const { coverMediaId, profileMediaId, galleryMediaIds } = org.photos;
-    const [listed, listings, { photos, expiresAt }, addressArea, saved] = await Promise.all([
+    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability] = await Promise.all([
       address ? this.search.find([org.id], address) : Promise.resolve([]),
       this.catalog.publicListingsOf([org.id]),
       this.media.publicPhotos(org.id, [coverMediaId, profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
       address ? this.catalog.areaAt(address.lat, address.lng) : Promise.resolve(null),
       userId ? this.customers.savedAmong(userId, [org.id]) : Promise.resolve(new Set<string>()),
+      this.availability.summaries([org.id], {}),
     ]);
+    const summary = availability.get(org.id);
+    const services = listings.get(org.id) ?? [];
     const photo = (id: string | null): PublicPhoto | null => (id && photos.get(id)) || null;
     return {
       id: org.id,
@@ -143,13 +196,32 @@ export class GetPublicProfileUseCase {
       },
       photoUrlsExpireAt: expiresAt,
       links: org.publicLinks(),
-      services: listings.get(org.id) ?? [],
+      services,
       rating: NO_RATING,
       distanceMeters: listed[0]?.distanceMeters ?? null,
       servesAddress: address ? addressArea !== null && org.areaIds.includes(addressArea) : null,
       saved: saved.has(org.id),
       timeZone: org.timeZone,
+      openToday: summary?.openToday ?? null,
+      openNow: summary?.openNow ?? false,
+      nextFreeSlot: takesBookings(services) ? (summary?.nextFreeSlot ?? null) : null,
     };
+  }
+}
+
+/** The booking form's date and time pickers: free slots by day for a live provider (any visitor). */
+@Injectable()
+export class GetAvailabilityUseCase {
+  constructor(
+    @Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository,
+    @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
+  ) {}
+
+  async execute(orgId: string, query: AvailabilityQuery): Promise<ProviderAvailability> {
+    if (!(await this.orgs.get(orgId))?.isPublic) throw notFound();
+    const result = await this.availability.daysFor(orgId, query);
+    if (!result) throw notFound();
+    return result;
   }
 }
 
@@ -204,6 +276,7 @@ export class ListSavedProvidersUseCase {
     @Inject(CATALOG) private readonly catalog: CatalogPort,
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
+    @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
   ) {}
 
   async execute(viewer: AuthUser, query: SavedProvidersQuery): Promise<ProviderCard[]> {
@@ -212,6 +285,8 @@ export class ListSavedProvidersUseCase {
     if (ids.length === 0) return [];
     const byId = new Map((await this.search.find(ids, from)).map((p) => [p.id, p]));
     const live = ids.map((id) => byId.get(id)).filter((p): p is ListedProvider => p !== undefined);
-    return cardsFor(live, viewer, { catalog: this.catalog, media: this.media, customers: this.customers });
+    const liveIds = live.map((p) => p.id);
+    const [listings, availability] = await Promise.all([this.catalog.publicListingsOf(liveIds), this.availability.summaries(liveIds, {})]);
+    return cardsFor(live, viewer, { catalog: this.catalog, media: this.media, customers: this.customers }, { listings, availability });
   }
 }

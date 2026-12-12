@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateInviteRequest, INVITE_CODE_ALPHABET, InviteCode, InviteLinkToken, InvitePreviewRequest, JoinTeamRequest, ChangeRoleRequest, ActivityFilter } from './team.js';
+import { CreateInviteRequest, INVITE_CODE_ALPHABET, InviteCode, InviteLinkToken, InvitePreviewRequest, JoinTeamRequest, ChangeRoleRequest, ActivityFilter, TakesJobsRequest } from './team.js';
 
 describe('Invite code', () => {
   it('is 6 characters from an alphabet without look-alikes; typed in any case', () => {
@@ -40,5 +40,13 @@ describe('Roles an invite or a role change can give', () => {
 describe('Activity filter', () => {
   it('defaults to all', () => {
     expect(ActivityFilter.parse({})).toEqual({ filter: 'all' });
+  });
+});
+
+describe('Takes jobs', () => {
+  it('is a plain on or off', () => {
+    expect(TakesJobsRequest.parse({ takesJobs: true })).toEqual({ takesJobs: true });
+    expect(TakesJobsRequest.safeParse({ takesJobs: 'yes' }).success).toBe(false);
+    expect(TakesJobsRequest.safeParse({ takesJobs: true, role: 'admin' }).success).toBe(false);
   });
 });

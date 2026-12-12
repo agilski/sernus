@@ -1,0 +1,125 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
+import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { addDays, localDate, minuteOfDay, weekdayOf } from '../../../shared/domain/zoned-time.js';
+import { availableDays } from '../domain/availability.js';
+import { ScheduleSources, type BusinessSchedule } from './ports/schedule-source.js';
+import { TEAM_COMMITMENTS, type TeamCommitments } from './ports/team-commitments.port.js';
+
+/** The When filter, resolved on each business's own calendar. */
+export type When = { kind: 'today' } | { kind: 'tomorrow' } | { kind: 'weekend' } | { kind: 'date'; date: string };
+
+/** What a card and the profile show about availability. */
+export interface AvailabilitySummary {
+  /** The first free slot in the next 7 days; null shows "Full this week". */
+  nextFreeSlot: string | null;
+  /** Today's hours, null when it doesn't open today (or it's a closed date). */
+  openToday: { opens: string; closes: string } | null;
+  openNow: boolean;
+  /** Free slots in the asked window (the When days, else the next 7) and time of day. */
+  window: { count: number; first: string | null };
+}
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/** The dates a When filter means for a business whose today is `today`. */
+const datesOf = (when: When | undefined, today: string): string[] => {
+  if (!when) return Array.from({ length: LABEL_DAYS }, (_, i) => addDays(today, i));
+  if (when.kind === 'today') return [today];
+  if (when.kind === 'tomorrow') return [addDays(today, 1)];
+  if (when.kind === 'date') return [when.date];
+  const weekday = weekdayOf(today);
+  if (weekday === 7) return [today];
+  const saturday = addDays(today, 6 - weekday);
+  return [saturday, addDays(saturday, 1)];
+};
+
+/**
+ * Free slots for customers (exported by SchedulingModule): the booking form's pickers, and the
+ * availability on search cards and the profile. Hours, closed dates and who takes jobs come from
+ * the providers module (`ScheduleSources`); jobs and days off from `TeamCommitments`.
+ */
+@Injectable()
+export class AvailabilityService {
+  constructor(
+    private readonly sources: ScheduleSources,
+    @Inject(TEAM_COMMITMENTS) private readonly commitments: TeamCommitments,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** One business's days from `from` (default: its today); null for a business it doesn't know. */
+  async daysFor(orgId: string, query: { from?: string; days: number }): Promise<ProviderAvailability | null> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule) return null;
+    const now = this.clock.now();
+    const from = query.from ?? localDate(now, schedule.timeZone);
+    const [days] = await this.compute([schedule], () => ({ from, days: query.days }), now);
+    return { timeZone: schedule.timeZone, days: days ?? [] };
+  }
+
+  /** Summaries for many businesses at once (one page of search), by org id. */
+  async summaries(orgIds: readonly string[], filter: { when?: When; timeOfDay?: TimeOfDayFilter }): Promise<Map<string, AvailabilitySummary>> {
+    const schedules = await this.sources.schedulesOf(orgIds);
+    const now = this.clock.now();
+    const windows = new Map(schedules.map((s) => [s.orgId, datesOf(filter.when, localDate(now, s.timeZone))]));
+    const span = (s: BusinessSchedule) => {
+      const today = localDate(now, s.timeZone);
+      const dates = [...windows.get(s.orgId)!, today, addDays(today, LABEL_DAYS - 1)].sort();
+      const from = dates[0]!;
+      const to = dates[dates.length - 1]!;
+      return { from, days: Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1 };
+    };
+    const computed = await this.compute(schedules, span, now);
+    const [low, high] = filter.timeOfDay ? TIME_OF_DAY_MINUTES[filter.timeOfDay] : [0, 24 * 60];
+
+    return new Map(
+      schedules.map((s, i) => {
+        const days = computed[i]!;
+        const today = localDate(now, s.timeZone);
+        const labelEnd = addDays(today, LABEL_DAYS - 1);
+        const byDate = new Map(days.map((d) => [d.date, d]));
+        const inLabel = days.filter((d) => d.date >= today && d.date <= labelEnd).flatMap((d) => d.slots);
+        const windowSlots = windows.get(s.orgId)!.flatMap((date) => byDate.get(date)?.slots ?? []).filter((slot) => minutes(slot.time) >= low && minutes(slot.time) < high);
+        const hoursToday = byDate.get(today)?.hours ?? null;
+        const nowMinute = minuteOfDay(now, s.timeZone);
+        return [
+          s.orgId,
+          {
+            nextFreeSlot: inLabel[0]?.start ?? null,
+            openToday: hoursToday,
+            openNow: hoursToday !== null && nowMinute >= minutes(hoursToday.opens) && nowMinute < minutes(hoursToday.closes),
+            window: { count: windowSlots.length, first: windowSlots[0]?.start ?? null },
+          },
+        ];
+      }),
+    );
+  }
+
+  /** Days for each schedule over its own span, with closed dates, jobs and days off loaded in one go. */
+  private async compute(schedules: readonly BusinessSchedule[], span: (s: BusinessSchedule) => { from: string; days: number }, now: Date): Promise<AvailabilityDay[][]> {
+    if (schedules.length === 0) return [];
+    const spans = schedules.map(span);
+    const from = spans.map((s) => s.from).sort()[0]!;
+    const to = spans.map((s) => addDays(s.from, s.days - 1)).sort().at(-1)!;
+    const ids = schedules.map((s) => s.orgId);
+    // A day boundary in any Indonesian zone falls within a day either side of the UTC dates.
+    const [closed, busy, off] = await Promise.all([
+      this.sources.closedDates(ids, from, to),
+      this.commitments.busy(ids, new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 2)}T00:00:00Z`)),
+      this.commitments.daysOff(ids, from, to),
+    ]);
+    return schedules.map((s, i) =>
+      availableDays(
+        {
+          timeZone: s.timeZone,
+          hours: s.hours,
+          closedDates: new Map(closed.filter((c) => c.orgId === s.orgId).map((c) => [c.date, c.reason])),
+          jobTakers: s.jobTakers,
+          busy: busy.filter((b) => b.orgId === s.orgId),
+          daysOff: off.filter((o) => o.orgId === s.orgId),
+        },
+        { ...spans[i]!, now },
+      ),
+    );
+  }
+}
