@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
+import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { addDays, localDate, minuteOfDay, weekdayOf } from '../../../shared/domain/zoned-time.js';
 import { availableDays } from '../domain/availability.js';
@@ -22,8 +22,16 @@ export interface AvailabilitySummary {
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
-/** The dates a When filter means for a business whose today is `today`. */
+/**
+ * The dates a When filter means for a business whose today is `today`, kept within the booking
+ * horizon: dates outside it have no slots, and a far date must not widen what gets computed.
+ */
 const datesOf = (when: When | undefined, today: string): string[] => {
+  const last = addDays(today, BOOKING_HORIZON_DAYS - 1);
+  return askedDates(when, today).filter((d) => d >= today && d <= last);
+};
+
+const askedDates = (when: When | undefined, today: string): string[] => {
   if (!when) return Array.from({ length: LABEL_DAYS }, (_, i) => addDays(today, i));
   if (when.kind === 'today') return [today];
   if (when.kind === 'tomorrow') return [addDays(today, 1)];
@@ -53,7 +61,7 @@ export class AvailabilityService {
     if (!schedule) return null;
     const now = this.clock.now();
     const from = query.from ?? localDate(now, schedule.timeZone);
-    const [days] = await this.compute([schedule], () => ({ from, days: query.days }), now);
+    const [days] = await this.compute([schedule], () => ({ from, days: Math.min(query.days, BOOKING_HORIZON_DAYS) }), now);
     return { timeZone: schedule.timeZone, days: days ?? [] };
   }
 

@@ -98,4 +98,19 @@ describe('Availability on cards and the profile', () => {
     clock.set(new Date('2026-12-20T00:00:00.000Z')); // Sunday 07:00 in Jakarta
     expect((await service.summaries([OTHER], { when: { kind: 'weekend' } })).get(OTHER)?.window).toEqual({ count: 8, first: '2026-12-20T02:00:00.000Z' });
   });
+
+  it('a date outside today … today + 29 has no slots and loads nothing past the horizon', async () => {
+    const { service, source } = setup();
+    const asked: string[][] = [];
+    const closedDates = source.closedDates.bind(source);
+    source.closedDates = async (ids, from, to) => {
+      asked.push([from, to]);
+      return closedDates(ids, from, to);
+    };
+    for (const date of ['9999-12-31', '2026-12-16', '2027-01-16', '0001-01-01']) {
+      expect((await service.summaries([OTHER], { when: { kind: 'date', date } })).get(OTHER)?.window).toEqual({ count: 0, first: null });
+    }
+    expect(asked.every(([from, to]) => from! >= '2026-12-17' && to! <= '2027-01-15')).toBe(true);
+    expect((await service.summaries([OTHER], { when: { kind: 'date', date: '2027-01-15' } })).get(OTHER)?.window.count).toBe(9);
+  });
 });
