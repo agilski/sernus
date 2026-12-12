@@ -1,4 +1,4 @@
-import type { MediaPurpose } from '@sernus/contracts';
+import type { MediaPurpose, PublicPhoto } from '@sernus/contracts';
 
 /** Files the business uses (photos, QRIS, KTP), through the media module's exported service. */
 export interface ProviderMedia {
@@ -8,6 +8,8 @@ export interface ProviderMedia {
   remove(mediaIds: readonly string[]): Promise<void>;
   /** Deletes one file now and throws if it can't (a file already gone is fine): for deletions that must happen, like the KTP. */
   deleteNow(mediaId: string): Promise<void>;
+  /** Links anyone may open to the business's ready photos among these ids (never its QRIS or KTP). */
+  publicPhotos(orgId: string, mediaIds: readonly string[]): Promise<{ photos: Map<string, PublicPhoto>; expiresAt: string | null }>;
 }
 
 export const PROVIDER_MEDIA = Symbol('ProviderMedia');

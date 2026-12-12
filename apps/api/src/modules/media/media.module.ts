@@ -49,7 +49,7 @@ const createStorage = (config: ConfigService<Env, true>): StoragePort => {
  *   the hourly clean-up of abandoned and unused files.
  * Publishes: MediaUploaded (outbox).
  * Reacts to: its own MediaUploaded for photos (worker, `media.process-photo`).
- * Provides: MediaService (attach a file to a subject, remove it) and MediaAccessRules (who may see
+ * Provides: MediaService (attach a file to a subject, remove it, links to public photos) and MediaAccessRules (who may see
  *   a subject's files), for the modules that use files.
  * Postgres schema: media.* (no other module reads these tables).
  */

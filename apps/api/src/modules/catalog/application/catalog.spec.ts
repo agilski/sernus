@@ -25,6 +25,7 @@ describe('List categories (public)', () => {
 describe('List areas (public)', () => {
   it('lists visible areas in sort order and leaves hidden ones out', async () => {
     const areas: AreaRepository = {
+      areaAt: async () => null,
       list: async () => [
         Area.restore({ id: ids[2]!, slug: 'depok', name: { en: 'Depok' }, status: 'coming_soon', hidden: false, sortOrder: 4 }),
         Area.restore({ id: ids[1]!, slug: 'bogor', name: { en: 'Bogor' }, status: 'coming_soon', hidden: true, sortOrder: 3 }),
@@ -43,6 +44,7 @@ describe('Catalog lookup (for other modules)', () => {
     list: async () => [Category.restore({ id: ids[0]!, slug: 'other', name: { en: 'Other' }, sortOrder: 1000, rules: LAUNCH_CATEGORY_RULES.other })],
   };
   const areas: AreaRepository = {
+    areaAt: async () => null,
     list: async () => [
       Area.restore({ id: ids[0]!, slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live', hidden: false, sortOrder: 1 }),
       Area.restore({ id: ids[1]!, slug: 'jakarta', name: { en: 'Jakarta' }, status: 'coming_soon', hidden: false, sortOrder: 2 }),

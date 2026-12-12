@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { MediaPurpose } from '@sernus/contracts';
+import type { MediaPurpose, PublicPhoto } from '@sernus/contracts';
 import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
 import type { MediaSubject } from '../domain/media-file.js';
 import { MediaAccessRules } from './media-access-rules.js';
-import { storedKeysOf } from './media-views.js';
+import { MediaViews, storedKeysOf } from './media-views.js';
 import { MEDIA_REPOSITORY, type MediaRepository } from './ports/media.repository.js';
 import { STORAGE, type StoragePort } from './ports/storage.port.js';
 
@@ -18,7 +18,30 @@ export class MediaService {
     @Inject(MEDIA_REPOSITORY) private readonly media: MediaRepository,
     @Inject(STORAGE) private readonly storage: StoragePort,
     readonly rules: MediaAccessRules,
+    private readonly views: MediaViews,
   ) {}
+
+  /**
+   * Links anyone may open, for files the calling module has made public (a live provider's photos):
+   * only ready files attached to that subject with one of these purposes; the rest are left out.
+   */
+  async publicPhotos(
+    subject: MediaSubject,
+    mediaIds: readonly string[],
+    purposes: readonly MediaPurpose[],
+  ): Promise<{ photos: Map<string, PublicPhoto>; expiresAt: string | null }> {
+    const photos = new Map<string, PublicPhoto>();
+    let expiresAt: string | null = null;
+    for (const media of await this.media.getMany([...new Set(mediaIds)])) {
+      const ours = media.subject?.type === subject.type && media.subject.id === subject.id;
+      if (!ours || !purposes.includes(media.purpose) || media.status !== 'ready') continue;
+      const view = await this.views.of(media, true);
+      if (!view.url) continue;
+      photos.set(media.id, { id: media.id, url: view.url, thumbnailUrl: view.thumbnailUrl });
+      expiresAt ??= view.urlExpiresAt;
+    }
+    return { photos, expiresAt };
+  }
 
   async attach(mediaId: string, input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject }): Promise<void> {
     const media = await this.media.get(mediaId);

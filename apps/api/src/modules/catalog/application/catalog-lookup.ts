@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ProviderListing } from '@sernus/contracts';
+import type { ProviderListing, PublicListing } from '@sernus/contracts';
 import { AREA_REPOSITORY, CATEGORY_REPOSITORY, type AreaRepository, type CategoryRepository } from './ports/catalog.repository.js';
 import { listingView } from './listings.use-case.js';
 import { LISTING_REPOSITORY, type ListingRepository } from './ports/listing.repository.js';
@@ -24,9 +24,33 @@ export class CatalogLookup {
     return ids.filter((id) => !open.has(id));
   }
 
+  /** The city a map point is in (a saved address, a provider's base); null outside every loaded boundary. */
+  areaAt(lat: number, lng: number): Promise<string | null> {
+    return this.areas.areaAt(lat, lng);
+  }
+
   /** Setup step 3: the business has a service (paused ones count; deleted ones don't). */
   async hasListings(orgId: string): Promise<boolean> {
     return (await this.listings.listForOrg(orgId)).length > 0;
+  }
+
+  /** What customers see: each business's active services, oldest first (paused and deleted ones hidden). */
+  async publicListingsOf(orgIds: readonly string[]): Promise<Map<string, PublicListing[]>> {
+    const byOrg = new Map(orgIds.map((id) => [id, [] as PublicListing[]]));
+    if (orgIds.length === 0) return byOrg;
+    for (const listing of await this.listings.activeForOrgs(orgIds)) byOrg.get(listing.orgId)?.push({ ...listing.details, id: listing.id });
+    return byOrg;
+  }
+
+  /** Active services whose title contains the text (any case), for search and suggestions. */
+  servicesMatching(text: string, limit: number): Promise<{ orgId: string; title: string }[]> {
+    return this.listings.findActiveByTitle(text, limit);
+  }
+
+  /** Categories whose name (in any language) contains the text, any case. */
+  async categoriesMatching(text: string): Promise<string[]> {
+    const needle = text.toLocaleLowerCase();
+    return (await this.categories.list()).filter((c) => Object.values(c.name).some((name) => name?.toLocaleLowerCase().includes(needle))).map((c) => c.id);
   }
 
   /** The business's services as its team sees them (paused ones too), for the Sernus review. */

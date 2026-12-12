@@ -148,6 +148,7 @@ No screen needed: closing or handing over a business (support-only); customer si
 - **Settings names**: provider Profile row for language and notifications is "App settings" for every role; the business menu (More, desktop rail, page title) is "Settings" ("Business settings" is too long for the 88px desktop rail). Script `_source/settings_rename.py`.
 - **Report Detail – Cash not received (C09, 2026-12-10)**: customer's report page for PY-07 (technician says the cash wasn't received), mobile and desktop; generator `_source/report_cash.py`.
 - **Booking cards are tickets (2026-12-11)**: customer My Bookings and provider Bookings cards have a dashed tear line with side notches above the status text, and no line above the action buttons; generator `_source/ticket_cards.py`.
+- **Booking card action row (12 Dec 2026)**: the gap from the status text to the action row is 14 px on customer and provider ticket cards. On customer Past cards, your rating is five 20 px stars (gold #F2B544, empty #E3E7EA), starting at the card padding and vertically centred on the action button, with no "You rated" label. Source: `_source/ticket_gap.py`, `_source/rating_options.py 4`.
 - **Card padding**: content inside a card starts 16px in on both platforms, avatars included (profile header, logged-out Profile), and a card ends at least 16px below its last button.
 
 ### Figma colour variables

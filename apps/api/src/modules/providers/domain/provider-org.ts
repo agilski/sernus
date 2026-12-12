@@ -206,8 +206,20 @@ export class ProviderOrg extends AggregateRoot {
   /** Sernus approved it once: the category can't change any more. */
   get categoryLocked() { return this.props.approvedAt !== null; }
   get isLive() { return this.props.status === 'live' || this.props.status === 'suspended'; }
+  /**
+   * Customers see it (search, profile, saving): live only. A suspended business is hidden but its
+   * team keeps working (`isLive`).
+   */
+  get isPublic() { return this.props.status === 'live'; }
   /** Not in review or rejected: its setup data and services can change. */
   get isEditable() { return !LOCKED.has(this.props.status); }
+
+  /** The links customers see: only those the provider turned on. */
+  publicLinks(): Record<keyof Links, string | null> {
+    const shown = (link: Link | null) => (link?.on ? link.value : null);
+    const { website, instagram, facebook, googleMaps } = this.props.links;
+    return { website: shown(website), instagram: shown(instagram), facebook: shown(facebook), googleMaps: shown(googleMaps) };
+  }
 
   /** Which of its own setup steps are done, from the data each step saves. */
   setupFacts(): Record<OwnSetupStep, boolean> {

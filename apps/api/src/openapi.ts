@@ -22,6 +22,8 @@ Request and response shapes come from the Zod schemas in \`@sernus/contracts\`; 
   takes effect at once.
 - A route for the other account kind answers 403. Provider routes also check the member's role
   (Owner, Admin, Operator); the business always comes from the signed-in member, never from the request.
+- Browsing providers (\`discovery\`) is open to guests. Send the token there too when logged in: it adds
+  distance from a saved address and the hearts. A bad or expired token is refused (401) even there.
 
 ## Errors
 
@@ -79,6 +81,7 @@ const TAGS: [name: string, description: string][] = [
   ['auth', 'Sign-up, phone verification, log in, tokens, password reset and log out, for customers, staff and Sernus admin.'],
   ['user', 'The signed-in person’s own account: profile, phone and email changes, sessions on other devices, deleting the account.'],
   ['provider', 'The provider app: the business, its setup checklist and profile, payment methods, the Owner’s KTP, submitting for review, the team and invites. Staff accounts only; the role decides what each member may do.'],
+  ['discovery', 'What customers see of providers: search, suggestions, public profiles and saved providers. Open to guests; a customer’s token adds distance from a saved address and the hearts.'],
   ['catalog', 'Categories and cities, and the services a provider offers (standard or by quote).'],
   ['media', 'Uploading files and getting short-lived download links. See Files above.'],
   ['admin', 'Sernus admin: reviewing providers before they go live, and the admin audit log. Sernus admin accounts only.'],

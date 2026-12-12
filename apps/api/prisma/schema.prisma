@@ -128,6 +128,7 @@ model User {
   sessions          Session[]
   emailLinks        EmailLink[]
   addresses         SavedAddress[]
+  savedProviders    SavedProvider[]
   pushTokens        PushToken[]
 
   @@unique([kind, phone])
@@ -234,6 +235,20 @@ model SavedAddress {
 
   @@index([userId])
   @@map("saved_addresses")
+  @@schema("identity")
+}
+
+/// A customer's saved providers (the heart). org_id is a providers.provider_orgs id (no relation across schemas).
+model SavedProvider {
+  userId    String   @map("user_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, orgId])
+  @@index([userId, createdAt])
+  @@map("saved_providers")
   @@schema("identity")
 }
 
@@ -379,15 +394,18 @@ model Category {
 
 /// A city. Bekasi live at launch; Jakarta, Bogor, Depok, Tangerang coming soon (seeded).
 model Area {
-  id        String     @id @db.Uuid
-  slug      String     @unique
+  id        String                                       @id @db.Uuid
+  slug      String                                       @unique
   name      Json
   status    AreaStatus
   /// Hidden from new providers and customer search.
-  hidden    Boolean    @default(false)
-  sortOrder Int        @map("sort_order")
-  createdAt DateTime   @map("created_at") @db.Timestamptz(3)
+  hidden    Boolean                                      @default(false)
+  sortOrder Int                                          @map("sort_order")
+  createdAt DateTime                                     @map("created_at") @db.Timestamptz(3)
+  /// The city's boundary (WGS 84), for the city of a map point; null until loaded.
+  boundary  Unsupported("geometry(MultiPolygon, 4326)")?
 
+  @@index([boundary], map: "areas_boundary_idx", type: Gist)
   @@map("areas")
   @@schema("catalog")
 }

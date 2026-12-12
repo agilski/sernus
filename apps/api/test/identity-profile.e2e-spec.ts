@@ -7,6 +7,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { EMAIL_SENDER } from '../src/modules/identity/application/ports/email-sender.port.js';
 import { VERIFICATION_SENDER } from '../src/modules/identity/application/ports/verification-sender.port.js';
+import { newId } from '../src/shared/domain/id.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { FakeEmailSender, FakeVerificationSender } from './fakes/identity.fakes.js';
@@ -200,6 +201,8 @@ describe('Profile (e2e, roadmap 1.5)', () => {
   it('CA-18: delete account removes personal data, logs out everywhere, and the phone can sign up again', async () => {
     const c = await customer();
     await c.me.post('/user/addresses', home).expect(201);
+    // A saved provider (the heart); the providers module checks it's live, so add the row directly.
+    await prisma.savedProvider.create({ data: { userId: c.userId, orgId: newId(), createdAt: new Date() } });
     expect(errorCode((await c.me.post('/user/delete', { password: 'wrong-pass' })).body)).toBe('WRONG_PASSWORD');
     await c.me.post('/user/delete', { password: PASSWORD }).expect(204);
 
@@ -208,6 +211,7 @@ describe('Profile (e2e, roadmap 1.5)', () => {
     expect(row).toMatchObject({ name: '', phone: null, email: null, passwordHash: null });
     expect(row.deletedAt).not.toBeNull();
     expect(await prisma.savedAddress.count({ where: { userId: c.userId } })).toBe(0);
+    expect(await prisma.savedProvider.count({ where: { userId: c.userId } })).toBe(0);
     expect(await prisma.outboxEvent.count({ where: { type: 'UserDeleted', payload: { path: ['userId'], equals: c.userId } } })).toBe(1);
 
     expect((await http().post('/auth/customer/log-in').send({ phone: c.phone, password: PASSWORD })).status).toBe(401);

@@ -157,7 +157,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 3.5 Submit for review and Sernus decision
 - [x] Submit for review (required steps complete) → `in_review`
 - [x] Sernus approves, asks for changes (note per flagged step; Owner resubmits) or rejects; support reopens a rejected business
-- [ ] Hidden until `live`, including direct profile links (404): no customer route lists providers yet; done with 4.1
+- [x] Hidden until `live`, including direct profile links (404): done with 4.1
 - [x] KTP deletion job 30 days after approval
 - [x] `ProviderSubmitted`, `ProviderApproved` events (plus changes requested, rejected, reopened); audit log entries
 
@@ -178,13 +178,15 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 4: Discovery
 
 ### 4.1 Provider search and profile
-- [ ] Provider list: category, city filter, text search, saved filters left to the client
-- [ ] Distance from the picked address; "Distance unknown" when there is none ⚠ maps provider (store lat/lng now, geocoding later)
-- [ ] Out-of-area rule: Book now blocked, Ask a question allowed
-- [ ] Public provider profile: services, photos, links, rating summary placeholder
-- [ ] Search suggestions endpoint (recent searches stay on the device)
-- [ ] Saved providers (heart) for customers
-- [ ] Hide suspended, paused and not-live providers, including direct profile links (404; from 3.5)
+- [x] Provider list: category, city filter, text search (names, service titles, categories), 20 a page; saved filters left to the client
+- [x] Distance from a saved address (by id), nearest first, else A–Z; "Distance unknown" when there is none (geocoding typed addresses still waits for a maps provider)
+- [x] City boundaries in PostGIS (OCHA COD-AB, CC BY 3.0 IGO; Kota Bekasi only) and `areaAt` for an address's city
+- [x] Out-of-area rule: `servesAddress` on the profile (Book now blocked, Ask a question allowed)
+- [x] Public provider profile: active services, photos (hour-long links), turned-on links, rating summary placeholder
+- [x] Search suggestions endpoint (recent searches stay on the device)
+- [x] Saved providers (heart) for customers
+- [x] Hide suspended and not-live providers, including direct profile links (404; from 3.5), and paused services
+- [ ] Hide providers whose bookings are paused for an unpaid statement: needs `bookings_paused` (13.2 Admin fee statements); search and booking creation check it then
 
 **Done when:** use cases §2 pass (availability labels are added in 5.1).
 

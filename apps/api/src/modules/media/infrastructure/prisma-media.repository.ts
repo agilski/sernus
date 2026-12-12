@@ -52,6 +52,11 @@ export class PrismaMediaRepository implements MediaRepository {
     return row ? toMedia(row) : null;
   }
 
+  async getMany(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    return (await this.prisma.mediaFile.findMany({ where: { id: { in: [...ids] } } })).map(toMedia);
+  }
+
   async save(media: MediaFile, expected: MediaExpectation) {
     return this.prisma.$transaction(async (tx) => {
       // Conditional: a concurrent confirm, worker run or attach moved it first.

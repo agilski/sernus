@@ -163,6 +163,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
       await tx.session.updateMany({ where: { userId: id, endedAt: null }, data: { endedAt: now, endReason: 'account_deleted' } });
       await tx.pushToken.deleteMany({ where: { userId: id } });
       await tx.savedAddress.deleteMany({ where: { userId: id } });
+      await tx.savedProvider.deleteMany({ where: { userId: id } });
       await tx.verificationCode.deleteMany({ where: { userId: id } });
       await tx.emailLink.deleteMany({ where: { userId: id } });
       await tx.user.update({

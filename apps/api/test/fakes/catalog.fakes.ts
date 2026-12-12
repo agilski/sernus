@@ -15,6 +15,18 @@ export class InMemoryListings implements ListingRepository {
     return [...this.rows.values()].filter((l) => l.orgId === orgId && !l.deletedAt).map(copy);
   }
 
+  async activeForOrgs(orgIds: readonly string[]) {
+    return [...this.rows.values()].filter((l) => orgIds.includes(l.orgId) && !l.deletedAt && l.status === 'active').map(copy);
+  }
+
+  async findActiveByTitle(text: string, limit: number) {
+    const needle = text.toLowerCase();
+    return [...this.rows.values()]
+      .filter((l) => !l.deletedAt && l.status === 'active' && l.details.title.toLowerCase().includes(needle))
+      .slice(0, limit)
+      .map((l) => ({ orgId: l.orgId, title: l.details.title }));
+  }
+
   async get(orgId: string, id: string) {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId || row.deletedAt) return null;

@@ -337,3 +337,18 @@ describe('The KTP after approval', () => {
     expect(org.forgetOwnerId(days(365))).toBeNull();
   });
 });
+
+describe('What customers see (roadmap 4.1)', () => {
+  it('only a live business is public; suspended, draft and in-review ones are hidden', () => {
+    const statuses: ProviderOrgStatus[] = ['draft', 'in_review', 'changes_requested', 'rejected', 'live', 'suspended'];
+    expect(statuses.filter((status) => withStatus(status).isPublic)).toEqual(['live']);
+  });
+
+  it('shows only the links the provider turned on', () => {
+    const org = ProviderOrg.restore({
+      ...withStatus('live').snapshot(),
+      links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false }, facebook: null, googleMaps: { value: 'https://maps.app.goo.gl/x', on: true } },
+    });
+    expect(org.publicLinks()).toEqual({ website: 'https://cool.id', instagram: null, facebook: null, googleMaps: 'https://maps.app.goo.gl/x' });
+  });
+});

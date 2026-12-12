@@ -78,7 +78,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 - **Account changes**: changing the email, phone or password, and deleting the account, all ask for the current password first (wrong ones count toward the log-in pause). A new phone gets a code. Changing the phone or password logs out every other device; this one stays logged in.
 - **Changing the email**: a confirmation link goes to the new email. A confirmed email stays in use (receipts, forgot password) until the new one is confirmed; an unconfirmed email is simply replaced.
 - **Delete account**: needs the password; blocked while the customer has an ongoing service. Past bookings stay with providers. The person's details (name, phone, email, addresses) are removed and every device is logged out; the phone number can sign up again as a new account.
-- **Saved providers**: a heart on every provider card and Save on the provider profile; listed under Profile → Saved providers.
+- **Saved providers**: a heart on every provider card and Save on the provider profile; listed under Profile → Saved providers, newest first. A provider that is suspended (or otherwise not live) drops out of the list but stays saved, and comes back when it is live again.
 
 ### Provider accounts
 
@@ -156,10 +156,11 @@ The provider sets the type per service; the profile shows the matching button.
 
 ## Location, distance and availability
 
-- **Launch city**: providers are onboarded in Bekasi first. Customers can save addresses anywhere; the City filter shows Bekasi as available and Jakarta, Bogor, Depok and Tangerang as Coming soon.
+- **Launch city**: providers are onboarded in Bekasi first. **Bekasi means Kota Bekasi** (the city, not Kabupaten Bekasi) for now. Customers can save addresses anywhere; the City filter shows Bekasi as available and Jakarta, Bogor, Depok and Tangerang as Coming soon.
 - **Location button** (header): picks one of the customer's saved addresses, the default first; there is no city choice there. With no saved address it shows an empty state with Add an address. The booking form can also take a new address with "Save this address for next time".
 - **Distance**: without a City filter, cards show km from the picked address. With a City filter (one or more cities), only providers whose service area includes those cities are listed (km still shown if there is an address). With no address and no city filter, cards show "Distance unknown", the profile's distance stat shows "No distance", and results show a banner to add an address or filter by city.
-- **Out of area**: if the picked address is outside a provider's service area, Book now is blocked on the profile ("<provider> doesn't serve your <address name> address"); Ask a question stays available.
+- **Out of area**: if the picked address is outside a provider's service area, Book now is blocked on the profile ("<provider> doesn't serve your <address name> address"); Ask a question stays available. An address's city comes from official city boundaries (an address up to about 200 m outside a boundary still counts as inside); an address in no city Sernus knows counts as outside every provider's area.
+- **Search**: lists live providers only (never draft, in review or suspended ones, which are also hidden on direct profile links). The search text matches provider names, service titles and category names. With an address picked, the nearest come first; without one, A–Z by name. Paused services are hidden from the profile and from search.
 - **Free slots** = opening hours minus closed dates, booked slots and days when the whole team is off.
 - **Card label** on the provider photo: with no date picked "Available today", "Tomorrow", "Next: Mon 23 Nov" or "Full this week"; with a date picked "3 slots", "From 10:30" or "1 slot left". Quote-only providers show "Quote only". Fully booked or unavailable providers go to the bottom, slightly greyed out.
 - **Filters**: When (Any time, Today, Tomorrow, This weekend, Pick a date) and Time of day (Any, Morning before 12:00, Afternoon 12:00–17:00, Evening after 17:00). Picking a date selects the sort "Earliest available"; on mobile the date shows as a removable chip.

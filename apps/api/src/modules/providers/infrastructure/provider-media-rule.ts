@@ -4,8 +4,9 @@ import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/applic
 import { PROVIDER_MEDIA_SUBJECT } from '../application/ports/provider-media.port.js';
 
 /**
- * Who opens a business's photos and QRIS image: its team and Sernus admin. Customers see them
- * once the provider profile is public (Phase 4). The KTP never follows this rule: the media
+ * Who opens a business's photos and QRIS image through /media/:id: its team and Sernus admin.
+ * Customers and guests get a live business's photos as links inside the public profile and cards
+ * (MediaService.publicPhotos, `provider_photo` only). The KTP never follows this rule: the media
  * module opens it for Sernus admin only.
  */
 @Injectable()

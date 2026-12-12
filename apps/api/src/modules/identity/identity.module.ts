@@ -7,6 +7,9 @@ import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { AccountDirectory } from './application/account-directory.js';
+import { CustomerDirectory } from './application/customer-directory.js';
+import { SAVED_PROVIDER_REPOSITORY } from './application/ports/saved-provider.repository.js';
+import { PrismaSavedProviderRepository } from './infrastructure/prisma-saved-provider.repository.js';
 import { ConfirmEmailUseCase } from './application/confirm-email.use-case.js';
 import { ForgotPasswordUseCase } from './application/forgot-password.use-case.js';
 import { GetCurrentSessionUseCase } from './application/get-current-session.use-case.js';
@@ -65,16 +68,17 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
  * Identity bounded context.
  * Owns: users (customer, staff and Sernus admin accounts, phone + password, log-in lockout, profile, deletion),
  *   verification codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email
- *   links (confirm email, reset password), push tokens (one per session), saved addresses; later
- *   saved providers.
+ *   links (confirm email, reset password), push tokens (one per session), saved addresses and saved
+ *   providers (the heart; org ids from providers, no foreign key).
  * Publishes: UserRegistered, PhoneVerified, EmailConfirmationRequested, PasswordResetRequested,
  *   UserDeleted (outbox).
  * Reacts to: its own UserRegistered / EmailConfirmationRequested / PasswordResetRequested by
  *   emailing a confirmation or reset link (worker, `identity.send-email-link`).
- * Exports: AccountDirectory (display names for team lists and the Sernus review). Asks
+ * Exports: AccountDirectory (display names for team lists and the Sernus review) and
+ *   CustomerDirectory (a customer's own saved address, their saved providers). Asks
  *   MEMBERSHIP_LOOKUP (filled in by providers) whether a staff account is still in a team.
  * Provides: the global auth guard (access token + session checked on every request); routes use
- *   `@Public()`, `@AccountKind()` and `@CurrentUser()` from shared/presentation/auth.ts.
+ *   `@Public()`, `@PublicWithUser()`, `@AccountKind()`, `@CurrentUser()` and `@OptionalUser()` from shared/presentation/auth.ts.
  * Postgres schema: identity.* (no other module reads these tables).
  *
  * Layers:
@@ -99,6 +103,8 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
   controllers: [AuthController, AdminAuthController, ProfileController],
   providers: [
     AccountDirectory,
+    CustomerDirectory,
+    { provide: SAVED_PROVIDER_REPOSITORY, useClass: PrismaSavedProviderRepository },
     SignUpUseCase,
     VerifyPhoneUseCase,
     ResendVerificationCodeUseCase,
@@ -156,7 +162,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       useFactory: (meter: Meter) => new MeteredVerificationSender(new LoggingVerificationSender(), meter),
     },
   ],
-  exports: [AccountDirectory],
+  exports: [AccountDirectory, CustomerDirectory],
 })
 export class IdentityModule implements OnModuleInit {
   constructor(

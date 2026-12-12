@@ -1,6 +1,7 @@
 import type { AccountDeletionBlocker, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { AddressBook, type SavedAddressProps } from '../../src/modules/identity/domain/address-book.js';
 import type { AddressBookRepository } from '../../src/modules/identity/application/ports/address-book.repository.js';
+import type { SavedProviderRepository } from '../../src/modules/identity/application/ports/saved-provider.repository.js';
 import type { AccountDeletionChecks } from '../../src/modules/identity/application/ports/account-deletion-checks.port.js';
 import type {
   PushTokenRegistration,
@@ -346,6 +347,27 @@ export class InMemoryAddressBooks implements AddressBookRepository {
     for (const id of deleted) this.rows.delete(id);
     for (const a of [...created, ...updated]) this.rows.set(a.id, a);
     return result;
+  }
+}
+
+export class InMemorySavedProviders implements SavedProviderRepository {
+  readonly rows: { userId: string; orgId: string; at: Date }[] = [];
+
+  async save(userId: string, orgId: string, at: Date) {
+    if (!this.rows.some((r) => r.userId === userId && r.orgId === orgId)) this.rows.push({ userId, orgId, at });
+  }
+
+  async remove(userId: string, orgId: string) {
+    const i = this.rows.findIndex((r) => r.userId === userId && r.orgId === orgId);
+    if (i >= 0) this.rows.splice(i, 1);
+  }
+
+  async list(userId: string) {
+    return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).map((r) => r.orgId);
+  }
+
+  async among(userId: string, orgIds: readonly string[]) {
+    return this.rows.filter((r) => r.userId === userId && orgIds.includes(r.orgId)).map((r) => r.orgId);
   }
 }
 

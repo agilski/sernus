@@ -2,7 +2,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { UserKind } from '@sernus/contracts';
 import { DomainError } from '../../../shared/domain/errors.js';
-import { AccountKind, AdminRoute, Public, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AccountKind, AdminRoute, Public, PublicWithUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { AuthGuard } from './auth.guard.js';
 
 const USER: AuthUser = { userId: '0193b6f2-7c1e-7000-8000-000000000001', kind: 'customer', sessionId: 's1' };
@@ -13,7 +13,9 @@ class Routes {
   customers() {}
   staff() {}
   admin() {}
+  browse() {}
 }
+PublicWithUser()(Routes.prototype, 'browse', Object.getOwnPropertyDescriptor(Routes.prototype, 'browse')!);
 AdminRoute()(Routes.prototype, 'admin', Object.getOwnPropertyDescriptor(Routes.prototype, 'admin')!);
 Public()(Routes.prototype, 'open', Object.getOwnPropertyDescriptor(Routes.prototype, 'open')!);
 AccountKind('customer')(Routes.prototype, 'customers', Object.getOwnPropertyDescriptor(Routes.prototype, 'customers')!);
@@ -104,6 +106,28 @@ describe('AuthGuard (roadmap 1.3)', () => {
     for (const kind of ['customer', 'staff'] as const) {
       expect(await codeOf(setup(kind).guard.canActivate(contextFor(Routes, 'admin', req())))).toBe('FORBIDDEN');
     }
+  });
+
+  it('a @PublicWithUser() route takes guests, and puts a logged-in user on the request', async () => {
+    const { guard, authenticate } = setup();
+    const guest: Req = { headers: {} };
+    await expect(guard.canActivate(contextFor(Routes, 'browse', guest))).resolves.toBe(true);
+    expect([guest.user, authenticate.execute.mock.calls.length]).toEqual([undefined, 0]);
+
+    const member: Req = { headers: { authorization: 'Bearer good' } };
+    await expect(guard.canActivate(contextFor(Routes, 'browse', member))).resolves.toBe(true);
+    expect(member.user).toEqual(USER);
+  });
+
+  it('a @PublicWithUser() route refuses a bad token, so the app refreshes it rather than browse as a guest', async () => {
+    const { guard } = setup();
+    await expect(guard.canActivate(contextFor(Routes, 'browse', { headers: { authorization: 'Bearer ended' } }))).rejects.toThrow('ended');
+  });
+
+  it('a @PublicWithUser() route treats an admin token as a guest', async () => {
+    const req: Req = { headers: { authorization: 'Bearer good' } };
+    await expect(setup('admin').guard.canActivate(contextFor(Routes, 'browse', req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
   });
 
   it('leaves WebSocket connections to the gateway (they authenticate when they connect, roadmap 7.1)', async () => {

@@ -1,6 +1,6 @@
-import type { ProviderListing } from '@sernus/contracts';
+import type { ProviderListing, PublicListing } from '@sernus/contracts';
 
-/** What setup needs from the catalog module (its exported CatalogLookup). */
+/** What setup and discovery need from the catalog module (its exported CatalogLookup). */
 export interface CatalogPort {
   category(id: string): Promise<{ id: string; slug: string } | null>;
   /** The ids a provider can't serve: unknown, hidden or not live yet. */
@@ -9,6 +9,14 @@ export interface CatalogPort {
   hasListings(orgId: string): Promise<boolean>;
   /** The business's services (deleted ones left out), for the Sernus review. */
   listings(orgId: string): Promise<ProviderListing[]>;
+  /** The city a map point is in (within ~200 m of its boundary); null outside every loaded one. */
+  areaAt(lat: number, lng: number): Promise<string | null>;
+  /** Each business's active services (paused and deleted ones hidden). */
+  publicListingsOf(orgIds: readonly string[]): Promise<Map<string, PublicListing[]>>;
+  /** Active services whose title contains the text (any case), at most `limit`. */
+  servicesMatching(text: string, limit: number): Promise<{ orgId: string; title: string }[]>;
+  /** Categories whose name contains the text, any case. */
+  categoriesMatching(text: string): Promise<string[]>;
 }
 
 export const CATALOG = Symbol('CatalogPort');

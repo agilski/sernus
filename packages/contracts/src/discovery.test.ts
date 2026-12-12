@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PROVIDER_PAGE_SIZE,
+  ProviderCard,
+  ProviderSearchQuery,
+  ProviderSuggestions,
+  PublicProviderProfile,
+  SavedProvidersQuery,
+  SuggestionsQuery,
+} from './discovery.js';
+
+const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const other = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c';
+
+describe('Provider search query', () => {
+  it('defaults to the first page with no filters', () => {
+    expect(ProviderSearchQuery.parse({})).toEqual({ page: 1, areaIds: [] });
+  });
+
+  it('takes cities as a comma list, each once', () => {
+    expect(ProviderSearchQuery.parse({ areaIds: `${id},${other},${id}` }).areaIds).toEqual([id, other]);
+    expect(ProviderSearchQuery.safeParse({ areaIds: 'bekasi' }).success).toBe(false);
+  });
+
+  it('trims the search text; blank means no search', () => {
+    expect(ProviderSearchQuery.parse({ q: '  ac cleaning ' }).q).toBe('ac cleaning');
+    expect(ProviderSearchQuery.parse({ q: '   ' }).q).toBeUndefined();
+    expect(ProviderSearchQuery.safeParse({ q: 'x'.repeat(81) }).success).toBe(false);
+  });
+
+  it('reads the page from the query string', () => {
+    expect(ProviderSearchQuery.parse({ page: '3' }).page).toBe(3);
+    expect(ProviderSearchQuery.safeParse({ page: '0' }).success).toBe(false);
+    expect(ProviderSearchQuery.safeParse({ page: '501' }).success).toBe(false);
+  });
+
+  it('takes a category and a saved address by id', () => {
+    expect(ProviderSearchQuery.parse({ categoryId: id, addressId: other })).toMatchObject({ categoryId: id, addressId: other });
+    expect(ProviderSearchQuery.safeParse({ addressId: 'home' }).success).toBe(false);
+  });
+
+  it('rejects fields it does not know', () => {
+    expect(ProviderSearchQuery.safeParse({ sort: 'rating' }).success).toBe(false);
+  });
+
+  it('pages 20 providers at a time', () => {
+    expect(PROVIDER_PAGE_SIZE).toBe(20);
+  });
+});
+
+describe('Saved providers query', () => {
+  it('takes only an optional address', () => {
+    expect(SavedProvidersQuery.parse({ addressId: id })).toEqual({ addressId: id });
+    expect(SavedProvidersQuery.safeParse({ q: 'x' }).success).toBe(false);
+  });
+});
+
+describe('Suggestions query', () => {
+  it('needs some text after trimming', () => {
+    expect(SuggestionsQuery.parse({ q: ' ac ' })).toEqual({ q: 'ac' });
+    expect(SuggestionsQuery.safeParse({ q: '  ' }).success).toBe(false);
+  });
+});
+
+const photo = { id, url: 'https://files.example/full.webp', thumbnailUrl: 'https://files.example/thumb.webp' };
+
+describe('Provider card and profile', () => {
+  it('parses a card with no distance (no address picked)', () => {
+    const card = {
+      id,
+      name: 'AC Teknik Jaya',
+      categoryId: other,
+      areaIds: [other],
+      coverPhoto: photo,
+      profilePhoto: null,
+      photoUrlsExpireAt: '2026-12-11T10:00:00.000Z',
+      serviceTypes: ['standard'],
+      distanceMeters: null,
+      rating: { average: null, count: 0 },
+      saved: false,
+    };
+    expect(ProviderCard.parse(card)).toEqual(card);
+  });
+
+  it('parses a profile with only public services and links', () => {
+    const profile = {
+      id,
+      name: 'AC Teknik Jaya',
+      details: null,
+      yearsExperience: 5,
+      categoryId: other,
+      areaIds: [other],
+      photos: { cover: photo, profile: null, gallery: [photo] },
+      photoUrlsExpireAt: '2026-12-11T10:00:00.000Z',
+      links: { website: 'https://acjaya.id', instagram: null, facebook: null, googleMaps: null },
+      services: [
+        { id, serviceType: 'standard', title: 'AC cleaning', description: null, price: 150_000, duration: { kind: 'hours', hours: 1 }, maxQuantity: 5 },
+      ],
+      rating: { average: null, count: 0 },
+      distanceMeters: 1200,
+      servesAddress: false,
+      saved: true,
+      timeZone: 'Asia/Jakarta',
+    };
+    expect(PublicProviderProfile.parse(profile)).toEqual(profile);
+  });
+
+  it('parses suggestions', () => {
+    const s = { categoryIds: [id], services: ['AC cleaning'], providers: [{ id, name: 'AC Teknik Jaya' }] };
+    expect(ProviderSuggestions.parse(s)).toEqual(s);
+  });
+});

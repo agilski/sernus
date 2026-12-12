@@ -63,7 +63,18 @@ import {
   SetWorkingHoursUseCase,
   UpdateBasicsUseCase,
 } from './application/setup.use-case.js';
-import { AccountNamesAdapter, CatalogAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { AccountNamesAdapter, CatalogAdapter, CustomersAdapter, MediaAdapter } from './infrastructure/adapters.js';
+import { PrismaProviderSearch } from './infrastructure/prisma-provider-search.js';
+import { DiscoveryController } from './presentation/discovery.controller.js';
+import {
+  GetPublicProfileUseCase,
+  ListSavedProvidersUseCase,
+  SaveProviderUseCase,
+  SearchProvidersUseCase,
+  SuggestProvidersUseCase,
+} from './application/discovery.use-case.js';
+import { CUSTOMERS } from './application/ports/customers.port.js';
+import { PROVIDER_SEARCH } from './application/ports/provider-search.port.js';
 import { CryptoInviteCodes } from './infrastructure/crypto-invite-codes.js';
 import { RedisInviteGuessBudget } from './infrastructure/redis-invite-guess-budget.js';
 import { PrismaInviteRepository, PrismaTeamRepository } from './infrastructure/prisma-team.repository.js';
@@ -92,8 +103,13 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
  *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
  *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
- * Uses: AccountDirectory (identity: display names), CatalogLookup (categories, live areas, whether it has services; it registers as the
- *   catalog's ListingOwners source), MediaService (attach and delete files; the
+ *   Customers (open to guests): GET /providers (search: live only; nearest first from a saved
+ *   address, else A–Z), /providers/suggestions, /providers/:id (public profile, 404 unless live),
+ *   PUT/DELETE /providers/:id/saved and GET /providers/saved (the heart, customers).
+ * Uses: AccountDirectory (identity: display names), CustomerDirectory (identity: a customer's saved
+ *   address, saved providers), CatalogLookup (categories, live areas, whether it has services, the
+ *   city of a map point, active services for customers; it registers as the catalog's ListingOwners
+ *   source), MediaService (attach and delete files, public photo links for live businesses; the
  *   `provider` media subject rule: team and Sernus admin).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
  *   ProviderReopened, MemberJoined, MemberRemoved.
@@ -111,7 +127,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  */
 @Module({
   imports: [CatalogModule, MediaModule, IdentityModule],
-  controllers: [BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController],
+  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
     PrismaMembershipLookup,
@@ -130,6 +146,13 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: INVITE_GUESS_BUDGET, inject: [REDIS, CLOCK], useFactory: (redis: Redis, clock: Clock) => new RedisInviteGuessBudget(redis, clock) },
     { provide: CATALOG, useClass: CatalogAdapter },
     { provide: PROVIDER_MEDIA, useClass: MediaAdapter },
+    { provide: CUSTOMERS, useClass: CustomersAdapter },
+    { provide: PROVIDER_SEARCH, useClass: PrismaProviderSearch },
+    SearchProvidersUseCase,
+    SuggestProvidersUseCase,
+    GetPublicProfileUseCase,
+    SaveProviderUseCase,
+    ListSavedProvidersUseCase,
     ProviderMediaRule,
     ListingOwnerSource,
     StartBusinessUseCase,

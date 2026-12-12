@@ -1,10 +1,12 @@
-import type { ClosedDate, MediaPurpose, ProviderListing, ProviderMemberRole, ProviderOrgStatus, SetupStepKey } from '@sernus/contracts';
+import type { ClosedDate, MediaPurpose, ProviderListing, ProviderMemberRole, ProviderOrgStatus, PublicListing, PublicPhoto, SetupStepKey } from '@sernus/contracts';
 import type { AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { MembershipLookup } from '../../src/shared/application/access/membership-lookup.port.js';
 import type { CatalogPort } from '../../src/modules/providers/application/ports/catalog.port.js';
+import type { Customers } from '../../src/modules/providers/application/ports/customers.port.js';
 import type { ClosedDatesRepository } from '../../src/modules/providers/application/ports/closed-dates.repository.js';
 import type { ProviderMedia } from '../../src/modules/providers/application/ports/provider-media.port.js';
+import type { ListedProvider, MapPoint, ProviderSearch, SearchFilter } from '../../src/modules/providers/application/ports/provider-search.port.js';
 import type { ProviderOrgRepository } from '../../src/modules/providers/application/ports/provider-org.repository.js';
 import type { ReviewHistory } from '../../src/modules/providers/application/ports/review-history.port.js';
 import type { SetupFacts } from '../../src/modules/providers/application/ports/setup-facts.port.js';
@@ -123,6 +125,33 @@ export class FakeCatalog implements CatalogPort {
   async listings(orgId: string) {
     return this.listingsByOrg.get(orgId) ?? [];
   }
+
+  /** Category names by id, for text search. */
+  readonly categoryNames = new Map<string, string>();
+  /** Active services customers see, by business. */
+  readonly publicListings = new Map<string, PublicListing[]>();
+  /** City boundaries, as tests on a point. */
+  readonly boundaries: { areaId: string; contains: (lat: number, lng: number) => boolean }[] = [];
+
+  async areaAt(lat: number, lng: number) {
+    return this.boundaries.find((b) => b.contains(lat, lng))?.areaId ?? null;
+  }
+
+  async publicListingsOf(orgIds: readonly string[]) {
+    return new Map(orgIds.map((id) => [id, this.publicListings.get(id) ?? []]));
+  }
+
+  async servicesMatching(text: string, limit: number) {
+    const needle = text.toLowerCase();
+    return [...this.publicListings]
+      .flatMap(([orgId, listings]) => listings.map((l) => ({ orgId, title: l.title })))
+      .filter((m) => m.title.toLowerCase().includes(needle))
+      .slice(0, limit);
+  }
+
+  async categoriesMatching(text: string) {
+    return [...this.categoryNames].filter(([, name]) => name.toLowerCase().includes(text.toLowerCase())).map(([id]) => id);
+  }
 }
 
 /** Records attaches and removals; refuses files the test marks as someone else's. */
@@ -147,6 +176,94 @@ export class FakeProviderMedia implements ProviderMedia {
   async deleteNow(mediaId: string) {
     if (this.failing.has(mediaId)) throw new Error('storage unavailable');
     this.deleted.push(mediaId);
+  }
+
+  /** Ready photos anyone may see; links expire at a fixed test time. */
+  readonly publicFiles = new Set<string>();
+
+  async publicPhotos(_orgId: string, mediaIds: readonly string[]) {
+    const photos = new Map<string, PublicPhoto>();
+    for (const id of mediaIds) if (this.publicFiles.has(id)) photos.set(id, { id, url: `https://files.test/${id}`, thumbnailUrl: `https://files.test/${id}/thumb` });
+    return { photos, expiresAt: photos.size > 0 ? '2026-12-11T04:00:00.000Z' : null };
+  }
+}
+
+/** Customers' saved addresses (`userId:addressId`) and saved providers, newest first. */
+export class FakeCustomers implements Customers {
+  readonly addresses = new Map<string, { label: string; lat: number; lng: number }>();
+  readonly saved: { userId: string; orgId: string }[] = [];
+
+  async addressOf(userId: string, addressId: string) {
+    return this.addresses.get(`${userId}:${addressId}`) ?? null;
+  }
+
+  async saveProvider(userId: string, orgId: string) {
+    if (!this.saved.some((r) => r.userId === userId && r.orgId === orgId)) this.saved.unshift({ userId, orgId });
+  }
+
+  async unsaveProvider(userId: string, orgId: string) {
+    const i = this.saved.findIndex((r) => r.userId === userId && r.orgId === orgId);
+    if (i >= 0) this.saved.splice(i, 1);
+  }
+
+  async savedProviders(userId: string) {
+    return this.saved.filter((r) => r.userId === userId).map((r) => r.orgId);
+  }
+
+  async savedAmong(userId: string, orgIds: readonly string[]) {
+    return new Set(this.saved.filter((r) => r.userId === userId && orgIds.includes(r.orgId)).map((r) => r.orgId));
+  }
+}
+
+/** Great-circle distance in metres (the Prisma search measures on the WGS 84 spheroid). */
+const metres = (a: MapPoint, b: MapPoint) => {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return Math.round(2 * 6_371_008.8 * Math.asin(Math.sqrt(h)));
+};
+
+/** Search over the in-memory businesses, with the Prisma search's rules: live only, nearest or A–Z. */
+export class InMemoryProviderSearch implements ProviderSearch {
+  constructor(private readonly orgs: InMemoryProviderOrgs) {}
+
+  private live(from: MapPoint | null): ListedProvider[] {
+    return [...this.orgs.orgs.values()]
+      .filter((o) => o.status === 'live')
+      .map((o) => ({
+        id: o.id,
+        name: o.name!,
+        categoryId: o.categoryId!,
+        areaIds: o.areaIds,
+        coverMediaId: o.photos.coverMediaId,
+        profileMediaId: o.photos.profileMediaId,
+        distanceMeters: from && o.location ? metres(from, o.location) : null,
+      }));
+  }
+
+  async search(filter: SearchFilter) {
+    const text = filter.text;
+    return this.live(filter.from)
+      .filter((p) => !filter.categoryId || p.categoryId === filter.categoryId)
+      .filter((p) => filter.areaIds.length === 0 || p.areaIds.some((a) => filter.areaIds.includes(a)))
+      .filter((p) => !text || p.name.toLowerCase().includes(text.text.toLowerCase()) || text.orgIds.includes(p.id) || text.categoryIds.includes(p.categoryId))
+      .sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+      .slice(filter.offset, filter.offset + filter.limit);
+  }
+
+  async find(orgIds: readonly string[], from: MapPoint | null) {
+    return this.live(from).filter((p) => orgIds.includes(p.id));
+  }
+
+  async namesMatching(text: string, limit: number) {
+    return this.live(null)
+      .filter((p) => p.name.toLowerCase().includes(text.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, limit)
+      .map(({ id, name }) => ({ id, name }));
+  }
+
+  async liveAmong(orgIds: readonly string[]) {
+    return this.live(null).filter((p) => orgIds.includes(p.id)).map((p) => p.id);
   }
 }
 

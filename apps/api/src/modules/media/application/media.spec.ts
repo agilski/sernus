@@ -41,7 +41,7 @@ const setup = () => {
   const confirm = new ConfirmUploadUseCase(media, storage, views, clock);
   const process = new ProcessPhotoUseCase(media, storage, new FakeImageCleaner(), clock);
   const get = new GetMediaUseCase(media, views, rules, audit, clock);
-  const service = new MediaService(media, storage, rules);
+  const service = new MediaService(media, storage, rules, views);
   const cleanUp = new CleanUpMediaUseCase(media, storage, clock);
 
   /** Asks, uploads `body` the way a client does, and confirms. */
@@ -268,5 +268,39 @@ describe('Clean up (worker, hourly)', () => {
     };
     expect(await cleanUp.execute()).toBe(0);
     expect(await media.get(id)).not.toBeNull();
+  });
+});
+
+describe('Public photo links (roadmap 4.1)', () => {
+  const org = { type: 'provider', id: '0193a1b2-0000-7000-8000-0000000000a1' };
+  const otherOrg = { type: 'provider', id: '0193a1b2-0000-7000-8000-0000000000a2' };
+
+  it('links ready photos of that subject and purpose only, for an hour', async () => {
+    const { upload, process, service } = setup();
+    const ready = (await upload(owner, 'provider_photo', jpegBytes())).id;
+    await process.execute(ready);
+    await service.attach(ready, { by: owner.userId, purposes: ['provider_photo'], subject: org });
+    const processing = (await upload(owner, 'provider_photo', jpegBytes())).id;
+    await service.attach(processing, { by: owner.userId, purposes: ['provider_photo'], subject: org });
+    const elsewhere = (await upload(owner, 'provider_photo', jpegBytes())).id;
+    await process.execute(elsewhere);
+    await service.attach(elsewhere, { by: owner.userId, purposes: ['provider_photo'], subject: otherOrg });
+    const qris = (await upload(owner, 'qris_code', jpegBytes())).id;
+    await process.execute(qris);
+    await service.attach(qris, { by: owner.userId, purposes: ['qris_code'], subject: org });
+
+    const { photos, expiresAt } = await service.publicPhotos(org, [ready, processing, elsewhere, qris, '0193a1b2-0000-7000-8000-00000000dead'], ['provider_photo']);
+    expect([...photos.keys()]).toEqual([ready]);
+    expect(photos.get(ready)).toEqual({
+      id: ready,
+      url: `https://storage.test/bucket/media/${ready}/full.webp?expires=3600`,
+      thumbnailUrl: `https://storage.test/bucket/media/${ready}/thumb.webp?expires=3600`,
+    });
+    expect(expiresAt).toBe(new Date(T0.getTime() + HOUR).toISOString());
+  });
+
+  it('has no expiry when there is nothing to link', async () => {
+    const { service } = setup();
+    expect(await service.publicPhotos(org, [], ['provider_photo'])).toEqual({ photos: new Map(), expiresAt: null });
   });
 });

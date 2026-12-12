@@ -84,6 +84,21 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Files are uploaded only through `POST /media/uploads` presigned forms (exact size and type in the
   policy); bucket keys come from the media id, never from a client file name or key. A module that
   takes a media id from a client must call `MediaService.attach` with the caller's user id and the
-  purposes it accepts. Files are served only through `GetMediaUseCase` and `MediaAccessRules`;
-  presigning a URL outside the media module, or serving a KTP to anyone but Sernus admin, is a finding.
+  purposes it accepts. Files are served only through `GetMediaUseCase` and `MediaAccessRules`, or
+  as public links from `MediaService.publicPhotos`, which a module calls only for files it has made
+  public (a live provider's `provider_photo`s), naming the subject and purposes; presigning a URL
+  outside the media module, or serving a KTP or QRIS image to anyone but its rule's viewers, is a finding.
 - URLs fetched by the server must not come from the client (SSRF).
+
+## Queries
+
+- Text a user types that goes into `LIKE` / `ILIKE` or Prisma's `contains`, `startsWith` or
+  `endsWith` goes through `escapeLike` / `containsPattern` (`src/shared/infrastructure/prisma/like.ts`):
+  Prisma doesn't escape `%`, `_` or `\`, so unescaped text widens a search past what the caller
+  may match.
+- Raw SQL uses the tagged `$queryRaw` / `$executeRaw` (or `Prisma.sql`, `Prisma.join`) with values as
+  parameters; `$queryRawUnsafe`, `$executeRawUnsafe` or SQL built by string concatenation with
+  request data is a finding.
+- Customer-facing reads of providers (search, profile, suggestions, saved providers) return live
+  providers only (`status = 'live'`); a query or use case that can return a draft, in-review,
+  rejected or suspended business to a customer or guest is a finding.

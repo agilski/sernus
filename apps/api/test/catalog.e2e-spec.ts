@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
+import { CatalogLookup } from '../src/modules/catalog/application/catalog-lookup.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 
 // Requires Postgres with the catalog migration (its seed) applied.
@@ -22,6 +23,7 @@ describe('Categories and areas (e2e, roadmap 3.1)', () => {
   });
 
   afterAll(async () => {
+    await prisma.area.deleteMany({ where: { slug: 'testville' } });
     await prisma.area.updateMany({ where: { slug: 'tangerang' }, data: { hidden: false } });
     await app.close();
   });
@@ -72,5 +74,35 @@ describe('Categories and areas (e2e, roadmap 3.1)', () => {
         },
       }),
     ).rejects.toThrow();
+  });
+
+  describe('the city of a map point (areaAt, roadmap 4.1)', () => {
+    const lookup = () => app.get(CatalogLookup);
+    const areaId = async (slug: string) => (await prisma.area.findUniqueOrThrow({ where: { slug } })).id;
+
+    it('finds Kota Bekasi from its boundary (OCHA COD-AB)', async () => {
+      const bekasi = await areaId('bekasi');
+      // Alun-alun Bekasi, Summarecon Bekasi, Pondok Gede.
+      for (const [lat, lng] of [[-6.2349, 106.9925], [-6.2253, 107.0011], [-6.2826, 106.9152]] as const) {
+        expect(await lookup().areaAt(lat, lng)).toBe(bekasi);
+      }
+    });
+
+    it('finds no city outside the loaded boundaries', async () => {
+      // Monas (Jakarta), Cikarang (Kabupaten Bekasi, not the city), the Java Sea.
+      for (const [lat, lng] of [[-6.1754, 106.8272], [-6.2615, 107.1527], [-5.9, 106.9]] as const) {
+        expect(await lookup().areaAt(lat, lng)).toBeNull();
+      }
+    });
+
+    it('counts a point up to about 200 m outside a boundary as inside (map pins and GPS drift)', async () => {
+      const id = '01a262e8-0000-7000-8000-0000000a7e57';
+      await prisma.area.create({ data: { id, slug: 'testville', name: { en: 'Testville' }, status: 'coming_soon', hidden: true, sortOrder: 99, createdAt: new Date() } });
+      // A 0.01° square in the Indian Ocean; 0.001° of latitude is about 111 m.
+      await prisma.$executeRaw`UPDATE catalog.areas SET boundary = ST_Multi(ST_MakeEnvelope(90, -10.01, 90.01, -10, 4326)) WHERE id = ${id}::uuid`;
+      expect(await lookup().areaAt(-10.005, 90.005)).toBe(id);
+      expect(await lookup().areaAt(-10.0115, 90.005)).toBe(id);
+      expect(await lookup().areaAt(-10.0135, 90.005)).toBeNull();
+    });
   });
 });

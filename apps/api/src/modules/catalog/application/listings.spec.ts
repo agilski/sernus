@@ -49,7 +49,7 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
     pause: new PauseListingUseCase(listings, owners, clock),
     resume: new ResumeListingUseCase(listings, owners, clock),
     remove: new DeleteListingUseCase(listings, owners, clock),
-    lookup: new CatalogLookup(categories, { list: async () => [] }, listings),
+    lookup: new CatalogLookup(categories, { list: async () => [], areaAt: async () => null }, listings),
   };
 };
 
@@ -126,5 +126,38 @@ describe('Services (roadmap 3.4)', () => {
     const { id } = await s.create.execute(s.as('owner'), standard);
     await s.pause.execute(s.as('owner'), id);
     expect(await s.lookup.hasListings(ORG)).toBe(true);
+  });
+});
+
+describe('What customers see of services (roadmap 4.1)', () => {
+  it('lists only active services per business, without team fields', async () => {
+    const s = setup();
+    const shown = await s.create.execute(s.as('owner'), standard);
+    const paused = await s.create.execute(s.as('owner'), { ...standard, title: 'AC repair' });
+    await s.pause.execute(s.as('owner'), paused.id);
+    const other = await s.create.execute(s.as('owner', OTHER_ORG), quote);
+
+    const byOrg = await s.lookup.publicListingsOf([ORG, OTHER_ORG, MASSAGE]);
+    expect(byOrg.get(ORG)).toEqual([{ ...standard, id: shown.id }]);
+    expect(byOrg.get(OTHER_ORG)?.map((l) => l.id)).toEqual([other.id]);
+    expect(byOrg.get(MASSAGE)).toEqual([]);
+  });
+
+  it('finds active services whose title contains the text, any case', async () => {
+    const s = setup();
+    await s.create.execute(s.as('owner'), standard);
+    const paused = await s.create.execute(s.as('owner', OTHER_ORG), { ...standard, title: 'Split AC cleaning' });
+    await s.pause.execute(s.as('owner', OTHER_ORG), paused.id);
+    await s.create.execute(s.as('owner', OTHER_ORG), quote);
+
+    expect(await s.lookup.servicesMatching('CLEAN', 10)).toEqual([{ orgId: ORG, title: 'AC cleaning' }]);
+    expect((await s.lookup.servicesMatching('ac', 10)).map((m) => m.title).sort()).toEqual(['AC cleaning', 'AC setup']);
+    expect(await s.lookup.servicesMatching('ac', 1)).toHaveLength(1);
+  });
+
+  it('finds categories by name in any language, any case', async () => {
+    const s = setup();
+    expect(await s.lookup.categoriesMatching('mass')).toEqual([MASSAGE]);
+    expect(await s.lookup.categoriesMatching('zzz')).toEqual([]);
   });
 });

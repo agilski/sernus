@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ListingRequest } from '@sernus/contracts';
 import type { Prisma, ServiceListing as Row } from '../../../generated/prisma/client.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
+import { escapeLike } from '../../../shared/infrastructure/prisma/like.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { ListingRepository } from '../application/ports/listing.repository.js';
 import { Listing } from '../domain/listing.js';
@@ -68,6 +69,20 @@ export class PrismaListingRepository implements ListingRepository {
   async listForOrg(orgId: string): Promise<Listing[]> {
     const rows = await this.prisma.serviceListing.findMany({ where: { orgId, deletedAt: null }, orderBy: { id: 'asc' } });
     return rows.map(toDomain);
+  }
+
+  async activeForOrgs(orgIds: readonly string[]): Promise<Listing[]> {
+    const rows = await this.prisma.serviceListing.findMany({ where: { orgId: { in: [...orgIds] }, status: 'active', deletedAt: null }, orderBy: { id: 'asc' } });
+    return rows.map(toDomain);
+  }
+
+  async findActiveByTitle(text: string, limit: number): Promise<{ orgId: string; title: string }[]> {
+    return this.prisma.serviceListing.findMany({
+      where: { title: { contains: escapeLike(text), mode: 'insensitive' }, status: 'active', deletedAt: null },
+      select: { orgId: true, title: true },
+      orderBy: { id: 'asc' },
+      take: limit,
+    });
   }
 
   async get(orgId: string, id: string): Promise<Listing | null> {

@@ -2,9 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { MediaPurpose } from '@sernus/contracts';
 import { CatalogLookup } from '../../catalog/application/catalog-lookup.js';
 import { AccountDirectory } from '../../identity/application/account-directory.js';
+import { CustomerDirectory } from '../../identity/application/customer-directory.js';
 import { MediaService } from '../../media/application/media.service.js';
 import type { AccountNames } from '../application/ports/account-names.port.js';
 import type { CatalogPort } from '../application/ports/catalog.port.js';
+import type { Customers } from '../application/ports/customers.port.js';
 import { PROVIDER_MEDIA_SUBJECT, type ProviderMedia } from '../application/ports/provider-media.port.js';
 
 /** The catalog module's exported lookup, behind setup's port. */
@@ -26,6 +28,22 @@ export class CatalogAdapter implements CatalogPort {
 
   listings(orgId: string) {
     return this.lookup.listingsOf(orgId);
+  }
+
+  areaAt(lat: number, lng: number) {
+    return this.lookup.areaAt(lat, lng);
+  }
+
+  publicListingsOf(orgIds: readonly string[]) {
+    return this.lookup.publicListingsOf(orgIds);
+  }
+
+  servicesMatching(text: string, limit: number) {
+    return this.lookup.servicesMatching(text, limit);
+  }
+
+  categoriesMatching(text: string) {
+    return this.lookup.categoriesMatching(text);
   }
 }
 
@@ -54,6 +72,11 @@ export class MediaAdapter implements ProviderMedia {
   deleteNow(mediaId: string) {
     return this.media.remove(mediaId);
   }
+
+  /** Only `provider_photo` files: a QRIS image or KTP attached to the business never gets a public link. */
+  publicPhotos(orgId: string, mediaIds: readonly string[]) {
+    return this.media.publicPhotos({ type: PROVIDER_MEDIA_SUBJECT, id: orgId }, mediaIds, ['provider_photo']);
+  }
 }
 
 /** Identity's exported account directory, behind the team's port. */
@@ -63,5 +86,31 @@ export class AccountNamesAdapter implements AccountNames {
 
   namesOf(userIds: readonly string[]) {
     return this.directory.namesOf(userIds);
+  }
+}
+
+/** Identity's exported customer directory (saved addresses, saved providers), behind discovery's port. */
+@Injectable()
+export class CustomersAdapter implements Customers {
+  constructor(private readonly directory: CustomerDirectory) {}
+
+  addressOf(userId: string, addressId: string) {
+    return this.directory.addressOf(userId, addressId);
+  }
+
+  saveProvider(userId: string, orgId: string) {
+    return this.directory.saveProvider(userId, orgId);
+  }
+
+  unsaveProvider(userId: string, orgId: string) {
+    return this.directory.unsaveProvider(userId, orgId);
+  }
+
+  savedProviders(userId: string) {
+    return this.directory.savedProviders(userId);
+  }
+
+  savedAmong(userId: string, orgIds: readonly string[]) {
+    return this.directory.savedAmong(userId, orgIds);
   }
 }
