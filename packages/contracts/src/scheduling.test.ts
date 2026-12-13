@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AvailabilityQuery, BOOKING_HORIZON_DAYS, BOOKING_LEAD_MINUTES, ProviderAvailability, SLOT_MINUTES, TIME_OF_DAY_MINUTES } from './scheduling.js';
+import { AvailabilityQuery, BOOKING_HORIZON_DAYS, BOOKING_LEAD_MINUTES, JobCandidate, MemberConflict, ProviderAvailability, SLOT_MINUTES, TIME_OF_DAY_MINUTES, TRAVEL_GAP_MINUTES } from './scheduling.js';
 
 describe('Availability rules (roadmap 5.1)', () => {
   it('hourly slots, booked at least 2 hours ahead and at most 30 days ahead', () => {
@@ -36,3 +36,13 @@ describe('Provider availability', () => {
     expect(ProviderAvailability.parse(value)).toEqual(value);
   });
 });
+
+describe('Member availability (5.2)', () => {
+  it('names the reasons a member is greyed out, most important first', () => {
+    expect(MemberConflict.options).toEqual(['on_leave', 'all_day_job', 'overlap', 'travel_gap']);
+    expect(TRAVEL_GAP_MINUTES).toBe(60);
+    expect(JobCandidate.safeParse({ memberId: 'm1', available: false, conflicts: ['overlap'], otherJobsThatDay: 1 }).success).toBe(true);
+    expect(JobCandidate.safeParse({ memberId: 'm1', available: false, conflicts: ['busy'], otherJobsThatDay: 1 }).success).toBe(false);
+  });
+});
+

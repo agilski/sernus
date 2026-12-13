@@ -63,16 +63,32 @@ describe('Free slots (roadmap 5.1)', () => {
   });
 
   it('a slot is free while one member who takes jobs is free (BK-11)', () => {
-    const anaBusy = { memberId: ANA, start: at('2026-12-14T02:00:00.000Z'), end: at('2026-12-14T04:00:00.000Z') };
+    // Ana's job 09:00–11:00 also takes the hour of travel either side (5.2), so 08:00 and 11:00 go too.
+    const anaBusy = { jobId: 'j1', memberId: ANA, start: at('2026-12-14T02:00:00.000Z'), end: at('2026-12-14T04:00:00.000Z'), allDay: false };
     const busyAna = schedule({ busy: [anaBusy] });
-    expect(times(availableDays(busyAna, { from: '2026-12-14', days: 1, now: SUNDAY_EVENING }))).toEqual(['2026-12-14 08:00,11:00']);
+    expect(times(availableDays(busyAna, { from: '2026-12-14', days: 1, now: SUNDAY_EVENING }))).toEqual(['2026-12-14 ']);
     const twoPeople = schedule({ jobTakers: [ANA, BUDI], busy: [anaBusy] });
     expect(times(availableDays(twoPeople, { from: '2026-12-14', days: 1, now: SUNDAY_EVENING }))).toEqual(['2026-12-14 08:00,09:00,10:00,11:00']);
   });
 
-  it('a busy time that touches a slot only at its edge leaves it free', () => {
-    const busy = [{ memberId: ANA, start: at('2026-12-14T00:00:00.000Z'), end: at('2026-12-14T01:00:00.000Z') }];
-    expect(times(availableDays(schedule({ busy }), { from: '2026-12-14', days: 1, now: SUNDAY_EVENING }))).toEqual(['2026-12-14 08:00,09:00,10:00,11:00']);
+  it('keeps an hour of travel time around each job; exactly an hour is enough (5.2)', () => {
+    // A job 07:00–08:00: 08:00 has no travel time, 09:00 has an hour.
+    const busy = [{ jobId: 'j1', memberId: ANA, start: at('2026-12-14T00:00:00.000Z'), end: at('2026-12-14T01:00:00.000Z'), allDay: false }];
+    expect(times(availableDays(schedule({ busy }), { from: '2026-12-14', days: 1, now: SUNDAY_EVENING }))).toEqual(['2026-12-14 09:00,10:00,11:00']);
+  });
+
+  it('travel time reaches across midnight (a business open from 00:00)', () => {
+    const night = [{ weekday: 1, opensMinute: 0, closesMinute: 3 * 60 }];
+    // A job Sunday 23:00–23:30 leaves no travel time for Monday 00:00; 01:00 is fine.
+    const late = [{ jobId: 'j1', memberId: ANA, start: at('2026-12-13T16:00:00.000Z'), end: at('2026-12-13T16:30:00.000Z'), allDay: false }];
+    const days = availableDays(schedule({ hours: night, busy: late }), { from: '2026-12-14', days: 1, now: at('2026-12-13T08:00:00.000Z') });
+    expect(times(days)).toEqual(['2026-12-14 01:00,02:00']);
+  });
+
+  it('an all-day job takes the member’s whole day (5.2)', () => {
+    const event = { jobId: 'event', memberId: ANA, start: at('2026-12-14T01:00:00.000Z'), end: at('2026-12-14T02:00:00.000Z'), allDay: true };
+    const days = availableDays(schedule({ busy: [event] }), { from: '2026-12-14', days: 2, now: SUNDAY_EVENING });
+    expect(times(days)).toEqual(['2026-12-14 ', '2026-12-15 08:00,09:00,10:00,11:00']);
   });
 
   it('nobody to take the job, or the whole team off that day: no slots', () => {

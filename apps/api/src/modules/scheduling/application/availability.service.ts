@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
+import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type JobCandidate, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { addDays, localDate, minuteOfDay, weekdayOf } from '../../../shared/domain/zoned-time.js';
-import { availableDays } from '../domain/availability.js';
+import { availableDays, groupBy } from '../domain/availability.js';
+import { conflictsOf, otherJobsOnDays, type Proposed } from '../domain/member-availability.js';
 import { ScheduleSources, type BusinessSchedule } from './ports/schedule-source.js';
 import { TEAM_COMMITMENTS, type TeamCommitments } from './ports/team-commitments.port.js';
 
@@ -65,6 +66,27 @@ export class AvailabilityService {
     return { timeZone: schedule.timeZone, days: days ?? [] };
   }
 
+  /**
+   * The assign pickers (assign operator, assign PIC, replacement; called by dispatch): everyone who
+   * takes jobs, in the source's order, with why they can't take this job and how many other jobs
+   * they have those days (the busy warning). Null for a business it doesn't know.
+   */
+  async candidates(orgId: string, job: Proposed): Promise<JobCandidate[] | null> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule) return null;
+    const { timeZone } = schedule;
+    const day = 86_400_000;
+    const [busy, daysOff] = await Promise.all([
+      this.commitments.busy([orgId], new Date(job.start.getTime() - day), new Date(job.end.getTime() + day)),
+      this.commitments.daysOff([orgId], localDate(job.start, timeZone), localDate(new Date(job.end.getTime() - 1), timeZone)),
+    ]);
+    const commitments = { busy, daysOff };
+    return schedule.jobTakers.map((memberId) => {
+      const conflicts = conflictsOf(memberId, job, commitments, timeZone);
+      return { memberId, available: conflicts.length === 0, conflicts, otherJobsThatDay: otherJobsOnDays(memberId, job, commitments, timeZone) };
+    });
+  }
+
   /** Summaries for many businesses at once (one page of search), by org id. */
   async summaries(orgIds: readonly string[], filter: { when?: When; timeOfDay?: TimeOfDayFilter }): Promise<Map<string, AvailabilitySummary>> {
     const schedules = await this.sources.schedulesOf(orgIds);
@@ -116,15 +138,18 @@ export class AvailabilityService {
       this.commitments.busy(ids, new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 2)}T00:00:00Z`)),
       this.commitments.daysOff(ids, from, to),
     ]);
+    const closedBy = groupBy(closed, (c) => c.orgId);
+    const busyBy = groupBy(busy, (b) => b.orgId);
+    const offBy = groupBy(off, (o) => o.orgId);
     return schedules.map((s, i) =>
       availableDays(
         {
           timeZone: s.timeZone,
           hours: s.hours,
-          closedDates: new Map(closed.filter((c) => c.orgId === s.orgId).map((c) => [c.date, c.reason])),
+          closedDates: new Map((closedBy.get(s.orgId) ?? []).map((c) => [c.date, c.reason])),
           jobTakers: s.jobTakers,
-          busy: busy.filter((b) => b.orgId === s.orgId),
-          daysOff: off.filter((o) => o.orgId === s.orgId),
+          busy: busyBy.get(s.orgId) ?? [],
+          daysOff: offBy.get(s.orgId) ?? [],
         },
         { ...spans[i]!, now },
       ),

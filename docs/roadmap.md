@@ -203,8 +203,8 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Timezone handling: store UTC, compute in each provider's zone (Asia/Jakarta for Bekasi)
 
 ### 5.2 Member availability
-- [ ] Overlap check, ≥ 1 hour travel gap, all-day jobs block the day, leave
-- [ ] Reasons for pickers (overlapping hours, < 1 hour travel, all-day job, on leave); busy warning
+- [x] Overlap check, ≥ 1 hour travel gap, all-day jobs block the day, leave (one rule for slots and pickers; the gap reduces customer slots too)
+- [x] Reasons for pickers (overlapping hours, < 1 hour travel, all-day job, on leave); busy warning (`AvailabilityService.candidates`; the HTTP pickers come with dispatch in 6.x, jobs fill `TeamCommitments` in Phase 6, days off in 5.3)
 
 ### 5.3 Days off
 - [ ] Operators request whole days with no jobs; Admin/Owner approve or decline; direct set; Owner's own apply straight away

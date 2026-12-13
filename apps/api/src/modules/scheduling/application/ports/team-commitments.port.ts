@@ -1,8 +1,8 @@
 import type { BusyTime } from '../../domain/availability.js';
 
 /**
- * What already holds members' time: jobs (bookings, Phase 6; 5.2 adds the travel gap) and whole
- * days off (5.3). Until those exist, nothing does.
+ * What already holds members' time: jobs (bookings, Phase 6: each with its job id, member, time
+ * and whether it is all-day) and whole days off (5.3). Until those exist, nothing does.
  */
 export interface TeamCommitments {
   busy(orgIds: readonly string[], from: Date, to: Date): Promise<(BusyTime & { orgId: string })[]>;

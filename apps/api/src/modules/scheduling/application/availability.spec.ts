@@ -18,7 +18,8 @@ const setup = () => {
   const sources = new ScheduleSources();
   sources.use(source);
   const clock = new FakeClock(THURSDAY_9AM);
-  return { source, clock, service: new AvailabilityService(sources, new NoCommitments(), clock) };
+  const commitments = new NoCommitments();
+  return { source, clock, commitments, service: new AvailabilityService(sources, commitments, clock) };
 };
 
 describe('Availability for the booking form', () => {
@@ -114,3 +115,52 @@ describe('Availability on cards and the profile', () => {
     expect((await service.summaries([OTHER], { when: { kind: 'date', date: '2027-01-15' } })).get(OTHER)?.window.count).toBe(9);
   });
 });
+
+describe('Who can take a job: the assign pickers (roadmap 5.2)', () => {
+  /** Friday 2026-12-18 in Jakarta. */
+  const fri = (time: string) => new Date(`2026-12-18T${time}:00+07:00`);
+  const team = () => {
+    const s = setup();
+    s.source.businesses.set(ORG, { orgId: ORG, timeZone: 'Asia/Jakarta', hours: weekdays, jobTakers: ['ana', 'budi', 'citra', 'dewi'] });
+    s.commitments.jobs.push(
+      { orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('10:00'), end: fri('11:00'), allDay: false },
+      { orgId: ORG, jobId: 'j2', memberId: 'budi', start: fri('08:00'), end: fri('09:00'), allDay: false },
+      { orgId: ORG, jobId: 'j3', memberId: 'budi', start: fri('15:00'), end: fri('16:00'), allDay: false },
+      { orgId: OTHER, jobId: 'x1', memberId: 'citra', start: fri('12:00'), end: fri('13:00'), allDay: false },
+    );
+    s.commitments.off.push({ orgId: ORG, memberId: 'dewi', date: '2026-12-18' });
+    return s;
+  };
+
+  it('everyone who takes jobs, greyed out with the reasons; free people carry the busy warning', async () => {
+    const { service } = team();
+    expect(await service.candidates(ORG, { start: fri('11:00'), end: fri('12:00') })).toEqual([
+      { memberId: 'ana', available: false, conflicts: ['travel_gap'], otherJobsThatDay: 1 },
+      { memberId: 'budi', available: true, conflicts: [], otherJobsThatDay: 2 },
+      { memberId: 'citra', available: true, conflicts: [], otherJobsThatDay: 0 },
+      { memberId: 'dewi', available: false, conflicts: ['on_leave'], otherJobsThatDay: 0 },
+    ]);
+  });
+
+  it('reassigning a job: its own time doesn’t count against the person who has it', async () => {
+    const { service } = team();
+    const [ana] = (await service.candidates(ORG, { start: fri('10:00'), end: fri('11:00'), jobId: 'j1' })) ?? [];
+    expect(ana).toEqual({ memberId: 'ana', available: true, conflicts: [], otherJobsThatDay: 0 });
+  });
+
+  it('an all-day job needs the member’s whole day', async () => {
+    const { service } = team();
+    const result = await service.candidates(ORG, { start: fri('08:00'), end: fri('17:00'), allDay: true });
+    expect(result?.map((c) => [c.memberId, c.conflicts])).toEqual([
+      ['ana', ['overlap']],
+      ['budi', ['overlap']],
+      ['citra', []],
+      ['dewi', ['on_leave']],
+    ]);
+  });
+
+  it('null for a business it doesn’t know', async () => {
+    expect(await setup().service.candidates('nobody', { start: fri('10:00'), end: fri('11:00') })).toBeNull();
+  });
+});
+

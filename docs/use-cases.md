@@ -77,6 +77,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | BK-14 | Book a service with quantity off | Positive | No stepper; the booking is for 1 unit | Rule only (P05 Edit – Quantity off) |
 | BK-17 | Customer looks for a slot less than 2 hours away | Negative | Not offered (the first slot today is at least 2 hours from now) | Rule only |
 | BK-18 | Customer looks more than 30 days ahead | Negative | No slots past today + 29 days | Rule only |
+| BK-20 | The only operator has a job 10:00–11:00 | Edge | 09:00 and 11:00 aren't offered (no travel time); 08:00 and 12:00 are | Rule only |
 | BK-19 | The only members who take jobs are off or busy (or nobody takes jobs: Admins with the switch off) | Edge | No slots that day; the day still shows its hours | Rule only |
 | BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |
 | BK-16 | Quantity after booking | Positive | The service reads "1 × AC cleaning" on the confirmation, booking detail, invoice and the provider's booking and job screens | C03 Confirmation, P01, P02, P04 |
@@ -89,6 +90,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-02 | No confirmation within 24h | Negative | Auto-cancelled, no charge; customer told | C03 7 Cancelled |
 | LC-03 | Provider declines with a reason | Negative | Cancelled; customer sees the reason | P01 Decline reason |
 | LC-04 | Assign picker greys out busy operators with the reason | Edge | Overlap, < 1h travel, all-day job, on leave | P01 Assign operator |
+| LC-04b | Assign picker: an operator free at that time but with other jobs that day | Edge | Pickable, with the busy warning ("2 other jobs today") | P01 Assign operator |
 | LC-05 | Owner assigns themselves | Positive | Job appears in Owner's My jobs | P04 Assign myself |
 | LC-06 | Booked within 2h of the appointment | Edge | Reschedule and cancel locked | C03 2b Booked within 2h |
 | LC-07 | Operator starts the trip | Positive | On the way; live map, distance, ETA | P02, C03 3 On the way |

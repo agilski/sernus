@@ -10,6 +10,28 @@ export const BOOKING_LEAD_MINUTES = 120;
 export const BOOKING_HORIZON_DAYS = 30;
 /** Card label "Available today … Full this week" looks this many days ahead. */
 export const LABEL_DAYS = 7;
+/** Travel time a member keeps before and after each job; exactly this much between jobs is enough. */
+export const TRAVEL_GAP_MINUTES = 60;
+
+/**
+ * Why a member can't take a job (pickers grey them out and say why), most important first:
+ * a whole day off, an all-day job that day, overlapping hours, less than an hour of travel time.
+ */
+export const MemberConflict = z.enum(['on_leave', 'all_day_job', 'overlap', 'travel_gap']);
+export type MemberConflict = z.infer<typeof MemberConflict>;
+
+/**
+ * A member in the assign pickers (assign operator, assign PIC, replacement): everyone who takes
+ * jobs. `conflicts` non-empty greys them out; `otherJobsThatDay` > 0 on a free member is the
+ * "busy" warning ("2 other jobs today").
+ */
+export const JobCandidate = z.object({
+  memberId: z.string(),
+  available: z.boolean(),
+  conflicts: z.array(MemberConflict),
+  otherJobsThatDay: z.number().int().nonnegative(),
+});
+export type JobCandidate = z.infer<typeof JobCandidate>;
 
 /** The When filter's Time of day: [from, to) in minutes of the provider's day. */
 export const TimeOfDayFilter = z.enum(['morning', 'afternoon', 'evening']);
