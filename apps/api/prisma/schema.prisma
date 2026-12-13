@@ -822,3 +822,101 @@ model SlotHold {
   @@map("slot_holds")
   @@schema("scheduling")
 }
+
+/// 6.1 Booking statuses, named as in Figma (`BookingStatus` in contracts).
+enum BookingStatus {
+  quote_requested
+  quote_sent
+  deposit_due
+  pending
+  booked
+  on_the_way
+  on_progress
+  finished
+  completed
+  cancelled
+  expired
+
+  @@map("booking_status")
+  @@schema("booking")
+}
+
+/// The `service_type` of the listing a booking was made from.
+enum BookingType {
+  standard
+  quote
+
+  @@map("booking_type")
+  @@schema("booking")
+}
+
+enum BookingActorKind {
+  customer
+  member
+  system
+
+  @@map("booking_actor_kind")
+  @@schema("booking")
+}
+
+/// 6.1 A booking. customer_id (identity), org_id (providers) and listing_id (catalog) have no
+/// relation across schemas. The service's title and price are snapshots taken at Submit, and so
+/// are the admin fee and its waiver. `version` guards every change (optimistic locking).
+/// Checks added by hand: quantity ≥ 1, total = unit_price × quantity, ends after it starts.
+model Booking {
+  id             String                 @id @db.Uuid
+  referenceNo    String                 @unique @map("reference_no")
+  type           BookingType
+  customerId     String                 @map("customer_id") @db.Uuid
+  orgId          String                 @map("org_id") @db.Uuid
+  listingId      String                 @map("listing_id") @db.Uuid
+  serviceTitle   String                 @map("service_title")
+  quantity       Int
+  unitPrice      Int                    @map("unit_price")
+  /// Up to Rp 1 billion × 50 units, past the range of a 32-bit integer.
+  total          BigInt
+  scheduledAt    DateTime               @map("scheduled_at") @db.Timestamptz(3)
+  endsAt         DateTime               @map("ends_at") @db.Timestamptz(3)
+  allDay         Boolean                @map("all_day")
+  status         BookingStatus
+  adminFee       Int                    @map("admin_fee")
+  adminFeeWaived Boolean                @map("admin_fee_waived")
+  submittedAt    DateTime               @map("submitted_at") @db.Timestamptz(3)
+  version        Int                    @default(0)
+  updatedAt      DateTime               @map("updated_at") @db.Timestamptz(3)
+  history        BookingStatusHistory[]
+
+  @@index([orgId, status, scheduledAt])
+  @@index([customerId, status])
+  @@map("bookings")
+  @@schema("booking")
+}
+
+/// Every status change of a booking, from Submit on: the timeline and the source of cancel and
+/// decline reasons. actor_id is an identity user id (null for the system).
+model BookingStatusHistory {
+  id        String           @id @db.Uuid
+  bookingId String           @map("booking_id") @db.Uuid
+  booking   Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  from      BookingStatus?   @map("from_status")
+  to        BookingStatus    @map("to_status")
+  actorKind BookingActorKind @map("actor_kind")
+  actorId   String?          @map("actor_id") @db.Uuid
+  actorRole String?          @map("actor_role")
+  reason    String?
+  at        DateTime         @db.Timestamptz(3)
+
+  @@index([bookingId, at])
+  @@map("booking_status_history")
+  @@schema("booking")
+}
+
+/// 6.1 The last booking number of each month (`YYMM`), for `SRN-YYMM-NNNN` references. Bumped
+/// inside the booking's transaction, so numbers have no gaps or repeats.
+model ReferenceCounter {
+  month String @id
+  last  Int
+
+  @@map("reference_counters")
+  @@schema("booking")
+}

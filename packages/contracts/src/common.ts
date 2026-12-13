@@ -15,7 +15,7 @@ export const UtcTimestamp = z.iso.datetime();
  * Human-friendly booking reference: SRN-YYMM-NNNN, e.g. SRN-2611-4821
  * (YYMM = year and month the booking was created, NNNN = sequence).
  */
-export const BookingReference = z.string().regex(/^SRN-\d{4}-\d{4}$/);
+export const BookingReference = z.string().regex(/^SRN-\d{4}-\d{4,5}$/);
 
 export const CursorPage = <T extends z.ZodType>(item: T) =>
   z.object({

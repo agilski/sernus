@@ -194,7 +194,7 @@ The provider sets the type per service; the profile shows the matching button.
 | After payment | No invoice edits |
 | Payment timing | Standard: pay after the job. Quote: optional deposit upfront, balance after |
 | Reviews | Only after payment: stars + optional comment, no photos |
-| Booking reference | `SRN-YYMM-NNNN`, in booking detail (Booking ID row in the provider card details, or Your request on quotes); not on list cards |
+| Booking reference | `SRN-YYMM-NNNN` (the month it was made, then a counter from 0001 each month; 5 digits past 9999), in booking detail (Booking ID row in the provider card details, or Your request on quotes); not on list cards |
 
 ## Payments
 

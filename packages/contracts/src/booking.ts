@@ -27,6 +27,9 @@ export type BookingStatus = z.infer<typeof BookingStatus>;
 export const BookingType = ServiceType;
 export type BookingType = ServiceType;
 
+/** Sernus's flat admin fee per booking, in Rupiah (waived during the early launch; snapshotted per booking). */
+export const ADMIN_FEE_RUPIAH = 5_000;
+
 const MINUTE_MS = 60_000;
 
 /**

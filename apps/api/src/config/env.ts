@@ -50,6 +50,9 @@ export const EnvSchema = z.object({
   // so sign-up works before a WhatsApp/SMS provider is chosen.
   VERIFICATION_DEV_CODE: z.string().regex(/^\d{6}$/).optional(),
 
+  // Sernus's admin fee is waived during the early launch; each booking keeps the value from its Submit.
+  ADMIN_FEE_WAIVED: z.stringbool().default(true),
+
   // Release id in logs, Sentry and metrics. Unset: Railway's RAILWAY_GIT_COMMIT_SHA.
   GIT_SHA: z.string().optional(),
 }).refine((env) => !(env.VERIFICATION_DEV_CODE && (env.APP_ENV ?? env.NODE_ENV) === 'production'), {

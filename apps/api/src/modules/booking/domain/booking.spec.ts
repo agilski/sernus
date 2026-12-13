@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest';
+import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { Booking, type BookingActor, type NewBooking } from './booking.js';
+import { bookingReference, referenceMonth } from './booking-reference.js';
+
+const ORG = '0190a000-0000-7000-8000-0000000000aa';
+const OTHER_ORG = '0190a000-0000-7000-8000-0000000000bb';
+const CUSTOMER = '0190a000-0000-7000-8000-000000000c01';
+const start = new Date('2026-12-20T03:00:00Z'); // 10:00 WIB
+const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
+const ms = (d: Date, delta: number) => new Date(d.getTime() + delta);
+
+const customer: BookingActor = { kind: 'customer', userId: CUSTOMER };
+const otherCustomer: BookingActor = { kind: 'customer', userId: '0190a000-0000-7000-8000-000000000c02' };
+const member = (role: 'owner' | 'admin' | 'operator', o: { assigned?: boolean; orgId?: string } = {}): BookingActor => ({
+  kind: 'member',
+  userId: `0190a000-0000-7000-8000-00000000${role === 'owner' ? '0001' : role === 'admin' ? '0002' : '0003'}`,
+  orgId: o.orgId ?? ORG,
+  role,
+  assigned: o.assigned ?? false,
+});
+const owner = member('owner');
+const admin = member('admin');
+const operator = member('operator', { assigned: true });
+const system: BookingActor = { kind: 'system' };
+
+const newBooking = (o: Partial<NewBooking> = {}): NewBooking => ({
+  id: '0190a000-0000-7000-8000-0000000000b1',
+  referenceNo: 'SRN-2612-4821',
+  customerId: CUSTOMER,
+  orgId: ORG,
+  listingId: '0190a000-0000-7000-8000-0000000000d1',
+  serviceTitle: 'AC cleaning',
+  quantity: 2,
+  unitPrice: 75_000,
+  startsAt: start,
+  endsAt: new Date(start.getTime() + 2 * 3_600_000),
+  allDay: false,
+  adminFee: { amount: 5_000, waived: true },
+  now: hoursBefore(48),
+  ...o,
+});
+
+const pending = () => {
+  const b = Booking.create(newBooking());
+  b.pullEvents();
+  b.pullHistory();
+  return b;
+};
+const at = (status: 'booked' | 'on_the_way' | 'on_progress' | 'finished') => {
+  const b = pending();
+  b.confirm({ actor: owner, now: hoursBefore(24) });
+  if (status !== 'booked') b.startTrip({ actor: operator, now: hoursBefore(0.5) });
+  if (status === 'on_progress' || status === 'finished') b.startWork({ actor: operator, now: start });
+  if (status === 'finished') b.finish({ actor: operator, now: ms(start, 3_600_000) });
+  b.pullEvents();
+  b.pullHistory();
+  return b;
+};
+const code = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof RuleViolationError ? e.code : e instanceof ForbiddenError ? 'FORBIDDEN' : String(e);
+  }
+  return 'no error';
+};
+
+describe('create', () => {
+  it('starts Pending with the price, the admin fee snapshot and a history line from the customer', () => {
+    const b = Booking.create(newBooking());
+    const s = b.snapshot();
+    expect(s).toMatchObject({ status: 'pending', type: 'standard', total: 150_000, adminFee: 5_000, adminFeeWaived: true, version: 0, submittedAt: hoursBefore(48) });
+    expect(b.pullHistory()).toEqual([{ from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, at: hoursBefore(48) }]);
+    const events = b.pullEvents();
+    expect(events.map((e) => e.type)).toEqual(['BookingCreated', 'BookingStatusChanged']);
+    expect(events[1]!.payload).toMatchObject({ bookingId: s.id, referenceNo: 'SRN-2612-4821', orgId: ORG, customerId: CUSTOMER, from: null, to: 'pending', actorKind: 'customer' });
+  });
+
+  it('refuses a bad quantity, price, span or a start in the past', () => {
+    expect(code(() => Booking.create(newBooking({ quantity: 0 })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ quantity: 1.5 })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ unitPrice: -1 })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ endsAt: start })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ now: start })))).toBe('INVALID_BOOKING');
+  });
+});
+
+describe('confirm (Pending → Booked)', () => {
+  it('the Owner or an Admin confirms until 1 hour before the start', () => {
+    for (const actor of [owner, admin]) {
+      const b = pending();
+      b.confirm({ actor, now: ms(hoursBefore(1), -1) });
+      expect(b.snapshot().status).toBe('booked');
+      expect(b.pullEvents()[0]!.payload).toMatchObject({ from: 'pending', to: 'booked', actorKind: 'member', actorId: actor.kind === 'member' ? actor.userId : null, actorRole: actor.kind === 'member' ? actor.role : null });
+      expect(b.pullHistory()).toHaveLength(1);
+    }
+  });
+
+  it('is too late from 1 hour before the start (the auto-cancel takes it)', () => {
+    expect(code(() => pending().confirm({ actor: owner, now: hoursBefore(1) }))).toBe('CONFIRM_TOO_LATE');
+  });
+
+  it('an operator, the customer, another business or the system cannot confirm', () => {
+    for (const actor of [operator, customer, member('owner', { orgId: OTHER_ORG }), system]) {
+      expect(code(() => pending().confirm({ actor, now: hoursBefore(24) }))).toBe('FORBIDDEN');
+    }
+  });
+
+  it('only from Pending', () => {
+    expect(code(() => at('booked').confirm({ actor: owner, now: hoursBefore(24) }))).toBe('INVALID_TRANSITION');
+  });
+});
+
+describe('decline (Pending → Cancelled by the provider)', () => {
+  it('needs a reason, which the history and the event carry', () => {
+    const b = pending();
+    b.decline({ actor: admin, now: hoursBefore(24), reason: '  Fully booked that day ' });
+    expect(b.snapshot().status).toBe('cancelled');
+    expect(b.pullHistory()[0]).toMatchObject({ to: 'cancelled', reason: 'Fully booked that day' });
+    const payload = b.pullEvents()[0]!.payload;
+    expect(payload).toMatchObject({ to: 'cancelled', cancellation: 'declined' });
+    expect(JSON.stringify(payload)).not.toContain('Fully booked');
+  });
+
+  it('is allowed inside the 2-hour window (until the auto-cancel)', () => {
+    expect(code(() => pending().decline({ actor: owner, now: ms(hoursBefore(1), -1), reason: 'No one free' }))).toBe('no error');
+  });
+
+  it('refuses a missing or blank reason', () => {
+    expect(code(() => pending().decline({ actor: owner, now: hoursBefore(24), reason: '  ' }))).toBe('REASON_REQUIRED');
+    expect(code(() => pending().decline({ actor: owner, now: hoursBefore(24), reason: 'x'.repeat(501) }))).toBe('REASON_REQUIRED');
+  });
+
+  it('operators and customers cannot decline; only from Pending', () => {
+    expect(code(() => pending().decline({ actor: operator, now: hoursBefore(24), reason: 'busy' }))).toBe('FORBIDDEN');
+    expect(code(() => pending().decline({ actor: customer, now: hoursBefore(24), reason: 'busy' }))).toBe('FORBIDDEN');
+    expect(code(() => at('booked').decline({ actor: owner, now: hoursBefore(24), reason: 'busy' }))).toBe('INVALID_TRANSITION');
+  });
+});
+
+describe('cancel', () => {
+  it('the customer cancels Pending or Booked with a reason until 2 hours before the start', () => {
+    for (const b of [pending(), at('booked')]) {
+      b.cancel({ actor: customer, now: ms(hoursBefore(2), -1), reason: 'Plans changed' });
+      expect(b.snapshot().status).toBe('cancelled');
+      expect(b.pullEvents()[0]!.payload).toMatchObject({ cancellation: 'by_customer' });
+    }
+  });
+
+  it('the Owner or an Admin cancels a Booked booking until 2 hours before the start', () => {
+    const b = at('booked');
+    b.cancel({ actor: admin, now: hoursBefore(3), reason: 'Operator sick' });
+    expect(b.pullEvents()[0]!.payload).toMatchObject({ cancellation: 'by_provider' });
+  });
+
+  it('is locked from 2 hours before the start, for both sides', () => {
+    expect(code(() => pending().cancel({ actor: customer, now: hoursBefore(2), reason: 'Plans changed' }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(1), reason: 'Plans changed' }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: hoursBefore(2), reason: 'Operator sick' }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: ms(start, 1), reason: 'Operator sick' }))).toBe('BOOKING_LOCKED');
+  });
+
+  it('the provider declines a Pending booking instead of cancelling it', () => {
+    expect(code(() => pending().cancel({ actor: owner, now: hoursBefore(24), reason: 'busy' }))).toBe('USE_DECLINE');
+  });
+
+  it('another customer, an operator or another business cannot cancel', () => {
+    for (const actor of [otherCustomer, operator, member('admin', { orgId: OTHER_ORG })]) {
+      expect(code(() => at('booked').cancel({ actor, now: hoursBefore(24), reason: 'Plans changed' }))).toBe('FORBIDDEN');
+    }
+  });
+
+  it('needs a reason; not from On the way onward', () => {
+    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(24), reason: '' }))).toBe('REASON_REQUIRED');
+    for (const s of ['on_the_way', 'on_progress', 'finished'] as const) {
+      expect(code(() => at(s).cancel({ actor: customer, now: hoursBefore(24), reason: 'Plans changed' }))).toBe('INVALID_TRANSITION');
+    }
+  });
+});
+
+describe('autoCancel (system)', () => {
+  it('cancels a Pending booking from 1 hour before the start', () => {
+    const b = pending();
+    expect(b.autoCancel({ now: hoursBefore(1) })).toBe(true);
+    expect(b.snapshot().status).toBe('cancelled');
+    expect(b.pullHistory()[0]).toMatchObject({ actorKind: 'system', actorId: null, reason: null });
+    expect(b.pullEvents()[0]!.payload).toMatchObject({ cancellation: 'auto_cancelled', actorKind: 'system' });
+  });
+
+  it('does nothing before the deadline or once the booking has left Pending', () => {
+    const early = pending();
+    expect(early.autoCancel({ now: ms(hoursBefore(1), -1) })).toBe(false);
+    expect(early.snapshot().status).toBe('pending');
+    const booked = at('booked');
+    expect(booked.autoCancel({ now: start })).toBe(false);
+    expect(booked.pullEvents()).toEqual([]);
+  });
+});
+
+describe('the job (Booked → On the way → On progress → Finished)', () => {
+  it('the assigned operator starts the trip and the work, and finishes', () => {
+    const b = at('booked');
+    b.startTrip({ actor: operator, now: hoursBefore(0.5) });
+    b.startWork({ actor: operator, now: start });
+    b.finish({ actor: operator, now: ms(start, 3_600_000) });
+    expect(b.snapshot().status).toBe('finished');
+    expect(b.pullEvents().map((e) => (e.payload as { to: string }).to)).toEqual(['on_the_way', 'on_progress', 'finished']);
+  });
+
+  it('the Owner who assigned themselves counts as the assigned member', () => {
+    const b = at('booked');
+    b.startTrip({ actor: member('owner', { assigned: true }), now: hoursBefore(0.5) });
+    expect(b.snapshot().status).toBe('on_the_way');
+  });
+
+  it('an operator who is not assigned, an unassigned Owner or the customer cannot start the trip', () => {
+    for (const actor of [member('operator'), owner, customer]) {
+      expect(code(() => at('booked').startTrip({ actor, now: hoursBefore(0.5) }))).toBe('FORBIDDEN');
+    }
+  });
+
+  it('only the assigned member starts the work', () => {
+    expect(code(() => at('on_the_way').startWork({ actor: admin, now: start }))).toBe('FORBIDDEN');
+  });
+
+  it('the Owner or an Admin may also mark it Finished', () => {
+    const b = at('on_progress');
+    b.finish({ actor: admin, now: ms(start, 3_600_000) });
+    expect(b.snapshot().status).toBe('finished');
+    expect(code(() => at('on_progress').finish({ actor: customer, now: start }))).toBe('FORBIDDEN');
+  });
+
+  it('steps cannot be skipped', () => {
+    expect(code(() => at('booked').startWork({ actor: operator, now: start }))).toBe('INVALID_TRANSITION');
+    expect(code(() => pending().startTrip({ actor: operator, now: start }))).toBe('INVALID_TRANSITION');
+    expect(code(() => at('on_the_way').finish({ actor: operator, now: start }))).toBe('INVALID_TRANSITION');
+  });
+});
+
+describe('complete (Finished → Completed)', () => {
+  it('the Owner or an Admin completes on a transfer or QRIS proof', () => {
+    for (const actor of [owner, admin]) {
+      const b = at('finished');
+      b.complete({ actor, now: ms(start, 7_200_000), via: 'proof' });
+      expect(b.snapshot().status).toBe('completed');
+    }
+  });
+
+  it('cash is completed only by the operator who did the job', () => {
+    const b = at('finished');
+    b.complete({ actor: operator, now: ms(start, 7_200_000), via: 'cash' });
+    expect(b.snapshot().status).toBe('completed');
+    expect(code(() => at('finished').complete({ actor: owner, now: start, via: 'cash' }))).toBe('FORBIDDEN');
+    expect(code(() => at('finished').complete({ actor: operator, now: start, via: 'proof' }))).toBe('FORBIDDEN');
+  });
+
+  it('only from Finished; nothing leaves Completed or Cancelled', () => {
+    expect(code(() => at('on_progress').complete({ actor: owner, now: start, via: 'proof' }))).toBe('INVALID_TRANSITION');
+    const done = at('finished');
+    done.complete({ actor: owner, now: start, via: 'proof' });
+    expect(code(() => done.complete({ actor: owner, now: start, via: 'proof' }))).toBe('INVALID_TRANSITION');
+    const cancelled = pending();
+    cancelled.cancel({ actor: customer, now: hoursBefore(24), reason: 'Plans changed' });
+    expect(code(() => cancelled.confirm({ actor: owner, now: hoursBefore(24) }))).toBe('INVALID_TRANSITION');
+  });
+});
+
+describe('restore', () => {
+  it('rebuilds a saved booking without events or history', () => {
+    const s = at('booked').snapshot();
+    const b = Booking.restore({ ...s, version: 3 });
+    expect(b.snapshot()).toEqual({ ...s, version: 3 });
+    expect(b.pullEvents()).toEqual([]);
+    expect(b.pullHistory()).toEqual([]);
+  });
+});
+
+describe('bookingReference', () => {
+  it('is SRN-YYMM-NNNN with the month on the Jakarta calendar', () => {
+    expect(referenceMonth(new Date('2026-11-30T16:59:59Z'))).toBe('2611');
+    expect(referenceMonth(new Date('2026-11-30T17:00:00Z'))).toBe('2612');
+    expect(bookingReference('2611', 4821)).toBe('SRN-2611-4821');
+    expect(bookingReference('2612', 1)).toBe('SRN-2612-0001');
+  });
+
+  it('grows to 5 digits past 9999 in a month', () => {
+    expect(bookingReference('2612', 10_000)).toBe('SRN-2612-10000');
+    expect(bookingReference('2612', 99_999)).toBe('SRN-2612-99999');
+  });
+
+  it('counts from 1 and refuses a bad month or number', () => {
+    expect(() => bookingReference('2612', 0)).toThrow();
+    expect(() => bookingReference('2612', 100_000)).toThrow();
+    expect(() => bookingReference('2612', 1.5)).toThrow();
+    expect(() => bookingReference('26-12', 1)).toThrow();
+  });
+});

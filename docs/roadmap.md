@@ -221,11 +221,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 6: Standard booking core
 
 ### 6.1 Booking aggregate and state machine
-- [ ] Pure domain state machine with role and timing guards, full branch coverage
-- [ ] `version` optimistic locking (`UPDATE … WHERE id AND version`), conflict naming who changed it
-- [ ] `booking_status_history` and outbox event in the same transaction
-- [ ] `SRN-YYMM-NNNN` reference generator (unique, retry on collision)
-- [ ] Admin fee (Rp 5.000) and waiver snapshotted at creation
+- [x] Pure domain state machine with role and timing guards, full branch coverage (`Booking`: confirm, decline, cancel, autoCancel, startTrip, startWork, finish, complete; no-shows come with Phase 8)
+- [x] `version` optimistic locking (`UPDATE … WHERE id AND version`), conflict naming who changed it
+- [x] `booking_status_history` and outbox event in the same transaction
+- [x] `SRN-YYMM-NNNN` reference generator (unique, retry on collision)
+- [x] Admin fee (Rp 5.000) and waiver snapshotted at creation
 
 ### 6.2 Create booking (Book Now)
 - [ ] Service, quantity (price and hours multiply), date and slot, address (saved or new, "save for next time"), notes, one photo

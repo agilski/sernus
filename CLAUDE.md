@@ -66,7 +66,7 @@ cd apps/mobile-customer && npx expo install <pkg>   # always use this for mobile
 - Store money as integer Rupiah, never floats. Format it with `formatRupiah` from `@sernus/ui-tokens`.
 - Brand colour is Very Peri `#6667AA` with Eggshell Blue `#9CC9C6` (teal `#0E7C7B` retired Dec 2026). Take colors from `@sernus/ui-tokens` (`colors.brand.primary`, `primaryDark`, `primaryLight`, `eggshell`, `eggshellDeep`) (web: the Tailwind theme in `globals.css`), never hard-coded hex values.
 - Store timestamps in UTC and convert in the clients (Indonesia spans three time zones).
-- Ids are UUIDv7 (`uuid` v7). Bookings also get a human-friendly `reference_no` in the format `SRN-YYMM-NNNN` (e.g. `SRN-2611-4821`; `BookingReference` in contracts).
+- Ids are UUIDv7 (`uuid` v7). Bookings also get a human-friendly `reference_no` in the format `SRN-YYMM-NNNN` (e.g. `SRN-2611-0042`: a per-month counter from 1, 5 digits past 9999; `BookingReference` in contracts).
 - Every provider-scoped query filters by `org_id` from the member's auth context, never from the request body.
 - Prisma 7 uses the `prisma-client` generator with `@prisma/adapter-pg`. The generated client lives in `apps/api/src/generated/prisma` and is gitignored. Version-guarded updates and PostGIS queries use `$executeRaw` and `$queryRaw`.
 - TypeScript is pinned to `~6.0.3` because the NestJS tooling doesn't support TS 7 yet.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BookingReference } from './common.js';
 import {
   BOOKING_TRANSITIONS,
   BookingStatus,
@@ -155,5 +156,14 @@ describe('reschedule timing (decided 2026-12-13)', () => {
     expect(rescheduleRequestDeadline(start)).toEqual(hoursBefore(2));
     expect(rescheduleAnswerDeadline(start)).toEqual(hoursBefore(1));
     expect([RESCHEDULE_REQUEST_BEFORE_START_MINUTES, RESCHEDULE_ANSWER_BEFORE_START_MINUTES]).toEqual([120, 60]);
+  });
+});
+
+describe('BookingReference', () => {
+  it('is SRN-YYMM-NNNN, growing to 5 digits past 9999 in a month', () => {
+    expect(BookingReference.safeParse('SRN-2612-0001').success).toBe(true);
+    expect(BookingReference.safeParse('SRN-2612-10000').success).toBe(true);
+    expect(BookingReference.safeParse('SRN-2612-001').success).toBe(false);
+    expect(BookingReference.safeParse('SRN-2612-100000').success).toBe(false);
   });
 });
