@@ -232,11 +232,16 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | TM-08 | Remove a member with open jobs, replacement available | Positive | All jobs move at once; access ends | P06 – Choose replacement |
 | TM-09 | Remove with no one free for every job | Negative | Blocked | P06 – No replacement available |
 | TM-10 | Operator requests a day off; Admin/Owner approves or declines | Positive / Negative | On leave that day or stays active | P10 My Days Off, P06 – Days off request |
-| TM-11 | Day off on a day with jobs | Negative | Not selectable | Rule only |
+| TM-10a | Admin requests their own days off | Positive | Waits for the Owner; another Admin can't decide it | P10 My Days Off |
+| TM-10b | Admin or Owner sets an Operator's days off directly | Positive | Applies at once, logged in the member's activity | P06 – Days off request |
+| TM-10c | A date already in another pending or approved request, a past date, or more than a year ahead | Negative | Refused (`DAY_OFF_EXISTS`, `DATE_OUT_OF_RANGE`); at most 14 dates per request | Rule only |
+| TM-11 | Day off on a day with jobs | Negative | Not selectable (`DAY_HAS_JOBS`, also checked when approving) | Rule only |
 | TM-12 | Owner sets own days off | Positive | Applies at once | P10 |
+| TM-12a | Cancel days off | Positive / Edge | Pending: withdrawn. Approved: dates from today on removed, past dates stay; nothing upcoming refused (`NOTHING_UPCOMING`) | P10 My Days Off |
+| TM-12b | Two people decide the same request at once | Edge | One wins; the other is told it changed (409) or that it is decided (422) | Rule only |
 | TM-13 | Owner tries to leave the team | Negative | Not allowed | Rule only |
 | TM-14 | Activity log filters | Positive | All / Jobs / Account | P06 – Activity log |
-| TM-15 | Admin or Owner checks who is working today | Positive | One day for the whole team: jobs by status, travel time, leave, a line at the current time | P06 Team Schedule / Day |
+| TM-15 | Admin or Owner checks who is working today | Positive | One day for the whole team: jobs by status, travel time, leave, a line at the current time (Operators can't open it) | P06 Team Schedule / Day |
 | TM-16 | A multi-day quote job on the schedule | Edge | One block across the day, "Day 1 of 2", continues to the next day | P06 Team Schedule / Day |
 | TM-17 | Try to assign from the schedule | Negative | View only; the note links to new bookings in Bookings, where assigning happens | P06 Team Schedule / Day |
 | TM-18 | Operator looks for the schedule | Negative | Not in their menu; they see their own jobs in My jobs | Rule only |

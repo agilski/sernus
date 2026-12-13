@@ -1,6 +1,12 @@
 import { AvailabilityService } from '../scheduling/application/availability.service.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
 import { ScheduleSource } from './infrastructure/schedule-source.js';
+import { CancelDaysOffUseCase, DecideDaysOffUseCase, ListDaysOffUseCase, RequestDaysOffUseCase, TeamScheduleUseCase } from './application/days-off.use-case.js';
+import { DAY_OFF_REPOSITORY } from './application/ports/day-off.repository.js';
+import { MEMBER_JOBS } from './application/ports/member-jobs.port.js';
+import { NoJobsYet } from './infrastructure/no-jobs-yet.js';
+import { PrismaDayOffRepository } from './infrastructure/prisma-day-off.repository.js';
+import { DaysOffController, TeamScheduleController } from './presentation/days-off.controller.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
@@ -100,12 +106,15 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   per staff account); setup data: served areas, photos, working hours, closed dates, payment
  *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids); the review history
  *   (provider_reviews, append-only); invites (code sealed and hashed, never stored readable) and
- *   each member's activity log (member_activity, append-only). One active Owner per business.
+ *   each member's activity log (member_activity, append-only); days off (day_off_requests and
+ *   day_off_dates: a date is held by one request per member at most). One active Owner per business.
  * Routes: POST/GET /provider/business (start a draft business as its Owner, read it),
  *   GET /provider/setup (the 9-step checklist, derived from each step's data),
  *   /provider/profile (steps 1, 2, 6, 7, 8 and closed dates), /provider/payment-methods (step 4),
  *   /provider/owner-id (step 5), POST /provider/setup/submit (Owner: submit for review).
  *   /provider/team (members, invites, role change, Takes jobs, removal, activity: Admins and the Owner),
+ *   /provider/days-off (ask, set, approve, decline, cancel; Operators see their own),
+ *   GET /provider/schedule (one day for the team: Admins and the Owner),
  *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
  *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
  *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
@@ -118,10 +127,12 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   city of a map point, active services for customers; it registers as the catalog's ListingOwners
  *   source), MediaService (attach and delete files, public photo links for live businesses; the
  *   `provider` media subject rule: team and Sernus admin), AvailabilityService (scheduling: free
- *   slots; it registers as scheduling's ScheduleSources source: time zone, hours, closed dates and
- *   the members who take jobs).
+ *   slots; it registers as scheduling's ScheduleSources source: time zone, hours, closed dates,
+ *   approved days off and the members who take jobs). MemberJobs (jobs on a day; empty until
+ *   bookings, Phase 6) blocks days off on days with jobs and fills the team schedule.
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
- *   ProviderReopened, MemberJoined, MemberRemoved.
+ *   ProviderReopened, MemberJoined, MemberRemoved, DayOffRequested, DaysOffSet, DayOffDeclined,
+ *   DaysOffCancelled.
  * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval.
  * Provides: the member guard (org and role from the membership on every provider request, for
  *   `@MemberRoute()` / `@MemberCan()` routes); registers its membership lookup as the source of
@@ -136,7 +147,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  */
 @Module({
   imports: [CatalogModule, MediaModule, IdentityModule, SchedulingModule],
-  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController],
+  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
     PrismaMembershipLookup,
@@ -146,6 +157,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: REVIEW_HISTORY, useClass: PrismaReviewHistory },
     { provide: INVITE_REPOSITORY, useClass: PrismaInviteRepository },
     { provide: TEAM_REPOSITORY, useClass: PrismaTeamRepository },
+    { provide: DAY_OFF_REPOSITORY, useClass: PrismaDayOffRepository },
+    { provide: MEMBER_JOBS, useClass: NoJobsYet },
     { provide: ACCOUNT_NAMES, useClass: AccountNamesAdapter },
     {
       provide: INVITE_CODES,
@@ -203,6 +216,11 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     SetTakesJobsUseCase,
     RemoveMemberUseCase,
     MemberActivityUseCase,
+    RequestDaysOffUseCase,
+    DecideDaysOffUseCase,
+    CancelDaysOffUseCase,
+    ListDaysOffUseCase,
+    TeamScheduleUseCase,
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
     ScheduleSource,
     { provide: APP_GUARD, useClass: MemberGuard },

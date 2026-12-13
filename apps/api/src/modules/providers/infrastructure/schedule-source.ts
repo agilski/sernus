@@ -6,8 +6,9 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 const toDate = (date: string) => new Date(`${date}T00:00:00Z`);
 
 /**
- * Tells scheduling each business's time zone, weekly hours, closed dates and the members whose
- * time customers can book (active Operators, and the Owner and Admins with Takes jobs on).
+ * Tells scheduling each business's time zone, weekly hours, closed dates, approved days off and
+ * the members whose time customers can book (active Operators, and the Owner and Admins with
+ * Takes jobs on).
  */
 @Injectable()
 export class ScheduleSource implements OnModuleInit {
@@ -23,6 +24,14 @@ export class ScheduleSource implements OnModuleInit {
         if (orgIds.length === 0) return [];
         const rows = await this.prisma.closedDate.findMany({ where: { orgId: { in: [...orgIds] }, date: { gte: toDate(from), lte: toDate(to) } } });
         return rows.map((r) => ({ orgId: r.orgId, date: r.date.toISOString().slice(0, 10), reason: r.reason }));
+      },
+      daysOff: async (orgIds, from, to) => {
+        if (orgIds.length === 0) return [];
+        const rows = await this.prisma.dayOffDate.findMany({
+          where: { orgId: { in: [...orgIds] }, date: { gte: toDate(from), lte: toDate(to) }, cancelledAt: null, request: { status: 'approved' } },
+          select: { orgId: true, memberId: true, date: true },
+        });
+        return rows.map((r) => ({ orgId: r.orgId, memberId: r.memberId, date: r.date.toISOString().slice(0, 10) }));
       },
     });
   }

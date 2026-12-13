@@ -5,7 +5,7 @@ import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { CreateInviteResult, InviteRepository, Inviter } from '../application/ports/invite.repository.js';
-import type { InviteRevocation, TeamRepository } from '../application/ports/team.repository.js';
+import type { ActivityLine, InviteRevocation, TeamRepository } from '../application/ports/team.repository.js';
 import { Invite } from '../domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../domain/member.js';
 
@@ -206,7 +206,8 @@ export class PrismaTeamRepository implements TeamRepository {
     });
   }
 
-  async activity(orgId: string, memberId: string) {
-    return this.prisma.memberActivity.findMany({ where: { orgId, memberId }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 200 });
+  async activity(orgId: string, memberId: string): Promise<ActivityLine[]> {
+    const rows = await this.prisma.memberActivity.findMany({ where: { orgId, memberId }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 200 });
+    return rows.map(({ dates, ...r }) => ({ ...r, dates: r.kind.startsWith('days_off') ? (dates ?? []).map((d) => d.toISOString().slice(0, 10)) : null }));
   }
 }

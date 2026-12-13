@@ -14,3 +14,4 @@ export * from './providers.js';
 export * from './team.js';
 export * from './discovery.js';
 export * from './scheduling.js';
+export * from './days-off.js';

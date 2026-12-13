@@ -78,7 +78,7 @@ export class AvailabilityService {
     const day = 86_400_000;
     const [busy, daysOff] = await Promise.all([
       this.commitments.busy([orgId], new Date(job.start.getTime() - day), new Date(job.end.getTime() + day)),
-      this.commitments.daysOff([orgId], localDate(job.start, timeZone), localDate(new Date(job.end.getTime() - 1), timeZone)),
+      this.sources.daysOff([orgId], localDate(job.start, timeZone), localDate(new Date(job.end.getTime() - 1), timeZone)),
     ]);
     const commitments = { busy, daysOff };
     return schedule.jobTakers.map((memberId) => {
@@ -136,7 +136,7 @@ export class AvailabilityService {
     const [closed, busy, off] = await Promise.all([
       this.sources.closedDates(ids, from, to),
       this.commitments.busy(ids, new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 2)}T00:00:00Z`)),
-      this.commitments.daysOff(ids, from, to),
+      this.sources.daysOff(ids, from, to),
     ]);
     const closedBy = groupBy(closed, (c) => c.orgId);
     const busyBy = groupBy(busy, (b) => b.orgId);

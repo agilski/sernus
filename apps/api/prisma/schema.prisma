@@ -523,6 +523,7 @@ model ProviderOrg {
   photos              ProviderPhoto[]
   workingHours        WorkingHours[]
   closedDates         ClosedDate[]
+  dayOffRequests      DayOffRequest[]
   paymentMethods      ProviderPaymentMethod[]
   ownerId             OwnerId?
 
@@ -621,6 +622,53 @@ model WorkingHours {
 }
 
 /// A business-wide closed date (a public holiday) in the business's time zone.
+enum DayOffStatus {
+  pending
+  approved
+  declined
+  withdrawn
+
+  @@map("day_off_status")
+  @@schema("providers")
+}
+
+/// 5.3 A member's request for whole days off, decided as a whole (product.md → Team and scheduling).
+model DayOffRequest {
+  id          String         @id @db.Uuid
+  orgId       String         @map("org_id") @db.Uuid
+  org         ProviderOrg    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  memberId    String         @map("member_id") @db.Uuid
+  status      DayOffStatus
+  requestedBy String         @map("requested_by") @db.Uuid
+  requestedAt DateTime       @map("requested_at") @db.Timestamptz(3)
+  decidedBy   String?        @map("decided_by") @db.Uuid
+  decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
+  version     Int            @default(0)
+  days        DayOffDate[]
+
+  @@index([orgId, status, requestedAt])
+  @@index([orgId, memberId])
+  @@map("day_off_requests")
+  @@schema("providers")
+}
+
+/// One date of a request. A date is held (not cancelled) by at most one request per member: a
+/// partial unique index on (member_id, date) where cancelled_at is null, added by hand.
+model DayOffDate {
+  requestId   String        @map("request_id") @db.Uuid
+  request     DayOffRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  orgId       String        @map("org_id") @db.Uuid
+  memberId    String        @map("member_id") @db.Uuid
+  date        DateTime      @db.Date
+  cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy String?       @map("cancelled_by") @db.Uuid
+
+  @@id([requestId, date])
+  @@index([orgId, date])
+  @@map("day_off_dates")
+  @@schema("providers")
+}
+
 model ClosedDate {
   orgId  String      @map("org_id") @db.Uuid
   org    ProviderOrg @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -706,6 +754,8 @@ model MemberActivity {
   actorId      String?             @map("actor_id") @db.Uuid
   role         ProviderMemberRole?
   previousRole ProviderMemberRole? @map("previous_role")
+  /// The dates of a days_off_set or days_off_cancelled line.
+  dates        DateTime[]          @db.Date
   at           DateTime            @db.Timestamptz(3)
 
   @@index([orgId, memberId, at])
@@ -717,6 +767,8 @@ enum MemberActivityKind {
   joined
   role_changed
   removed
+  days_off_set
+  days_off_cancelled
 
   @@map("member_activity_kind")
   @@schema("providers")

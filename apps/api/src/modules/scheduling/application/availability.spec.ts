@@ -128,7 +128,7 @@ describe('Who can take a job: the assign pickers (roadmap 5.2)', () => {
       { orgId: ORG, jobId: 'j3', memberId: 'budi', start: fri('15:00'), end: fri('16:00'), allDay: false },
       { orgId: OTHER, jobId: 'x1', memberId: 'citra', start: fri('12:00'), end: fri('13:00'), allDay: false },
     );
-    s.commitments.off.push({ orgId: ORG, memberId: 'dewi', date: '2026-12-18' });
+    s.source.off.push({ orgId: ORG, memberId: 'dewi', date: '2026-12-18' });
     return s;
   };
 

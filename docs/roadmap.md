@@ -195,7 +195,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 5: Scheduling
 
 ### 5.1 Availability
-- [x] Hourly slots = working hours − closed dates − booked slots − days the whole team is off; free while ≥ 1 member who takes jobs is free; 2-hour lead time, 30-day horizon (jobs and days off plug into `TeamCommitments` in 6.x and 5.3)
+- [x] Hourly slots = working hours − closed dates − booked slots − days the whole team is off; free while ≥ 1 member who takes jobs is free; 2-hour lead time, 30-day horizon (jobs plug into `TeamCommitments` in 6.x; days off come with the schedule since 5.3)
 - [x] Takes jobs switch for the Owner and Admins (Operators always)
 - [x] Card data for the labels: `available`, `nextFreeSlot`, `freeInWindow`; "Quote only" from service types (the clients write the words)
 - [x] Filters When and Time of day; "Earliest available" sort; full providers demoted, never hidden; "Open now" data on the profile
@@ -204,11 +204,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 5.2 Member availability
 - [x] Overlap check, ≥ 1 hour travel gap, all-day jobs block the day, leave (one rule for slots and pickers; the gap reduces customer slots too)
-- [x] Reasons for pickers (overlapping hours, < 1 hour travel, all-day job, on leave); busy warning (`AvailabilityService.candidates`; the HTTP pickers come with dispatch in 6.x, jobs fill `TeamCommitments` in Phase 6, days off in 5.3)
+- [x] Reasons for pickers (overlapping hours, < 1 hour travel, all-day job, on leave); busy warning (`AvailabilityService.candidates`; the HTTP pickers come with dispatch in 6.x, jobs fill `TeamCommitments` in Phase 6; days off since 5.3)
 
 ### 5.3 Days off
-- [ ] Operators request whole days with no jobs; Admin/Owner approve or decline; direct set; Owner's own apply straight away
-- [ ] Team schedule read model (one day, per person, jobs by status, travel shading)
+- [x] Operators request whole days with no jobs; Admin/Owner approve or decline; direct set; Owner's own apply straight away (an Admin's own go to the Owner; 1–14 dates per request; cancel withdraws or removes upcoming dates; `/provider/days-off`; approved days feed `ScheduleSource.daysOff`)
+- [x] Team schedule read model (one day, per person, jobs by status, travel shading) (`GET /provider/schedule`: hours, closed, leave; jobs come from `MemberJobs`, empty until Phase 6; the client shades travel time)
 
 ### 5.4 Slot holds
 - [ ] Slot check and hold inside the booking-creation transaction

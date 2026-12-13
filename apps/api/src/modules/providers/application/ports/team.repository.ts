@@ -1,4 +1,4 @@
-import type { InvitableRole } from '@sernus/contracts';
+import type { InvitableRole, MemberActivityKind } from '@sernus/contracts';
 import type { ActivityRecord, Member, TeamMemberProps } from '../../domain/member.js';
 
 export interface TeamRepository {
@@ -15,8 +15,11 @@ export interface TeamRepository {
    */
   save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation): Promise<boolean>;
   /** The member's activity, newest first. */
-  activity(orgId: string, memberId: string): Promise<(ActivityRecord & { id: string })[]>;
+  activity(orgId: string, memberId: string): Promise<ActivityLine[]>;
 }
+
+/** A saved activity line: a member change, or days off set or cancelled (with their dates). */
+export type ActivityLine = Omit<ActivityRecord, 'kind'> & { id: string; kind: MemberActivityKind; dates: string[] | null };
 
 /** Pending invites to revoke with a removal or role change: the roles whose codes the member no longer may see. */
 export interface InviteRevocation {

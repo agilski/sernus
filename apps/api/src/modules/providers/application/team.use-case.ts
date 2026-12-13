@@ -355,6 +355,7 @@ export class MemberActivityUseCase {
       actorName: l.actorId ? (names.get(l.actorId) ?? null) : null,
       role: l.role,
       previousRole: l.previousRole,
+      dates: l.dates,
       at: l.at.toISOString(),
     }));
   }

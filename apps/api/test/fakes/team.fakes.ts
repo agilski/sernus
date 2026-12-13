@@ -4,9 +4,9 @@ import type { AccountNames } from '../../src/modules/providers/application/ports
 import type { InviteGuessBudget } from '../../src/modules/providers/application/ports/invite-guess-budget.port.js';
 import type { InviteCodes } from '../../src/modules/providers/application/ports/invite-codes.port.js';
 import type { CreateInviteResult, InviteRepository, Inviter } from '../../src/modules/providers/application/ports/invite.repository.js';
-import type { InviteRevocation, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
+import type { ActivityLine, InviteRevocation, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
 import { Invite } from '../../src/modules/providers/domain/invite.js';
-import { Member, type ActivityRecord, type TeamMemberProps } from '../../src/modules/providers/domain/member.js';
+import { Member, type TeamMemberProps } from '../../src/modules/providers/domain/member.js';
 import type { InMemoryProviderOrgs } from './providers.fakes.js';
 
 /** Codes in order (`K7M222`, `K7M223`, …) unless the test queues some; hash and seal are readable. */
@@ -60,7 +60,7 @@ export class FakeAccountNames implements AccountNames {
 
 /** Members live in the business fake's list, so the membership lookup sees joins and removals. */
 export class InMemoryTeam implements TeamRepository {
-  readonly activityLog: (ActivityRecord & { id: string })[] = [];
+  readonly activityLog: ActivityLine[] = [];
   readonly events: DomainEvent[] = [];
   #seq = 0;
 
@@ -103,7 +103,7 @@ export class InMemoryTeam implements TeamRepository {
 
   record(member: Member) {
     this.events.push(...member.pullEvents());
-    this.activityLog.push(...member.pullActivity().map((a) => ({ ...a, id: `act-${++this.#seq}` })));
+    this.activityLog.push(...member.pullActivity().map((a) => ({ ...a, id: `act-${++this.#seq}`, dates: null })));
   }
 }
 

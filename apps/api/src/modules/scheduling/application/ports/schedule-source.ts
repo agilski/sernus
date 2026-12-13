@@ -16,10 +16,12 @@ export interface ScheduleSource {
   schedulesOf(orgIds: readonly string[]): Promise<BusinessSchedule[]>;
   /** Their closed dates from `from` to `to` (inclusive, `YYYY-MM-DD`). */
   closedDates(orgIds: readonly string[], from: string, to: string): Promise<{ orgId: string; date: string; reason: string | null }[]>;
+  /** Approved, not cancelled days off of their members from `from` to `to` (inclusive). */
+  daysOff(orgIds: readonly string[], from: string, to: string): Promise<{ orgId: string; memberId: string; date: string }[]>;
 }
 
 /**
- * Filled in by the providers module (which owns hours, closed dates and members, and depends on
+ * Filled in by the providers module (which owns hours, closed dates, members and days off, and depends on
  * scheduling for availability) in `onModuleInit`: `sources.use(source)`. Keeps the dependency one way.
  */
 @Injectable()
@@ -42,5 +44,9 @@ export class ScheduleSources implements ScheduleSource {
 
   closedDates(orgIds: readonly string[], from: string, to: string) {
     return this.source.closedDates(orgIds, from, to);
+  }
+
+  daysOff(orgIds: readonly string[], from: string, to: string) {
+    return this.source.daysOff(orgIds, from, to);
   }
 }

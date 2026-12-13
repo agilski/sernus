@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
+import { LocalDate } from './providers.js';
 import { ProviderMemberRole } from './roles.js';
 
 /**
@@ -108,7 +109,7 @@ export const TakesJobsRequest = z.strictObject({ takesJobs: z.boolean() });
 export type TakesJobsRequest = z.infer<typeof TakesJobsRequest>;
 
 /** Account events now; job events (assigned, trip started, evidence uploaded, finished) from Phase 6. */
-export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed']);
+export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed', 'days_off_set', 'days_off_cancelled']);
 export type MemberActivityKind = z.infer<typeof MemberActivityKind>;
 
 export const ActivityFilter = z.object({ filter: z.enum(['all', 'jobs', 'account']).default('all') });
@@ -126,6 +127,8 @@ export const MemberActivity = z.object({
   role: ProviderMemberRole.nullable(),
   /** Role changed: the role before. */
   previousRole: ProviderMemberRole.nullable(),
+  /** Days off set or cancelled: those dates. */
+  dates: z.array(LocalDate).nullable(),
   at: UtcTimestamp,
 });
 export type MemberActivity = z.infer<typeof MemberActivity>;
