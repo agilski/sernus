@@ -35,7 +35,9 @@ describe('CryptoInviteCodes', () => {
     expect(codes.seal('K7M2QX')).not.toBe(sealed);
     expect(codes.open(sealed)).toBe('K7M2QX');
     const [v, iv, data, tag] = sealed.split('.');
-    const flipped = `${v}.${iv}.${data!.slice(0, -2)}${data!.endsWith('A') ? 'B' : 'A'}${data!.slice(-1)}.${tag}`;
+    // Change the second-to-last character to one it isn't (picking by the last one let it stay the same 1 in 64 runs).
+    const flipped = `${v}.${iv}.${data!.slice(0, -2)}${data!.at(-2) === 'A' ? 'B' : 'A'}${data!.slice(-1)}.${tag}`;
+    expect(flipped).not.toBe(sealed);
     expect(() => codes.open(flipped)).toThrow();
     expect(() => new CryptoInviteCodes(randomBytes(32).toString('base64')).open(sealed)).toThrow();
   });

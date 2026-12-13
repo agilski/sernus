@@ -141,3 +141,12 @@
 - `apps/web` loads Figtree through `next/font/google`, so builds need access to `fonts.googleapis.com`.
 - The repo needs Node 24.12+. Shells that default to an older nvm Node can't find `pnpm`; run `nvm use 24` (or `nvm alias default 24`).
 - Postgres runs emulated (amd64) on Apple Silicon, so the first `pnpm infra:up` pulls a larger image and starts more slowly.
+
+### Intermittent test failures (log)
+
+| Seen | Test | What happened | Likely cause | Fix / what to do next |
+| --- | --- | --- | --- | --- |
+| 2026-12-12 (local, once) | `test/scheduling-availability.e2e-spec.ts` → "Takes jobs: the Owner sets it …" | Failed in 153 ms during one full e2e run (not a timeout). The error text wasn't kept (the output was filtered to test names) | **Unknown.** Not reproduced in 46 runs of the file alone and 6 clean full runs. Ruled out: other spec files (they run one at a time and never touch members, hours or closed dates), time of day (dates are picked 3 days ahead), membership caching (none), the rate limiter (far below 120 a minute per route). Untested idea: another process using the same local Postgres or Redis at the time (another session was working in the repo then) | If it fails again, keep the **whole** vitest output (don't grep it), note the time (WIB) and anything else running against `pnpm infra:up`, then compare with the request that failed |
+| 2026-12-12 (local, once) | `crypto-invite-codes.spec.ts` → "seals and opens … can't be altered" | Tampered ciphertext still opened | **Test bug, about 1 run in 64**: the tamper step replaced the second-to-last character with `A` unless the *last* character was `A`, so when the second-to-last already was `A` nothing changed (1.53 % over 200,000 random cases) | Fixed 2026-12-13: the replacement is chosen from the character being replaced, and the test asserts the copy differs |
+| 2026-12-13 (found while checking) | `providers-discovery.e2e-spec.ts`, `scheduling-availability.e2e-spec.ts` | Nothing failed yet | These specs used `overrideGuard(ThrottlerGuard)`, which doesn't reach the global rate limiter (`RateLimitModule`); a check showed request 121 to one route got 429 | Fixed 2026-12-13: both use `overrideProvider(ThrottlerGuard)` like the other e2e specs. Use that in every new e2e spec |
+| 2026-12-12 (local, once) | `providers-setup.e2e-spec.ts` → OB-02 | Timed out at 5 s | Machine load during the full run (passed on every rerun) | Nothing yet; raise that spec's timeout if it recurs |
