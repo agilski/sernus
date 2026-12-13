@@ -1,0 +1,156 @@
+import { z } from 'zod';
+import { BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelReason, RescheduleRequestStatus, RescheduleRequestView } from './booking.js';
+import { BookingReference, Id, UtcTimestamp } from './common.js';
+import { ProviderMemberRole } from './roles.js';
+
+/** Page sizes for booking lists. */
+export const BOOKING_PAGE_DEFAULT = 20;
+export const BOOKING_PAGE_MAX = 50;
+const Limit = z.coerce.number().int().min(1).max(BOOKING_PAGE_MAX).default(BOOKING_PAGE_DEFAULT);
+/** Opaque: the `nextCursor` of the page before. */
+const Cursor = z.string().min(1).max(200);
+
+/** How a booking ended up Cancelled. */
+export const BookingCancellation = z.enum(['declined', 'by_customer', 'by_provider', 'auto_cancelled']);
+export type BookingCancellation = z.infer<typeof BookingCancellation>;
+
+/** The waiting reschedule request on a card ("Reschedule requested"). */
+export const WaitingReschedule = z.object({ status: z.literal(RescheduleRequestStatus.enum.pending), startsAt: UtcTimestamp, endsAt: UtcTimestamp, allDay: z.boolean(), answerBy: UtcTimestamp });
+export type WaitingReschedule = z.infer<typeof WaitingReschedule>;
+
+/** Who did a step: a person by name (null for a deleted account) and, for staff, their role; Sernus itself is `system`. */
+export const StepActor = z.object({ kind: z.enum(['customer', 'member', 'system']), name: z.string().nullable(), role: ProviderMemberRole.nullable() });
+export type StepActor = z.infer<typeof StepActor>;
+
+/** One step of "Step N of 6": when it happened and who did it (null while still ahead). */
+export const TimelineStep = z.object({ status: BookingStatus, at: UtcTimestamp.nullable(), by: StepActor.nullable() });
+export type TimelineStep = z.infer<typeof TimelineStep>;
+
+/** Who cancelled, when and why: the customer's picked reason and note, or the provider's words. */
+export const CancellationView = z.object({
+  kind: BookingCancellation,
+  at: UtcTimestamp,
+  by: StepActor,
+  reasonCode: CustomerCancelReason.nullable(),
+  reason: z.string().nullable(),
+});
+export type CancellationView = z.infer<typeof CancellationView>;
+
+const card = {
+  id: Id,
+  type: BookingType,
+  status: BookingStatus,
+  service: z.object({ id: Id, title: z.string() }),
+  quantity: z.number().int(),
+  startsAt: UtcTimestamp,
+  endsAt: UtcTimestamp,
+  allDay: z.boolean(),
+  /** Never includes the admin fee. */
+  total: z.number().int(),
+  /** Pending: when it auto-cancels if not answered. */
+  confirmBy: UtcTimestamp.nullable(),
+  reschedule: WaitingReschedule.nullable(),
+  cancellation: BookingCancellation.nullable(),
+};
+
+/**
+ * My Bookings (C04). Active: Pending to On progress, soonest first. Payment due: Finished, soonest
+ * first. Past: Completed and Cancelled, newest first (the app groups them by month), filtered.
+ */
+export const CustomerBookingsQuery = z.strictObject({
+  tab: BookingTab,
+  filter: z.enum(['all', 'completed', 'cancelled']).default('all'),
+  limit: Limit,
+  cursor: Cursor.optional(),
+});
+export type CustomerBookingsQuery = z.infer<typeof CustomerBookingsQuery>;
+
+/** A My Bookings card (option B): no type tag and no reference; the app writes the status line from these. */
+export const CustomerBookingCard = z.object({ ...card, provider: z.object({ orgId: Id, name: z.string().nullable() }) });
+export type CustomerBookingCard = z.infer<typeof CustomerBookingCard>;
+
+export const CustomerBookingPage = z.object({ items: z.array(CustomerBookingCard), nextCursor: z.string().nullable() });
+export type CustomerBookingPage = z.infer<typeof CustomerBookingPage>;
+
+const detail = {
+  referenceNo: BookingReference,
+  version: z.number().int(),
+  unitPrice: z.number().int(),
+  address: BookingAddress,
+  notes: z.string().nullable(),
+  photoMediaId: Id.nullable(),
+  submittedAt: UtcTimestamp,
+  /** "Step N of 6" (1 Pending … 6 Completed); null once Cancelled. */
+  step: z.number().int().min(1).max(6).nullable(),
+  timeline: z.array(TimelineStep),
+  /** The latest request: waiting, or the last answer (declined, expired …) for its banner. */
+  reschedule: RescheduleRequestView.nullable(),
+  cancellation: CancellationView.nullable(),
+};
+
+/** The customer's booking detail (C03): every action happens here; never the admin fee. */
+export const CustomerBookingDetail = z.object({
+  ...CustomerBookingCard.shape,
+  ...detail,
+  /** Who does the job, once Booked. */
+  operator: z.object({ name: z.string().nullable() }).nullable(),
+});
+export type CustomerBookingDetail = z.infer<typeof CustomerBookingDetail>;
+
+/**
+ * The provider's booking inbox (P01, Owner and Admins). New: Pending, and Booked with a reschedule
+ * request waiting (both need an answer). Scheduled: Booked. Active: On the way, On progress.
+ * Payment: Finished. Past: Completed and Cancelled, newest first. Others soonest first.
+ */
+export const ProviderInboxTab = z.enum(['new', 'scheduled', 'active', 'payment', 'past']);
+export type ProviderInboxTab = z.infer<typeof ProviderInboxTab>;
+
+export const ProviderBookingsQuery = z.strictObject({ tab: ProviderInboxTab, limit: Limit, cursor: Cursor.optional() });
+export type ProviderBookingsQuery = z.infer<typeof ProviderBookingsQuery>;
+
+export const ProviderBookingCard = z.object({
+  ...card,
+  referenceNo: BookingReference,
+  customer: z.object({ name: z.string().nullable() }),
+  operator: z.object({ memberId: Id, name: z.string().nullable() }).nullable(),
+});
+export type ProviderBookingCard = z.infer<typeof ProviderBookingCard>;
+
+export const ProviderBookingPage = z.object({ items: z.array(ProviderBookingCard), nextCursor: z.string().nullable() });
+export type ProviderBookingPage = z.infer<typeof ProviderBookingPage>;
+
+/** The provider's booking detail: who, when, why for every step, and the admin fee snapshot. */
+export const ProviderBookingDetail = z.object({
+  ...ProviderBookingCard.shape,
+  ...detail,
+  adminFee: z.number().int(),
+  adminFeeWaived: z.boolean(),
+});
+export type ProviderBookingDetail = z.infer<typeof ProviderBookingDetail>;
+
+/**
+ * My jobs (P02): the member's own jobs. Today: On the way and On progress, and Booked on the
+ * business's today (or earlier). Upcoming: Booked after today. Done: the last 30 days' Finished,
+ * Completed and Cancelled, newest first, with how each ended. The app groups by day.
+ */
+export const OperatorJobsQuery = z.strictObject({ tab: z.enum(['today', 'upcoming', 'done']) });
+export type OperatorJobsQuery = z.infer<typeof OperatorJobsQuery>;
+
+/** How a Done job ended; how it was paid (cash, transfer) joins with billing (Phase 9). */
+export const JobEnding = z.enum(['waiting_for_payment', 'completed', 'cancelled_by_customer', 'cancelled_by_provider', 'auto_cancelled']);
+export type JobEnding = z.infer<typeof JobEnding>;
+
+export const OperatorJobCard = z.object({
+  id: Id,
+  referenceNo: BookingReference,
+  status: BookingStatus,
+  customer: z.object({ name: z.string().nullable() }),
+  service: z.object({ id: Id, title: z.string() }),
+  quantity: z.number().int(),
+  startsAt: UtcTimestamp,
+  endsAt: UtcTimestamp,
+  allDay: z.boolean(),
+  address: BookingAddress,
+  ending: JobEnding.nullable(),
+});
+export type OperatorJobCard = z.infer<typeof OperatorJobCard>;

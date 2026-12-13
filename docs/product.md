@@ -39,7 +39,7 @@ Owner = Admin ∪ Operator. An Admin with **Takes jobs** on also does jobs: they
 
 | Area | Capability | Operator | Admin | Owner |
 | --- | --- | --- | --- | --- |
-| Bookings | See the booking inbox (New, Scheduled, Active, Payment) | No | Yes | Yes |
+| Bookings | See the booking inbox (New, Scheduled, Active, Payment, Past) | No | Yes | Yes |
 | Bookings | Confirm a booking (choosing the operator who will do it), or decline it with a reason (the customer sees the reason) | No | Yes | Yes |
 | Bookings | Assign or reassign an operator | No | Yes, including themselves with Takes jobs on | Yes, including themselves |
 | Bookings | Cancel a booking (with a reason) | No | Yes | Yes |
@@ -308,7 +308,20 @@ Every provider has exactly one service category, picked in setup and **locked on
 
 ## Operator job history and empty states
 
-- **My jobs**: Today, Upcoming and Done. Upcoming and Done are grouped by day; Done shows 30 days and how each job ended (paid in cash, paid by transfer, cancelled by the customer).
+- **My jobs**: Today, Upcoming and Done, the member's own jobs. Today holds jobs On the way or On progress and Booked jobs on the business's today (by its time zone); Upcoming the later Booked ones. Upcoming and Done are grouped by day; Done shows 30 days, newest first, and how each job ended: waiting for payment (Finished; decided 2026-12-15), paid in cash, paid by transfer (both with billing), cancelled by the customer, cancelled by the provider, auto-cancelled.
+
+## Provider booking inbox (decided 2026-12-15)
+
+| Tab | Holds |
+| --- | --- |
+| New | Pending bookings, and Booked bookings with a reschedule request waiting (tagged "Reschedule requested"): both need an answer |
+| Scheduled | The other Booked bookings |
+| Active | On the way and On progress |
+| Payment | Finished bookings (and Deposit due quotes) |
+| Past | Completed, Cancelled and Expired, newest first |
+
+- A booking sits in one tab at a time. The others are soonest first; lists load a page at a time.
+- The booking detail shows each step with its time and who did it, why a booking was cancelled, and the admin fee as it was at Submit.
 - Empty provider lists explain what will appear; an empty Today shows the operator's next job.
 
 ## Edge cases and recovery (decided 2026-12-07)

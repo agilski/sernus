@@ -260,10 +260,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Requests until `scheduled_at − 2h` (`rescheduleRequestDeadline`); expiry job at `scheduled_at − 1h` (`rescheduleAnswerDeadline`) plus a sweep, accept refused after it (`RESCHEDULE_EXPIRED`); telling both sides comes with notifications (Phase 10) from `RescheduleRequested` / `RescheduleRequestClosed`
 
 ### 6.7 Booking reads
-- [ ] Customer My Bookings: Active, Payment due, Past (grouped by month, All / Completed / Cancelled)
-- [ ] Customer booking detail with "Step N of 6" timeline (date, time, who per step)
-- [ ] Provider inbox: New, Scheduled, Active, Payment
-- [ ] Operator My jobs: Today, Upcoming, Done (30 days, how each ended)
+- [x] Customer My Bookings: Active, Payment due, Past (All / Completed / Cancelled; the app groups by month), `GET /bookings`, paged by cursor
+- [x] Customer booking detail with "Step N of 6" timeline (date, time, who per step), the latest reschedule request and who cancelled, when and why (`GET /bookings/:id`)
+- [x] Provider inbox: New (with Booked bookings waiting for a reschedule answer, tagged), Scheduled, Active, Payment, plus Past (owner decided); detail with the admin fee snapshot (`GET /provider/bookings`, `/:id`)
+- [x] Operator My jobs: Today, Upcoming, Done (30 days, how each ended; Finished shows as Waiting for payment, owner decided) (`GET /provider/jobs`); paid in cash or by transfer joins with billing (Phase 9)
 
 **Done when:** use cases §3, §5 and §8 pass, and §4 up to Booked.
 

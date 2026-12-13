@@ -21,8 +21,17 @@ export const BOOKING_SERVICES = Symbol('BookingServices');
 /** The business (providers' exported gate): null unless live; whether it serves a map point. */
 export interface BookingProviders {
   forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean } | null>;
+  /** Businesses' names and time zones, any status (the lists); unknown ones left out. */
+  summariesOf(orgIds: readonly string[]): Promise<Map<string, { name: string | null; timeZone: string }>>;
 }
 export const BOOKING_PROVIDERS = Symbol('BookingProviders');
+
+/** The team (providers' exported TeamRoster): names for who does the job, and a user's membership id. */
+export interface BookingTeam {
+  members(orgId: string): Promise<{ memberId: string; name: string | null }[]>;
+  memberIdOf(orgId: string, userId: string): Promise<string | null>;
+}
+export const BOOKING_TEAM = Symbol('BookingTeam');
 
 /** The customer (identity's exported directory). */
 export interface BookingCustomers {

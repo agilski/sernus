@@ -907,6 +907,7 @@ model Booking {
 
   @@index([orgId, status, scheduledAt])
   @@index([customerId, status])
+  @@index([customerId, scheduledAt, id])
   @@map("bookings")
   @@schema("booking")
 }

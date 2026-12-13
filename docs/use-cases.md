@@ -174,6 +174,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | MB-03 | Past filters All / Completed / Cancelled, month groups | Positive | Expired and declined quotes under Cancelled | C04 Past |
 | MB-04 | Book again | Positive | Provider profile with the same service selected | C04 |
 | MB-05 | Request again (quote) | Positive | New request with the old brief filled in | C04 |
+| MB-06 | More bookings than one page | Positive | Next page from `nextCursor`, none repeated or skipped; a made-up cursor is refused | C04 |
+| MB-07 | Booking detail timeline | Positive | Step N of 6, each reached step with time and who; none once Cancelled, with who cancelled, when and why | C03 |
+| MB-08 | Another customer's booking id | Negative | Not found | Rule only |
+| MB-09 | Provider inbox | Positive | New has Pending and Booked with a reschedule request waiting (tagged); Scheduled the other Booked; Past newest first | P01 |
+| MB-10 | Operator opens the inbox | Negative | Not allowed; they use My jobs | Rule only |
 
 ## 9. Service by Quote (C06, P03, P02)
 
@@ -308,6 +313,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | OJ-01 | Today, Upcoming, Done tabs | Positive | Grouped by day; Done shows 30 days and outcome | P02 |
 | OJ-02 | No jobs today | Edge | Empty with the next job | P02 Today – Empty |
 | OJ-03 | Job reassigned to someone else | Edge | Leaves My jobs; chat read-only | Rule only |
+| OJ-04 | Booked job later today in the business's time zone | Edge | In Today, not Upcoming | P02 |
+| OJ-05 | Finished job not paid yet | Positive | In Done as Waiting for payment | P02 Done |
+| OJ-06 | Job cancelled or declined | Positive | In Done as cancelled by the customer, by the provider, or auto-cancelled | P02 Done |
 
 ## 17. Reports and help (C09, P11, S01)
 

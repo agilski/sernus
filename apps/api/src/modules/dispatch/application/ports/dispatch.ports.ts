@@ -10,6 +10,10 @@ export interface AssignmentRepository {
   save(assignment: Assignment, ended: Assignment | null): Promise<void>;
   /** The bookings this member has an active assignment on. */
   activeOf(orgId: string, memberId: string): Promise<string[]>;
+  /** Each booking's operator: the active assignment, else the one that ended with the booking. */
+  operatorsOf(bookingIds: readonly string[]): Promise<Map<string, string>>;
+  /** Bookings the member has (active) or had when the booking ended, ended since `since`. */
+  jobsOf(orgId: string, memberId: string, since: Date): Promise<string[]>;
   /** Ends the booking's active assignments; false when there were none. */
   endActive(bookingId: string, reason: AssignmentEndReason, now: Date): Promise<boolean>;
 }

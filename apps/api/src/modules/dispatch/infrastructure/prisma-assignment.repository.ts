@@ -35,6 +35,25 @@ export class PrismaAssignmentRepository implements AssignmentRepository {
     return rows.map((r) => r.bookingId);
   }
 
+  async operatorsOf(bookingIds: readonly string[]) {
+    if (bookingIds.length === 0) return new Map<string, string>();
+    const rows = await this.tx.client.assignment.findMany({
+      where: { bookingId: { in: [...bookingIds] }, kind: 'operator', OR: [{ endedAt: null }, { endReason: 'booking_ended' }] },
+      orderBy: { assignedAt: 'asc' },
+      select: { bookingId: true, memberId: true },
+    });
+    // The latest wins (one active at a time; at most one ended with the booking).
+    return new Map(rows.map((r) => [r.bookingId, r.memberId] as const));
+  }
+
+  async jobsOf(orgId: string, memberId: string, since: Date) {
+    const rows = await this.tx.client.assignment.findMany({
+      where: { orgId, memberId, kind: 'operator', OR: [{ endedAt: null }, { endReason: 'booking_ended', endedAt: { gte: since } }] },
+      select: { bookingId: true },
+    });
+    return [...new Set(rows.map((r) => r.bookingId))];
+  }
+
   async endActive(bookingId: string, reason: AssignmentEndReason, now: Date) {
     const { count } = await this.tx.client.assignment.updateMany({ where: { bookingId, endedAt: null }, data: { endedAt: now, endReason: reason } });
     return count > 0;

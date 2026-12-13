@@ -16,4 +16,9 @@ export class TeamRoster {
     const names = await this.names.namesOf(members.map((m) => m.userId));
     return members.map((m) => ({ memberId: m.id, name: names.get(m.userId) ?? null, role: m.role }));
   }
+
+  /** The user's active membership id in this team (My jobs), else null. */
+  async memberIdOf(orgId: string, userId: string): Promise<string | null> {
+    return (await this.team.listActive(orgId)).find((m) => m.userId === userId)?.id ?? null;
+  }
 }

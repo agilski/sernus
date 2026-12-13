@@ -1,6 +1,7 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import type { BookingStatus } from '@sernus/contracts';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { BookingOperatorsRegistry } from '../../shared/infrastructure/access/booking-operators-registry.js';
 import { JobTransfersRegistry } from '../../shared/infrastructure/access/job-transfers-registry.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { BookingModule } from '../booking/booking.module.js';
@@ -14,7 +15,7 @@ import {
   OperatorCandidatesUseCase,
   ReassignOperatorUseCase,
 } from './application/assign-operator.use-case.js';
-import { ASSIGNMENT_REPOSITORY, DISPATCH_BOOKINGS, DISPATCH_SLOTS, DISPATCH_TEAM } from './application/ports/dispatch.ports.js';
+import { ASSIGNMENT_REPOSITORY, DISPATCH_BOOKINGS, DISPATCH_SLOTS, DISPATCH_TEAM, type AssignmentRepository } from './application/ports/dispatch.ports.js';
 import { DispatchBookingsAdapter, DispatchSlotsAdapter, DispatchTeamAdapter } from './infrastructure/adapters.js';
 import { PrismaAssignmentRepository } from './infrastructure/prisma-assignment.repository.js';
 import { DispatchController } from './presentation/dispatch.controller.js';
@@ -33,7 +34,8 @@ import { DispatchController } from './presentation/dispatch.controller.js';
  * Postgres schema: dispatch.* (assignments; no other module reads it).
  * Uses: ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (booking), SlotHolds and AvailabilityService
  * (scheduling), TeamRoster (providers).
- * Fills: JOB_TRANSFERS (a member's jobs, for removing them) for providers.
+ * Fills: JOB_TRANSFERS (a member's jobs, for removing them) for providers, and BOOKING_OPERATORS
+ * (who does each booking's job, a member's jobs) for booking's reads.
  */
 @Module({
   imports: [BookingModule, SchedulingModule, ProvidersModule],
@@ -58,10 +60,16 @@ export class DispatchModule implements OnModuleInit {
     private readonly transfers: JobTransfersService,
     private readonly handlers: OutboxHandlers,
     private readonly endAssignments: EndAssignmentsUseCase,
+    private readonly operators: BookingOperatorsRegistry,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
   ) {}
 
   onModuleInit(): void {
     this.registry.use(this.transfers);
+    this.operators.use({
+      operatorsOf: (bookingIds) => this.assignments.operatorsOf(bookingIds),
+      jobsOf: (orgId, memberId, since) => this.assignments.jobsOf(orgId, memberId, since),
+    });
     this.handlers.on<{ bookingId: string; to: BookingStatus }>('BookingStatusChanged', 'dispatch.end-assignments', ({ payload, occurredAt }) =>
       this.endAssignments.execute(payload, new Date(occurredAt)),
     );

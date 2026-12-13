@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { StatusChange } from './booking.js';
+import { cancellationOf, timelineOf } from './timeline.js';
+
+const at = (h: number) => new Date(Date.UTC(2026, 11, 18, h));
+const row = (from: StatusChange['from'], to: StatusChange['to'], h: number, actor: Partial<StatusChange> = {}): StatusChange => ({
+  from,
+  to,
+  actorKind: 'member',
+  actorId: 'u-admin',
+  actorRole: 'admin',
+  reason: null,
+  reasonCode: null,
+  at: at(h),
+  ...actor,
+});
+const customer = { actorKind: 'customer' as const, actorId: 'u-cust', actorRole: null };
+
+describe('Step N of 6 and the timeline (roadmap 6.7)', () => {
+  it('six steps; the ones reached have when and who, the rest are ahead', () => {
+    const history = [row(null, 'pending', 1, customer), row('pending', 'booked', 2), row('booked', 'on_the_way', 3, { actorId: 'u-op', actorRole: 'operator' })];
+    const t = timelineOf('on_the_way', history);
+    expect(t.step).toBe(3);
+    expect(t.steps.map((s) => s.status)).toEqual(['pending', 'booked', 'on_the_way', 'on_progress', 'finished', 'completed']);
+    expect(t.steps[0]).toEqual({ status: 'pending', at: at(1), actor: { kind: 'customer', id: 'u-cust', role: null } });
+    expect(t.steps[2]).toEqual({ status: 'on_the_way', at: at(3), actor: { kind: 'member', id: 'u-op', role: 'operator' } });
+    expect(t.steps[3]).toEqual({ status: 'on_progress', at: null, actor: null });
+    expect(t.cancellation).toBeNull();
+  });
+
+  it('a cancelled booking has no step; the steps it reached stay, with who cancelled and why', () => {
+    const history = [row(null, 'pending', 1, customer), row('pending', 'booked', 2), row('booked', 'cancelled', 4, { ...customer, reasonCode: 'other', reason: 'Moving' })];
+    const t = timelineOf('cancelled', history);
+    expect(t.step).toBeNull();
+    expect(t.steps[1]!.at).toEqual(at(2));
+    expect(t.cancellation).toEqual({ kind: 'by_customer', at: at(4), actor: { kind: 'customer', id: 'u-cust', role: null }, reasonCode: 'other', reason: 'Moving' });
+  });
+
+  it('how it was cancelled: declined (from Pending by staff), by the provider, by the customer, or auto-cancelled', () => {
+    expect(cancellationOf(row('pending', 'cancelled', 1, { reason: 'Full' }))!.kind).toBe('declined');
+    expect(cancellationOf(row('booked', 'cancelled', 1, { reason: 'Sick' }))!.kind).toBe('by_provider');
+    expect(cancellationOf(row('pending', 'cancelled', 1, customer))!.kind).toBe('by_customer');
+    expect(cancellationOf(row('pending', 'cancelled', 1, { actorKind: 'system', actorId: null, actorRole: null }))).toMatchObject({ kind: 'auto_cancelled', actor: { kind: 'system', id: null, role: null } });
+    expect(cancellationOf(row('pending', 'booked', 1))).toBeNull();
+  });
+
+  it('a step reached twice keeps the latest; Pending is step 1, Completed step 6', () => {
+    expect(timelineOf('pending', [row(null, 'pending', 1, customer)]).step).toBe(1);
+    expect(timelineOf('completed', []).step).toBe(6);
+    const twice = timelineOf('booked', [row('pending', 'booked', 2), row('pending', 'booked', 5, { actorId: 'u-owner', actorRole: 'owner' })]);
+    expect(twice.steps[1]).toMatchObject({ at: at(5), actor: { id: 'u-owner' } });
+  });
+});

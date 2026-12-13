@@ -5,6 +5,7 @@ import { CancelDaysOffUseCase, DecideDaysOffUseCase, ListDaysOffUseCase, Request
 import { DAY_OFF_REPOSITORY } from './application/ports/day-off.repository.js';
 import { MEMBER_JOBS } from './application/ports/member-jobs.port.js';
 import { HELD_BOOKINGS } from './application/ports/held-bookings.port.js';
+import { ProviderDirectory } from './application/provider-directory.js';
 import { TeamRoster } from './application/team-roster.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaDayOffRepository } from './infrastructure/prisma-day-off.repository.js';
@@ -154,6 +155,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
   imports: [CatalogModule, MediaModule, IdentityModule, SchedulingModule],
   controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
   providers: [
+    ProviderDirectory,
     { provide: CLOCK, useValue: systemClock },
     PrismaMembershipLookup,
     { provide: PROVIDER_ORG_REPOSITORY, useClass: PrismaProviderOrgRepository },
@@ -234,7 +236,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: APP_GUARD, useClass: MemberGuard },
     ProviderBookingGate,
   ],
-  exports: [ProviderBookingGate, TeamRoster],
+  exports: [ProviderBookingGate, TeamRoster, ProviderDirectory],
 })
 export class ProvidersModule implements OnModuleInit {
   constructor(

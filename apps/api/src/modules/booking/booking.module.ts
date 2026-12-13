@@ -9,6 +9,7 @@ import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
 import { BookingJobs } from './application/booking-jobs.js';
+import { BookingReads } from './application/booking-reads.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
@@ -24,7 +25,7 @@ import {
   WithdrawRescheduleUseCase,
 } from './application/reschedule-booking.use-case.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './application/ports/booking.repository.js';
-import { BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS } from './application/ports/booking-sources.port.js';
+import { BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS, BOOKING_TEAM } from './application/ports/booking-sources.port.js';
 import { ADMIN_FEE_POLICY, BOOKING_ACCOUNT_NAMES, REFERENCE_COUNTER } from './application/ports/booking-support.port.js';
 import { BOOKING_TIMER_QUEUE } from './application/ports/booking-timers.port.js';
 import type { BookingCreated, BookingRescheduled, BookingStatusChanged, RescheduleRequested } from './domain/booking.js';
@@ -35,12 +36,14 @@ import {
   BookingProvidersAdapter,
   BookingServicesAdapter,
   BookingSlotsAdapter,
+  BookingTeamAdapter,
   ConfiguredAdminFee,
   PrismaReferenceCounter,
 } from './infrastructure/adapters.js';
 import { BookingMediaRule } from './infrastructure/booking-media-rule.js';
 import { BullBookingTimerQueue } from './infrastructure/booking-timers.queue.js';
 import { PrismaBookingRepository } from './infrastructure/prisma-booking.repository.js';
+import { CustomerBookingReadsController, MyJobsController, ProviderBookingReadsController } from './presentation/booking-reads.controller.js';
 import { BookingsController } from './presentation/bookings.controller.js';
 import { ProviderBookingsController } from './presentation/provider-bookings.controller.js';
 
@@ -56,7 +59,8 @@ const MINUTE = 60_000;
  * operator in the same transaction, 6.4), cancel by the customer (a picked reason) or the Owner or an
  * Admin (Booked only), locked 2 hours before the start (6.5), reschedule (6.6: a Pending booking's
  * time moves with its hold; a Booked booking's request is withdrawn, declined with a reason, accepted
- * through dispatch with an operator free then, or expires 1 hour before the current start).
+ * through dispatch with an operator free then, or expires 1 hour before the current start), and the
+ * reads (6.7: My Bookings and its detail, the provider's inbox and detail, My jobs).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
  * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome).
@@ -66,8 +70,9 @@ const MINUTE = 60_000;
  * booking's auto-cancel and reminders follow its new time).
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
  * reschedule_requests, reference_counters; no other module reads them).
- * Uses: CatalogLookup, ProviderBookingGate, SlotHolds and AvailabilityService, MediaService,
- * CustomerDirectory and AccountDirectory (identity).
+ * Uses: CatalogLookup, ProviderBookingGate, ProviderDirectory and TeamRoster, SlotHolds and
+ * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
+ * BOOKING_OPERATORS (filled by dispatch) for who does each job.
  * Exports: ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
@@ -78,10 +83,11 @@ const MINUTE = 60_000;
  */
 @Module({
   imports: [IdentityModule, CatalogModule, ProvidersModule, SchedulingModule, MediaModule],
-  controllers: [BookingsController, ProviderBookingsController],
+  controllers: [BookingsController, ProviderBookingsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
   providers: [
     BookingStore,
     BookingJobs,
+    BookingReads,
     CreateBookingUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
@@ -110,6 +116,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_CUSTOMERS, useClass: BookingCustomersAdapter },
     { provide: BOOKING_SLOTS, useClass: BookingSlotsAdapter },
     { provide: BOOKING_PHOTOS, useClass: BookingPhotosAdapter },
+    { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
   exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],

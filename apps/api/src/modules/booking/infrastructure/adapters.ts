@@ -10,10 +10,12 @@ import { CatalogLookup } from '../../catalog/application/catalog-lookup.js';
 import { CustomerDirectory } from '../../identity/application/customer-directory.js';
 import { MediaService } from '../../media/application/media.service.js';
 import { ProviderBookingGate } from '../../providers/application/provider-booking-gate.js';
+import { ProviderDirectory } from '../../providers/application/provider-directory.js';
+import { TeamRoster } from '../../providers/application/team-roster.js';
 import { AvailabilityService } from '../../scheduling/application/availability.service.js';
 import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
-import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, HoldTime } from '../application/ports/booking-sources.port.js';
+import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
 @Injectable()
@@ -64,13 +66,34 @@ export class BookingServicesAdapter implements BookingServices {
   }
 }
 
-/** Providers' exported gate: live, and whether it serves the address. */
+/** Providers' exported gate (live, and whether it serves the address) and directory (names, time zones). */
 @Injectable()
 export class BookingProvidersAdapter implements BookingProviders {
-  constructor(private readonly gate: ProviderBookingGate) {}
+  constructor(
+    private readonly gate: ProviderBookingGate,
+    private readonly directory: ProviderDirectory,
+  ) {}
 
   forBooking(orgId: string, point: { lat: number; lng: number }) {
     return this.gate.forBooking(orgId, point);
+  }
+
+  summariesOf(orgIds: readonly string[]) {
+    return this.directory.summariesOf(orgIds);
+  }
+}
+
+/** Providers' exported TeamRoster: operator names, and a user's membership (My jobs). */
+@Injectable()
+export class BookingTeamAdapter implements BookingTeam {
+  constructor(private readonly roster: TeamRoster) {}
+
+  members(orgId: string) {
+    return this.roster.members(orgId);
+  }
+
+  memberIdOf(orgId: string, userId: string) {
+    return this.roster.memberIdOf(orgId, userId);
   }
 }
 

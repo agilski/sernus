@@ -37,6 +37,16 @@ export class InMemoryAssignments implements AssignmentRepository {
     return row ? row.end(reason, now) : false;
   }
 
+  async operatorsOf(bookingIds: readonly string[]) {
+    const rows = [...this.rows.values()].map((a) => a.snapshot()).filter((a) => bookingIds.includes(a.bookingId) && (!a.endedAt || a.endReason === 'booking_ended'));
+    return new Map(rows.sort((a, b) => a.assignedAt.getTime() - b.assignedAt.getTime()).map((a) => [a.bookingId, a.memberId] as const));
+  }
+
+  async jobsOf(orgId: string, memberId: string, since: Date) {
+    const rows = [...this.rows.values()].map((a) => a.snapshot());
+    return [...new Set(rows.filter((a) => a.orgId === orgId && a.memberId === memberId && (!a.endedAt || (a.endReason === 'booking_ended' && a.endedAt >= since))).map((a) => a.bookingId))];
+  }
+
   active() {
     return [...this.rows.values()].filter((a) => !a.snapshot().endedAt).map((a) => ({ bookingId: a.snapshot().bookingId, memberId: a.snapshot().memberId }));
   }

@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
+import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type CustomerCancelReason, type ProviderMemberRole } from '@sernus/contracts';
 import { Prisma as PrismaNamespace, type Prisma } from '../../../generated/prisma/client.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
-import type { BookingRepository } from '../application/ports/booking.repository.js';
-import { Booking, type RescheduleRequest } from '../domain/booking.js';
+import type { BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
+import { Booking, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
 const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 } } as const;
 type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
@@ -90,6 +90,42 @@ export class PrismaBookingRepository implements BookingRepository {
   async get(id: string) {
     const row = await this.tx.client.booking.findUnique({ where: { id }, include: WITH_WAITING });
     return row ? toBooking(row) : null;
+  }
+
+  async list(q: BookingListQuery) {
+    if (q.ids?.length === 0 || q.match.length === 0) return [];
+    const waiting = { status: 'pending' };
+    const after = q.after && (q.order === 'asc' ? 'gt' : 'lt');
+    const rows = await this.tx.client.booking.findMany({
+      where: {
+        ...(q.customerId !== undefined && { customerId: q.customerId }),
+        ...(q.orgId !== undefined && { orgId: q.orgId }),
+        ...(q.ids && { id: { in: [...q.ids] } }),
+        AND: [
+          { OR: q.match.map((m) => ({ status: m.status, ...(m.waiting !== undefined && { reschedules: m.waiting ? { some: waiting } : { none: waiting } }) })) },
+          ...(q.after && after ? [{ OR: [{ scheduledAt: { [after]: q.after.startsAt } }, { scheduledAt: q.after.startsAt, id: { [after]: q.after.id } }] }] : []),
+        ],
+      },
+      orderBy: [{ scheduledAt: q.order }, { id: q.order }],
+      take: q.limit,
+      include: WITH_WAITING,
+    });
+    return rows.map(toBooking);
+  }
+
+  async histories(bookingIds: readonly string[]) {
+    const out = new Map<string, StatusChange[]>(bookingIds.map((id) => [id, []]));
+    if (bookingIds.length === 0) return out;
+    const rows = await this.tx.client.bookingStatusHistory.findMany({ where: { bookingId: { in: [...bookingIds] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
+    for (const { bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at } of rows) {
+      out.get(bookingId)?.push({ from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CustomerCancelReason | null, at });
+    }
+    return out;
+  }
+
+  async latestReschedule(bookingId: string) {
+    const row = await this.tx.client.rescheduleRequest.findFirst({ where: { bookingId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }] });
+    return row ? toRequest(row) : null;
   }
 
   async lastChange(bookingId: string) {

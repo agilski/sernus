@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
+import { FakeAccountNames, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
+import { ProviderOrg } from '../domain/provider-org.js';
+import { ProviderDirectory } from './provider-directory.js';
+import { TeamRoster } from './team-roster.js';
+
+const ORG = '0190a000-0000-7000-8000-0000000000aa';
+const OWNER = '0190a000-0000-7000-8000-000000000901';
+const T0 = new Date('2026-12-11T03:00:00.000Z');
+
+const setup = () => {
+  const orgs = new InMemoryProviderOrgs();
+  const { org, owner } = ProviderOrg.start({ orgId: ORG, memberId: '0190a000-0000-7000-8000-000000000a01', userId: OWNER, now: T0 });
+  orgs.orgs.set(ORG, ProviderOrg.restore({ ...org.snapshot(), name: 'Dingin AC', timeZone: 'Asia/Makassar' }));
+  orgs.members.push(owner);
+  return { orgs, owner };
+};
+
+describe('What booking reads about businesses and teams (roadmap 6.7)', () => {
+  it('ProviderDirectory: each business’s name and time zone; unknown ones left out', async () => {
+    const { orgs } = setup();
+    expect(await new ProviderDirectory(orgs).summariesOf([ORG, '0190a000-0000-7000-8000-0000000000bb'])).toEqual(new Map([[ORG, { name: 'Dingin AC', timeZone: 'Asia/Makassar' }]]));
+  });
+
+  it('TeamRoster.memberIdOf: a user’s active membership id in this team, else null', async () => {
+    const { orgs, owner } = setup();
+    const roster = new TeamRoster(new InMemoryTeam(orgs), new FakeAccountNames());
+    expect(await roster.memberIdOf(ORG, OWNER)).toBe(owner.id);
+    expect(await roster.memberIdOf(ORG, '0190a000-0000-7000-8000-000000000999')).toBeNull();
+  });
+});

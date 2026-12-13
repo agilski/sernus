@@ -1,6 +1,22 @@
-import type { Booking, StatusChange } from '../../domain/booking.js';
+import type { BookingStatus } from '@sernus/contracts';
+import type { Booking, RescheduleRequest, StatusChange } from '../../domain/booking.js';
 
 export const BOOKING_REPOSITORY = Symbol('BookingRepository');
+
+/**
+ * A page of bookings (the read lists): one owner (`customerId` or `orgId`), optionally only `ids`,
+ * matching any clause (a status; for Booked, `waiting` true/false for with/without a waiting
+ * reschedule request), ordered by start then id, after the previous page's last one.
+ */
+export interface BookingListQuery {
+  customerId?: string;
+  orgId?: string;
+  ids?: readonly string[];
+  match: readonly { status: BookingStatus; waiting?: boolean }[];
+  order: 'asc' | 'desc';
+  after?: { startsAt: Date; id: string };
+  limit: number;
+}
 
 /** The last status change, to name who moved a booking first when a save loses its version check. */
 export type LastChange = Pick<StatusChange, 'actorKind' | 'actorId' | 'actorRole' | 'at'>;
@@ -21,6 +37,11 @@ export interface BookingRepository {
   /** The customer's booking or quote still going with this business, if any (one at a time). */
   ongoingFor(customerId: string, orgId: string): Promise<string | null>;
   hasOngoing(customerId: string): Promise<boolean>;
+  list(query: BookingListQuery): Promise<Booking[]>;
+  /** The status history of these bookings, oldest first. */
+  histories(bookingIds: readonly string[]): Promise<Map<string, StatusChange[]>>;
+  /** The booking's latest reschedule request in any status (its banner), if any. */
+  latestReschedule(bookingId: string): Promise<RescheduleRequest | null>;
   /** Whether a service has bookings not finished yet (not completed, cancelled or expired). */
   serviceInUse(serviceId: string): Promise<boolean>;
   /** A service's bookings waiting for the provider's answer (Pending, or a reschedule request), oldest first, at most `limit`. */

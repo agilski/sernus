@@ -1,4 +1,4 @@
-import type { BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
+import type { BookingListQuery, BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
 import type { AdminFeePolicy, ReferenceCounter } from '../../src/modules/booking/application/ports/booking-support.port.js';
 import type {
   BookableService,
@@ -10,7 +10,7 @@ import type {
   HoldTime,
 } from '../../src/modules/booking/application/ports/booking-sources.port.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../../src/modules/booking/application/ports/booking-timers.port.js';
-import { Booking, type RescheduleRequest } from '../../src/modules/booking/domain/booking.js';
+import { Booking, type RescheduleRequest, type StatusChange } from '../../src/modules/booking/domain/booking.js';
 import { RuleViolationError } from '../../src/shared/domain/errors.js';
 
 const ONGOING = new Set(['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished']);
@@ -20,6 +20,41 @@ export class InMemoryBookings implements BookingRepository {
   rows = new Map<string, Booking>();
   /** Reschedule request rows as written (latest state per id). */
   requests = new Map<string, RescheduleRequest & { bookingId: string }>();
+  /** Status history as written, per booking. */
+  history = new Map<string, StatusChange[]>();
+
+  private keepHistory(id: string, rows: StatusChange[]) {
+    this.history.set(id, [...(this.history.get(id) ?? []), ...rows]);
+  }
+
+  async list(q: BookingListQuery) {
+    const key = (b: { startsAt: Date; id: string }) => [b.startsAt.getTime(), b.id] as const;
+    const cmp = (a: { startsAt: Date; id: string }, b: { startsAt: Date; id: string }) => {
+      const [x, y] = [key(a), key(b)];
+      return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0);
+    };
+    const dir = q.order === 'asc' ? 1 : -1;
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => (q.customerId === undefined || b.customerId === q.customerId) && (q.orgId === undefined || b.orgId === q.orgId) && (!q.ids || q.ids.includes(b.id)))
+      .filter((b) => q.match.some((m) => m.status === b.status && (m.waiting === undefined || m.waiting === (b.reschedule !== null))))
+      .filter((b) => !q.after || dir * cmp(b, q.after) > 0)
+      .sort((a, b) => dir * cmp(a, b))
+      .slice(0, q.limit)
+      .map((b) => Booking.restore(b));
+  }
+
+  async histories(ids: readonly string[]) {
+    return new Map(ids.map((id) => [id, [...(this.history.get(id) ?? [])].sort((a, b) => a.at.getTime() - b.at.getTime())] as const));
+  }
+
+  async latestReschedule(bookingId: string) {
+    const all = [...this.requests.values()].filter((r) => r.bookingId === bookingId).sort((a, b) => a.requestedAt.getTime() - b.requestedAt.getTime());
+    const last = all.at(-1);
+    if (!last) return null;
+    const { bookingId: _b, ...request } = last;
+    return request;
+  }
   stale = false;
   announced: { type: string; payload: unknown }[] = [];
 
@@ -34,14 +69,14 @@ export class InMemoryBookings implements BookingRepository {
     }
     this.rows.set(b.id, Booking.restore(b));
     booking.pullEvents();
-    booking.pullHistory();
+    this.keepHistory(b.id, booking.pullHistory());
   }
 
   async save(booking: Booking) {
     if (this.stale) return false;
     const b = booking.snapshot();
     this.announced.push(...booking.pullEvents().map((e) => ({ type: e.type, payload: e.payload })));
-    booking.pullHistory();
+    this.keepHistory(b.id, booking.pullHistory());
     for (const r of booking.pullRescheduleWrites()) this.requests.set(r.id, { ...r, bookingId: b.id });
     this.rows.set(b.id, Booking.restore({ ...b, version: b.version + 1 }));
     return true;
@@ -133,6 +168,10 @@ export class FakeBookingProviders implements BookingProviders {
   async forBooking() {
     return this.live ? { servesPoint: this.serves } : null;
   }
+  summaries = new Map<string, { name: string | null; timeZone: string }>();
+  async summariesOf(orgIds: readonly string[]) {
+    return new Map([...this.summaries].filter(([id]) => orgIds.includes(id)));
+  }
 }
 
 export class FakeBookingCustomers implements BookingCustomers {
@@ -206,5 +245,28 @@ export class FakeBookingTimerQueue implements BookingTimerQueue {
   }
   list() {
     return [...this.jobs.values()].sort((a, b) => a.at.getTime() - b.at.getTime());
+  }
+}
+
+/** The team for reads: names by member, and which member a user is. */
+export class FakeBookingTeam {
+  people: { orgId: string; memberId: string; userId: string; name: string | null }[] = [];
+  async members(orgId: string) {
+    return this.people.filter((p) => p.orgId === orgId).map(({ memberId, name }) => ({ memberId, name }));
+  }
+  async memberIdOf(orgId: string, userId: string) {
+    return this.people.find((p) => p.orgId === orgId && p.userId === userId)?.memberId ?? null;
+  }
+}
+
+/** Who does each booking's job (dispatch's side), set directly. */
+export class FakeBookingOperators {
+  operators = new Map<string, string>();
+  jobs = new Map<string, string[]>();
+  async operatorsOf(ids: readonly string[]) {
+    return new Map([...this.operators].filter(([id]) => ids.includes(id)));
+  }
+  async jobsOf(orgId: string, memberId: string, _since: Date) {
+    return this.jobs.get(`${orgId}:${memberId}`) ?? [];
   }
 }
