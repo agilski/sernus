@@ -13,13 +13,20 @@ describe('Availability rules (roadmap 5.1)', () => {
 
 describe('Availability query', () => {
   it('defaults to today for 7 days', () => {
-    expect(AvailabilityQuery.parse({})).toEqual({ days: 7 });
+    expect(AvailabilityQuery.parse({})).toEqual({ days: 7, hours: 1 });
   });
 
   it('takes a start date and 1 to 30 days', () => {
-    expect(AvailabilityQuery.parse({ from: '2026-12-14', days: '30' })).toEqual({ from: '2026-12-14', days: 30 });
+    expect(AvailabilityQuery.parse({ from: '2026-12-14', days: '30' })).toEqual({ from: '2026-12-14', days: 30, hours: 1 });
     expect(AvailabilityQuery.safeParse({ days: '31' }).success).toBe(false);
     expect(AvailabilityQuery.safeParse({ from: '14/12/2026' }).success).toBe(false);
+  });
+
+  it('a booking of 1 to 24 hours (quantity × hours)', () => {
+    expect(AvailabilityQuery.parse({ hours: '3' }).hours).toBe(3);
+    expect(AvailabilityQuery.safeParse({ hours: '0' }).success).toBe(false);
+    expect(AvailabilityQuery.safeParse({ hours: '25' }).success).toBe(false);
+    expect(AvailabilityQuery.safeParse({ hours: '1.5' }).success).toBe(false);
   });
 });
 

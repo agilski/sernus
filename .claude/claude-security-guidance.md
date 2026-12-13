@@ -73,6 +73,13 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   most 50 services) must be checked and changed in one transaction under a per-business lock
   (`pg_advisory_xact_lock`) or the business's `version` guard. A plain count followed by a separate
   insert or delete lets two requests both pass.
+- Anything that takes booking capacity (creating a booking, moving it to a new time, adding days to
+  a quote job) goes through `SlotHolds.hold` from the scheduling module, called inside the caller's
+  `UnitOfWork` so the hold commits with the booking; it re-checks the time under the per-business
+  advisory lock (`pg_advisory_xact_lock(5400001, hashtext(org_id))`). Reading free slots
+  (`AvailabilityService`) and then writing a booking or a `slot_holds` row separately, or writing
+  `scheduling.slot_holds` from anywhere but `PrismaSlotHoldRepository`, is a finding: two customers
+  can both book the last free person.
 - Booking status changes go through the server's state machine with the `version` guard, a
   `booking_status_history` row and an outbox event in one transaction; a client-supplied status
   or amount that is trusted without that check is a finding.

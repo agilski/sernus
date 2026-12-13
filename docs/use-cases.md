@@ -78,6 +78,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | BK-17 | Customer looks for a slot less than 2 hours away | Negative | Not offered (the first slot today is at least 2 hours from now) | Rule only |
 | BK-18 | Customer looks more than 30 days ahead | Negative | No slots past today + 29 days | Rule only |
 | BK-20 | The only operator has a job 10:00–11:00 | Edge | 09:00 and 11:00 aren't offered (no travel time); 08:00 and 12:00 are | Rule only |
+| BK-21 | Two customers submit the last free hour at the same moment | Edge | One booking takes it; the other sees "This time was just taken" and keeps the form | Rule only |
+| BK-22 | A pending booking (not yet confirmed) holds 10:00–12:00 and only one person takes jobs | Edge | 09:00, 10:00, 11:00 and 12:00 aren't offered (its span and travel time), 08:00 and 13:00 are; declined, cancelled or auto-cancelled gives them back | Rule only |
+| BK-23 | A 3-hour booking (3 × 1 hour) when the only operator has a job at 14:00 | Edge | Only starts whose whole 3 hours plus travel time fit are offered (08:00, 09:00, 10:00, and 16:00 running past closing per BK-15) | Rule only |
 | BK-19 | The only members who take jobs are off or busy (or nobody takes jobs: Admins with the switch off) | Edge | No slots that day; the day still shows its hours | Rule only |
 | BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |
 | BK-16 | Quantity after booking | Positive | The service reads "1 × AC cleaning" on the confirmation, booking detail, invoice and the provider's booking and job screens | C03 Confirmation, P01, P02, P04 |
@@ -86,8 +89,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
-| LC-01 | Provider confirms within 24h and assigns an operator | Positive | Booked; customer notified | P01, C03 2 Booked |
-| LC-02 | No confirmation within 24h | Negative | Auto-cancelled, no charge; customer told | C03 7 Cancelled |
+| LC-01 | Provider confirms before the deadline (1h before the start) and assigns an operator | Positive | Booked; customer notified | P01, C03 2 Booked |
+| LC-02 | Not confirmed by 1 hour before the start | Negative | Auto-cancelled, no charge; customer told; the slot reopens | C03 7 Cancelled |
+| LC-02a | Booked for 2 hours from now (the earliest) | Edge | No reminder; the provider has 1 hour to confirm before it auto-cancels | Rule only |
+| LC-02b | Booked days ahead and still Pending | Positive | Provider gets the "Pending near deadline" push every 2 hours before the start (… 6h, 4h, 2h); it auto-cancels 1 hour before the start if still unconfirmed | Rule only |
+| LC-02c | Confirmed between two reminders | Positive | The remaining reminders are skipped | Rule only |
 | LC-03 | Provider declines with a reason | Negative | Cancelled; customer sees the reason | P01 Decline reason |
 | LC-04 | Assign picker greys out busy operators with the reason | Edge | Overlap, < 1h travel, all-day job, on leave | P01 Assign operator |
 | LC-04b | Assign picker: an operator free at that time but with other jobs that day | Edge | Pickable, with the busy warning ("2 other jobs today") | P01 Assign operator |
@@ -107,9 +113,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | --- | --- | --- | --- | --- |
 | RC-01 | Change the time while Pending | Positive | Requested time simply changes | C03 Reschedule |
 | RC-02 | Request a reschedule while Booked (> 2h ahead) | Positive | Stays Booked at the original time; "Reschedule requested" | C03 2d, P01 2c |
-| RC-03 | Provider accepts the new time | Positive | Time updated | P01 |
+| RC-03 | Provider accepts the new time (until 1 hour before the current start) | Positive | Time updated | P01 |
 | RC-04 | Provider declines | Negative | Original time kept; customer told | C03 2c Reschedule declined, P01 Decline sheet |
-| RC-05 | Provider doesn't answer within 24h | Negative | Original time kept | Rule only |
+| RC-05 | Provider doesn't answer by 1 hour before the current start | Negative | Request expires; original time kept; both sides told | C03 2f Booked – Reschedule expired |
+| RC-05a | Provider tries to accept less than 1 hour before the current start | Negative | Refused; the request has expired | P01 |
 | RC-06 | Reschedule or cancel within 2h, or from On the way | Negative | Actions locked | C03 2b |
 | RC-07 | Customer cancels with a reason | Positive | Cancelled; provider sees who, when, why; slot reopens; operator told | C03, P01 7 Cancelled – By customer |
 | RC-08 | Customer cancels without picking a reason | Negative | Can't submit | C03 |
@@ -157,7 +164,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
 | QT-01 | Send a brief to one provider | Positive | Quote requested; "Price on quote" | C06 1 Requested |
-| QT-02 | Provider sends no quote within 24h | Negative | Auto-cancelled | Rule only |
+| QT-02 | Provider sends no quote by 6 hours before the first requested date | Negative | Auto-cancelled; reminder 12 hours before (none if requested later than that) | Rule only |
+| QT-02a | Customer requests a quote for a date that starts less than 6 hours away | Negative | Date not selectable | Rule only |
 | QT-03 | Provider declines the request with a reason | Negative | Cancelled; customer sees the reason | P03 |
 | QT-04 | Provider builds a quote (no deposit by default) with terms | Positive | Quote sent; attention dot in Active | P03 1 Requested – Build quote, C06 2 |
 | QT-05 | Quote without terms | Negative | Can't send | P03 – No deposit terms / – Errors |
@@ -238,6 +246,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | TM-11 | Day off on a day with jobs | Negative | Not selectable (`DAY_HAS_JOBS`, also checked when approving) | Rule only |
 | TM-12 | Owner sets own days off | Positive | Applies at once | P10 |
 | TM-12a | Cancel days off | Positive / Edge | Pending: withdrawn. Approved: dates from today on removed, past dates stay; nothing upcoming refused (`NOTHING_UPCOMING`) | P10 My Days Off |
+| TM-12c | Approve or set days off, remove a member, turn Takes jobs off or change a role when a held booking would have nobody free | Negative | Refused (`BOOKINGS_NEED_MEMBER`, naming the bookings); decline or reassign them first. With someone else free, it goes ahead | Rule only |
 | TM-12b | Two people decide the same request at once | Edge | One wins; the other is told it changed (409) or that it is decided (422) | Rule only |
 | TM-13 | Owner tries to leave the team | Negative | Not allowed | Rule only |
 | TM-14 | Activity log filters | Positive | All / Jobs / Account | P06 – Activity log |
@@ -325,7 +334,7 @@ Cases the design and the rules didn't answer on 2026-11-30. All 24 were decided 
 | GAP-03 | **No-show**: operator never arrives, or customer not home | Who cancels, is there a charge, what status? | Decided 2026-12-07: technician taps Customer not there after 30 min at the address (photo) → Cancelled (no-show); customer taps Technician didn't come if not On the way 1h after start → Cancelled + report; no charge in the app | P02 Job Detail / 3b On the way – Customer not there (+ – Photo); C03 Booking Detail / 7c Cancelled – No-show. C03 Booking Detail / 2e Booked – Technician didn’t come (+ – Confirm); 7d Cancelled – Technician didn’t come |
 | GAP-04 | **Operator late or stuck On the way** (no status change for hours) | Customer sees a frozen map | Decided 2026-12-07: ETA passed by 30 min → customer sees Running late with Chat; provider admins get a Needs action item | C03 Booking Detail / 3b On the way – Running late; P09 Notifications / Needs action – Running late |
 | GAP-05 | **Slot taken while the customer fills the form** (two customers, same last slot) | Double booking | Decided 2026-12-07: server checks at Submit; the loser sees "This time was just taken", keeps the form and picks another time | C03 Booking / Form – Time just taken |
-| GAP-06 | **Reschedule request still pending when the 2h window or the appointment arrives** | Unclear which time applies | Decided 2026-12-07: the request expires when the 2h lock starts; original time stays; both sides told | C03 Booking Detail / 2f Booked – Reschedule expired |
+| GAP-06 | **Reschedule request still pending when the 2h window or the appointment arrives** | Unclear which time applies | Decided 2026-12-07, revised 2026-12-13: requests close 2h before the start; a waiting request expires 1h before the current start; original time stays; both sides told | C03 Booking Detail / 2f Booked – Reschedule expired |
 | GAP-07 | **Reschedule accepted but no operator free at the new time** | Provider accepts a time it can't staff | Decided 2026-12-07: accepting asks the admin to pick an operator free at the new time; if none, only Decline | P01 Booking Detail / 2c Booked – Reschedule requested – Accept (operator picker); – Nobody free (only Decline) |
 | GAP-08 | **Provider cancels a Booked booking** (operator sick, emergency) | Rule says admin/owner can cancel with a reason, but no customer-side frame | Decided 2026-12-07: Cancelled by provider screen with the reason, Find another provider and Book again | C03 Booking Detail / 7b Cancelled – By provider; P01 Booking Detail / 2e Booked – Cancel booking (+ – Confirm) |
 | GAP-09 | **Operator denies location permission or GPS is off** | No live map for the customer | Decided 2026-12-07: location required to start On the way (explain + open settings); mid-trip loss shows "Location unavailable" with the last point | P02 Job Detail / 2b Booked – Location required; C03 Booking Detail / 3c On the way – Location unavailable |
@@ -340,7 +349,7 @@ Cases the design and the rules didn't answer on 2026-11-30. All 24 were decided 
 | GAP-18 | **PIC goes on leave or is removed during a multi-day event** | Rule says PIC can change only until the event starts | Decided 2026-12-07: Admin or Owner can change the PIC any time, mid-job included; customer told | P03 Provider Quote Detail / 5b On progress – Change PIC; C06 Quote Detail / 5b On progress – PIC changed |
 | GAP-19 | **Provider blocks an abusive customer** | Only reporting exists | Decided 2026-12-07: report only; Sernus can warn or ban the customer; no provider-side block | S01 Account Detail / Customer – Warn or ban |
 | GAP-20 | **Offline / network failure** on submit, payment proof upload, finishing a job | Only chat photo "not sent" is designed | Decided 2026-12-07: saved on the device and resent automatically, shown as "Waiting for connection" | C03 Payment / Bank transfer – Waiting for connection; P02 Job Detail / 4b On progress – Waiting for connection; Components / Feedback – Waiting for connection |
-| GAP-21 | **Push notifications turned off** | Providers miss the 24h confirmation window | Decided 2026-12-07: prompt in onboarding and a persistent in-app banner while off; no WhatsApp fallback | P09 Notifications / Notifications off (persistent banner with Turn on) |
+| GAP-21 | **Push notifications turned off** | Providers miss the confirmation deadline | Decided 2026-12-07: prompt in onboarding and a persistent in-app banner while off; no WhatsApp fallback | P09 Notifications / Notifications off (persistent banner with Turn on) |
 | GAP-22 | **Paused or deleted service with a pending quote request or reschedule** | Unclear outcome | Decided 2026-12-07: pending quote and reschedule requests must be answered before pause or delete; no delete while any job uses the service | P05 Services / Edit – Pending requests |
 | GAP-23 | **Sernus approves, then the Owner changes the payment account** | Account holder check bypassed | Decided 2026-12-07: new accounts must be in the Owner's or business name; Sernus re-reviews; old main stays until approved | P05 Payment Methods / Add bank account – Name rule; – Name doesn’t match; – Pending review. S01 Provider Detail / Live – Payment account review |
 | GAP-24 | **Customer's phone number recycled** (new owner of the number) | Account takeover risk is reduced by email-only reset, but the new owner can't sign up | Decided 2026-12-07: support emails the old holder and releases the number after 7 days with no reply | C08 Sign up / Create account – Phone number already used; S01 Account Detail / Customer – Release phone number |

@@ -794,3 +794,31 @@ model ProviderMember {
   @@map("provider_members")
   @@schema("providers")
 }
+
+enum SlotReleaseReason {
+  cancelled
+  declined
+  auto_cancelled
+
+  @@map("slot_release_reason")
+  @@schema("scheduling")
+}
+
+/// 5.4 A booking's slot with nobody assigned yet: it takes one member who takes jobs from
+/// Submit until the booking is declined, cancelled or auto-cancelled. One active hold per booking
+/// (a partial unique index on booking_id where released_at is null, added by hand).
+model SlotHold {
+  id            String             @id @db.Uuid
+  orgId         String             @map("org_id") @db.Uuid
+  bookingId     String             @map("booking_id") @db.Uuid
+  start         DateTime           @map("start_at") @db.Timestamptz(3)
+  end           DateTime           @map("end_at") @db.Timestamptz(3)
+  allDay        Boolean            @map("all_day")
+  heldAt        DateTime           @map("held_at") @db.Timestamptz(3)
+  releasedAt    DateTime?          @map("released_at") @db.Timestamptz(3)
+  releaseReason SlotReleaseReason? @map("release_reason")
+
+  @@index([orgId, start])
+  @@map("slot_holds")
+  @@schema("scheduling")
+}

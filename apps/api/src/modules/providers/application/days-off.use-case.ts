@@ -18,6 +18,8 @@ import type { Member } from './business-editing.js';
 import { ACCOUNT_NAMES, type AccountNames } from './ports/account-names.port.js';
 import { CLOSED_DATES_REPOSITORY, type ClosedDatesRepository } from './ports/closed-dates.repository.js';
 import { DAY_OFF_REPOSITORY, type DayOffRepository } from './ports/day-off.repository.js';
+import { assertNoneStranded } from './held-bookings.js';
+import { HELD_BOOKINGS, type HeldBookings } from './ports/held-bookings.port.js';
 import { MEMBER_JOBS, type MemberJobs } from './ports/member-jobs.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
 import { TEAM_REPOSITORY, type TeamRepository } from './ports/team.repository.js';
@@ -99,6 +101,10 @@ const assertNoJobs = async (jobs: MemberJobs, orgId: string, request: DayOffRequ
   if (busy.length > 0) throw new RuleViolationError('DAY_HAS_JOBS', 'Reassign the jobs on these dates first', { dates: busy });
 };
 
+/** Approved days off take the member away from held bookings those days. */
+const assertLeaveFits = (held: HeldBookings, orgId: string, request: DayOffRequest) =>
+  assertNoneStranded(held, orgId, { daysOff: request.leaveDates().map((date) => ({ memberId: request.memberId, date })) });
+
 /** TM-10: ask for days off, or set them for someone you may approve them for. */
 @Injectable()
 export class RequestDaysOffUseCase extends DaysOff {
@@ -106,6 +112,7 @@ export class RequestDaysOffUseCase extends DaysOff {
     @Inject(TEAM_REPOSITORY) team: TeamRepository,
     @Inject(DAY_OFF_REPOSITORY) requests: DayOffRepository,
     @Inject(MEMBER_JOBS) private readonly jobs: MemberJobs,
+    @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
     @Inject(PROVIDER_ORG_REPOSITORY) orgs: ProviderOrgRepository,
     @Inject(ACCOUNT_NAMES) names: AccountNames,
     @Inject(CLOCK) clock: Clock,
@@ -120,6 +127,7 @@ export class RequestDaysOffUseCase extends DaysOff {
     const { timeZone, today } = await this.calendar(member.orgId);
     const request = DayOffRequest.create({ id: newId(), orgId: member.orgId, by: me, member: target, dates: input.dates, today, now: this.clock.now() });
     await assertNoJobs(this.jobs, member.orgId, request, timeZone);
+    if (request.status === 'approved') await assertLeaveFits(this.held, member.orgId, request);
     if ((await this.requests.create(request)) === 'date_taken') {
       throw new RuleViolationError('DAY_OFF_EXISTS', 'Some of these dates are already in another request');
     }
@@ -134,6 +142,7 @@ export class DecideDaysOffUseCase extends DaysOff {
     @Inject(TEAM_REPOSITORY) team: TeamRepository,
     @Inject(DAY_OFF_REPOSITORY) requests: DayOffRepository,
     @Inject(MEMBER_JOBS) private readonly jobs: MemberJobs,
+    @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
     @Inject(PROVIDER_ORG_REPOSITORY) orgs: ProviderOrgRepository,
     @Inject(ACCOUNT_NAMES) names: AccountNames,
     @Inject(CLOCK) clock: Clock,
@@ -145,7 +154,10 @@ export class DecideDaysOffUseCase extends DaysOff {
     const { request, member: owner, me, byId } = await this.load(member, id);
     const { timeZone, today } = await this.calendar(member.orgId);
     request.decide(decision, me, owner, this.clock.now());
-    if (decision === 'approve') await assertNoJobs(this.jobs, member.orgId, request, timeZone);
+    if (decision === 'approve') {
+      await assertNoJobs(this.jobs, member.orgId, request, timeZone);
+      await assertLeaveFits(this.held, member.orgId, request);
+    }
     await this.save(request);
     return (await this.views([request], me, byId, today))[0]!;
   }

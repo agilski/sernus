@@ -3,8 +3,9 @@ import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type Availabilit
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { addDays, localDate, minuteOfDay, weekdayOf } from '../../../shared/domain/zoned-time.js';
 import { availableDays, groupBy } from '../domain/availability.js';
-import { conflictsOf, otherJobsOnDays, type Proposed } from '../domain/member-availability.js';
+import { conflictsOf, otherJobsOnDays, strandedHolds, type Proposed } from '../domain/member-availability.js';
 import { ScheduleSources, type BusinessSchedule } from './ports/schedule-source.js';
+import { SLOT_HOLD_REPOSITORY, type SlotHoldRepository } from './ports/slot-hold.repository.js';
 import { TEAM_COMMITMENTS, type TeamCommitments } from './ports/team-commitments.port.js';
 
 /** The When filter, resolved on each business's own calendar. */
@@ -46,23 +47,25 @@ const askedDates = (when: When | undefined, today: string): string[] => {
 /**
  * Free slots for customers (exported by SchedulingModule): the booking form's pickers, and the
  * availability on search cards and the profile. Hours, closed dates and who takes jobs come from
- * the providers module (`ScheduleSources`); jobs and days off from `TeamCommitments`.
+ * the providers module (`ScheduleSources`, days off included); jobs from `TeamCommitments`;
+ * bookings' slot holds (5.4) from the hold repository.
  */
 @Injectable()
 export class AvailabilityService {
   constructor(
     private readonly sources: ScheduleSources,
     @Inject(TEAM_COMMITMENTS) private readonly commitments: TeamCommitments,
+    @Inject(SLOT_HOLD_REPOSITORY) private readonly holds: SlotHoldRepository,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** One business's days from `from` (default: its today); null for a business it doesn't know. */
-  async daysFor(orgId: string, query: { from?: string; days: number }): Promise<ProviderAvailability | null> {
+  async daysFor(orgId: string, query: { from?: string; days: number; hours?: number }): Promise<ProviderAvailability | null> {
     const [schedule] = await this.sources.schedulesOf([orgId]);
     if (!schedule) return null;
     const now = this.clock.now();
     const from = query.from ?? localDate(now, schedule.timeZone);
-    const [days] = await this.compute([schedule], () => ({ from, days: Math.min(query.days, BOOKING_HORIZON_DAYS) }), now);
+    const [days] = await this.compute([schedule], () => ({ from, days: Math.min(query.days, BOOKING_HORIZON_DAYS) }), now, query.hours);
     return { timeZone: schedule.timeZone, days: days ?? [] };
   }
 
@@ -85,6 +88,31 @@ export class AvailabilityService {
       const conflicts = conflictsOf(memberId, job, commitments, timeZone);
       return { memberId, available: conflicts.length === 0, conflicts, otherJobsThatDay: otherJobsOnDays(memberId, job, commitments, timeZone) };
     });
+  }
+
+  /**
+   * The held bookings a team change would leave with nobody to take them (decided 2026-12-13:
+   * such changes are refused): members no longer taking jobs (removed, role changed, Takes jobs
+   * off) or new days off. Only holds still to come count; empty for a business it doesn't know.
+   */
+  async strandedBy(orgId: string, change: { withoutMembers?: readonly string[]; daysOff?: readonly { memberId: string; date: string }[] }): Promise<string[]> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule) return [];
+    const now = this.clock.now();
+    const until = new Date(now.getTime() + (BOOKING_HORIZON_DAYS + 2) * 86_400_000);
+    const held = await this.holds.active([orgId], now, until);
+    if (held.length === 0) return [];
+    const { timeZone } = schedule;
+    const from = addDays(localDate(now, timeZone), -1);
+    const to = addDays(localDate(until, timeZone), 1);
+    const [busy, daysOff] = await Promise.all([
+      this.commitments.busy([orgId], new Date(now.getTime() - 86_400_000), until),
+      this.sources.daysOff([orgId], from, to),
+    ]);
+    const without = new Set(change.withoutMembers ?? []);
+    const before = { members: schedule.jobTakers, commitments: { busy, daysOff } };
+    const after = { members: schedule.jobTakers.filter((m) => !without.has(m)), commitments: { busy, daysOff: [...daysOff, ...(change.daysOff ?? [])] } };
+    return strandedHolds(before, after, held, timeZone).map((h) => h.bookingId);
   }
 
   /** Summaries for many businesses at once (one page of search), by org id. */
@@ -126,21 +154,25 @@ export class AvailabilityService {
   }
 
   /** Days for each schedule over its own span, with closed dates, jobs and days off loaded in one go. */
-  private async compute(schedules: readonly BusinessSchedule[], span: (s: BusinessSchedule) => { from: string; days: number }, now: Date): Promise<AvailabilityDay[][]> {
+  private async compute(schedules: readonly BusinessSchedule[], span: (s: BusinessSchedule) => { from: string; days: number }, now: Date, hours = 1): Promise<AvailabilityDay[][]> {
     if (schedules.length === 0) return [];
     const spans = schedules.map(span);
     const from = spans.map((s) => s.from).sort()[0]!;
     const to = spans.map((s) => addDays(s.from, s.days - 1)).sort().at(-1)!;
     const ids = schedules.map((s) => s.orgId);
     // A day boundary in any Indonesian zone falls within a day either side of the UTC dates.
-    const [closed, busy, off] = await Promise.all([
+    // A long booking reaches into the next day too.
+    const window = [new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 3)}T00:00:00Z`)] as const;
+    const [closed, busy, off, held] = await Promise.all([
       this.sources.closedDates(ids, from, to),
-      this.commitments.busy(ids, new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 2)}T00:00:00Z`)),
+      this.commitments.busy(ids, ...window),
       this.sources.daysOff(ids, from, to),
+      this.holds.active(ids, ...window),
     ]);
     const closedBy = groupBy(closed, (c) => c.orgId);
     const busyBy = groupBy(busy, (b) => b.orgId);
     const offBy = groupBy(off, (o) => o.orgId);
+    const heldBy = groupBy(held, (h) => h.orgId);
     return schedules.map((s, i) =>
       availableDays(
         {
@@ -150,8 +182,9 @@ export class AvailabilityService {
           jobTakers: s.jobTakers,
           busy: busyBy.get(s.orgId) ?? [],
           daysOff: offBy.get(s.orgId) ?? [],
+          holds: heldBy.get(s.orgId) ?? [],
         },
-        { ...spans[i]!, now },
+        { ...spans[i]!, now, hours },
       ),
     );
   }

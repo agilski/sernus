@@ -1,5 +1,6 @@
 import type { DayOffStatus } from '@sernus/contracts';
 import type { DayOffRepository } from '../../src/modules/providers/application/ports/day-off.repository.js';
+import type { HeldBookings, TeamChange } from '../../src/modules/providers/application/ports/held-bookings.port.js';
 import type { MemberJob, MemberJobs } from '../../src/modules/providers/application/ports/member-jobs.port.js';
 import { DayOffRequest, type DayOffActivity, type DayOffRequestProps } from '../../src/modules/providers/domain/day-off-request.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
@@ -65,5 +66,16 @@ export class FakeMemberJobs implements MemberJobs {
     return this.jobs
       .filter((j) => j.orgId === orgId && memberIds.includes(j.memberId) && localDate(j.start, timeZone) <= date && localDate(new Date(j.end.getTime() - 1), timeZone) >= date)
       .toSorted((a, b) => a.start.getTime() - b.start.getTime());
+  }
+}
+
+/** Says which bookings a change strands: `stranding` decides; every change asked is kept. */
+export class FakeHeldBookings implements HeldBookings {
+  readonly asked: { orgId: string; change: TeamChange }[] = [];
+  stranding: (change: TeamChange) => string[] = () => [];
+
+  async strandedBy(orgId: string, change: TeamChange) {
+    this.asked.push({ orgId, change });
+    return this.stranding(change);
   }
 }

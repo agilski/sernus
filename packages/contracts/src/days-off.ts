@@ -91,6 +91,8 @@ export const DaysOffErrorCode = z.enum([
   'DAY_OFF_EXISTS',
   /** The member has a job on one of these dates: reassign it first. */
   'DAY_HAS_JOBS',
+  /** Held bookings would have nobody to take them (`details.bookingIds`): decline or reassign them first. */
+  'BOOKINGS_NEED_MEMBER',
   /** Approve or decline: the request was already decided or withdrawn. */
   'NOT_PENDING',
   /** Cancel: every date of the approved request is in the past. */

@@ -3,7 +3,7 @@ import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { FakeCatalog, FakeCustomers, FakeProviderMedia, InMemoryProviderOrgs, InMemoryProviderSearch } from '../../../../test/fakes/providers.fakes.js';
-import { InMemoryScheduleSource, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
+import { InMemoryScheduleSource, InMemorySlotHolds, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
 import { AvailabilityService } from '../../scheduling/application/availability.service.js';
 import { ScheduleSources } from '../../scheduling/application/ports/schedule-source.js';
 import type { WeeklyHours } from '../../scheduling/domain/availability.js';
@@ -50,7 +50,7 @@ const setup = () => {
   const schedules = new InMemoryScheduleSource();
   const sources = new ScheduleSources();
   sources.use(schedules);
-  const availability = new AvailabilityService(sources, new NoCommitments(), clock);
+  const availability = new AvailabilityService(sources, new NoCommitments(), new InMemorySlotHolds(), clock);
 
   let n = 0;
   /**
@@ -276,13 +276,13 @@ describe('Availability on the profile and for the booking form (roadmap 5.1)', (
   it('free slots by day for a live provider; not found unless live', async () => {
     const s = setup();
     const live = s.business('Live AC');
-    const result = await s.availability.execute(live, { days: 2 });
+    const result = await s.availability.execute(live, { days: 2, hours: 1 });
     expect(result.days.map((d) => [d.date, d.slots.length, d.slots[0]?.time])).toEqual([
       ['2026-12-11', 5, '12:00'],
       ['2026-12-12', 9, '08:00'],
     ]);
     const draft = s.business('Draft AC', { status: 'draft' });
-    await expect(s.availability.execute(draft, { days: 2 })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(s.availability.execute(draft, { days: 2, hours: 1 })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 

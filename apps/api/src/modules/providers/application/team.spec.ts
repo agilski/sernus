@@ -3,6 +3,7 @@ import { policyFor } from '../../../shared/application/access/provider-policy.js
 import { ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
+import { FakeHeldBookings } from '../../../../test/fakes/days-off.fakes.js';
 import { FakeAccountNames, FakeInviteCodes, FakeInviteGuessBudget, InMemoryInvites, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
 import { ProviderOrg } from '../domain/provider-org.js';
 import {
@@ -33,6 +34,7 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
   const codes = new FakeInviteCodes();
   const names = new FakeAccountNames();
   const clock = new FakeClock(T0);
+  const held = new FakeHeldBookings();
   const business = (orgId: string, ownerUserId: string, name: string) => {
     const { org, owner } = ProviderOrg.start({ orgId, memberId: id(Number(ownerUserId.slice(-3)) + 100), userId: ownerUserId, now: T0 });
     orgs.orgs.set(orgId, ProviderOrg.restore({ ...org.snapshot(), name }));
@@ -61,6 +63,7 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
     codes,
     names,
     clock,
+    held,
     owner: as(owner),
     admin: as(admin),
     operator: as(operator),
@@ -74,9 +77,9 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
     preview: new PreviewInviteUseCase(invites, codes, guesses, orgs, names, clock),
     join: new JoinTeamUseCase(invites, codes, guesses, orgs, clock),
     listTeam: new ListTeamUseCase(team, names),
-    changeRole: new ChangeRoleUseCase(team, clock),
-    remove: new RemoveMemberUseCase(team, clock),
-    takesJobs: new SetTakesJobsUseCase(team, clock),
+    changeRole: new ChangeRoleUseCase(team, held, clock),
+    remove: new RemoveMemberUseCase(team, held, clock),
+    takesJobs: new SetTakesJobsUseCase(team, held, clock),
     activity: new MemberActivityUseCase(team, names),
   };
 };
@@ -335,6 +338,41 @@ describe('The team (TM-06, TM-07, TM-13, TM-14)', () => {
     await expect(s.takesJobs.execute(s.owner, s.ids.operator.id, { takesJobs: false })).rejects.toMatchObject({ code: 'OPERATORS_TAKE_JOBS' });
     const stranger = s.add(960, 'admin', OTHER_ORG);
     await expect(s.takesJobs.execute(s.owner, stranger.id, { takesJobs: true })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('Team changes can’t leave a held booking with nobody (decided 2026-12-13)', () => {
+  const needed = expect.objectContaining({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: ['booking-1'] } });
+
+  it('removing an Operator a held booking needs is refused; nothing changes', async () => {
+    const s = setup();
+    s.held.stranding = (c) => (c.withoutMembers?.includes(s.ids.operator.id) ? ['booking-1'] : []);
+    await expect(s.remove.execute(s.owner, s.ids.operator.id)).rejects.toEqual(needed);
+    expect((await s.listTeam.execute(s.owner)).map((m) => m.id)).toContain(s.ids.operator.id);
+  });
+
+  it('turning Takes jobs off is refused when a held booking needs them; turning it on asks nothing', async () => {
+    const s = setup();
+    s.held.stranding = () => ['booking-1'];
+    await expect(s.takesJobs.execute(s.owner, s.ids.owner.id, { takesJobs: false })).rejects.toEqual(needed);
+    await s.takesJobs.execute(s.owner, s.ids.admin.id, { takesJobs: true });
+    expect(s.held.asked.map((a) => a.change)).toEqual([{ withoutMembers: [s.ids.owner.id] }]);
+  });
+
+  it('making an Operator an Admin (who doesn’t take jobs) is refused when a held booking needs them', async () => {
+    const s = setup();
+    s.held.stranding = () => ['booking-1'];
+    await expect(s.changeRole.execute(s.owner, s.ids.operator.id, { role: 'admin' })).rejects.toEqual(needed);
+    s.held.stranding = () => [];
+    await s.changeRole.execute(s.owner, s.ids.operator.id, { role: 'admin' });
+    expect(s.held.asked.at(-1)?.change).toEqual({ withoutMembers: [s.ids.operator.id] });
+  });
+
+  it('removing an Admin who doesn’t take jobs asks nothing', async () => {
+    const s = setup();
+    s.held.stranding = () => ['booking-1'];
+    await s.remove.execute(s.owner, s.ids.admin.id);
+    expect(s.held.asked).toEqual([]);
   });
 });
 

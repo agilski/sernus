@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
-import { InMemoryScheduleSource, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
+import { InMemoryScheduleSource, InMemorySlotHolds, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
 import { AvailabilityService } from './availability.service.js';
 import { ScheduleSources } from './ports/schedule-source.js';
 
@@ -19,7 +19,7 @@ const setup = () => {
   sources.use(source);
   const clock = new FakeClock(THURSDAY_9AM);
   const commitments = new NoCommitments();
-  return { source, clock, commitments, service: new AvailabilityService(sources, commitments, clock) };
+  return { source, clock, commitments, service: new AvailabilityService(sources, commitments, new InMemorySlotHolds(), clock) };
 };
 
 describe('Availability for the booking form', () => {

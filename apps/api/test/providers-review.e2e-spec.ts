@@ -90,6 +90,9 @@ describe('Submit for review and Sernus decision (e2e, roadmap 3.5)', () => {
     expect(errorCode(locked.body)).toBe('BUSINESS_LOCKED');
 
     const sernus = await sernusAdmin();
+    // The queue shows the oldest 200 submissions first; a local database keeps every earlier run's
+    // businesses, so date this one back to stay in view whatever else is waiting.
+    await prisma.providerOrg.update({ where: { id: orgId }, data: { submittedAt: new Date('2000-01-01T00:00:00Z') } });
     const queue = AdminProviderSummary.array().parse((await http().get('/admin/providers').set('authorization', sernus.auth).expect(200)).body);
     expect(queue.find((p) => p.id === orgId)).toMatchObject({ name: 'AC Teknik Jaya', status: 'in_review', categoryId: acId });
 

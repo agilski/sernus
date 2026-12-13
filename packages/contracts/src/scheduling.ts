@@ -12,6 +12,12 @@ export const BOOKING_HORIZON_DAYS = 30;
 export const LABEL_DAYS = 7;
 /** Travel time a member keeps before and after each job; exactly this much between jobs is enough. */
 export const TRAVEL_GAP_MINUTES = 60;
+/** The longest timed booking a slot is checked for (quantity × hours); longer work is a quote. */
+export const MAX_SLOT_HOURS = 24;
+
+/** Why a booking's slot hold ended (the slot reopens). */
+export const SlotReleaseReason = z.enum(['cancelled', 'declined', 'auto_cancelled']);
+export type SlotReleaseReason = z.infer<typeof SlotReleaseReason>;
 
 /**
  * Why a member can't take a job (pickers grey them out and say why), most important first:
@@ -42,10 +48,15 @@ export const TIME_OF_DAY_MINUTES: Record<TimeOfDayFilter, readonly [number, numb
   evening: [17 * 60, 24 * 60],
 };
 
-/** The booking form's pickers: free slots from `from` (default today) for `days` days. */
+/**
+ * The booking form's pickers: free slots from `from` (default today) for `days` days, for a
+ * booking of `hours` (quantity × the service's hours; default 1): only starts whose whole span
+ * someone who takes jobs can cover.
+ */
 export const AvailabilityQuery = z.strictObject({
   from: LocalDate.optional(),
   days: z.coerce.number().int().min(1).max(BOOKING_HORIZON_DAYS).default(7),
+  hours: z.coerce.number().int().min(1).max(MAX_SLOT_HOURS).default(1),
 });
 export type AvailabilityQuery = z.infer<typeof AvailabilityQuery>;
 

@@ -211,8 +211,8 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Team schedule read model (one day, per person, jobs by status, travel shading) (`GET /provider/schedule`: hours, closed, leave; jobs come from `MemberJobs`, empty until Phase 6; the client shades travel time)
 
 ### 5.4 Slot holds
-- [ ] Slot check and hold inside the booking-creation transaction
-- [ ] Release on cancel, decline and auto-cancel; `SlotHeld`, `SlotReleased`
+- [x] Slot check and hold inside the booking-creation transaction (`SlotHolds.hold` under a per-business advisory lock, joining the caller's `UnitOfWork`; `scheduling.slot_holds`; each unassigned hold takes one member for its whole span; the form's availability takes the booking's `hours`)
+- [x] Release on cancel, decline and auto-cancel; `SlotHeld`, `SlotReleased` (`SlotHolds.release(bookingId, reason)`; the booking transitions call it from 6.2–6.5, and assigning an operator in 6.x turns the hold into that person's job)
 
 **Done when:** availability and pickers return the right slots and reasons for the cases in use cases §3 and §13.
 
@@ -233,7 +233,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] One ongoing service per customer and provider (partial unique index); profile shows View booking instead
 - [ ] Banned customers, paused or suspended providers refused
 - [ ] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with upcoming bookings can't be deleted (the app offers pause); pausing waits until pending requests are answered; bookings snapshot the service's name and price
-- [ ] → Pending; auto-cancel job at +24h (`jobId` = booking id) and a safety sweep
+- [ ] → Pending; auto-cancel job 1 hour before the start (`pendingDeadline`, `jobId` = booking id), reminders every 2 hours before the start (`pendingReminderTimes`) and a safety sweep
 - [ ] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going
 
 ### 6.3 Confirm or decline
@@ -253,7 +253,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 6.6 Reschedule
 - [ ] Pending: requested time simply changes
 - [ ] Booked: `reschedule_requests`, booking keeps its time; accept (needs an operator free at the new time) or decline
-- [ ] Expiry job at +24h or at `scheduled_at − 2h`, whichever first; both sides told
+- [ ] Requests until `scheduled_at − 2h` (`rescheduleRequestDeadline`); expiry job at `scheduled_at − 1h` (`rescheduleAnswerDeadline`), accept refused after it; both sides told
 
 ### 6.7 Booking reads
 - [ ] Customer My Bookings: Active, Payment due, Past (grouped by month, All / Completed / Cancelled)
@@ -345,7 +345,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 10.2 Push and reminders
 - [ ] FCM via `firebase-admin`; high priority for new bookings, assignments and chat; skipped when the user is connected
-- [ ] Reminders before the appointment (customer and operator); Pending near its 24h deadline (dispatch)
+- [ ] Reminders before the appointment (customer and operator); still-Pending booking every 2 hours before its start; quote request with no quote 12 hours before its first date (dispatch)
 - [ ] Push failure metric; invalid tokens removed
 
 **Done when:** use cases §11 pass.
@@ -371,7 +371,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 12.1 Quote request
 - [ ] Brief: one or several days, location, budget range, notes, answers to the category's brief fields (checked against their definitions; stored by key), optional files
 - [ ] Custom request (no service) under the customer's project name; minimum notice for named quote services
-- [ ] → Quote requested; 24h auto-cancel; editable while Quote requested; provider declines with a reason
+- [ ] → Quote requested; auto-cancel 6 hours before the first date (reminder 12 hours before; requests at least 6 hours ahead); editable while Quote requested; provider declines with a reason
 
 ### 12.2 Quotes and terms
 - [ ] Quote lines, total including the admin fee once, schedule (`booking_days`), expiry

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
+import { FakeUnitOfWork, InMemoryScheduleSource, InMemorySlotHolds, NoCommitments } from '../../../../test/fakes/scheduling.fakes.js';
+import { AvailabilityService } from './availability.service.js';
+import { ScheduleSources } from './ports/schedule-source.js';
+import { SlotHolds } from './slot-holds.service.js';
+
+const ORG = 'org-a';
+/** Thursday 2026-12-17 09:00 in Jakarta. */
+const NOW = new Date('2026-12-17T02:00:00.000Z');
+const weekdays = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, opensMinute: 8 * 60, closesMinute: 17 * 60 }));
+/** Friday 18 Dec at hh:mm in Jakarta. */
+const fri = (hhmm: string) => new Date(`2026-12-18T${hhmm}:00+07:00`);
+
+const setup = (jobTakers = ['ana']) => {
+  const source = new InMemoryScheduleSource();
+  source.businesses.set(ORG, { orgId: ORG, timeZone: 'Asia/Jakarta', hours: weekdays, jobTakers });
+  const sources = new ScheduleSources();
+  sources.use(source);
+  const clock = new FakeClock(NOW);
+  const commitments = new NoCommitments();
+  const holds = new InMemorySlotHolds();
+  const uow = new FakeUnitOfWork();
+  return {
+    source,
+    commitments,
+    holds,
+    uow,
+    clock,
+    slotHolds: new SlotHolds(sources, commitments, holds, uow, clock),
+    availability: new AvailabilityService(sources, commitments, holds, clock),
+  };
+};
+
+describe('Holding a booking’s slot (roadmap 5.4)', () => {
+  it('holds a free slot under the business’s lock, in a unit of work, and raises SlotHeld', async () => {
+    const s = setup();
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 2 })).toBe('held');
+    expect(s.uow.runs).toBe(1);
+    expect(s.holds.locks).toEqual([ORG]);
+    expect(s.holds.rows).toEqual([expect.objectContaining({ bookingId: 'b1', start: fri('10:00'), end: fri('12:00'), allDay: false, heldAt: NOW, releasedAt: null })]);
+    expect(s.holds.events.map((e) => e.type)).toEqual(['SlotHeld']);
+  });
+
+  it('the last free person taken: a second booking at that time is told it was just taken', async () => {
+    const s = setup();
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('taken');
+    expect(await s.slotHolds.hold({ bookingId: 'b3', orgId: ORG, start: fri('14:00'), hours: 1 })).toBe('held');
+  });
+
+  it('holds shrink the free slots customers see; releasing gives them back', async () => {
+    const s = setup();
+    const before = (await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1 }))!.days[0]!.slots.map((x) => x.time);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    const held = (await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1 }))!.days[0]!.slots.map((x) => x.time);
+    expect(held).toEqual(['08:00', '12:00', '13:00', '14:00', '15:00', '16:00']);
+    expect(await s.slotHolds.release('b1', 'declined')).toBe(true);
+    expect((await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1 }))!.days[0]!.slots.map((x) => x.time)).toEqual(before);
+    expect(s.holds.events.map((e) => e.type)).toEqual(['SlotHeld', 'SlotReleased']);
+  });
+
+  it('the booking form asks for a booking’s length: only starts someone can cover for all of it', async () => {
+    const s = setup();
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('14:00'), end: fri('15:00'), allDay: false });
+    const times = (await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1, hours: 3 }))!.days[0]!.slots.map((x) => x.time);
+    expect(times).toEqual(['08:00', '09:00', '10:00', '16:00']);
+  });
+
+  it('not offered: a time off the grid, too soon, a closed day, an unknown business or a silly length', async () => {
+    const s = setup();
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:30'), hours: 1 })).toBe('not_offered');
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: new Date('2026-12-17T10:00:00+07:00'), hours: 1 })).toBe('not_offered');
+    s.source.closed.push({ orgId: ORG, date: '2026-12-18', reason: null });
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('not_offered');
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: 'nobody', start: fri('10:00'), hours: 1 })).toBe('not_offered');
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: new Date('2026-12-21T10:00:00+07:00'), hours: 0 })).toBe('not_offered');
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: new Date('2026-12-21T10:00:00+07:00'), hours: 25 })).toBe('not_offered');
+    expect(s.holds.rows).toEqual([]);
+  });
+
+  it('a full day holds the business’s whole calendar day, someone free all day', async () => {
+    const s = setup();
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, date: '2026-12-18', allDay: true })).toBe('held');
+    expect(s.holds.rows[0]).toMatchObject({ start: new Date('2026-12-18T00:00:00+07:00'), end: new Date('2026-12-19T00:00:00+07:00'), allDay: true });
+    expect(await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('16:00'), hours: 1 })).toBe('taken');
+  });
+
+  it('a retry for the same booking and time is held once; another time needs a release first', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('held');
+    expect(s.holds.rows).toHaveLength(1);
+    await expect(s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('13:00'), hours: 1 })).rejects.toThrow(/release/);
+  });
+
+  it('releasing twice, or a booking without a hold, changes nothing', async () => {
+    const s = setup();
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.release('b1', 'cancelled')).toBe(true);
+    expect(await s.slotHolds.release('b1', 'auto_cancelled')).toBe(false);
+    expect(await s.slotHolds.release('nobody', 'cancelled')).toBe(false);
+    expect(s.holds.rows[0]).toMatchObject({ releaseReason: 'cancelled' });
+  });
+});
+
+describe('Would a team change leave held bookings with nobody? (decided 2026-12-13)', () => {
+  it('names the bookings a day off or losing a member would leave without anyone', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.availability.strandedBy(ORG, { withoutMembers: ['ana'] })).toEqual(['b2']);
+    expect(await s.availability.strandedBy(ORG, { daysOff: [{ memberId: 'budi', date: '2026-12-18' }] })).toEqual(['b2']);
+    expect(await s.availability.strandedBy(ORG, { daysOff: [{ memberId: 'budi', date: '2026-12-21' }] })).toEqual([]);
+  });
+
+  it('a released or past hold doesn’t count; an unknown business has nothing to strand', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.release('b1', 'cancelled');
+    expect(await s.availability.strandedBy(ORG, { withoutMembers: ['ana'] })).toEqual([]);
+    await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('10:00'), hours: 1 });
+    s.clock.set(new Date('2026-12-18T05:00:00.000Z'));
+    expect(await s.availability.strandedBy(ORG, { withoutMembers: ['ana'] })).toEqual([]);
+    expect(await s.availability.strandedBy('nobody', { withoutMembers: ['ana'] })).toEqual([]);
+  });
+});

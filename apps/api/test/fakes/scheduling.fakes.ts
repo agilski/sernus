@@ -1,6 +1,10 @@
 import type { BusinessSchedule, ScheduleSource } from '../../src/modules/scheduling/application/ports/schedule-source.js';
 import type { TeamCommitments } from '../../src/modules/scheduling/application/ports/team-commitments.port.js';
+import type { SlotHoldRepository } from '../../src/modules/scheduling/application/ports/slot-hold.repository.js';
 import type { BusyTime } from '../../src/modules/scheduling/domain/availability.js';
+import { SlotHold, type SlotHoldProps } from '../../src/modules/scheduling/domain/slot-hold.js';
+import type { UnitOfWork } from '../../src/shared/application/unit-of-work.js';
+import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 
 /** Schedules, closed dates and days off the test sets. */
 export class InMemoryScheduleSource implements ScheduleSource {
@@ -27,5 +31,51 @@ export class NoCommitments implements TeamCommitments {
 
   async busy(orgIds: readonly string[], from: Date, to: Date) {
     return this.jobs.filter((j) => orgIds.includes(j.orgId) && j.start < to && j.end > from);
+  }
+}
+
+/** Holds as snapshots; `locks` records which businesses were locked inside a unit of work. */
+export class InMemorySlotHolds implements SlotHoldRepository {
+  readonly rows: SlotHoldProps[] = [];
+  readonly events: DomainEvent[] = [];
+  readonly locks: string[] = [];
+
+  async lock(orgId: string) {
+    this.locks.push(orgId);
+  }
+
+  async active(orgIds: readonly string[], from: Date, to: Date) {
+    return this.rows
+      .filter((h) => !h.releasedAt && orgIds.includes(h.orgId) && h.start < to && h.end > from)
+      .map((h) => ({ orgId: h.orgId, bookingId: h.bookingId, holdId: h.id, start: h.start, end: h.end, allDay: h.allDay }));
+  }
+
+  async activeFor(bookingId: string) {
+    const row = this.rows.find((h) => h.bookingId === bookingId && !h.releasedAt);
+    return row ? SlotHold.restore(row) : null;
+  }
+
+  async insert(hold: SlotHold) {
+    this.rows.push(hold.snapshot());
+    this.events.push(...hold.pullEvents());
+  }
+
+  async saveRelease(hold: SlotHold) {
+    const p = hold.snapshot();
+    const row = this.rows.find((h) => h.id === p.id);
+    if (!row || row.releasedAt) return false;
+    Object.assign(row, { releasedAt: p.releasedAt, releaseReason: p.releaseReason });
+    this.events.push(...hold.pullEvents());
+    return true;
+  }
+}
+
+/** Runs the work and counts units of work (no rollback: tests check what was saved). */
+export class FakeUnitOfWork implements UnitOfWork {
+  runs = 0;
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    this.runs += 1;
+    return work();
   }
 }

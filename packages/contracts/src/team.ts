@@ -135,6 +135,8 @@ export type MemberActivity = z.infer<typeof MemberActivity>;
 
 /** `error.code` values from the team and invite routes. */
 export const TeamErrorCode = z.enum([
+  /** Removal, role change or Takes jobs off would leave held bookings with nobody (`details.bookingIds`). */
+  'BOOKINGS_NEED_MEMBER',
   'INVITE_EXPIRED',
   'INVITE_USED',
   'INVITE_REVOKED',

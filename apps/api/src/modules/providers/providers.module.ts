@@ -4,6 +4,7 @@ import { ScheduleSource } from './infrastructure/schedule-source.js';
 import { CancelDaysOffUseCase, DecideDaysOffUseCase, ListDaysOffUseCase, RequestDaysOffUseCase, TeamScheduleUseCase } from './application/days-off.use-case.js';
 import { DAY_OFF_REPOSITORY } from './application/ports/day-off.repository.js';
 import { MEMBER_JOBS } from './application/ports/member-jobs.port.js';
+import { HELD_BOOKINGS } from './application/ports/held-bookings.port.js';
 import { NoJobsYet } from './infrastructure/no-jobs-yet.js';
 import { PrismaDayOffRepository } from './infrastructure/prisma-day-off.repository.js';
 import { DaysOffController, TeamScheduleController } from './presentation/days-off.controller.js';
@@ -159,6 +160,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: TEAM_REPOSITORY, useClass: PrismaTeamRepository },
     { provide: DAY_OFF_REPOSITORY, useClass: PrismaDayOffRepository },
     { provide: MEMBER_JOBS, useClass: NoJobsYet },
+    { provide: HELD_BOOKINGS, useExisting: AvailabilityService },
     { provide: ACCOUNT_NAMES, useClass: AccountNamesAdapter },
     {
       provide: INVITE_CODES,

@@ -1,6 +1,6 @@
 import type { ProviderMemberRole } from '@sernus/contracts';
 import { describe, expect, it } from 'vitest';
-import { FakeMemberJobs, InMemoryDaysOff } from '../../../../test/fakes/days-off.fakes.js';
+import { FakeHeldBookings, FakeMemberJobs, InMemoryDaysOff } from '../../../../test/fakes/days-off.fakes.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { InMemoryClosedDates, InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
 import { FakeAccountNames, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
@@ -26,6 +26,7 @@ const setup = () => {
   const daysOff = new InMemoryDaysOff();
   const jobs = new FakeMemberJobs();
   const closed = new InMemoryClosedDates();
+  const held = new FakeHeldBookings();
   const clock = new FakeClock(T0);
   const business = (orgId: string, ownerN: number) => {
     const { org, owner } = ProviderOrg.start({ orgId, memberId: id(ownerN + 100), userId: id(ownerN), now: T0 });
@@ -54,6 +55,7 @@ const setup = () => {
     daysOff,
     jobs,
     closed,
+    held,
     clock,
     ids: { owner, admin, admin2, operator, operator2 },
     owner: as(owner),
@@ -63,8 +65,8 @@ const setup = () => {
     operator2: as(operator2),
     as,
     add,
-    request: new RequestDaysOffUseCase(team, daysOff, jobs, orgs, names, clock),
-    decide: new DecideDaysOffUseCase(team, daysOff, jobs, orgs, names, clock),
+    request: new RequestDaysOffUseCase(team, daysOff, jobs, held, orgs, names, clock),
+    decide: new DecideDaysOffUseCase(team, daysOff, jobs, held, orgs, names, clock),
     cancel: new CancelDaysOffUseCase(team, daysOff, orgs, names, clock),
     list: new ListDaysOffUseCase(team, daysOff, orgs, names, clock),
     schedule: new TeamScheduleUseCase(team, daysOff, jobs, orgs, closed, names),
@@ -168,6 +170,22 @@ describe('Approving and declining (TM-11)', () => {
     await expect(s.decide.execute(otherOwner, r.id, 'approve')).rejects.toBeInstanceOf(NotFoundError);
     await s.decide.execute(s.owner, r.id, 'approve');
     await expect(s.decide.execute(s.owner, r.id, 'decline')).rejects.toEqual(rule('NOT_PENDING'));
+  });
+});
+
+describe('Days off can’t leave a held booking with nobody (decided 2026-12-13)', () => {
+  it('setting days off that strand a booking is refused, with the bookings named; a pending request isn’t checked', async () => {
+    const s = setup();
+    s.held.stranding = (change) => (change.daysOff?.some((d) => d.date === MON) ? ['booking-1'] : []);
+    await expect(s.request.execute(s.owner, { memberId: s.ids.operator.id, dates: [MON, TUE] })).rejects.toEqual(
+      expect.objectContaining({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: ['booking-1'] } }),
+    );
+    expect(s.held.asked[0]).toEqual({ orgId: ORG, change: { daysOff: [{ memberId: s.ids.operator.id, date: MON }, { memberId: s.ids.operator.id, date: TUE }] } });
+    const asked = await s.request.execute(s.operator, { dates: [MON] });
+    expect(asked.status).toBe('pending');
+    expect(s.held.asked).toHaveLength(1);
+    await expect(s.decide.execute(s.owner, asked.id, 'approve')).rejects.toEqual(expect.objectContaining({ code: 'BOOKINGS_NEED_MEMBER' }));
+    expect((await s.decide.execute(s.owner, asked.id, 'decline')).status).toBe('declined');
   });
 });
 

@@ -8,7 +8,7 @@ export interface AvailabilityPort {
   /** Card and profile availability for many businesses at once, by org id. */
   summaries(orgIds: readonly string[], filter: { when?: When; timeOfDay?: TimeOfDayFilter }): Promise<Map<string, AvailabilitySummary>>;
   /** The booking form's days and free slots; null for a business it doesn't know. */
-  daysFor(orgId: string, query: { from?: string; days: number }): Promise<ProviderAvailability | null>;
+  daysFor(orgId: string, query: { from?: string; days: number; hours?: number }): Promise<ProviderAvailability | null>;
 }
 
 export const AVAILABILITY = Symbol('AvailabilityPort');

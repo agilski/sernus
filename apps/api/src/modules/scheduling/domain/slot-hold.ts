@@ -1,0 +1,61 @@
+import type { SlotReleaseReason } from '@sernus/contracts';
+import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
+
+/** A booking's time with nobody assigned yet: it takes one member who takes jobs. */
+export interface Hold {
+  holdId: string;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+}
+
+export type SlotHeld = DomainEvent<'SlotHeld', { orgId: string; holdId: string; bookingId: string; start: string; end: string; allDay: boolean }>;
+export type SlotReleased = DomainEvent<'SlotReleased', { orgId: string; holdId: string; bookingId: string; reason: SlotReleaseReason }>;
+
+export interface SlotHoldProps {
+  id: string;
+  orgId: string;
+  bookingId: string;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+  heldAt: Date;
+  releasedAt: Date | null;
+  releaseReason: SlotReleaseReason | null;
+}
+
+/**
+ * A booking's slot, taken when the customer submits (Pending included) and kept until the booking
+ * is declined, cancelled or auto-cancelled (product.md → Booking rules). One active hold per booking.
+ */
+export class SlotHold extends AggregateRoot {
+  private constructor(private props: SlotHoldProps) {
+    super();
+  }
+
+  static place(input: { id: string; orgId: string; bookingId: string; start: Date; end: Date; allDay: boolean; now: Date }): SlotHold {
+    const { id, orgId, bookingId, start, end, allDay, now } = input;
+    const hold = new SlotHold({ id, orgId, bookingId, start, end, allDay, heldAt: now, releasedAt: null, releaseReason: null });
+    hold.raise({ type: 'SlotHeld', occurredAt: now, payload: { orgId, holdId: id, bookingId, start: start.toISOString(), end: end.toISOString(), allDay } } satisfies SlotHeld);
+    return hold;
+  }
+
+  static restore(props: SlotHoldProps): SlotHold {
+    return new SlotHold({ ...props });
+  }
+
+  snapshot(): SlotHoldProps {
+    return { ...this.props };
+  }
+
+  /** Reopens the slot; false (nothing changes) when it was released already. */
+  release(reason: SlotReleaseReason, now: Date): boolean {
+    if (this.props.releasedAt) return false;
+    this.props.releasedAt = now;
+    this.props.releaseReason = reason;
+    const { orgId, id: holdId, bookingId } = this.props;
+    this.raise({ type: 'SlotReleased', occurredAt: now, payload: { orgId, holdId, bookingId, reason } } satisfies SlotReleased);
+    return true;
+  }
+}

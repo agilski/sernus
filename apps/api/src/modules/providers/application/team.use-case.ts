@@ -27,6 +27,8 @@ import { ACCOUNT_NAMES, type AccountNames } from './ports/account-names.port.js'
 import { INVITE_CODES, type InviteCodes } from './ports/invite-codes.port.js';
 import { INVITE_GUESS_BUDGET, type InviteGuessBudget } from './ports/invite-guess-budget.port.js';
 import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } from './ports/invite.repository.js';
+import { assertNoneStranded } from './held-bookings.js';
+import { HELD_BOOKINGS, type HeldBookings } from './ports/held-bookings.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
 import { TEAM_REPOSITORY, type InviteRevocation, type TeamRepository } from './ports/team.repository.js';
 
@@ -269,6 +271,12 @@ const codesSeenBy = (orgId: string, role: ProviderMemberRole | null): InvitableR
  * demoted Admin saw every pending Operator code) are revoked with it, so nobody walks back in
  * with a code they saw; the Owner sends new invites.
  */
+/** A member who took jobs and no longer would (removed, role changed, Takes jobs off) mustn't leave held bookings with nobody. */
+const assertStillCovered = async (held: HeldBookings, orgId: string, before: boolean, target: TeamMemberEntity) => {
+  const p = target.snapshot();
+  if (before && (p.removedAt !== null || !takesJobs(p))) await assertNoneStranded(held, orgId, { withoutMembers: [p.id] });
+};
+
 const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, loadedRole: ProviderMemberRole, now: Date) => {
   const { orgId, removedAt, role } = target.snapshot();
   const after = codesSeenBy(orgId, removedAt ? null : role);
@@ -281,6 +289,7 @@ const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, lo
 export class ChangeRoleUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -289,7 +298,10 @@ export class ChangeRoleUseCase {
     const loadedRole = target.role;
     assertCan(member.policy, 'change_role', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
     const now = this.clock.now();
-    if (target.changeRole(input.role, { by: member.userId, now })) await saveOrConflict(this.team, target, loadedRole, now);
+    const tookJobs = takesJobs(target.snapshot());
+    if (!target.changeRole(input.role, { by: member.userId, now })) return;
+    await assertStillCovered(this.held, member.orgId, tookJobs, target);
+    await saveOrConflict(this.team, target, loadedRole, now);
   }
 }
 
@@ -301,6 +313,7 @@ export class ChangeRoleUseCase {
 export class SetTakesJobsUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -311,7 +324,10 @@ export class SetTakesJobsUseCase {
     const allowed = member.role === 'owner' ? self || target.role === 'admin' : member.role === 'admin' && self;
     if (!allowed && target.role !== 'operator') throw new ForbiddenError('Only the Owner sets this for someone else');
     const loadedRole = target.role;
-    if (target.setTakesJobs(input.takesJobs)) await saveOrConflict(this.team, target, loadedRole, this.clock.now());
+    const tookJobs = takesJobs(target.snapshot());
+    if (!target.setTakesJobs(input.takesJobs)) return;
+    await assertStillCovered(this.held, member.orgId, tookJobs, target);
+    await saveOrConflict(this.team, target, loadedRole, this.clock.now());
   }
 }
 
@@ -320,6 +336,7 @@ export class SetTakesJobsUseCase {
 export class RemoveMemberUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
+    @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -328,7 +345,9 @@ export class RemoveMemberUseCase {
     const loadedRole = target.role;
     assertCan(member.policy, 'remove', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
     const now = this.clock.now();
+    const tookJobs = takesJobs(target.snapshot());
     target.remove({ by: member.userId, now });
+    await assertStillCovered(this.held, member.orgId, tookJobs, target);
     await saveOrConflict(this.team, target, loadedRole, now);
   }
 }

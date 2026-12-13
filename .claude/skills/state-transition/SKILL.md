@@ -1,6 +1,6 @@
 ---
 name: state-transition
-description: Add or change a Sernus booking status transition (Pending, Booked, On the way, On progress, Finished, Completed, Cancelled) — the transition map in contracts, actor-role and 2h/24h timing guards in the domain, version-guarded update, status history row, outbox event, and BullMQ timer jobs (auto-cancel, reminders). Use for confirm, decline, cancel, reschedule, start trip, arrive, finish, record payment, auto-cancel, or any change to booking lifecycle rules.
+description: Add or change a Sernus booking status transition (Pending, Booked, On the way, On progress, Finished, Completed, Cancelled) — the transition map in contracts, actor-role and start-relative timing guards in the domain, version-guarded update, status history row, outbox event, and BullMQ timer jobs (auto-cancel, reminders). Use for confirm, decline, cancel, reschedule, start trip, arrive, finish, record payment, auto-cancel, or any change to booking lifecycle rules.
 ---
 
 # Booking state transition
@@ -11,17 +11,17 @@ The booking state machine is the riskiest code in Sernus. Every transition goes 
 
 Read the transition table in `docs/architecture.md` (Booking lifecycle) and the action rules in `docs/product.md` (Booking lifecycle → Action rules, Invoice and payment rules). Those are the owner's decisions.
 
-- If the request changes a rule (who can do it, the 2h lock, the 24h auto-cancel, what reschedule does), **stop and ask** before coding. Then update the docs in the same change.
+- If the request changes a rule (who can do it, the 2h lock, the auto-cancel and reminder timing, what reschedule does), **stop and ask** before coding. Then update the docs in the same change.
 - Write down for this transition: from → to, allowed actors, timing rule, required input (e.g. cancel reason), side effects (jobs, tracking, chat, invoice, review unlock).
 
 Current rules, for reference:
 
 | Transition | Actor | Guard / side effect |
 | --- | --- | --- |
-| create → pending | customer | hold slot; schedule auto-cancel job at +24h (`jobId` = booking id) |
+| create → pending | customer | hold slot (`SlotHolds.hold` in the same `UnitOfWork`); auto-cancel job at `pendingDeadline(start)` (1h before; quotes `quoteDeadline`, 6h before the first date); reminder jobs at `pendingReminderTimes` (every 2h before the start) |
 | pending → booked | dispatcher, owner | remove auto-cancel job; open conversation |
 | pending → cancelled | customer, dispatcher, owner, system (auto-cancel) | reason required for people; release slot |
-| booked → pending | customer (reschedule) | only if > 2h before `scheduled_at`; new `scheduled_at`; schedule new auto-cancel job |
+| booked → booked (reschedule request) | customer asks, dispatcher/owner answers | ask until `rescheduleRequestDeadline` (2h before); accept until `rescheduleAnswerDeadline` (1h before the current start), else it expires and the time stays; accept needs an operator free at the new time |
 | booked → cancelled | customer, dispatcher, owner | reason required; blocked within 2h of `scheduled_at`; release slot |
 | booked → on_the_way | assigned technician | requires active assignment; start tracking session |
 | on_the_way → on_progress | assigned technician | end tracking session |
@@ -84,12 +84,14 @@ If any of the three fails, nothing is written.
 
 Queue: `QueueName.BookingTimers` in `apps/api/src/shared/infrastructure/queues/queue-names.ts`. Do job changes **after** the transaction commits (or from the outbox consumer), never inside it.
 
-- Entering `pending` (create or reschedule): add the auto-cancel job, `delay` until `pendingSince + 24h`, `jobId: \`auto-cancel_${bookingId}\`` (BullMQ refuses `:` in custom job ids). Replace any existing one.
+- Entering `pending` (create or reschedule): add the auto-cancel job, `delay` until `pendingDeadline(startsAt)` (contracts; quotes `quoteDeadline`), `jobId: \`auto-cancel_${bookingId}\`` (BullMQ refuses `:` in custom job ids). Replace any existing one.
+- Entering `pending`: also add one reminder job per time in `pendingReminderTimes(submittedAt, startsAt)`; each does nothing once the booking has left `pending`.
 - Leaving `pending` to `booked` or `cancelled`: remove that job. A missing job is fine.
+- A reschedule request: add an expiry job at `rescheduleAnswerDeadline(startsAt)` that expires it if still waiting.
 - Entering `booked`: schedule appointment reminders (customer and assigned technician). Remove/reschedule them on cancel or reschedule.
 - Entering `finished`: schedule unpaid follow-up reminders; remove on `completed`.
 - The auto-cancel processor (worker) must call the same `autoCancel` use case with a system actor — so it goes through the version guard and does nothing if the booking already left `pending`.
-- Keep the safety-net sweep (housekeeping queue / `@nestjs/schedule`) that cancels any `pending` booking past its 24h deadline.
+- Keep the safety-net sweep (housekeeping queue / `@nestjs/schedule`) that cancels any `pending` booking past its deadline.
 
 ## 6. Presentation
 

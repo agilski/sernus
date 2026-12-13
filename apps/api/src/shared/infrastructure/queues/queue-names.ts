@@ -1,6 +1,6 @@
 /** BullMQ queues. The api enqueues; the worker (src/worker.ts) processes. */
 export const QueueName = {
-  /** Delayed per-booking jobs: 24h auto-cancel (jobId = booking id), reminders. */
+  /** Delayed per-booking jobs: auto-cancel (1h before the start; quotes 6h before; jobId = booking id), reminders. */
   BookingTimers: 'booking-timers',
   /** Push and in-app notification delivery. */
   Notifications: 'notifications',
