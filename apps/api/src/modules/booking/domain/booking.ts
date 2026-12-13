@@ -20,6 +20,14 @@ type Member = Extract<BookingActor, { kind: 'member' }>;
 /** How a booking ended up Cancelled; null for any other status change. */
 export type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled';
 
+/** Where the job is, as given at Submit (a saved address is copied, so later edits don't move it). */
+export interface BookingAddress {
+  address: string;
+  details: string | null;
+  lat: number;
+  lng: number;
+}
+
 export interface BookingProps {
   id: string;
   referenceNo: string;
@@ -35,6 +43,9 @@ export interface BookingProps {
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
+  address: BookingAddress;
+  notes: string | null;
+  photoMediaId: string | null;
   status: BookingStatus;
   /** Rp 5.000 and whether it was waived, as they were at Submit. */
   adminFee: number;
@@ -57,6 +68,9 @@ export interface NewBooking {
   endsAt: Date;
   allDay: boolean;
   adminFee: { amount: number; waived: boolean };
+  address: { address: string; details?: string | null; lat: number; lng: number };
+  notes?: string | null;
+  photoMediaId?: string | null;
   now: Date;
 }
 
@@ -75,6 +89,8 @@ export type BookingCreated = DomainEvent<
   'BookingCreated',
   { bookingId: string; referenceNo: string; type: BookingType; orgId: string; customerId: string; listingId: string; startsAt: string; endsAt: string; allDay: boolean }
 >;
+/** A still-Pending booking's reminder to the provider to confirm or decline (every 2 hours before the start). */
+export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; startsAt: string; confirmBy: string }>;
 /** The one event for every status change; consumers switch on `to`. */
 export type BookingStatusChanged = DomainEvent<
   'BookingStatusChanged',
@@ -106,13 +122,17 @@ export class Booking extends AggregateRoot {
 
   /** A customer's Book Now: Pending until the provider confirms or declines it. */
   static create(input: NewBooking): Booking {
-    const { now, adminFee, ...rest } = input;
+    const { now, adminFee, address, notes, photoMediaId, ...rest } = input;
     if (!Number.isInteger(rest.quantity) || rest.quantity < 1) throw invalid('Quantity must be a whole number from 1');
     if (!isMoney(rest.unitPrice) || !isMoney(adminFee.amount)) throw invalid('Prices are whole Rupiah, not negative');
     if (rest.endsAt <= rest.startsAt) throw invalid('A booking must end after it starts');
     if (rest.startsAt <= now) throw invalid('A booking must start in the future');
+    if (!address.address.trim()) throw invalid('A booking needs an address');
     const booking = new Booking({
       ...rest,
+      address: { address: address.address.trim(), details: blankToNull(address.details), lat: address.lat, lng: address.lng },
+      notes: blankToNull(notes),
+      photoMediaId: photoMediaId ?? null,
       type: 'standard',
       total: rest.unitPrice * rest.quantity,
       status: 'pending',
@@ -132,11 +152,11 @@ export class Booking extends AggregateRoot {
   }
 
   static restore(props: BookingProps): Booking {
-    return new Booking({ ...props });
+    return new Booking({ ...props, address: { ...props.address } });
   }
 
   snapshot(): BookingProps {
-    return { ...this.props };
+    return { ...this.props, address: { ...this.props.address } };
   }
 
   /** The history rows of this unit of work (the repository writes them with the change). */
@@ -188,6 +208,19 @@ export class Booking extends AggregateRoot {
   autoCancel({ now }: { now: Date }): boolean {
     if (this.props.status !== 'pending' || now < pendingDeadline(this.props.startsAt)) return false;
     this.move('cancelled', { kind: 'system' }, now, null, 'auto_cancelled');
+    return true;
+  }
+
+  /** A reminder job: asks the provider to answer while still Pending and before the auto-cancel time; false otherwise. */
+  remindPending({ now }: { now: Date }): boolean {
+    const confirmBy = pendingDeadline(this.props.startsAt);
+    if (this.props.status !== 'pending' || now >= confirmBy) return false;
+    const p = this.props;
+    this.raise({
+      type: 'BookingPendingReminder',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, startsAt: p.startsAt.toISOString(), confirmBy: confirmBy.toISOString() },
+    } satisfies BookingPendingReminder);
     return true;
   }
 
@@ -269,6 +302,8 @@ export class Booking extends AggregateRoot {
     } satisfies BookingStatusChanged);
   }
 }
+
+const blankToNull = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
 
 const required = (reason: string): string => {
   const text = reason.trim();

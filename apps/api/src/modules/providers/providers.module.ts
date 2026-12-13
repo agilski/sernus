@@ -19,6 +19,7 @@ import { MembershipRegistry } from '../../shared/infrastructure/access/membershi
 import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ProviderBookingGate } from './application/provider-booking-gate.js';
 import { MediaModule } from '../media/media.module.js';
 import { GetBusinessUseCase, GetSetupChecklistUseCase, StartBusinessUseCase } from './application/business.use-case.js';
 import { OrgSetupFacts } from './application/org-setup-facts.js';
@@ -131,6 +132,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   slots; it registers as scheduling's ScheduleSources source: time zone, hours, closed dates,
  *   approved days off and the members who take jobs). MemberJobs (jobs on a day; empty until
  *   bookings, Phase 6) blocks days off on days with jobs and fills the team schedule.
+ * Exports: ProviderBookingGate (booking's Book Now: live, and whether it serves a map point).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
  *   ProviderReopened, MemberJoined, MemberRemoved, DayOffRequested, DaysOffSet, DayOffDeclined,
  *   DaysOffCancelled.
@@ -226,7 +228,9 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     // Runs after the identity module's auth guard (DOMAIN_MODULES order); fails closed if not.
     ScheduleSource,
     { provide: APP_GUARD, useClass: MemberGuard },
+    ProviderBookingGate,
   ],
+  exports: [ProviderBookingGate],
 })
 export class ProvidersModule implements OnModuleInit {
   constructor(

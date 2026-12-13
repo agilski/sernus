@@ -228,16 +228,19 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Admin fee (Rp 5.000) and waiver snapshotted at creation
 
 ### 6.2 Create booking (Book Now)
-- [ ] Service, quantity (price and hours multiply), date and slot, address (saved or new, "save for next time"), notes, one photo
-- [ ] Slot re-checked in the transaction → "This time was just taken"
-- [ ] One ongoing service per customer and provider (partial unique index); profile shows View booking instead
-- [ ] Banned customers, paused or suspended providers refused
-- [ ] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with upcoming bookings can't be deleted (the app offers pause); pausing waits until pending requests are answered; bookings snapshot the service's name and price
-- [ ] → Pending; auto-cancel job 1 hour before the start (`pendingDeadline`, `jobId` = booking id), reminders every 2 hours before the start (`pendingReminderTimes`) and a safety sweep
-- [ ] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going
+- [x] Service, quantity (price and hours multiply), date and slot, address (saved or new, "save for next time"), notes, one photo (`POST /bookings`; a typed address carries the confirmed pin; a full-day service starts at that day's opening; the photo is a `booking_photo` upload attached in the same transaction)
+- [x] Slot re-checked in the transaction → "This time was just taken" (`SlotHolds.hold` in the booking's unit of work: `SLOT_TAKEN`, `SLOT_NOT_OFFERED`)
+- [x] One ongoing service per customer and provider (partial unique index `bookings_one_ongoing_key`, plus a check first for the friendly error with the booking id); profile shows View booking instead (`ongoingBookingId`)
+- [x] Paused or suspended providers refused (only live businesses serving the pin's city; `OUT_OF_AREA`)
+- [ ] Banned customers refused: the check is in place (`BookingCustomers.isBanned`), always false until bans exist (Phase 14)
+- [x] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with bookings not finished can't be deleted (`SERVICE_IN_USE`, the app offers pause); bookings snapshot the service's name and price
+- [ ] Pausing a service waits until its pending requests are answered (moved to 6.3, with confirm and decline)
+- [x] → Pending; auto-cancel job 1 hour before the start (`pendingDeadline`, `jobId` `auto-cancel_<id>`), reminders every 2 hours before the start (`pendingReminderTimes`, `BookingPendingReminder` for notifications) and a safety sweep every 5 minutes (`booking.pending-sweep`)
+- [x] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going (through the shared `BOOKING_FACTS`)
 
 ### 6.3 Confirm or decline
 - [ ] Admin/Owner confirm → Booked; removes the auto-cancel job
+- [ ] Pausing a service waits until its pending requests are answered (from 6.2)
 - [ ] Decline with a required reason shown to the customer → Cancelled; slot released
 
 ### 6.4 Assign operator (Dispatch)

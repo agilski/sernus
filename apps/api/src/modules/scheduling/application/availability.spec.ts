@@ -45,6 +45,20 @@ describe('Availability for the booking form', () => {
   });
 });
 
+describe('A day’s opening (full-day bookings)', () => {
+  it('the opening and closing of an open day, in UTC', async () => {
+    expect(await setup().service.openingOn(ORG, '2026-12-18')).toEqual({ opens: new Date('2026-12-18T01:00:00.000Z'), closes: new Date('2026-12-18T10:00:00.000Z') });
+  });
+
+  it('null on a day with no hours, a closed date or for a business it doesn’t know', async () => {
+    const { service, source } = setup();
+    expect(await service.openingOn(ORG, '2026-12-19')).toBeNull();
+    source.closed.push({ orgId: ORG, date: '2026-12-18', reason: null });
+    expect(await service.openingOn(ORG, '2026-12-18')).toBeNull();
+    expect(await service.openingOn('nobody', '2026-12-18')).toBeNull();
+  });
+});
+
 describe('Availability on cards and the profile', () => {
   it('the next free slot within 7 days, today’s hours and whether it is open now', async () => {
     const { service } = setup();

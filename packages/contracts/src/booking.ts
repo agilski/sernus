@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ServiceType } from './catalog.js';
 import { BookingReference, Id, UtcTimestamp } from './common.js';
+import { LocalDate } from './providers.js';
 
 /**
  * Statuses of both booking types, named as in Figma. Standard (Book Now) uses
@@ -134,42 +135,96 @@ export const canTransition = (type: BookingType, from: BookingStatus, to: Bookin
 export const BookingTab = z.enum(['active', 'payment_due', 'past']);
 export type BookingTab = z.infer<typeof BookingTab>;
 
-export const AddressInput = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('manual'), line: z.string().min(5), notes: z.string().optional() }),
-  z.object({
-    mode: z.literal('shared_location'),
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    line: z.string().optional(),
-    notes: z.string().optional(),
-  }),
-]);
+/** Most units in one booking (a service's own maximum is 1–50). */
+export const MAX_BOOKING_QUANTITY = 50;
 
-export const CreateBookingRequest = z.object({
-  listingId: Id,
-  scheduledAt: UtcTimestamp,
-  address: AddressInput,
-  contactPhone: z.string().min(8),
-  photoMediaId: Id.optional(),
-  notes: z.string().max(1000).optional(),
-});
+/**
+ * Where the job is. Either one of the customer's saved addresses, or a new one: the typed address
+ * with a pin the customer confirms on the map (decided 2026-12-13), so every booking can be checked
+ * against the provider's area and the operator has a destination. `saveAs` also saves it to the
+ * customer's addresses ("Save this address for next time") once the booking is made.
+ */
+export const BookingAddressInput = z.union([
+  z.object({ savedAddressId: Id }).strict(),
+  z
+    .object({
+      address: z.string().trim().min(5).max(500),
+      /** Floor, unit, landmark: for the operator, not checked. */
+      details: z.string().trim().max(200).optional(),
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      saveAs: z.object({ label: z.string().trim().min(1).max(50) }).optional(),
+    })
+    .strict(),
+]);
+export type BookingAddressInput = z.infer<typeof BookingAddressInput>;
+
+/**
+ * Book Now (C03). `start` for a service by the hour (one of the free slots for `hours` = quantity ×
+ * the service's hours); `date` for a full-day service (it starts at that day's opening time).
+ */
+export const CreateBookingRequest = z
+  .object({
+    serviceId: Id,
+    quantity: z.number().int().min(1).max(MAX_BOOKING_QUANTITY).default(1),
+    start: UtcTimestamp.optional(),
+    date: LocalDate.optional(),
+    address: BookingAddressInput,
+    notes: z.string().trim().max(1000).optional(),
+    photoMediaId: Id.optional(),
+  })
+  .refine((b) => (b.start === undefined) !== (b.date === undefined), { message: 'Give a start time, or a date for a full-day service', path: ['start'] });
 export type CreateBookingRequest = z.infer<typeof CreateBookingRequest>;
 
-export const CancelBookingRequest = z.object({
-  reason: z.string().min(3).max(500),
-});
+/** Why Book Now was refused (422, `error.code`). */
+export const CreateBookingErrorCode = z.enum([
+  /** Someone took the time between showing it and Submit: "This time was just taken" (BK-21). */
+  'SLOT_TAKEN',
+  /** Not a bookable time: closed, off the hourly grid, under 2 hours away, past 30 days, or nobody can cover it. */
+  'SLOT_NOT_OFFERED',
+  /** `details.bookingId`: this customer already has a service going with this provider. */
+  'ONGOING_SERVICE',
+  /** The address's city isn't one the provider serves. */
+  'OUT_OF_AREA',
+  /** The service is paused, deleted, a quote service, or the wrong kind of time was given. */
+  'SERVICE_UNAVAILABLE',
+  /** More units than the service allows (`details.max`). */
+  'QUANTITY_TOO_HIGH',
+  /** The photo isn't one of the customer's own uploaded, ready booking photos. */
+  'PHOTO_INVALID',
+]);
+export type CreateBookingErrorCode = z.infer<typeof CreateBookingErrorCode>;
 
-export const RescheduleBookingRequest = z.object({
-  scheduledAt: UtcTimestamp,
+export const BookingAddress = z.object({
+  address: z.string(),
+  details: z.string().nullable(),
+  lat: z.number(),
+  lng: z.number(),
 });
+export type BookingAddress = z.infer<typeof BookingAddress>;
 
-export const BookingSummary = z.object({
+/** A booking as its customer sees it after Submit (the confirmation screen). */
+export const CustomerBooking = z.object({
   id: Id,
   referenceNo: BookingReference,
   type: BookingType,
   status: BookingStatus,
-  scheduledAt: UtcTimestamp,
   providerOrgId: Id,
-  listingId: Id,
+  service: z.object({ id: Id, title: z.string() }),
+  quantity: z.number().int(),
+  unitPrice: z.number().int(),
+  /** Never includes the admin fee: the form, summary and confirmation don't show it (BK-09). */
+  total: z.number().int(),
+  startsAt: UtcTimestamp,
+  endsAt: UtcTimestamp,
+  allDay: z.boolean(),
+  address: BookingAddress,
+  notes: z.string().nullable(),
+  photoMediaId: Id.nullable(),
+  submittedAt: UtcTimestamp,
+  /** When Pending auto-cancels if the provider hasn't confirmed (1 hour before the start). */
+  confirmBy: UtcTimestamp.nullable(),
+  /** With `saveAs`: false when the address couldn't be saved (10 already); the booking is made anyway. */
+  addressSaved: z.boolean().nullable(),
 });
-export type BookingSummary = z.infer<typeof BookingSummary>;
+export type CustomerBooking = z.infer<typeof CustomerBooking>;

@@ -289,6 +289,7 @@ enum MediaPurpose {
   work_evidence
   chat_photo
   brief_file
+  booking_photo
 
   @@schema("media")
 }
@@ -863,6 +864,8 @@ enum BookingActorKind {
 /// relation across schemas. The service's title and price are snapshots taken at Submit, and so
 /// are the admin fee and its waiver. `version` guards every change (optimistic locking).
 /// Checks added by hand: quantity ≥ 1, total = unit_price × quantity, ends after it starts.
+/// 6.2: one ongoing service per customer and provider (partial unique index
+/// bookings_one_ongoing_key on customer_id, org_id while the status is still going).
 model Booking {
   id             String                 @id @db.Uuid
   referenceNo    String                 @unique @map("reference_no")
@@ -878,6 +881,14 @@ model Booking {
   scheduledAt    DateTime               @map("scheduled_at") @db.Timestamptz(3)
   endsAt         DateTime               @map("ends_at") @db.Timestamptz(3)
   allDay         Boolean                @map("all_day")
+  /// The job's address as given at Submit (a saved address is copied).
+  addressText    String                 @map("address_text")
+  addressDetails String?                @map("address_details")
+  addressLat     Float                  @map("address_lat")
+  addressLng     Float                  @map("address_lng")
+  notes          String?
+  /// A `booking_photo` (media id, no relation across schemas).
+  photoMediaId   String?                @map("photo_media_id") @db.Uuid
   status         BookingStatus
   adminFee       Int                    @map("admin_fee")
   adminFeeWaived Boolean                @map("admin_fee_waived")

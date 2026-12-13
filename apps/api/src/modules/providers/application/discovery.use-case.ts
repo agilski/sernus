@@ -1,3 +1,4 @@
+import { BOOKING_FACTS, type BookingFacts } from '../../../shared/application/access/booking-facts.port.js';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   MAX_RANKED_PROVIDERS,
@@ -163,6 +164,7 @@ export class GetPublicProfileUseCase {
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
     @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
+    @Inject(BOOKING_FACTS) private readonly bookings: BookingFacts,
   ) {}
 
   async execute(viewer: AuthUser | null, orgId: string, query: ProviderProfileQuery): Promise<PublicProviderProfile> {
@@ -171,13 +173,14 @@ export class GetPublicProfileUseCase {
     const address = await pickedAddress(this.customers, viewer, query.addressId);
     const userId = customerOf(viewer);
     const { coverMediaId, profileMediaId, galleryMediaIds } = org.photos;
-    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability] = await Promise.all([
+    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoingBookingId] = await Promise.all([
       address ? this.search.find([org.id], address) : Promise.resolve([]),
       this.catalog.publicListingsOf([org.id]),
       this.media.publicPhotos(org.id, [coverMediaId, profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
       address ? this.catalog.areaAt(address.lat, address.lng) : Promise.resolve(null),
       userId ? this.customers.savedAmong(userId, [org.id]) : Promise.resolve(new Set<string>()),
       this.availability.summaries([org.id], {}),
+      userId ? this.bookings.ongoingWith(userId, org.id) : Promise.resolve(null),
     ]);
     const summary = availability.get(org.id);
     const services = listings.get(org.id) ?? [];
@@ -201,6 +204,7 @@ export class GetPublicProfileUseCase {
       distanceMeters: listed[0]?.distanceMeters ?? null,
       servesAddress: address ? addressArea !== null && org.areaIds.includes(addressArea) : null,
       saved: saved.has(org.id),
+      ongoingBookingId,
       timeZone: org.timeZone,
       openToday: summary?.openToday ?? null,
       openNow: summary?.openNow ?? false,

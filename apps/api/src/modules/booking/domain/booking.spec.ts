@@ -37,6 +37,9 @@ const newBooking = (o: Partial<NewBooking> = {}): NewBooking => ({
   endsAt: new Date(start.getTime() + 2 * 3_600_000),
   allDay: false,
   adminFee: { amount: 5_000, waived: true },
+  address: { address: 'Jl. Melati 12, Bekasi', details: 'Blue gate', lat: -6.24, lng: 106.99 },
+  notes: 'Two split units',
+  photoMediaId: null,
   now: hoursBefore(48),
   ...o,
 });
@@ -71,6 +74,7 @@ describe('create', () => {
     const b = Booking.create(newBooking());
     const s = b.snapshot();
     expect(s).toMatchObject({ status: 'pending', type: 'standard', total: 150_000, adminFee: 5_000, adminFeeWaived: true, version: 0, submittedAt: hoursBefore(48) });
+    expect(s).toMatchObject({ address: { address: 'Jl. Melati 12, Bekasi', details: 'Blue gate', lat: -6.24, lng: 106.99 }, notes: 'Two split units', photoMediaId: null });
     expect(b.pullHistory()).toEqual([{ from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, at: hoursBefore(48) }]);
     const events = b.pullEvents();
     expect(events.map((e) => e.type)).toEqual(['BookingCreated', 'BookingStatusChanged']);
@@ -83,6 +87,12 @@ describe('create', () => {
     expect(code(() => Booking.create(newBooking({ unitPrice: -1 })))).toBe('INVALID_BOOKING');
     expect(code(() => Booking.create(newBooking({ endsAt: start })))).toBe('INVALID_BOOKING');
     expect(code(() => Booking.create(newBooking({ now: start })))).toBe('INVALID_BOOKING');
+  });
+
+  it('keeps blank notes and details as none', () => {
+    const s = Booking.create(newBooking({ notes: '   ', address: { address: 'Jl. Melati 12', details: ' ', lat: -6.24, lng: 106.99 } })).snapshot();
+    expect(s.notes).toBeNull();
+    expect(s.address.details).toBeNull();
   });
 });
 
@@ -194,6 +204,27 @@ describe('autoCancel (system)', () => {
     expect(early.snapshot().status).toBe('pending');
     const booked = at('booked');
     expect(booked.autoCancel({ now: start })).toBe(false);
+    expect(booked.pullEvents()).toEqual([]);
+  });
+});
+
+describe('remindPending (system)', () => {
+  it('raises a reminder for the provider while Pending and before the auto-cancel time', () => {
+    const b = pending();
+    expect(b.remindPending({ now: hoursBefore(2) })).toBe(true);
+    expect(b.snapshot().status).toBe('pending');
+    expect(b.pullHistory()).toEqual([]);
+    expect(b.pullEvents()).toEqual([
+      { type: 'BookingPendingReminder', occurredAt: hoursBefore(2), payload: { bookingId: b.snapshot().id, orgId: ORG, startsAt: start.toISOString(), confirmBy: hoursBefore(1).toISOString() } },
+    ]);
+  });
+
+  it('stays quiet once the booking left Pending or the auto-cancel time came', () => {
+    const late = pending();
+    expect(late.remindPending({ now: hoursBefore(1) })).toBe(false);
+    expect(late.pullEvents()).toEqual([]);
+    const booked = at('booked');
+    expect(booked.remindPending({ now: hoursBefore(4) })).toBe(false);
     expect(booked.pullEvents()).toEqual([]);
   });
 });

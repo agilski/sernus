@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MediaContentType } from '@sernus/contracts';
 import type { MediaFile as MediaRow } from '../../../generated/prisma/client.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
+import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { MediaExpectation, MediaRepository } from '../application/ports/media.repository.js';
 import { MediaFile } from '../domain/media-file.js';
@@ -39,6 +40,7 @@ export class PrismaMediaRepository implements MediaRepository {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxWriter,
+    private readonly tx: PrismaTransactions,
   ) {}
 
   async add(media: MediaFile) {
@@ -48,7 +50,7 @@ export class PrismaMediaRepository implements MediaRepository {
   }
 
   async get(id: string) {
-    const row = await this.prisma.mediaFile.findUnique({ where: { id } });
+    const row = await this.tx.client.mediaFile.findUnique({ where: { id } });
     return row ? toMedia(row) : null;
   }
 
@@ -57,8 +59,10 @@ export class PrismaMediaRepository implements MediaRepository {
     return (await this.prisma.mediaFile.findMany({ where: { id: { in: [...ids] } } })).map(toMedia);
   }
 
+  /** Joins the caller's unit of work (a booking attaching its photo), else runs on its own. */
   async save(media: MediaFile, expected: MediaExpectation) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.tx.run(async () => {
+      const tx = this.tx.client;
       // Conditional: a concurrent confirm, worker run or attach moved it first.
       const { count } = await tx.mediaFile.updateMany({ where: { id: media.id, status: expected.status, ...(expected.subjectId !== undefined && { subjectId: expected.subjectId }) }, data: columns(media) });
       if (count === 0) return false;

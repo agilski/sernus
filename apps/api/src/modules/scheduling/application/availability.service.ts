@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type JobCandidate, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
-import { addDays, localDate, minuteOfDay, weekdayOf } from '../../../shared/domain/zoned-time.js';
+import { addDays, localDate, minuteOfDay, utcAt, weekdayOf } from '../../../shared/domain/zoned-time.js';
 import { availableDays, groupBy } from '../domain/availability.js';
 import { conflictsOf, otherJobsOnDays, strandedHolds, type Proposed } from '../domain/member-availability.js';
 import { ScheduleSources, type BusinessSchedule } from './ports/schedule-source.js';
@@ -67,6 +67,16 @@ export class AvailabilityService {
     const from = query.from ?? localDate(now, schedule.timeZone);
     const [days] = await this.compute([schedule], () => ({ from, days: Math.min(query.days, BOOKING_HORIZON_DAYS) }), now, query.hours);
     return { timeZone: schedule.timeZone, days: days ?? [] };
+  }
+
+  /** A day's opening and closing (UTC) for a full-day booking; null when it has no hours, is closed or unknown. */
+  async openingOn(orgId: string, date: string): Promise<{ opens: Date; closes: Date } | null> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule) return null;
+    const hours = schedule.hours.find((h) => h.weekday === weekdayOf(date));
+    if (!hours) return null;
+    if ((await this.sources.closedDates([orgId], date, date)).length > 0) return null;
+    return { opens: utcAt(date, hours.opensMinute, schedule.timeZone), closes: utcAt(date, hours.closesMinute, schedule.timeZone) };
   }
 
   /**

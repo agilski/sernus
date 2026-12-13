@@ -27,6 +27,11 @@ export class InMemoryListings implements ListingRepository {
       .map((l) => ({ orgId: l.orgId, title: l.details.title }));
   }
 
+  async getById(id: string) {
+    const row = this.rows.get(id);
+    return row && !row.deletedAt ? row : null;
+  }
+
   async get(orgId: string, id: string) {
     const row = this.rows.get(id);
     if (!row || row.orgId !== orgId || row.deletedAt) return null;

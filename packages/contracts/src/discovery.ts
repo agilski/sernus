@@ -147,6 +147,11 @@ export const PublicProviderProfile = z.object({
    */
   servesAddress: z.boolean().nullable(),
   saved: z.boolean(),
+  /**
+   * The logged-in customer's booking or quote still going with this provider: Book now / Request a
+   * quote become View booking and Chat ("You have an ongoing service"). Null otherwise.
+   */
+  ongoingBookingId: Id.nullable(),
   /** IANA zone of its hours. */
   timeZone: z.string(),
   /** Today's hours on its calendar; null when it doesn't open today (or it's a closed date). */

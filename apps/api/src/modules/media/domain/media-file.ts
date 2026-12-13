@@ -16,7 +16,7 @@ import { ForbiddenError, RuleViolationError } from '../../../shared/domain/error
  * Sernus admins upload nothing yet.
  */
 const UPLOADS_BY_KIND: Record<UserKind, ReadonlySet<MediaPurpose>> = {
-  customer: new Set(['profile_photo', 'payment_proof', 'chat_photo', 'brief_file']),
+  customer: new Set(['profile_photo', 'payment_proof', 'chat_photo', 'brief_file', 'booking_photo']),
   staff: new Set(['profile_photo', 'provider_photo', 'ktp', 'qris_code', 'payment_proof', 'work_evidence', 'chat_photo']),
   admin: new Set(),
 };

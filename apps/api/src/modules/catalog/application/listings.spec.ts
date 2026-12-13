@@ -35,6 +35,8 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
     ],
   };
   const clock = new FakeClock(T0);
+  const inUse = new Set<string>();
+  const facts = { ongoingWith: async () => null, hasOngoing: async () => false, serviceInUse: async (id: string) => inUse.has(id) };
   const as = (role: ProviderMemberRole, orgId = ORG) => {
     const context = { userId: `0193a1b2-0000-7000-8000-00000000090${role.length}`, orgId, role };
     return { ...context, policy: policyFor(context) };
@@ -42,13 +44,14 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
   return {
     listings,
     businesses,
+    inUse,
     as,
     list: new ListListingsUseCase(listings),
     create: new CreateListingUseCase(listings, owners, categories, clock),
     update: new UpdateListingUseCase(listings, owners, categories, clock),
     pause: new PauseListingUseCase(listings, owners, clock),
     resume: new ResumeListingUseCase(listings, owners, clock),
-    remove: new DeleteListingUseCase(listings, owners, clock),
+    remove: new DeleteListingUseCase(listings, owners, facts, clock),
     lookup: new CatalogLookup(categories, { list: async () => [], areaAt: async () => null }, listings),
   };
 };
@@ -108,6 +111,16 @@ describe('Services (roadmap 3.4)', () => {
     await s.remove.execute(s.as('owner'), first.id);
     expect((await s.list.execute(s.as('owner'))).map((l) => l.id)).toEqual([second.id]);
     await expect(s.update.execute(s.as('owner'), first.id, standard)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('a service with bookings not finished can’t be deleted (the app offers pause)', async () => {
+    const s = setup();
+    const first = await s.create.execute(s.as('owner'), standard);
+    await s.create.execute(s.as('owner'), quote);
+    s.inUse.add(first.id);
+    await expect(s.remove.execute(s.as('owner'), first.id)).rejects.toMatchObject({ code: 'SERVICE_IN_USE' });
+    s.inUse.delete(first.id);
+    await s.remove.execute(s.as('owner'), first.id);
   });
 
   it('every change goes out as ListingChanged', async () => {

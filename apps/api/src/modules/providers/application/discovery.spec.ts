@@ -83,15 +83,19 @@ const setup = () => {
     return org.id;
   };
 
+  const ongoing = new Map<string, string>();
+  const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false };
+
   return {
     orgs,
     catalog,
     media,
     customers,
+    ongoing,
     business,
     schedules,
     search: new SearchProvidersUseCase(search, catalog, media, customers, availability),
-    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability),
+    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability, bookingFacts),
     availability: new GetAvailabilityUseCase(orgs, availability),
     suggest: new SuggestProvidersUseCase(search, catalog),
     save: new SaveProviderUseCase(orgs, customers),
@@ -324,6 +328,7 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       distanceMeters: null,
       servesAddress: null,
       saved: false,
+      ongoingBookingId: null,
       timeZone: 'Asia/Jakarta',
       openToday: { opens: '08:00', closes: '17:00' },
       openNow: true,
@@ -345,6 +350,15 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
     const profile = await s.profile.execute(ana, org, { addressId: HOME });
     expect(profile.servesAddress).toBe(true);
     expect(Math.abs(profile.distanceMeters! - 110)).toBeLessThan(5);
+  });
+
+  it('a customer with a service going there gets View booking instead of Book now', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    s.ongoing.set(`${ana.userId}:${org}`, id(700));
+    expect((await s.profile.execute(ana, org, {})).ongoingBookingId).toBe(id(700));
+    expect((await s.profile.execute(null, org, {})).ongoingBookingId).toBeNull();
+    expect((await s.profile.execute(ana, s.business('Other AC'), {})).ongoingBookingId).toBeNull();
   });
 
   it('from an address outside its cities: out of area (Book now blocked, Ask a question stays)', async () => {

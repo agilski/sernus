@@ -1,11 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { newId, RuleViolationError } from '../../../shared/domain/index.js';
+import { MAX_SAVED_ADDRESSES } from '../domain/address-book.js';
 import { ADDRESS_BOOK_REPOSITORY, type AddressBookRepository } from './ports/address-book.repository.js';
 import { SAVED_PROVIDER_REPOSITORY, type SavedProviderRepository } from './ports/saved-provider.repository.js';
 
 /**
  * What other modules may ask identity about a customer (exported by IdentityModule): one of their
- * saved addresses (search distance, out of area) and their saved providers (the heart). The
+ * saved addresses (search distance, out of area, Book Now), saving a new one from the booking form,
+ * and their saved providers (the heart). The
  * providers module checks a provider is live before saving it.
  */
 @Injectable()
@@ -17,9 +20,22 @@ export class CustomerDirectory {
   ) {}
 
   /** The customer's own saved address with this id; null for anyone else's or a removed one. */
-  async addressOf(userId: string, addressId: string): Promise<{ label: string; lat: number; lng: number } | null> {
+  async addressOf(userId: string, addressId: string): Promise<{ label: string; address: string; lat: number; lng: number } | null> {
     const found = (await this.books.read(userId)).addresses().find((a) => a.id === addressId);
-    return found ? { label: found.label, lat: found.lat, lng: found.lng } : null;
+    return found ? { label: found.label, address: found.address, lat: found.lat, lng: found.lng } : null;
+  }
+
+  /** "Save this address for next time" from the booking form; false when they already have the most allowed. */
+  async saveAddress(userId: string, address: { label: string; address: string; lat: number; lng: number }): Promise<boolean> {
+    if ((await this.books.read(userId)).addresses().length >= MAX_SAVED_ADDRESSES) return false;
+    try {
+      await this.books.change(userId, (book) => book.add({ ...address, id: newId(), now: this.clock.now() }));
+      return true;
+    } catch (error) {
+      // Another request filled the last place first.
+      if (error instanceof RuleViolationError && error.code === 'ADDRESS_LIMIT') return false;
+      throw error;
+    }
   }
 
   saveProvider(userId: string, orgId: string): Promise<void> {

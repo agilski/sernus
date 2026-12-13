@@ -62,6 +62,7 @@ describe('Booking core (e2e, roadmap 6.1)', () => {
       startsAt,
       endsAt: new Date(startsAt.getTime() + 2 * 3_600_000),
       allDay: false,
+      address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
       now: new Date(),
     };
   };

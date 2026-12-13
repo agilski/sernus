@@ -116,6 +116,7 @@ describe('Provider card and profile', () => {
       openToday: { opens: '08:00', closes: '17:00' },
       openNow: true,
       nextFreeSlot: null,
+      ongoingBookingId: null,
     };
     expect(PublicProviderProfile.parse(profile)).toEqual(profile);
   });

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MAX_LISTINGS, type ListingRequest, type ProviderListing, type ServiceType } from '@sernus/contracts';
 import { assertCan, subjectOf, type MemberContext, type ProviderPolicy } from '../../../shared/application/access/provider-policy.js';
+import { BOOKING_FACTS, type BookingFacts } from '../../../shared/application/access/booking-facts.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
@@ -132,14 +133,15 @@ export class ResumeListingUseCase extends ChangeStatus {
 }
 
 /**
- * OB-04: a business always keeps at least one service. Bookings rules (no delete with upcoming
- * bookings; the app offers pause) are added with the booking module (roadmap Phase 5).
+ * OB-04: a business always keeps at least one service. A service with bookings not finished yet
+ * can't be deleted (422 SERVICE_IN_USE; the app offers pause, which lets them go ahead).
  */
 @Injectable()
 export class DeleteListingUseCase {
   constructor(
     @Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository,
     private readonly owners: ListingOwners,
+    @Inject(BOOKING_FACTS) private readonly bookings: BookingFacts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -147,6 +149,9 @@ export class DeleteListingUseCase {
     assertMay(member, 'update');
     await editableBusiness(this.owners, member.orgId);
     const listing = await found(this.listings, member, id);
+    if (await this.bookings.serviceInUse(listing.id)) {
+      throw new RuleViolationError('SERVICE_IN_USE', 'This service has bookings that aren’t finished; pause it instead');
+    }
     listing.remove(this.clock.now());
     const result = await this.listings.remove(listing);
     if (result === 'last') throw new RuleViolationError('LAST_LISTING', 'Add another service before removing this one');

@@ -85,6 +85,11 @@ export class PrismaListingRepository implements ListingRepository {
     });
   }
 
+  async getById(id: string): Promise<Listing | null> {
+    const row = await this.prisma.serviceListing.findFirst({ where: { id, deletedAt: null } });
+    return row ? toDomain(row) : null;
+  }
+
   async get(orgId: string, id: string): Promise<Listing | null> {
     const row = await this.prisma.serviceListing.findFirst({ where: { id, orgId, deletedAt: null } });
     return row ? toDomain(row) : null;

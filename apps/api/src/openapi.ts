@@ -83,6 +83,7 @@ const TAGS: [name: string, description: string][] = [
   ['provider', 'The provider app: the business, its setup checklist and profile, payment methods, the Owner’s KTP, submitting for review, the team and invites. Staff accounts only; the role decides what each member may do.'],
   ['discovery', 'What customers see of providers: search, suggestions, public profiles and saved providers. Open to guests; a customer’s token adds distance from a saved address and the hearts.'],
   ['catalog', 'Categories and cities, and the services a provider offers (standard or by quote).'],
+  ['bookings', 'A customer’s bookings: Book Now into a free slot (Pending until the provider confirms; auto-cancelled 1 hour before the start if not answered).'],
   ['media', 'Uploading files and getting short-lived download links. See Files above.'],
   ['admin', 'Sernus admin: reviewing providers before they go live, and the admin audit log. Sernus admin accounts only.'],
   ['health', 'For the platform: whether the API and its database are up (Railway’s health check).'],

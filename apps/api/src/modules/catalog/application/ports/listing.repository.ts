@@ -9,6 +9,8 @@ export interface ListingRepository {
   findActiveByTitle(text: string, limit: number): Promise<{ orgId: string; title: string }[]>;
   /** One of the business's services (never another business's), deleted ones left out. */
   get(orgId: string, id: string): Promise<Listing | null>;
+  /** A service of any business by its id (Book Now), deleted ones left out. */
+  getById(id: string): Promise<Listing | null>;
   /**
    * Saves a new service with its events, unless the business already has `max` services.
    * Counting and inserting happen under a per-business lock, so two adds can't pass the limit.

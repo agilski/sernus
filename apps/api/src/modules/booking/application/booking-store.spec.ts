@@ -19,6 +19,7 @@ const input = {
   startsAt: start,
   endsAt: new Date(start.getTime() + 3_600_000),
   allDay: false,
+  address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
   now,
 };
 
@@ -32,11 +33,24 @@ class FakeBookings implements BookingRepository {
   async save() {
     return !this.stale;
   }
+  async announce() {}
   async get() {
     return null;
   }
   async lastChange() {
     return this.last;
+  }
+  async ongoingFor() {
+    return null;
+  }
+  async hasOngoing() {
+    return false;
+  }
+  async serviceInUse() {
+    return false;
+  }
+  async pendingPastDeadline() {
+    return [];
   }
 }
 

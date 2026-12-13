@@ -80,6 +80,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | BK-20 | The only operator has a job 10:00–11:00 | Edge | 09:00 and 11:00 aren't offered (no travel time); 08:00 and 12:00 are | Rule only |
 | BK-21 | Two customers submit the last free hour at the same moment | Edge | One booking takes it; the other sees "This time was just taken" and keeps the form | Rule only |
 | BK-22 | A pending booking (not yet confirmed) holds 10:00–12:00 and only one person takes jobs | Edge | 09:00, 10:00, 11:00 and 12:00 aren't offered (its span and travel time), 08:00 and 13:00 are; declined, cancelled or auto-cancelled gives them back | Rule only |
+| BK-24 | The address (saved, or typed with its pin) is outside every city the provider serves | Negative | Refused, "This provider doesn't serve this address" (`OUT_OF_AREA`); nothing is held | Rule only |
+| BK-25 | The service was paused or deleted, or the provider is no longer live (suspended), while the form was open | Negative | Refused (`SERVICE_UNAVAILABLE`, or not found); bookings already made go ahead | Rule only |
+| BK-26 | The photo isn't the customer's own uploaded booking photo, or is already used | Negative | Refused (`PHOTO_INVALID`); nothing is held | Rule only |
+| BK-27 | Book a full-day service | Positive | The customer picks a day; the booking runs from that day's opening to its closing | Rule only |
+| BK-28 | A typed address with "Save this address for next time" when the customer already has the most saved addresses | Edge | The booking goes through; the address isn't saved (`addressSaved: false`) and the app says so | Rule only |
+| BK-29 | The customer submits twice at once from two devices for two times at the same provider | Edge | One booking is made; the other is refused with the existing booking's id (one ongoing service, enforced by the database) | Rule only |
 | BK-23 | A 3-hour booking (3 × 1 hour) when the only operator has a job at 14:00 | Edge | Only starts whose whole 3 hours plus travel time fit are offered (08:00, 09:00, 10:00, and 16:00 running past closing per BK-15) | Rule only |
 | BK-19 | The only members who take jobs are off or busy (or nobody takes jobs: Admins with the switch off) | Edge | No slots that day; the day still shows its hours | Rule only |
 | BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |

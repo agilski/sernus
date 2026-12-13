@@ -37,6 +37,11 @@ export class BookingStore {
     });
   }
 
+  /** Publishes the booking's events (a reminder) without changing it: no version, no history. */
+  announce(booking: Booking): Promise<void> {
+    return this.bookings.announce(booking);
+  }
+
   /** Saves a change; a lost version check is a 409 naming who changed the booking first. */
   async save(booking: Booking): Promise<void> {
     if (await this.bookings.save(booking)) return;

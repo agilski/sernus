@@ -20,7 +20,7 @@ describe('A saved address for search (roadmap 4.1)', () => {
     const { books, directory } = setup();
     const id = '0193a1b2-0000-7000-8000-0000000000e1';
     await books.change(ANA, (book) => book.add({ id, label: 'Home', address: 'Jl. Melati 5, Bekasi', lat: -6.2383, lng: 106.9756, now: T0 }));
-    expect(await directory.addressOf(ANA, id)).toEqual({ label: 'Home', lat: -6.2383, lng: 106.9756 });
+    expect(await directory.addressOf(ANA, id)).toEqual({ label: 'Home', address: 'Jl. Melati 5, Bekasi', lat: -6.2383, lng: 106.9756 });
     expect(await directory.addressOf(BUDI, id)).toBeNull();
     expect(await directory.addressOf(ANA, '0193a1b2-0000-7000-8000-0000000000e2')).toBeNull();
   });

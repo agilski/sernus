@@ -4,7 +4,16 @@ import { ADMIN_FEE_RUPIAH } from '@sernus/contracts';
 import type { Env } from '../../../config/env.js';
 import { AccountDirectory } from '../../identity/application/account-directory.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
+import type { SlotReleaseReason } from '@sernus/contracts';
+import { DomainError } from '../../../shared/domain/errors.js';
+import { CatalogLookup } from '../../catalog/application/catalog-lookup.js';
+import { CustomerDirectory } from '../../identity/application/customer-directory.js';
+import { MediaService } from '../../media/application/media.service.js';
+import { ProviderBookingGate } from '../../providers/application/provider-booking-gate.js';
+import { AvailabilityService } from '../../scheduling/application/availability.service.js';
+import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
+import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, HoldTime } from '../application/ports/booking-sources.port.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
 @Injectable()
@@ -44,3 +53,86 @@ export class BookingAccountNamesAdapter implements AccountNames {
     return this.directory.namesOf(userIds);
   }
 }
+
+/** Catalog's exported lookup, behind Book Now's port. */
+@Injectable()
+export class BookingServicesAdapter implements BookingServices {
+  constructor(private readonly catalog: CatalogLookup) {}
+
+  forBooking(serviceId: string) {
+    return this.catalog.serviceForBooking(serviceId);
+  }
+}
+
+/** Providers' exported gate: live, and whether it serves the address. */
+@Injectable()
+export class BookingProvidersAdapter implements BookingProviders {
+  constructor(private readonly gate: ProviderBookingGate) {}
+
+  forBooking(orgId: string, point: { lat: number; lng: number }) {
+    return this.gate.forBooking(orgId, point);
+  }
+}
+
+/**
+ * Identity's customer directory. Nobody is banned yet: bans come with Sernus support (Phase 14),
+ * which will answer `isBanned` here.
+ */
+@Injectable()
+export class BookingCustomersAdapter implements BookingCustomers {
+  constructor(private readonly directory: CustomerDirectory) {}
+
+  async savedAddress(userId: string, addressId: string) {
+    const found = await this.directory.addressOf(userId, addressId);
+    return found ? { address: found.address, lat: found.lat, lng: found.lng } : null;
+  }
+
+  saveAddress(userId: string, address: { label: string; address: string; lat: number; lng: number }) {
+    return this.directory.saveAddress(userId, address);
+  }
+
+  async isBanned() {
+    return false;
+  }
+}
+
+/** Scheduling's slot holds and opening hours. */
+@Injectable()
+export class BookingSlotsAdapter implements BookingSlots {
+  constructor(
+    private readonly holds: SlotHolds,
+    private readonly availability: AvailabilityService,
+  ) {}
+
+  hold(bookingId: string, orgId: string, time: HoldTime) {
+    return this.holds.hold('allDay' in time ? { bookingId, orgId, date: time.date, allDay: true } : { bookingId, orgId, start: time.start, hours: time.hours });
+  }
+
+  release(bookingId: string, reason: SlotReleaseReason) {
+    return this.holds.release(bookingId, reason);
+  }
+
+  openingOn(orgId: string, date: string) {
+    return this.availability.openingOn(orgId, date);
+  }
+}
+
+/** Media's attach: the customer's own uploaded `booking_photo`, not used elsewhere. */
+@Injectable()
+export class BookingPhotosAdapter implements BookingPhotos {
+  constructor(private readonly media: MediaService) {}
+
+  async attach(mediaId: string, by: string, bookingId: string) {
+    try {
+      await this.media.attach(mediaId, { by, purposes: ['booking_photo'], subject: { type: BOOKING_MEDIA_SUBJECT, id: bookingId } });
+      return true;
+    } catch (error) {
+      // Not found, not theirs, the wrong purpose, not uploaded, used elsewhere or changed meanwhile.
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+}
+
+/** Media subject type of a booking's files (the form photo now; work evidence and proofs later). */
+export const BOOKING_MEDIA_SUBJECT = 'booking';

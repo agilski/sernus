@@ -1,8 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ProviderListing, PublicListing } from '@sernus/contracts';
+import type { ProviderListing, PublicListing, ServiceType } from '@sernus/contracts';
 import { AREA_REPOSITORY, CATEGORY_REPOSITORY, type AreaRepository, type CategoryRepository } from './ports/catalog.repository.js';
 import { listingView } from './listings.use-case.js';
 import { LISTING_REPOSITORY, type ListingRepository } from './ports/listing.repository.js';
+
+export interface ServiceForBooking {
+  id: string;
+  orgId: string;
+  type: ServiceType;
+  title: string;
+  unitPrice: number | null;
+  durationKind: 'hours' | 'full_day';
+  durationHours: number | null;
+  maxQuantity: number;
+  active: boolean;
+}
 
 /** What other modules may ask the catalog (exported by CatalogModule); never its tables. */
 @Injectable()
@@ -51,6 +63,24 @@ export class CatalogLookup {
   async categoriesMatching(text: string): Promise<string[]> {
     const needle = text.toLocaleLowerCase();
     return (await this.categories.list()).filter((c) => Object.values(c.name).some((name) => name?.toLocaleLowerCase().includes(needle))).map((c) => c.id);
+  }
+
+  /** A service as Book Now needs it, paused ones included (`active` false); null when deleted or unknown. */
+  async serviceForBooking(id: string): Promise<ServiceForBooking | null> {
+    const listing = await this.listings.getById(id);
+    if (!listing) return null;
+    const d = listing.details;
+    return {
+      id: listing.id,
+      orgId: listing.orgId,
+      type: d.serviceType,
+      title: d.title,
+      unitPrice: d.serviceType === 'standard' ? d.price : null,
+      durationKind: d.duration.kind,
+      durationHours: d.duration.kind === 'hours' ? d.duration.hours : null,
+      maxQuantity: d.serviceType === 'standard' ? d.maxQuantity : 1,
+      active: listing.status === 'active',
+    };
   }
 
   /** The business's services as its team sees them (paused ones too), for the Sernus review. */

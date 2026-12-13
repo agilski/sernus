@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BookingReference } from './common.js';
 import {
+  CreateBookingRequest,
   BOOKING_TRANSITIONS,
   BookingStatus,
   PENDING_CANCEL_BEFORE_START_MINUTES,
@@ -165,5 +166,29 @@ describe('BookingReference', () => {
     expect(BookingReference.safeParse('SRN-2612-10000').success).toBe(true);
     expect(BookingReference.safeParse('SRN-2612-001').success).toBe(false);
     expect(BookingReference.safeParse('SRN-2612-100000').success).toBe(false);
+  });
+});
+
+describe('CreateBookingRequest', () => {
+  const base = { serviceId: '0190a000-0000-7000-8000-0000000000d1', address: { savedAddressId: '0190a000-0000-7000-8000-0000000000e1' } };
+
+  it('takes a start time or a full-day date, not both or neither; quantity defaults to 1', () => {
+    expect(CreateBookingRequest.parse({ ...base, start: '2026-12-20T03:00:00.000Z' }).quantity).toBe(1);
+    expect(CreateBookingRequest.safeParse({ ...base, date: '2026-12-20' }).success).toBe(true);
+    expect(CreateBookingRequest.safeParse(base).success).toBe(false);
+    expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', date: '2026-12-20' }).success).toBe(false);
+  });
+
+  it('a new address needs its pin; a saved one is only its id', () => {
+    const typed = { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99, saveAs: { label: 'Home' } };
+    expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', address: typed }).success).toBe(true);
+    expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', address: { address: 'Jl. Melati 12, Bekasi' } }).success).toBe(false);
+    expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', address: { savedAddressId: base.address.savedAddressId, lat: 1 } }).success).toBe(false);
+  });
+
+  it('quantity is a whole number from 1 to 50', () => {
+    for (const quantity of [0, 51, 1.5]) {
+      expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', quantity }).success).toBe(false);
+    }
   });
 });

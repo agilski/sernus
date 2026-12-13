@@ -80,6 +80,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   (`AvailabilityService`) and then writing a booking or a `slot_holds` row separately, or writing
   `scheduling.slot_holds` from anywhere but `PrismaSlotHoldRepository`, is a finding: two customers
   can both book the last free person.
+- A booking reference (`SRN-YYMM-NNNN`) is a per-month counter, so neighbouring ones are easy to
+  guess: it is a label, never a key. Any lookup by reference (support search, a deep link, a
+  "find booking" route) must still check the caller may see that booking (its customer, a member of
+  its business, or a Sernus admin); returning a booking, or saying whether one exists, by reference
+  alone is a finding.
 - Booking status changes go through the server's state machine with the `version` guard, a
   `booking_status_history` row and an outbox event in one transaction; a client-supplied status
   or amount that is trusted without that check is a finding.
