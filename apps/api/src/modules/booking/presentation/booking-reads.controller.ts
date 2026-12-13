@@ -1,6 +1,8 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
+  BookingUpdatesPage,
+  BookingUpdatesQuery,
   CustomerBookingDetail,
   CustomerBookingPage,
   CustomerBookingsQuery,
@@ -15,15 +17,30 @@ import { z } from 'zod';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CurrentMember, MemberCan, MemberRoute, type Member } from '../../../shared/presentation/member.js';
 import { BookingReads } from '../application/booking-reads.js';
+import { BookingUpdates } from '../application/booking-updates.js';
 
 const BAD_CURSOR = 'INVALID_CURSOR: the page link is not one this list made; load it again';
+const FEED = 'Status changes after `after` (the last update id the app saw; a few may repeat, keep each id once), then `cursor` until `nextCursor` is null.';
+const UNAVAILABLE = 'UPDATES_UNAVAILABLE (unknown, not theirs, or over a week old: reload the screens instead) or INVALID_CURSOR';
 
 /** My Bookings and a booking's detail (C03, C04). */
 @ApiTags('bookings')
 @ApiBearerAuth()
 @Controller('bookings')
 export class CustomerBookingReadsController {
-  constructor(private readonly reads: BookingReads) {}
+  constructor(
+    private readonly reads: BookingReads,
+    private readonly feed: BookingUpdates,
+  ) {}
+
+  @ApiOperation({ summary: 'Catch up on my bookings’ status changes after a dropped socket (customers)', description: FEED })
+  @Get('updates')
+  @AccountKind('customer')
+  @ApiResponse({ status: 200, description: 'Changes, oldest first', standardSchema: BookingUpdatesPage })
+  @ApiResponse({ status: 422, description: UNAVAILABLE })
+  updates(@CurrentUser() user: AuthUser, @Query({ schema: BookingUpdatesQuery }) query: BookingUpdatesQuery): Promise<BookingUpdatesPage> {
+    return this.feed.forCustomer(user, query);
+  }
 
   @ApiOperation({
     summary: 'My Bookings: Active, Payment due or Past, a page at a time (customers)',
@@ -52,7 +69,22 @@ export class CustomerBookingReadsController {
 @ApiBearerAuth()
 @Controller('provider/bookings')
 export class ProviderBookingReadsController {
-  constructor(private readonly reads: BookingReads) {}
+  constructor(
+    private readonly reads: BookingReads,
+    private readonly feed: BookingUpdates,
+  ) {}
+
+  @ApiOperation({
+    summary: 'Catch up on status changes after a dropped socket (any team member)',
+    description: `The Owner and Admins get the business's bookings; others their own jobs. ${FEED}`,
+  })
+  @Get('updates')
+  @MemberRoute()
+  @ApiResponse({ status: 200, description: 'Changes, oldest first', standardSchema: BookingUpdatesPage })
+  @ApiResponse({ status: 422, description: UNAVAILABLE })
+  updates(@CurrentMember() member: Member, @Query({ schema: BookingUpdatesQuery }) query: BookingUpdatesQuery): Promise<BookingUpdatesPage> {
+    return this.feed.forMember(member, query);
+  }
 
   @ApiOperation({
     summary: 'The booking inbox by tab, a page at a time (Owner or Admin)',

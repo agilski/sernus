@@ -64,6 +64,12 @@ class FakeBookings implements BookingRepository {
   async histories() {
     return new Map();
   }
+  async changeOf() {
+    return null;
+  }
+  async changesAfter() {
+    return [];
+  }
   async latestReschedule() {
     return null;
   }

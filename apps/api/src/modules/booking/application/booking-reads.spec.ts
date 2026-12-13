@@ -46,7 +46,7 @@ const put = (n: number, status: BookingStatus, startsAt: Date, o: { orgId?: stri
   return id(n);
 };
 const change = (bookingId: string, from: BookingStatus | null, to: BookingStatus, at: Date, by: Partial<StatusChange> = {}) => {
-  const row: StatusChange = { from, to, actorKind: 'member', actorId: ADMIN_USER, actorRole: 'admin', reason: null, reasonCode: null, at, ...by };
+  const row: StatusChange = { id: `${bookingId}-${to}`, from, to, actorKind: 'member', actorId: ADMIN_USER, actorRole: 'admin', reason: null, reasonCode: null, at, ...by };
   bookings.history.set(bookingId, [...(bookings.history.get(bookingId) ?? []), row]);
 };
 const waiting = (startsAt: Date): RescheduleRequest => ({

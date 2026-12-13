@@ -3,10 +3,9 @@ import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type CustomerC
 import { Prisma as PrismaNamespace, type Prisma } from '../../../generated/prisma/client.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
-import type { BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
+import type { BookingChangesQuery, BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
 import { Booking, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
 const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 } } as const;
@@ -117,10 +116,43 @@ export class PrismaBookingRepository implements BookingRepository {
     const out = new Map<string, StatusChange[]>(bookingIds.map((id) => [id, []]));
     if (bookingIds.length === 0) return out;
     const rows = await this.tx.client.bookingStatusHistory.findMany({ where: { bookingId: { in: [...bookingIds] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
-    for (const { bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at } of rows) {
-      out.get(bookingId)?.push({ from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CustomerCancelReason | null, at });
+    for (const { id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at } of rows) {
+      out.get(bookingId)?.push({ id, from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CustomerCancelReason | null, at });
     }
     return out;
+  }
+
+  async changeOf(changeId: string) {
+    const row = await this.tx.client.bookingStatusHistory.findUnique({ where: { id: changeId }, select: { at: true, booking: { select: { id: true, customerId: true, orgId: true } } } });
+    return row ? { bookingId: row.booking.id, customerId: row.booking.customerId, orgId: row.booking.orgId, at: row.at } : null;
+  }
+
+  async changesAfter(q: BookingChangesQuery) {
+    if (q.bookingIds?.length === 0) return [];
+    const rows = await this.tx.client.bookingStatusHistory.findMany({
+      where: {
+        OR: [{ at: { gt: q.after.at } }, { at: q.after.at, id: { gt: q.after.id } }],
+        booking: {
+          ...(q.customerId !== undefined && { customerId: q.customerId }),
+          ...(q.orgId !== undefined && { orgId: q.orgId }),
+          ...(q.bookingIds && { id: { in: [...q.bookingIds] } }),
+        },
+      },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }],
+      take: q.limit,
+    });
+    return rows.map(({ id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at }) => ({
+      id,
+      bookingId,
+      from,
+      to,
+      actorKind,
+      actorId,
+      actorRole: actorRole as ProviderMemberRole | null,
+      reason,
+      reasonCode: reasonCode as CustomerCancelReason | null,
+      at,
+    }));
   }
 
   async latestReschedule(bookingId: string) {
@@ -203,7 +235,7 @@ export class PrismaBookingRepository implements BookingRepository {
     const { id } = booking.snapshot();
     const rows = booking.pullHistory();
     if (rows.length > 0) {
-      await this.tx.client.bookingStatusHistory.createMany({ data: rows.map((r) => ({ id: newId(), bookingId: id, ...r })) });
+      await this.tx.client.bookingStatusHistory.createMany({ data: rows.map((r) => ({ bookingId: id, ...r })) });
     }
     for (const { id: requestId, ...request } of booking.pullRescheduleWrites()) {
       await this.tx.client.rescheduleRequest.upsert({

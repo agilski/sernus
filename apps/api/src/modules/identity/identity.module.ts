@@ -21,6 +21,7 @@ import { SendEmailLinkUseCase } from './application/send-email-link.use-case.js'
 import type { EmailLinkPurpose } from './domain/email-link.js';
 import { LoggingEmailSender } from './infrastructure/email/logging-email-sender.js';
 import { PrismaEmailLinkRepository } from './infrastructure/prisma-email-link.repository.js';
+import { SessionStatus } from './application/session-status.js';
 import { AuthenticateUseCase } from './application/authenticate.use-case.js';
 import { LogInUseCase } from './application/log-in.use-case.js';
 import { LogOutAllUseCase, LogOutUseCase } from './application/log-out.use-case.js';
@@ -115,6 +116,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
     LogOutAllUseCase,
     SessionIssuer,
     AuthenticateUseCase,
+    SessionStatus,
     GetCurrentSessionUseCase,
     RequestEmailConfirmationUseCase,
     SendEmailLinkUseCase,
@@ -162,7 +164,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       useFactory: (meter: Meter) => new MeteredVerificationSender(new LoggingVerificationSender(), meter),
     },
   ],
-  exports: [AccountDirectory, CustomerDirectory],
+  exports: [AccountDirectory, CustomerDirectory, AuthenticateUseCase, SessionStatus],
 })
 export class IdentityModule implements OnModuleInit {
   constructor(

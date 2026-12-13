@@ -4,6 +4,7 @@ import { cancellationOf, timelineOf } from './timeline.js';
 
 const at = (h: number) => new Date(Date.UTC(2026, 11, 18, h));
 const row = (from: StatusChange['from'], to: StatusChange['to'], h: number, actor: Partial<StatusChange> = {}): StatusChange => ({
+  id: `c-${to}-${h}`,
   from,
   to,
   actorKind: 'member',

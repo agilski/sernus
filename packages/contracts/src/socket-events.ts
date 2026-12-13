@@ -2,13 +2,19 @@ import { z } from 'zod';
 import { BookingStatus } from './booking.js';
 import { Id, UtcTimestamp } from './common.js';
 
-/** Socket.IO rooms: booking:{id}, user:{id}, org:{id}. */
+/**
+ * Socket.IO rooms. The server puts a socket in `user:{id}` and `session:{id}` when it connects (and
+ * `org:{id}` for the Owner and Admins); `booking:{id}` is joined on request, after an access check.
+ */
 export const rooms = {
   booking: (id: string) => `booking:${id}` as const,
   user: (id: string) => `user:${id}` as const,
   org: (id: string) => `org:${id}` as const,
+  /** One device's login: ending the session drops its sockets. */
+  session: (id: string) => `session:${id}` as const,
 };
 
+/** Server → client events. */
 export const SocketEvent = {
   BookingStatusChanged: 'booking.status_changed',
   MessageSent: 'message.sent',
@@ -17,12 +23,52 @@ export const SocketEvent = {
   NotificationCreated: 'notification.created',
 } as const;
 
-export const BookingStatusChangedPayload = z.object({
+/** Client → server commands; each is answered with a `SocketAck`. */
+export const SocketCommand = {
+  SubscribeBooking: 'booking.subscribe',
+  UnsubscribeBooking: 'booking.unsubscribe',
+} as const;
+
+export const BookingSubscribeRequest = z.strictObject({ bookingId: Id });
+export type BookingSubscribeRequest = z.infer<typeof BookingSubscribeRequest>;
+
+/** The answer to a command: ok, or an error code (NOT_FOUND, VALIDATION_FAILED). */
+export const SocketAck = z.union([z.object({ ok: z.literal(true) }), z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) })]);
+export type SocketAck = z.infer<typeof SocketAck>;
+
+/**
+ * A booking's status change, sent to `booking:{id}` and `org:{id}` and served by the updates feed.
+ * `id` is the change's own id (time-ordered): the app keeps the last one it saw to catch up.
+ */
+export const BookingUpdate = z.object({
+  id: Id,
   bookingId: Id,
-  from: BookingStatus,
+  /** Null when the booking was just made. */
+  from: BookingStatus.nullable(),
   to: BookingStatus,
   at: UtcTimestamp,
 });
+export type BookingUpdate = z.infer<typeof BookingUpdate>;
+
+/** Most updates on one page of the feed. */
+export const BOOKING_UPDATES_MAX = 100;
+
+/**
+ * Catching up after a dropped socket: `after` the last update id the app saw (the feed looks a few
+ * seconds further back, so an update may come twice: keep each id once), then `cursor` the page's
+ * `nextCursor` until it is null.
+ */
+export const BookingUpdatesQuery = z
+  .strictObject({
+    after: Id.optional(),
+    cursor: z.string().min(1).max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(BOOKING_UPDATES_MAX).default(BOOKING_UPDATES_MAX),
+  })
+  .refine((q) => (q.after === undefined) !== (q.cursor === undefined), { message: 'Give either after or cursor' });
+export type BookingUpdatesQuery = z.infer<typeof BookingUpdatesQuery>;
+
+export const BookingUpdatesPage = z.object({ items: z.array(BookingUpdate), nextCursor: z.string().nullable() });
+export type BookingUpdatesPage = z.infer<typeof BookingUpdatesPage>;
 
 export const MessageSentPayload = z.object({
   id: Id,

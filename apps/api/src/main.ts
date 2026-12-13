@@ -25,7 +25,7 @@ async function bootstrap() {
   app.enableCors({ origin: config.get('CORS_ORIGINS').split(','), credentials: true });
   app.enableShutdownHooks();
 
-  const ioAdapter = new RedisIoAdapter(app, config.get('REDIS_URL'));
+  const ioAdapter = new RedisIoAdapter(app, config.get('REDIS_URL'), config.get('CORS_ORIGINS').split(','));
   ioAdapter.connectToRedis();
   app.useWebSocketAdapter(ioAdapter);
 

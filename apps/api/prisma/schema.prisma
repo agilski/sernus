@@ -957,6 +957,7 @@ model BookingStatusHistory {
   at         DateTime         @db.Timestamptz(3)
 
   @@index([bookingId, at])
+  @@index([at, id])
   @@map("booking_status_history")
   @@schema("booking")
 }

@@ -1,4 +1,4 @@
-import type { BookingListQuery, BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
+import type { BookingChangesQuery, BookingListQuery, BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
 import type { AdminFeePolicy, ReferenceCounter } from '../../src/modules/booking/application/ports/booking-support.port.js';
 import type {
   BookableService,
@@ -46,6 +46,29 @@ export class InMemoryBookings implements BookingRepository {
 
   async histories(ids: readonly string[]) {
     return new Map(ids.map((id) => [id, [...(this.history.get(id) ?? [])].sort((a, b) => a.at.getTime() - b.at.getTime())] as const));
+  }
+
+  private allChanges() {
+    return [...this.history].flatMap(([bookingId, rows]) => rows.map((r) => ({ ...r, bookingId })));
+  }
+
+  async changeOf(changeId: string) {
+    const row = this.allChanges().find((r) => r.id === changeId);
+    const b = row && this.rows.get(row.bookingId)?.snapshot();
+    return row && b ? { bookingId: b.id, customerId: b.customerId, orgId: b.orgId, at: row.at } : null;
+  }
+
+  async changesAfter(q: BookingChangesQuery) {
+    const after = (r: { at: Date; id: string }) => r.at > q.after.at || (r.at.getTime() === q.after.at.getTime() && r.id > q.after.id);
+    return this.allChanges()
+      .filter((r) => {
+        const b = this.rows.get(r.bookingId)?.snapshot();
+        if (!b) return false;
+        return (q.customerId === undefined || b.customerId === q.customerId) && (q.orgId === undefined || b.orgId === q.orgId) && (!q.bookingIds || q.bookingIds.includes(b.id));
+      })
+      .filter(after)
+      .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, q.limit);
   }
 
   async latestReschedule(bookingId: string) {

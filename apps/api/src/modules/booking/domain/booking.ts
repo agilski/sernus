@@ -9,7 +9,7 @@ import {
   type ProviderMemberRole,
   type RescheduleRequestStatus,
 } from '@sernus/contracts';
-import { AggregateRoot, type DomainEvent } from '../../../shared/domain/index.js';
+import { AggregateRoot, newId, type DomainEvent } from '../../../shared/domain/index.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
 
 /** No cancel (or reschedule) from this long before the start (the lock window). */
@@ -112,6 +112,8 @@ export interface NewBooking {
 
 /** One `booking_status_history` row, written in the same transaction as the change. */
 export interface StatusChange {
+  /** Time-ordered (UUIDv7): the apps catch up on changes after the last id they saw. */
+  id: string;
   from: BookingStatus | null;
   to: BookingStatus;
   actorKind: BookingActor['kind'];
@@ -162,6 +164,8 @@ export type RescheduleRequestClosed = DomainEvent<
 export type BookingStatusChanged = DomainEvent<
   'BookingStatusChanged',
   {
+    /** The history row's id (BookingUpdate.id for the apps). */
+    changeId: string;
     bookingId: string;
     referenceNo: string;
     type: BookingType;
@@ -499,12 +503,13 @@ export class Booking extends AggregateRoot {
   private record(from: BookingStatus | null, to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
     const actorId = actor.kind === 'system' ? null : actor.userId;
     const actorRole = actor.kind === 'member' ? actor.role : null;
-    this.#history.push({ from, to, actorKind: actor.kind, actorId, actorRole, reason, reasonCode, at: now });
+    const changeId = newId();
+    this.#history.push({ id: changeId, from, to, actorKind: actor.kind, actorId, actorRole, reason, reasonCode, at: now });
     const p = this.props;
     this.raise({
       type: 'BookingStatusChanged',
       occurredAt: now,
-      payload: { bookingId: p.id, referenceNo: p.referenceNo, type: p.type, orgId: p.orgId, customerId: p.customerId, from, to, actorKind: actor.kind, actorId, actorRole, cancellation },
+      payload: { changeId, bookingId: p.id, referenceNo: p.referenceNo, type: p.type, orgId: p.orgId, customerId: p.customerId, from, to, actorKind: actor.kind, actorId, actorRole, cancellation },
     } satisfies BookingStatusChanged);
   }
 }

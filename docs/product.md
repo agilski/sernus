@@ -284,6 +284,7 @@ Every provider has exactly one service category, picked in setup and **locked on
 - **Where**: customers have a **Chat** tab (bottom bar: **Home, Providers, Bookings, Chat**) and a Chat link in the desktop header. Providers have Chat in the bottom bar and rail; Operators see only customers whose job is or was theirs.
 - **"Your technician" card** (customer booking detail, Booked to Completed): initials (photo later), name, "Technician · <provider>" (the doer title follows the category). No chat button (the booking's Message button opens the same thread), no phone number, vehicle or technician rating; reviews stay with the provider. Before assignment it shows "To be assigned · Assigned before your visit". The provider card under it shows only the provider name and category; the service, date and time are in the booking details.
 - Invoice questions go to the provider's Admin in this chat.
+- **Live updates** (decided 2026-12-16): booking status changes appear without refreshing for the customer and the provider's Owner and Admins; an operator sees live changes only for their own jobs. A dropped connection catches up on what it missed; logging out ends live updates on that device at once.
 
 ## Notifications
 

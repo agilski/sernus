@@ -9,6 +9,7 @@ import { RedisModule } from './shared/infrastructure/redis/redis.module.js';
 import { PlatformModule } from './shared/platform.module.js';
 import { HousekeepingModule } from './shared/infrastructure/housekeeping/housekeeping.module.js';
 import { AccessModule } from './shared/infrastructure/access/access.module.js';
+import { RealtimeModule } from './shared/infrastructure/realtime/realtime.module.js';
 import { AdminAuditModule } from './shared/infrastructure/admin-audit/admin-audit.module.js';
 import { OutboxModule } from './shared/infrastructure/outbox/outbox.module.js';
 import { RateLimitModule } from './shared/infrastructure/rate-limit/rate-limit.module.js';
@@ -31,6 +32,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     OutboxModule,
     AdminAuditModule,
     AccessModule,
+    RealtimeModule,
     HousekeepingModule,
     HealthModule,
     ...DOMAIN_MODULES,

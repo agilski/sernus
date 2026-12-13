@@ -221,6 +221,18 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CH-05 | Operator opens chats | Edge | Sees only customers whose job is or was theirs | P08 Operator |
 | CH-06 | Report a chat (rude, pay outside Sernus, spam) | Negative | Report sent | C09 From a chat |
 
+**Live updates (roadmap 7.1)**
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| RT-01 | Socket without a working token, or after logging out | Negative | Refused with the error code | Rule only |
+| RT-02 | A booking's status changes | Positive | The customer and the business's Owner and Admins see it live; other operators don't | Rule only |
+| RT-03 | Following a booking that isn't yours, or a job moved to someone else | Negative | Not found; a moved job's updates stop within a minute | Rule only |
+| RT-04 | Log out on one device, or on all | Positive | That device's live connection drops at once; other devices stay (or all drop) | Rule only |
+| RT-05 | Session expires or role changes while connected | Edge | Dropped within a minute; the app connects again with the right access | Rule only |
+| RT-06 | Connection drops for a while | Edge | The app catches up from its last update id; too old means reload | Rule only |
+| RT-07 | Catching up across many changes | Edge | Each person's feed holds only the bookings they may follow; it comes in pages, none repeated | Rule only |
+
 ## 11. Notifications (C05, P09)
 
 | ID | Case | Type | Expected result | Design |

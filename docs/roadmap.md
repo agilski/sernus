@@ -272,9 +272,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 7: Real-time and chat
 
 ### 7.1 Socket gateway
-- [ ] Socket.IO gateway with JWT auth (check the session at connect, and disconnect a session's sockets when it ends, so log out is instant there too); rooms `booking:{id}`, `user:{id}`, `org:{id}` with access checks
-- [ ] Booking status changes broadcast to the booking and org rooms
-- [ ] Reconnect: clients fetch everything after their last id
+- [x] Socket.IO gateway with JWT auth (check the session at connect, and disconnect a session's sockets when it ends, so log out is instant there too); rooms `booking:{id}`, `user:{id}`, `org:{id}` (Owner and Admins only, owner decided), `session:{id}` with access checks; a minute's re-check of sessions, memberships and jobs
+- [x] Booking status changes broadcast to the booking, org and customer rooms (`BookingUpdate`, from the worker through Redis)
+- [x] Reconnect: clients fetch everything after their last id (`GET /bookings/updates`, `GET /provider/bookings/updates`; owner decided the feed)
 
 ### 7.2 Messaging
 - [ ] One thread per customer and provider org, created on Ask a question or first booking

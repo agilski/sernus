@@ -9,7 +9,9 @@ import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
 import { BookingJobs } from './application/booking-jobs.js';
+import { BookingLive } from './application/booking-live.js';
 import { BookingReads } from './application/booking-reads.js';
+import { BookingUpdates } from './application/booking-updates.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
@@ -60,12 +62,14 @@ const MINUTE = 60_000;
  * Admin (Booked only), locked 2 hours before the start (6.5), reschedule (6.6: a Pending booking's
  * time moves with its hold; a Booked booking's request is withdrawn, declined with a reason, accepted
  * through dispatch with an operator free then, or expires 1 hour before the current start), and the
- * reads (6.7: My Bookings and its detail, the provider's inbox and detail, My jobs).
+ * reads (6.7: My Bookings and its detail, the provider's inbox and detail, My jobs), and live
+ * updates (7.1: status changes to the booking, business and customer rooms; the updates feed to catch up).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
  * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
- * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending), RescheduleRequested
+ * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending; 'booking.live-status':
+ * sends it to the apps' sockets), RescheduleRequested
  * ('booking.reschedule-expiry-timer'), BookingRescheduled ('booking.reschedule-timers': a Pending
  * booking's auto-cancel and reminders follow its new time).
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
@@ -73,7 +77,7 @@ const MINUTE = 60_000;
  * Uses: CatalogLookup, ProviderBookingGate, ProviderDirectory and TeamRoster, SlotHolds and
  * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
- * Exports: ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
+ * Exports: BookingLive (who may follow a booking live) for the socket gateway, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -88,6 +92,8 @@ const MINUTE = 60_000;
     BookingStore,
     BookingJobs,
     BookingReads,
+    BookingUpdates,
+    BookingLive,
     CreateBookingUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
@@ -119,7 +125,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
+  exports: [BookingLive, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
 })
 export class BookingModule implements OnModuleInit {
   constructor(
@@ -132,6 +138,7 @@ export class BookingModule implements OnModuleInit {
     private readonly sweep: SweepPendingBookingsUseCase,
     private readonly rescheduleTimers: RescheduleTimersUseCase,
     private readonly sweepReschedules: SweepReschedulesUseCase,
+    private readonly live: BookingLive,
   ) {}
 
   onModuleInit(): void {
@@ -145,6 +152,7 @@ export class BookingModule implements OnModuleInit {
       this.scheduleTimers.execute({ bookingId: payload.bookingId, startsAt: new Date(payload.startsAt), submittedAt: new Date(occurredAt) }),
     );
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.clear-timers', ({ payload }) => this.clearTimers.execute(payload));
+    this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.live-status', async ({ payload, occurredAt }) => this.live.statusChanged(payload, new Date(occurredAt)));
     this.handlers.on<RescheduleRequested['payload']>('RescheduleRequested', 'booking.reschedule-expiry-timer', ({ payload }) => this.rescheduleTimers.onRequested(payload));
     this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.reschedule-timers', ({ payload, occurredAt }) =>
       this.rescheduleTimers.onRescheduled(payload, new Date(occurredAt)),

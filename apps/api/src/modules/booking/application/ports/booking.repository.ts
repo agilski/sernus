@@ -18,6 +18,23 @@ export interface BookingListQuery {
   limit: number;
 }
 
+/** A status change with its booking, for the updates feed. */
+export interface BookingChangeRow extends StatusChange {
+  bookingId: string;
+}
+
+/**
+ * The updates feed: changes of one owner's bookings (`customerId`, or `orgId` with optional
+ * `bookingIds`), strictly after (`at`, `id`), oldest first.
+ */
+export interface BookingChangesQuery {
+  customerId?: string;
+  orgId?: string;
+  bookingIds?: readonly string[];
+  after: { at: Date; id: string };
+  limit: number;
+}
+
 /** The last status change, to name who moved a booking first when a save loses its version check. */
 export type LastChange = Pick<StatusChange, 'actorKind' | 'actorId' | 'actorRole' | 'at'>;
 
@@ -40,6 +57,9 @@ export interface BookingRepository {
   list(query: BookingListQuery): Promise<Booking[]>;
   /** The status history of these bookings, oldest first. */
   histories(bookingIds: readonly string[]): Promise<Map<string, StatusChange[]>>;
+  /** One status change with whose booking it is; null when unknown. */
+  changeOf(changeId: string): Promise<{ bookingId: string; customerId: string; orgId: string; at: Date } | null>;
+  changesAfter(query: BookingChangesQuery): Promise<BookingChangeRow[]>;
   /** The booking's latest reschedule request in any status (its banner), if any. */
   latestReschedule(bookingId: string): Promise<RescheduleRequest | null>;
   /** Whether a service has bookings not finished yet (not completed, cancelled or expired). */

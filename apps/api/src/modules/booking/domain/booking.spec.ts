@@ -75,10 +75,22 @@ describe('create', () => {
     const s = b.snapshot();
     expect(s).toMatchObject({ status: 'pending', type: 'standard', total: 150_000, adminFee: 5_000, adminFeeWaived: true, version: 0, submittedAt: hoursBefore(48) });
     expect(s).toMatchObject({ address: { address: 'Jl. Melati 12, Bekasi', details: 'Blue gate', lat: -6.24, lng: 106.99 }, notes: 'Two split units', photoMediaId: null });
-    expect(b.pullHistory()).toEqual([{ from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, reasonCode: null, at: hoursBefore(48) }]);
+    const history = b.pullHistory();
+    expect(history).toEqual([{ id: expect.any(String), from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, reasonCode: null, at: hoursBefore(48) }]);
     const events = b.pullEvents();
     expect(events.map((e) => e.type)).toEqual(['BookingCreated', 'BookingStatusChanged']);
     expect(events[1]!.payload).toMatchObject({ bookingId: s.id, referenceNo: 'SRN-2612-4821', orgId: ORG, customerId: CUSTOMER, from: null, to: 'pending', actorKind: 'customer' });
+    // The change's own id names it in the history and the event (the apps' updates feed).
+    expect(events[1]!.payload).toMatchObject({ changeId: history[0]!.id });
+  });
+
+  it('gives every status change a new time-ordered id', () => {
+    const b = pending();
+    b.confirm({ actor: admin, now: hoursBefore(10) });
+    const [row] = b.pullHistory();
+    const [event] = b.pullEvents();
+    expect(row!.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
+    expect((event!.payload as { changeId: string }).changeId).toBe(row!.id);
   });
 
   it('refuses a bad quantity, price, span or a start in the past', () => {

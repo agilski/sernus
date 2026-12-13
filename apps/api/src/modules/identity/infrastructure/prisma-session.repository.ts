@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { rooms } from '@sernus/contracts';
 import type { Prisma, RefreshToken as TokenRow, Session as SessionRow } from '../../../generated/prisma/client.js';
 import { ConflictError, UnauthorizedError } from '../../../shared/domain/index.js';
+import { REALTIME, type Realtime } from '../../../shared/application/realtime.port.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { SessionRepository } from '../application/ports/session.repository.js';
 import { Session, type RefreshTokenProps, type SessionEndReason } from '../domain/session.js';
@@ -14,9 +16,13 @@ const toToken = ({ id, sessionId, tokenHash, createdAt, usedAt }: TokenRow): Ref
   usedAt,
 });
 
+/** Ending a session also drops its sockets (roadmap 7.1), so log out is instant there too. */
 @Injectable()
 export class PrismaSessionRepository implements SessionRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(REALTIME) private readonly realtime: Realtime,
+  ) {}
 
   async findByRefreshToken(tokenHash: string) {
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, include: { session: true } });
@@ -57,6 +63,7 @@ export class PrismaSessionRepository implements SessionRepository {
       // A logged-out device gets no more pushes.
       this.prisma.pushToken.deleteMany({ where: { sessionId: id } }),
     ]);
+    this.realtime.disconnect(rooms.session(id));
   }
 
   async endAllForUser(userId: string, reason: SessionEndReason, now: Date) {
@@ -68,11 +75,13 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   async #end(where: Prisma.SessionWhereInput, reason: SessionEndReason, now: Date) {
-    await this.prisma.$transaction(async (tx) => {
+    const ended = await this.prisma.$transaction(async (tx) => {
       const ending = await tx.session.findMany({ where, select: { id: true } });
       const ids = ending.map((s) => s.id);
       await tx.session.updateMany({ where: { id: { in: ids }, endedAt: null }, data: { endedAt: now, endReason: reason } });
       await tx.pushToken.deleteMany({ where: { sessionId: { in: ids } } });
+      return ids;
     });
+    for (const id of ended) this.realtime.disconnect(rooms.session(id));
   }
 }
