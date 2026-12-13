@@ -10,7 +10,7 @@ import type {
   HoldTime,
 } from '../../src/modules/booking/application/ports/booking-sources.port.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../../src/modules/booking/application/ports/booking-timers.port.js';
-import { Booking } from '../../src/modules/booking/domain/booking.js';
+import { Booking, type RescheduleRequest } from '../../src/modules/booking/domain/booking.js';
 import { RuleViolationError } from '../../src/shared/domain/errors.js';
 
 const ONGOING = new Set(['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished']);
@@ -18,6 +18,8 @@ const ONGOING = new Set(['quote_requested', 'quote_sent', 'deposit_due', 'pendin
 /** Bookings in memory, with the one-ongoing-service index the table has. */
 export class InMemoryBookings implements BookingRepository {
   rows = new Map<string, Booking>();
+  /** Reschedule request rows as written (latest state per id). */
+  requests = new Map<string, RescheduleRequest & { bookingId: string }>();
   stale = false;
   announced: { type: string; payload: unknown }[] = [];
 
@@ -40,6 +42,7 @@ export class InMemoryBookings implements BookingRepository {
     const b = booking.snapshot();
     this.announced.push(...booking.pullEvents().map((e) => ({ type: e.type, payload: e.payload })));
     booking.pullHistory();
+    for (const r of booking.pullRescheduleWrites()) this.requests.set(r.id, { ...r, bookingId: b.id });
     this.rows.set(b.id, Booking.restore({ ...b, version: b.version + 1 }));
     return true;
   }
@@ -63,7 +66,20 @@ export class InMemoryBookings implements BookingRepository {
   }
 
   async awaitingAnswer(serviceId: string, limit: number) {
-    return [...this.rows.values()].map((r) => r.snapshot()).filter((b) => b.listingId === serviceId && b.status === 'pending').slice(0, limit).map((b) => b.id);
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.listingId === serviceId && (b.status === 'pending' || (b.status === 'booked' && b.reschedule !== null)))
+      .slice(0, limit)
+      .map((b) => b.id);
+  }
+
+  async reschedulesPastAnswer(now: Date, limit: number) {
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.reschedule && b.reschedule.answerBy <= now)
+      .sort((a, b) => a.reschedule!.answerBy.getTime() - b.reschedule!.answerBy.getTime())
+      .slice(0, limit)
+      .map((b) => ({ bookingId: b.id, requestId: b.reschedule!.id }));
   }
 
   async pendingPastDeadline(now: Date, limit: number) {
@@ -154,6 +170,18 @@ export class FakeBookingSlots implements BookingSlots {
   async openingOn() {
     return this.opening;
   }
+  checkVerdict: 'free' | 'taken' | 'not_offered' | 'no_hold' = 'free';
+  moveVerdict: 'moved' | 'taken' | 'not_offered' | 'no_hold' = 'moved';
+  checked: { bookingId: string; time: HoldTime }[] = [];
+  moved: { bookingId: string; time: HoldTime }[] = [];
+  async check(bookingId: string, time: HoldTime) {
+    this.checked.push({ bookingId, time });
+    return this.checkVerdict;
+  }
+  async move(bookingId: string, time: HoldTime) {
+    if (this.moveVerdict === 'moved') this.moved.push({ bookingId, time });
+    return this.moveVerdict;
+  }
 }
 
 export class FakeBookingPhotos implements BookingPhotos {
@@ -168,9 +196,10 @@ export class FakeBookingPhotos implements BookingPhotos {
 
 /** Timer jobs as added, by kind; a repeat (same booking and time) is kept once, like a BullMQ job id. */
 export class FakeBookingTimerQueue implements BookingTimerQueue {
-  jobs = new Map<string, { kind: BookingTimerKind; bookingId: string; at: Date }>();
-  async add(kind: BookingTimerKind, bookingId: string, at: Date) {
-    this.jobs.set(`${kind}_${bookingId}_${at.getTime()}`, { kind, bookingId, at });
+  jobs = new Map<string, { kind: BookingTimerKind; bookingId: string; at: Date; ref?: string }>();
+  async add(kind: BookingTimerKind, bookingId: string, at: Date, ref?: string) {
+    const key = `${kind}_${bookingId}_${ref ?? ''}_${at.getTime()}`;
+    if (!this.jobs.has(key)) this.jobs.set(key, ref === undefined ? { kind, bookingId, at } : { kind, bookingId, at, ref });
   }
   async remove(kind: BookingTimerKind, bookingId: string) {
     for (const [key, job] of this.jobs) if (job.kind === kind && job.bookingId === bookingId) this.jobs.delete(key);

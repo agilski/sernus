@@ -51,13 +51,13 @@ beforeEach(() => {
 });
 
 describe('ScheduleBookingTimersUseCase (on BookingCreated)', () => {
-  it('adds the auto-cancel at 1 hour before the start and a reminder every 2 hours before it', async () => {
+  it('adds the auto-cancel at 1 hour before the start and a reminder every 2 hours before it (each for that start)', async () => {
     const queue = new FakeBookingTimerQueue();
     await new ScheduleBookingTimersUseCase(queue).execute({ bookingId: B1, startsAt: start, submittedAt: hoursBefore(7) });
     expect(queue.list()).toEqual([
-      { kind: 'reminder', bookingId: B1, at: hoursBefore(6) },
-      { kind: 'reminder', bookingId: B1, at: hoursBefore(4) },
-      { kind: 'reminder', bookingId: B1, at: hoursBefore(2) },
+      { kind: 'reminder', bookingId: B1, at: hoursBefore(6), ref: start.toISOString() },
+      { kind: 'reminder', bookingId: B1, at: hoursBefore(4), ref: start.toISOString() },
+      { kind: 'reminder', bookingId: B1, at: hoursBefore(2), ref: start.toISOString() },
       { kind: 'auto-cancel', bookingId: B1, at: hoursBefore(1) },
     ]);
   });

@@ -124,13 +124,15 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
-| RC-01 | Change the time while Pending | Positive | Requested time simply changes | C03 Reschedule |
-| RC-02 | Request a reschedule while Booked (> 2h ahead) | Positive | Stays Booked at the original time; "Reschedule requested" | C03 2d, P01 2c |
-| RC-03 | Provider accepts the new time (until 1 hour before the current start) | Positive | Time updated | P01 |
-| RC-04 | Provider declines | Negative | Original time kept; customer told | C03 2c Reschedule declined, P01 Decline sheet |
+| RC-01 | Change the time while Pending | Positive | Requested time simply changes, with its slot; auto-cancel and reminders follow the new start. A time nobody is free is "This time was just taken" (`SLOT_TAKEN`); the same time is `SAME_TIME` | C03 Reschedule |
+| RC-02 | Request a reschedule while Booked (> 2h ahead) | Positive | Stays Booked at the original time; "Reschedule requested". The asked time must be free then (anyone who takes jobs; nothing held) | C03 2d, P01 2c |
+| RC-02a | A second request while one waits | Negative | Refused (`RESCHEDULE_PENDING`); withdraw first | C03 2d |
+| RC-02b | Customer withdraws the waiting request | Positive | Original time stays; they can ask again while more than 2h before the start | C03 2d |
+| RC-03 | Provider accepts the new time (until 1 hour before the current start) | Positive | Time updated with an operator free then (picker at the asked time); another operator takes the job over. Nobody free: only Decline (GAP-07) | P01 |
+| RC-04 | Provider declines | Negative | Reason required; original time kept; customer told and sees the reason | C03 2c Reschedule declined, P01 Decline sheet |
 | RC-05 | Provider doesn't answer by 1 hour before the current start | Negative | Request expires; original time kept; both sides told | C03 2f Booked – Reschedule expired |
 | RC-05a | Provider tries to accept less than 1 hour before the current start | Negative | Refused; the request has expired | P01 |
-| RC-06 | Reschedule or cancel within 2h, or from On the way | Negative | Actions locked | C03 2b |
+| RC-06 | Reschedule or cancel within 2h, or from On the way | Negative | Actions locked. A waiting request closes when the booking is cancelled and expires if the job starts | C03 2b |
 | RC-07 | Customer cancels with a reason | Positive | Cancelled; provider sees who, when, why (the picked reason and any note); slot reopens; operator's job ends and they're told; the customer can book this provider again | C03, P01 7 Cancelled – By customer |
 | RC-08 | Customer cancels without picking a reason | Negative | Can't submit (the reason is one of Changed my plans, Found another provider, Booked wrong details, Other) | C03 |
 | RC-09 | Provider cancels a Booked booking with a reason | Edge | Cancelled by provider; customer sees the reason. A Pending booking is declined instead (`USE_DECLINE`); an Operator can't cancel | C03 7b Cancelled – By provider |

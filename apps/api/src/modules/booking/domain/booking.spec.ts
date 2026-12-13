@@ -317,6 +317,126 @@ describe('complete (Finished → Completed)', () => {
   });
 });
 
+describe('reschedule (roadmap 6.6)', () => {
+  const REQ = '0190a000-0000-7000-8000-0000000000e1';
+  const later = (h: number, hours = 2) => ({ startsAt: new Date(start.getTime() + h * 3_600_000), endsAt: new Date(start.getTime() + (h + hours) * 3_600_000), allDay: false });
+  const requested = () => {
+    const b = at('booked');
+    b.requestReschedule({ actor: customer, now: hoursBefore(24), id: REQ, time: later(4) });
+    b.pullEvents();
+    b.pullRescheduleWrites();
+    return b;
+  };
+
+  describe('Pending: the time simply changes', () => {
+    it('by the customer until 2 hours before the current start', () => {
+      const b = pending();
+      b.changeTime({ actor: customer, now: ms(hoursBefore(2), -1), time: later(4) });
+      expect(b.snapshot()).toMatchObject({ status: 'pending', ...later(4) });
+      expect(b.reschedule()).toBeNull();
+      const [event] = b.pullEvents();
+      expect(event).toMatchObject({ type: 'BookingRescheduled', payload: { bookingId: b.snapshot().id, status: 'pending', from: { startsAt: start.toISOString() }, to: { startsAt: later(4).startsAt.toISOString() }, requestId: null, actorKind: 'customer' } });
+      expect(b.pullHistory()).toEqual([]);
+    });
+
+    it('is locked from 2 hours before, the same time is refused, and only the customer may', () => {
+      expect(code(() => pending().changeTime({ actor: customer, now: hoursBefore(2), time: later(4) }))).toBe('BOOKING_LOCKED');
+      expect(code(() => pending().changeTime({ actor: customer, now: hoursBefore(24), time: later(0) }))).toBe('SAME_TIME');
+      expect(code(() => pending().changeTime({ actor: otherCustomer, now: hoursBefore(24), time: later(4) }))).toBe('FORBIDDEN');
+      expect(code(() => pending().changeTime({ actor: owner, now: hoursBefore(24), time: later(4) }))).toBe('FORBIDDEN');
+      expect(code(() => at('booked').changeTime({ actor: customer, now: hoursBefore(24), time: later(4) }))).toBe('INVALID_TRANSITION');
+    });
+  });
+
+  describe('Booked: a request the provider answers', () => {
+    it('the customer asks until 2 hours before; the booking keeps its time', () => {
+      const b = at('booked');
+      b.requestReschedule({ actor: customer, now: ms(hoursBefore(2), -1), id: REQ, time: later(4) });
+      expect(b.snapshot()).toMatchObject({ status: 'booked', startsAt: start });
+      expect(b.reschedule()).toMatchObject({ id: REQ, status: 'pending', ...later(4), requestedBy: CUSTOMER, answerBy: hoursBefore(1), decidedAt: null, reason: null });
+      expect(b.pullEvents()).toMatchObject([{ type: 'RescheduleRequested', payload: { requestId: REQ, bookingId: b.snapshot().id, startsAt: later(4).startsAt.toISOString(), answerBy: hoursBefore(1).toISOString() } }]);
+      expect(b.pullRescheduleWrites()).toMatchObject([{ id: REQ, status: 'pending' }]);
+    });
+
+    it('refuses from 2 hours before, a second waiting request, the same time, anyone else, and other statuses', () => {
+      expect(code(() => at('booked').requestReschedule({ actor: customer, now: hoursBefore(2), id: REQ, time: later(4) }))).toBe('BOOKING_LOCKED');
+      expect(code(() => requested().requestReschedule({ actor: customer, now: hoursBefore(20), id: 'x', time: later(6) }))).toBe('RESCHEDULE_PENDING');
+      expect(code(() => at('booked').requestReschedule({ actor: customer, now: hoursBefore(24), id: REQ, time: later(0) }))).toBe('SAME_TIME');
+      expect(code(() => at('booked').requestReschedule({ actor: otherCustomer, now: hoursBefore(24), id: REQ, time: later(4) }))).toBe('FORBIDDEN');
+      expect(code(() => at('booked').requestReschedule({ actor: admin, now: hoursBefore(24), id: REQ, time: later(4) }))).toBe('FORBIDDEN');
+      expect(code(() => pending().requestReschedule({ actor: customer, now: hoursBefore(24), id: REQ, time: later(4) }))).toBe('INVALID_TRANSITION');
+      expect(code(() => at('on_the_way').requestReschedule({ actor: customer, now: hoursBefore(3), id: REQ, time: later(4) }))).toBe('INVALID_TRANSITION');
+    });
+
+    it('the customer withdraws it, then may ask again', () => {
+      const b = requested();
+      expect(b.withdrawReschedule({ actor: customer, now: hoursBefore(20) })).toMatchObject({ id: REQ, status: 'withdrawn', decidedBy: CUSTOMER, decidedAt: hoursBefore(20) });
+      expect(b.reschedule()).toBeNull();
+      expect(b.pullEvents()).toMatchObject([{ type: 'RescheduleRequestClosed', payload: { requestId: REQ, outcome: 'withdrawn', actorKind: 'customer' } }]);
+      expect(b.pullRescheduleWrites()).toMatchObject([{ id: REQ, status: 'withdrawn' }]);
+      b.requestReschedule({ actor: customer, now: hoursBefore(19), id: 'r2', time: later(6) });
+      expect(b.reschedule()).toMatchObject({ id: 'r2', status: 'pending' });
+      expect(code(() => at('booked').withdrawReschedule({ actor: customer, now: hoursBefore(20) }))).toBe('NO_RESCHEDULE_REQUEST');
+      expect(code(() => requested().withdrawReschedule({ actor: admin, now: hoursBefore(20) }))).toBe('FORBIDDEN');
+    });
+
+    it('the Owner or an Admin declines with a reason the customer sees; the time stays', () => {
+      const b = requested();
+      expect(b.declineReschedule({ actor: admin, now: hoursBefore(10), reason: ' Fully booked ' })).toMatchObject({ status: 'declined', reason: 'Fully booked', decidedBy: admin.kind === 'member' ? admin.userId : '' });
+      expect(b.snapshot().startsAt).toEqual(start);
+      expect(b.pullEvents()).toMatchObject([{ type: 'RescheduleRequestClosed', payload: { outcome: 'declined', actorKind: 'member', actorRole: 'admin' } }]);
+      expect(code(() => requested().declineReschedule({ actor: owner, now: hoursBefore(10), reason: ' ' }))).toBe('REASON_REQUIRED');
+      expect(code(() => requested().declineReschedule({ actor: operator, now: hoursBefore(10), reason: 'No' }))).toBe('FORBIDDEN');
+      expect(code(() => requested().declineReschedule({ actor: member('owner', { orgId: OTHER_ORG }), now: hoursBefore(10), reason: 'No' }))).toBe('FORBIDDEN');
+      expect(code(() => requested().declineReschedule({ actor: owner, now: hoursBefore(1), reason: 'No' }))).toBe('RESCHEDULE_EXPIRED');
+      expect(code(() => at('booked').declineReschedule({ actor: owner, now: hoursBefore(10), reason: 'No' }))).toBe('NO_RESCHEDULE_REQUEST');
+    });
+
+    it('accepting until 1 hour before the current start moves the booking', () => {
+      const b = requested();
+      expect(b.acceptReschedule({ actor: owner, now: ms(hoursBefore(1), -1) })).toMatchObject({ id: REQ, status: 'accepted', decidedAt: ms(hoursBefore(1), -1) });
+      expect(b.snapshot()).toMatchObject({ status: 'booked', ...later(4) });
+      expect(b.reschedule()).toBeNull();
+      expect(b.pullEvents()).toMatchObject([
+        { type: 'BookingRescheduled', payload: { status: 'booked', from: { startsAt: start.toISOString() }, to: { startsAt: later(4).startsAt.toISOString() }, requestId: REQ, actorKind: 'member' } },
+        { type: 'RescheduleRequestClosed', payload: { requestId: REQ, outcome: 'accepted' } },
+      ]);
+      expect(code(() => requested().acceptReschedule({ actor: owner, now: hoursBefore(1) }))).toBe('RESCHEDULE_EXPIRED');
+      expect(code(() => requested().acceptReschedule({ actor: operator, now: hoursBefore(10) }))).toBe('FORBIDDEN');
+      expect(code(() => at('booked').acceptReschedule({ actor: owner, now: hoursBefore(10) }))).toBe('NO_RESCHEDULE_REQUEST');
+    });
+
+    it('expires unanswered at 1 hour before the current start (the system); the time stays', () => {
+      const b = requested();
+      expect(b.expireReschedule({ now: ms(hoursBefore(1), -1), requestId: REQ })).toBe(false);
+      expect(b.expireReschedule({ now: hoursBefore(1), requestId: 'other' })).toBe(false);
+      expect(b.expireReschedule({ now: hoursBefore(1), requestId: REQ })).toBe(true);
+      expect(b.snapshot().startsAt).toEqual(start);
+      expect(b.pullEvents()).toMatchObject([{ type: 'RescheduleRequestClosed', payload: { outcome: 'expired', actorKind: 'system', actorId: null } }]);
+      expect(b.pullRescheduleWrites()).toMatchObject([{ id: REQ, status: 'expired', decidedBy: null }]);
+      expect(b.expireReschedule({ now: hoursBefore(1), requestId: REQ })).toBe(false);
+    });
+
+    it('a cancel closes a waiting request; so does the job starting', () => {
+      const c = requested();
+      c.cancel({ actor: customer, now: hoursBefore(10), reason: { code: 'changed_plans' } });
+      expect(c.pullRescheduleWrites()).toMatchObject([{ id: REQ, status: 'cancelled' }]);
+      expect(c.pullEvents().map((e) => e.type)).toEqual(['RescheduleRequestClosed', 'BookingStatusChanged']);
+      const t = requested();
+      t.startTrip({ actor: operator, now: hoursBefore(0.5) });
+      expect(t.pullRescheduleWrites()).toMatchObject([{ id: REQ, status: 'expired' }]);
+      expect(t.reschedule()).toBeNull();
+    });
+
+    it('restores with its waiting request', () => {
+      const b = requested();
+      const again = Booking.restore(b.snapshot());
+      expect(again.reschedule()).toMatchObject({ id: REQ, status: 'pending' });
+      expect(again.acceptReschedule({ actor: admin, now: hoursBefore(10) }).status).toBe('accepted');
+    });
+  });
+});
+
 describe('restore', () => {
   it('rebuilds a saved booking without events or history', () => {
     const s = at('booked').snapshot();

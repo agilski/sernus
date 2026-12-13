@@ -5,24 +5,29 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { QueueName } from '../../../shared/infrastructure/queues/queue-names.js';
 import { requestIdOfJob, runInJobContext, withJobContext, type WithJobContext } from '../../../shared/infrastructure/queues/job-context.js';
 import { AutoCancelBookingUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
+import { ExpireRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../application/ports/booking-timers.port.js';
 
-type TimerJobData = WithJobContext<{ bookingId: string }>;
+type TimerJobData = WithJobContext<{ bookingId: string; ref?: string }>;
 
 /**
  * Job ids make adding idempotent (an outbox retry adds nothing new): `auto-cancel_<id>` once per
- * booking, `reminder_<id>_<epoch ms>` per reminder. BullMQ refuses `:` in custom ids.
+ * booking, `reminder_<id>_<start ms>_<at ms>` per reminder of a start (a new time adds its own),
+ * `reschedule-expiry_<request id>` per request. BullMQ refuses `:` in custom ids.
  */
-export const timerJobId = (kind: BookingTimerKind, bookingId: string, at: Date): string =>
-  kind === 'auto-cancel' ? `auto-cancel_${bookingId}` : `reminder_${bookingId}_${at.getTime()}`;
+export const timerJobId = (kind: BookingTimerKind, bookingId: string, at: Date, ref?: string): string => {
+  if (kind === 'auto-cancel') return `auto-cancel_${bookingId}`;
+  if (kind === 'reschedule-expiry') return `reschedule-expiry_${ref ?? bookingId}`;
+  return ref ? `reminder_${bookingId}_${Date.parse(ref)}_${at.getTime()}` : `reminder_${bookingId}_${at.getTime()}`;
+};
 
 @Injectable()
 export class BullBookingTimerQueue implements BookingTimerQueue {
   constructor(@InjectQueue(QueueName.BookingTimers) private readonly queue: Queue) {}
 
-  async add(kind: BookingTimerKind, bookingId: string, at: Date): Promise<void> {
-    await this.queue.add(kind, withJobContext({ bookingId }), {
-      jobId: timerJobId(kind, bookingId, at),
+  async add(kind: BookingTimerKind, bookingId: string, at: Date, ref?: string): Promise<void> {
+    await this.queue.add(kind, withJobContext(ref === undefined ? { bookingId } : { bookingId, ref }), {
+      jobId: timerJobId(kind, bookingId, at, ref),
       delay: Math.max(0, at.getTime() - Date.now()),
       attempts: 5,
       backoff: { type: 'exponential', delay: 5_000 },
@@ -43,13 +48,14 @@ export class BookingTimersProcessor extends WorkerHost {
   constructor(
     private readonly autoCancel: AutoCancelBookingUseCase,
     private readonly remind: RemindPendingBookingUseCase,
+    private readonly expireReschedule: ExpireRescheduleUseCase,
     @InjectPinoLogger(BookingTimersProcessor.name) private readonly logger: PinoLogger,
   ) {
     super();
   }
 
   async process(job: Job<TimerJobData>): Promise<void> {
-    const { bookingId } = job.data;
+    const { bookingId, ref } = job.data;
     const requestId = requestIdOfJob(job);
     await this.logger.runInContext(
       () =>
@@ -58,8 +64,14 @@ export class BookingTimersProcessor extends WorkerHost {
             const done = await this.autoCancel.execute(bookingId);
             this.logger.info({ bookingId, event: done ? 'booking.auto_cancelled' : 'booking.auto_cancel_skipped' }, done ? 'Pending booking auto-cancelled' : 'Auto-cancel had nothing to do');
           } else if (job.name === 'reminder') {
-            const sent = await this.remind.execute(bookingId);
+            const sent = await this.remind.execute(bookingId, ref);
             this.logger.info({ bookingId, event: sent ? 'booking.pending_reminder' : 'booking.pending_reminder_skipped' }, sent ? 'Pending reminder raised' : 'Reminder had nothing to do');
+          } else if (job.name === 'reschedule-expiry' && ref) {
+            const done = await this.expireReschedule.execute(bookingId, ref);
+            this.logger.info(
+              { bookingId, requestId: ref, event: done ? 'booking.reschedule_expired' : 'booking.reschedule_expiry_skipped' },
+              done ? 'Reschedule request expired' : 'Reschedule expiry had nothing to do',
+            );
           } else {
             this.logger.warn({ job: job.name, event: 'booking.timer_unknown' }, 'Unknown booking timer job; skipped');
           }

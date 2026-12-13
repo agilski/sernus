@@ -281,3 +281,79 @@ export const BookingChange = z.object({
   operatorMemberId: Id.nullable(),
 });
 export type BookingChange = z.infer<typeof BookingChange>;
+
+/**
+ * Customer: a new time (6.6). Pending: the booking simply moves to it. Booked: a request the
+ * provider answers; the booking keeps its time until accepted. Asked until 2 hours before the
+ * start (`rescheduleRequestDeadline`). `start` for a booking by the hour (same length), `date`
+ * for a full-day one.
+ */
+export const RescheduleBookingRequest = z
+  .strictObject({ version: SeenVersion, start: UtcTimestamp.optional(), date: LocalDate.optional() })
+  .refine((b) => (b.start === undefined) !== (b.date === undefined), { message: 'Give a start time, or a date for a full-day booking', path: ['start'] });
+export type RescheduleBookingRequest = z.infer<typeof RescheduleBookingRequest>;
+
+/** Customer: takes back their waiting request (one at a time; they may ask again until 2 hours before). */
+export const WithdrawRescheduleRequest = z.strictObject({ version: SeenVersion });
+export type WithdrawRescheduleRequest = z.infer<typeof WithdrawRescheduleRequest>;
+
+/** Owner or Admin: declines the request with a reason the customer sees; the original time stays. */
+export const DeclineRescheduleRequest = z.strictObject({ version: SeenVersion, reason: Reason });
+export type DeclineRescheduleRequest = z.infer<typeof DeclineRescheduleRequest>;
+
+/** Owner or Admin: accepts until 1 hour before the current start, with an operator free at the new time. */
+export const AcceptRescheduleRequest = z.strictObject({ version: SeenVersion, memberId: Id });
+export type AcceptRescheduleRequest = z.infer<typeof AcceptRescheduleRequest>;
+
+/** A reschedule request's life: answered, taken back, expired unanswered, or closed by a cancel. */
+export const RescheduleRequestStatus = z.enum(['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled']);
+export type RescheduleRequestStatus = z.infer<typeof RescheduleRequestStatus>;
+
+export const RescheduleRequestView = z.object({
+  id: Id,
+  status: RescheduleRequestStatus,
+  /** The time asked for. */
+  startsAt: UtcTimestamp,
+  endsAt: UtcTimestamp,
+  allDay: z.boolean(),
+  requestedAt: UtcTimestamp,
+  /** It expires then (1 hour before the booking's current start) if nobody answered. */
+  answerBy: UtcTimestamp,
+  decidedAt: UtcTimestamp.nullable(),
+  /** The provider's reason when declined. */
+  reason: z.string().nullable(),
+});
+export type RescheduleRequestView = z.infer<typeof RescheduleRequestView>;
+
+/** A booking after a reschedule step: its time and version, and the request (null for a Pending booking's new time). */
+export const RescheduleResult = z.object({
+  id: Id,
+  status: BookingStatus,
+  version: z.number().int(),
+  startsAt: UtcTimestamp,
+  endsAt: UtcTimestamp,
+  allDay: z.boolean(),
+  reschedule: RescheduleRequestView.nullable(),
+});
+export type RescheduleResult = z.infer<typeof RescheduleResult>;
+
+/** `error.code` values from reschedule (422), besides REASON_REQUIRED, which validation covers. */
+export const RescheduleErrorCode = z.enum([
+  /** Within 2 hours of the start, or the job has started. */
+  'BOOKING_LOCKED',
+  /** Not Pending or Booked (`details.status`). */
+  'INVALID_TRANSITION',
+  /** A request already waits for an answer (`details.requestId`): withdraw it first. */
+  'RESCHEDULE_PENDING',
+  /** No request waits for an answer. */
+  'NO_RESCHEDULE_REQUEST',
+  /** Past its answer time (1 hour before the current start): the original time stays. */
+  'RESCHEDULE_EXPIRED',
+  /** The booking is already at that time. */
+  'SAME_TIME',
+  /** Nobody is free then. */
+  'SLOT_TAKEN',
+  /** Not a bookable time: closed, off the hourly grid, under 2 hours away, past 30 days, or the wrong kind of time. */
+  'SLOT_NOT_OFFERED',
+]);
+export type RescheduleErrorCode = z.infer<typeof RescheduleErrorCode>;

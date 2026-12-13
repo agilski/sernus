@@ -1,10 +1,22 @@
 import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { BookingChange, CreateBookingRequest, CustomerBooking, CustomerCancelRequest, Id } from '@sernus/contracts';
+import {
+  BookingChange,
+  CreateBookingRequest,
+  CustomerBooking,
+  CustomerCancelRequest,
+  Id,
+  RescheduleBookingRequest,
+  RescheduleResult,
+  WithdrawRescheduleRequest,
+} from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CustomerCancelBookingUseCase } from '../application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from '../application/create-booking.use-case.js';
+import { RescheduleBookingUseCase, WithdrawRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
+
+const CHANGED = 'Changed meanwhile (details.changedBy.name when known); reload';
 
 /** A customer's bookings (C04 booking form, C05 confirmation). */
 @ApiTags('bookings')
@@ -14,6 +26,8 @@ export class BookingsController {
   constructor(
     private readonly create: CreateBookingUseCase,
     private readonly cancelBooking: CustomerCancelBookingUseCase,
+    private readonly rescheduleBooking: RescheduleBookingUseCase,
+    private readonly withdrawReschedule: WithdrawRescheduleUseCase,
   ) {}
 
   @ApiOperation({
@@ -47,9 +61,43 @@ export class BookingsController {
   @Idempotent()
   @ApiResponse({ status: 200, description: 'Cancelled', standardSchema: BookingChange })
   @ApiResponse({ status: 404, description: 'Not one of your bookings' })
-  @ApiResponse({ status: 409, description: 'Changed meanwhile (details.changedBy.name when known); reload' })
+  @ApiResponse({ status: 409, description: CHANGED })
   @ApiResponse({ status: 422, description: 'BOOKING_LOCKED (within 2 hours of the start), INVALID_TRANSITION (details.status: from On the way on, or already over)' })
   cancel(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: CustomerCancelRequest }) body: CustomerCancelRequest): Promise<BookingChange> {
     return this.cancelBooking.execute(user, id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Reschedule my booking (customers)',
+    description:
+      'Until 2 hours before the start. Pending: the booking moves to the new time. Booked: a request the provider answers by 1 hour before the current start; ' +
+      'the booking keeps its time until accepted. One request at a time. `start` for a booking by the hour (same length), `date` for a full-day one.',
+  })
+  @Post(':id/reschedule')
+  @AccountKind('customer')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Moved (Pending, `reschedule` null) or requested (Booked, `reschedule` pending)', standardSchema: RescheduleResult })
+  @ApiResponse({ status: 404, description: 'Not one of your bookings' })
+  @ApiResponse({ status: 409, description: CHANGED })
+  @ApiResponse({
+    status: 422,
+    description: 'BOOKING_LOCKED, INVALID_TRANSITION (details.status), RESCHEDULE_PENDING (details.requestId), SAME_TIME, SLOT_TAKEN or SLOT_NOT_OFFERED',
+  })
+  reschedule(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: RescheduleBookingRequest }) body: RescheduleBookingRequest): Promise<RescheduleResult> {
+    return this.rescheduleBooking.execute(user, id, body);
+  }
+
+  @ApiOperation({ summary: 'Withdraw my reschedule request (customers)', description: 'The booking keeps its time; another request can follow while more than 2 hours before the start.' })
+  @Post(':id/reschedule/withdraw')
+  @AccountKind('customer')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Withdrawn', standardSchema: RescheduleResult })
+  @ApiResponse({ status: 404, description: 'Not one of your bookings' })
+  @ApiResponse({ status: 409, description: CHANGED })
+  @ApiResponse({ status: 422, description: 'NO_RESCHEDULE_REQUEST' })
+  withdraw(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: WithdrawRescheduleRequest }) body: WithdrawRescheduleRequest): Promise<RescheduleResult> {
+    return this.withdrawReschedule.execute(user, id, body);
   }
 }

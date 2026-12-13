@@ -903,10 +903,38 @@ model Booking {
   version        Int                    @default(0)
   updatedAt      DateTime               @map("updated_at") @db.Timestamptz(3)
   history        BookingStatusHistory[]
+  reschedules    RescheduleRequest[]
 
   @@index([orgId, status, scheduledAt])
   @@index([customerId, status])
   @@map("bookings")
+  @@schema("booking")
+}
+
+/// 6.6: a customer's request to move a Booked booking; the booking keeps its time until accepted.
+/// One waits at a time (the partial unique index reschedule_requests_one_pending_key, made in SQL).
+/// status: pending, accepted, declined, withdrawn, expired, cancelled (check constraint).
+/// requested_by and decided_by are identity user ids (decided_by null for the system's expiry).
+model RescheduleRequest {
+  id          String    @id @db.Uuid
+  bookingId   String    @map("booking_id") @db.Uuid
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  startsAt    DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime  @map("ends_at") @db.Timestamptz(3)
+  allDay      Boolean   @map("all_day")
+  status      String
+  requestedBy String    @map("requested_by") @db.Uuid
+  requestedAt DateTime  @map("requested_at") @db.Timestamptz(3)
+  /// rescheduleAnswerDeadline of the booking's start when asked: it expires then if unanswered.
+  answerBy    DateTime  @map("answer_by") @db.Timestamptz(3)
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(3)
+  /// The provider's reason when declined.
+  reason      String?
+
+  @@index([bookingId, requestedAt])
+  @@index([status, answerBy])
+  @@map("reschedule_requests")
   @@schema("booking")
 }
 

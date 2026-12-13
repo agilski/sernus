@@ -3,7 +3,7 @@ import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 
 /** Why someone got the job: with the confirm, a reassign, or a removed member's job moving on. */
-export type AssignReason = 'confirmed' | 'reassigned' | 'member_removed';
+export type AssignReason = 'confirmed' | 'reassigned' | 'member_removed' | 'rescheduled';
 export type AssignmentEndReason = 'reassigned' | 'member_removed' | 'booking_ended';
 
 export interface AssignmentProps {

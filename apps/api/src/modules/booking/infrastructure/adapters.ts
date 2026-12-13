@@ -112,6 +112,17 @@ export class BookingSlotsAdapter implements BookingSlots {
     return this.holds.release(bookingId, reason);
   }
 
+  check(bookingId: string, time: HoldTime) {
+    return this.holds.check(bookingId, time);
+  }
+
+  /** A Pending booking's hold: nobody is pinned to it yet, so only the slot outcomes can come back. */
+  async move(bookingId: string, time: HoldTime) {
+    const { result } = await this.holds.move(bookingId, time);
+    if (result === 'moved' || result === 'taken' || result === 'not_offered' || result === 'no_hold') return result;
+    throw new Error(`Moving an unassigned hold returned ${result}`);
+  }
+
   openingOn(orgId: string, date: string) {
     return this.availability.openingOn(orgId, date);
   }

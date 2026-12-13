@@ -7,9 +7,11 @@ import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { BookingRepository } from '../application/ports/booking.repository.js';
-import { Booking } from '../domain/booking.js';
+import { Booking, type RescheduleRequest } from '../domain/booking.js';
 
-type Row = Prisma.BookingGetPayload<object>;
+const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 } } as const;
+type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
+type RequestRow = Prisma.RescheduleRequestGetPayload<object>;
 
 /** Statuses that count as a service still going (the partial index bookings_one_ongoing_key). */
 const ONGOING = ['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished'] as const satisfies readonly BookingStatus[];
@@ -17,8 +19,16 @@ const ONGOING = ['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'boo
 const isUniqueViolation = (error: unknown, index: string) =>
   error instanceof PrismaNamespace.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes(index);
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, ...r }: Row) =>
-  Booking.restore({ ...r, startsAt: scheduledAt, total: Number(total), address: { address: addressText, details: addressDetails, lat: addressLat, lng: addressLng } });
+const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
+
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, ...r }: Row) =>
+  Booking.restore({
+    ...r,
+    startsAt: scheduledAt,
+    total: Number(total),
+    address: { address: addressText, details: addressDetails, lat: addressLat, lng: addressLng },
+    reschedule: reschedules[0] ? toRequest(reschedules[0]) : null,
+  });
 
 /**
  * Bookings, their history rows and outbox events in one transaction. Joins the caller's unit of
@@ -33,7 +43,7 @@ export class PrismaBookingRepository implements BookingRepository {
   ) {}
 
   create(booking: Booking) {
-    const { startsAt, total, address, ...b } = booking.snapshot();
+    const { startsAt, total, address, reschedule: _reschedule, ...b } = booking.snapshot();
     const data = {
       ...b,
       scheduledAt: startsAt,
@@ -78,17 +88,27 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   async get(id: string) {
-    const row = await this.tx.client.booking.findUnique({ where: { id } });
+    const row = await this.tx.client.booking.findUnique({ where: { id }, include: WITH_WAITING });
     return row ? toBooking(row) : null;
   }
 
   async lastChange(bookingId: string) {
-    const row = await this.tx.client.bookingStatusHistory.findFirst({
-      where: { bookingId },
-      orderBy: [{ at: 'desc' }, { id: 'desc' }],
-      select: { actorKind: true, actorId: true, actorRole: true, at: true },
-    });
-    return row ? { ...row, actorRole: row.actorRole as ProviderMemberRole | null } : null;
+    const [row, request] = await Promise.all([
+      this.tx.client.bookingStatusHistory.findFirst({
+        where: { bookingId },
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        select: { actorKind: true, actorId: true, actorRole: true, at: true },
+      }),
+      // Reschedule steps write no history row; requests follow one another, so the latest holds the latest step.
+      this.tx.client.rescheduleRequest.findFirst({ where: { bookingId }, orderBy: { requestedAt: 'desc' } }),
+    ]);
+    const status = row ? { ...row, actorRole: row.actorRole as ProviderMemberRole | null } : null;
+    if (!request) return status;
+    const at = request.decidedAt ?? request.requestedAt;
+    if (status && status.at >= at) return status;
+    const actorId = request.decidedAt ? request.decidedBy : request.requestedBy;
+    const actorKind = actorId === null ? ('system' as const) : actorId === request.requestedBy ? ('customer' as const) : ('member' as const);
+    return { actorKind, actorId, actorRole: null, at };
   }
 
   async ongoingFor(customerId: string, orgId: string) {
@@ -105,8 +125,24 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   async awaitingAnswer(serviceId: string, limit: number) {
-    const rows = await this.tx.client.booking.findMany({ where: { listingId: serviceId, status: 'pending' }, orderBy: { submittedAt: 'asc' }, take: limit, select: { id: true } });
+    // Pending bookings, and Booked ones with a reschedule request waiting (6.6).
+    const rows = await this.tx.client.booking.findMany({
+      where: { listingId: serviceId, OR: [{ status: 'pending' }, { status: 'booked', reschedules: { some: { status: 'pending' } } }] },
+      orderBy: { submittedAt: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
     return rows.map((r) => r.id);
+  }
+
+  async reschedulesPastAnswer(now: Date, limit: number) {
+    const rows = await this.tx.client.rescheduleRequest.findMany({
+      where: { status: 'pending', answerBy: { lte: now } },
+      orderBy: { answerBy: 'asc' },
+      take: limit,
+      select: { id: true, bookingId: true },
+    });
+    return rows.map((r) => ({ bookingId: r.bookingId, requestId: r.id }));
   }
 
   async pendingPastDeadline(now: Date, limit: number) {
@@ -132,6 +168,13 @@ export class PrismaBookingRepository implements BookingRepository {
     const rows = booking.pullHistory();
     if (rows.length > 0) {
       await this.tx.client.bookingStatusHistory.createMany({ data: rows.map((r) => ({ id: newId(), bookingId: id, ...r })) });
+    }
+    for (const { id: requestId, ...request } of booking.pullRescheduleWrites()) {
+      await this.tx.client.rescheduleRequest.upsert({
+        where: { id: requestId },
+        create: { id: requestId, bookingId: id, ...request },
+        update: { status: request.status, decidedBy: request.decidedBy, decidedAt: request.decidedAt, reason: request.reason },
+      });
     }
     await this.outbox.append(this.tx.client, booking.pullEvents());
   }

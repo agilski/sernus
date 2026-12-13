@@ -1,4 +1,4 @@
-import type { BookingStatus, JobCandidate, ProviderMemberRole } from '@sernus/contracts';
+import type { BookingStatus, JobCandidate, ProviderMemberRole, RescheduleResult } from '@sernus/contracts';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
 import type { Assignment, AssignmentEndReason } from '../../domain/assignment.js';
 
@@ -24,13 +24,24 @@ export interface DispatchJob {
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
+  /** The time a waiting reschedule request asks for, if one waits. */
+  reschedule: JobTime | null;
 }
 
-/** The booking module: reading bookings, and confirming one with a step that pins the operator. */
+/** A booking's time as the booking module keeps it. */
+export interface JobTime {
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+}
+
+/** The booking module: reading bookings, and confirming one (or accepting its reschedule) with a step that pins the operator. */
 export interface DispatchBookings {
   job(bookingId: string, orgId: string, seenVersion?: number): Promise<DispatchJob>;
   statuses(bookingIds: readonly string[]): Promise<Map<string, BookingStatus>>;
   confirm(member: MemberContext, bookingId: string, version: number, pin: () => Promise<void>): Promise<{ id: string; status: BookingStatus; version: number }>;
+  /** Accepts the waiting reschedule request; `pin` gets the new time after the booking is saved. */
+  acceptReschedule(member: MemberContext, bookingId: string, version: number, pin: (orgId: string, time: JobTime) => Promise<void>): Promise<RescheduleResult>;
 }
 export const DISPATCH_BOOKINGS = Symbol('DispatchBookings');
 
@@ -42,9 +53,17 @@ export type PinResult =
   | { result: 'stranded'; bookingIds: string[] }
   | { result: 'no_hold' };
 
+/** Moving a held booking to a new time with its member (scheduling's SlotHolds.move). */
+export type MoveResult =
+  | { result: 'moved' | 'taken' | 'not_offered' | 'no_hold' }
+  | { result: 'unavailable'; conflicts: JobCandidate['conflicts'] }
+  | { result: 'not_job_taker' }
+  | { result: 'stranded'; bookingIds: string[] };
+
 /** Scheduling: the slot hold carries who does the job, and who is free for it. */
 export interface DispatchSlots {
   assign(bookingId: string, memberId: string): Promise<PinResult>;
+  move(bookingId: string, orgId: string, time: JobTime, memberId: string): Promise<MoveResult>;
   candidates(orgId: string, job: { start: Date; end: Date; allDay: boolean; jobId: string }): Promise<JobCandidate[] | null>;
 }
 export const DISPATCH_SLOTS = Symbol('DispatchSlots');

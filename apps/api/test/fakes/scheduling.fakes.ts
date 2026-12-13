@@ -56,11 +56,11 @@ export class InMemorySlotHolds implements SlotHoldRepository {
       .map((h) => ({ orgId: h.orgId, jobId: h.bookingId, memberId: h.memberId!, start: h.start, end: h.end, allDay: h.allDay }));
   }
 
-  async saveAssignment(hold: SlotHold) {
+  async saveChange(hold: SlotHold) {
     const p = hold.snapshot();
     const row = this.rows.find((h) => h.id === p.id);
     if (!row || row.releasedAt) return false;
-    row.memberId = p.memberId;
+    Object.assign(row, { memberId: p.memberId, start: p.start, end: p.end, allDay: p.allDay });
     return true;
   }
 

@@ -34,3 +34,7 @@ export const DispatchErrorCode = z.enum([
   'SAME_OPERATOR',
 ]);
 export type DispatchErrorCode = z.infer<typeof DispatchErrorCode>;
+
+/** The picker for the booking's own time, or for the time its waiting reschedule request asks for (accepting it, 6.6). */
+export const OperatorCandidatesQuery = z.strictObject({ for: z.enum(['booking', 'reschedule']).default('booking') });
+export type OperatorCandidatesQuery = z.infer<typeof OperatorCandidatesQuery>;

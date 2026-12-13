@@ -254,10 +254,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Who, when and why are kept in the status history (`reason_code` for the customer's pick) for the provider's booking detail and the customer's Cancelled by provider screen; showing them comes with the reads (6.7), telling the operator with notifications (Phase 10)
 
 ### 6.6 Reschedule
-- [ ] Pending: requested time simply changes
-- [ ] Booked: `reschedule_requests`, booking keeps its time; accept (needs an operator free at the new time) or decline
-- [ ] Pausing or deleting a service waits until its pending reschedule requests are answered (from 6.3)
-- [ ] Requests until `scheduled_at − 2h` (`rescheduleRequestDeadline`); expiry job at `scheduled_at − 1h` (`rescheduleAnswerDeadline`), accept refused after it; both sides told
+- [x] Pending: requested time simply changes (`POST /bookings/:id/reschedule`), with its slot hold; auto-cancel and reminders follow the new start
+- [x] Booked: `reschedule_requests`, booking keeps its time; one waits at a time, the customer can withdraw it (`/reschedule/withdraw`); accept with an operator free at the new time (dispatch, `POST /provider/bookings/:id/reschedule/accept`, picker `?for=reschedule`) or decline with a reason (`/reschedule/decline`). Owner decided: no hold for the asked time, decline reason required, withdraw only
+- [x] Pausing or deleting a service waits until its pending reschedule requests are answered (from 6.3)
+- [x] Requests until `scheduled_at − 2h` (`rescheduleRequestDeadline`); expiry job at `scheduled_at − 1h` (`rescheduleAnswerDeadline`) plus a sweep, accept refused after it (`RESCHEDULE_EXPIRED`); telling both sides comes with notifications (Phase 10) from `RescheduleRequested` / `RescheduleRequestClosed`
 
 ### 6.7 Booking reads
 - [ ] Customer My Bookings: Active, Payment due, Past (grouped by month, All / Completed / Cancelled)

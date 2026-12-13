@@ -80,6 +80,12 @@ export class AvailabilityService {
     return { opens: utcAt(date, hours.opensMinute, schedule.timeZone), closes: utcAt(date, hours.closesMinute, schedule.timeZone) };
   }
 
+  /** The business's local date of a time (a full-day booking's day); null for a business it doesn't know. */
+  async dateOf(orgId: string, at: Date): Promise<string | null> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    return schedule ? localDate(at, schedule.timeZone) : null;
+  }
+
   /**
    * The assign pickers (assign operator, assign PIC, replacement; called by dispatch): everyone who
    * takes jobs, in the source's order, with why they can't take this job and how many other jobs

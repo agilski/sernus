@@ -4,6 +4,7 @@ import { FakeDispatchBookings, FakeDispatchSlots, FakeDispatchTeam, InMemoryAssi
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import {
+  AcceptRescheduleWithOperatorUseCase,
   ConfirmWithOperatorUseCase,
   EndAssignmentsUseCase,
   JobTransfersService,
@@ -30,7 +31,7 @@ const now = new Date('2026-12-19T03:00:00Z');
 const clock = { now: () => now };
 
 const addJob = (id: string, status: 'pending' | 'booked' | 'on_the_way' | 'on_progress' | 'cancelled' | 'finished', version = 0) =>
-  bookings.jobs.set(id, { id, orgId: ORG, status, version, startsAt: start, endsAt: end, allDay: false });
+  bookings.jobs.set(id, { id, orgId: ORG, status, version, startsAt: start, endsAt: end, allDay: false, reschedule: null });
 
 const codeOf = async (p: Promise<unknown>) => {
   try {
@@ -119,6 +120,45 @@ describe('Reassign a Booked job', () => {
   });
 });
 
+describe('Accept a reschedule with an operator free at the new time (RC-03, GAP-07)', () => {
+  const later = { startsAt: new Date('2026-12-20T07:00:00Z'), endsAt: new Date('2026-12-20T08:00:00Z'), allDay: false };
+  const accept = () => new AcceptRescheduleWithOperatorUseCase(bookings, slots, assignments, uow, clock);
+  beforeEach(async () => {
+    addJob(B1, 'pending');
+    await confirm().execute(member(), B1, { version: 0, memberId: M1 });
+    assignments.events = [];
+    bookings.requested.set(B1, later);
+  });
+
+  it('the same operator: the booking and the hold move; no new assignment', async () => {
+    expect(await accept().execute(member(), B1, { version: 1, memberId: M1 })).toMatchObject({ id: B1, version: 2, startsAt: later.startsAt.toISOString() });
+    expect(slots.moves).toEqual([{ bookingId: B1, orgId: ORG, time: later, memberId: M1 }]);
+    expect(assignments.active()).toEqual([{ bookingId: B1, memberId: M1 }]);
+    expect(assignments.events).toEqual([]);
+  });
+
+  it('another operator: the job is handed over to them', async () => {
+    await accept().execute(member(), B1, { version: 1, memberId: M2 });
+    expect(assignments.active()).toEqual([{ bookingId: B1, memberId: M2 }]);
+    expect(assignments.events[0]?.payload).toMatchObject({ memberId: M2, previousMemberId: M1, reason: 'rescheduled' });
+  });
+
+  it('a member who isn’t free then, doesn’t take jobs or would strand others: refused, nothing recorded', async () => {
+    slots.moveResults.set(M2, { result: 'unavailable', conflicts: ['overlap'] });
+    expect(await codeOf(accept().execute(member(), B1, { version: 1, memberId: M2 }))).toEqual({ code: 'MEMBER_UNAVAILABLE', details: { conflicts: ['overlap'] } });
+    slots.moveResults.set(M2, { result: 'not_job_taker' });
+    expect(await codeOf(accept().execute(member(), B1, { version: 1, memberId: M2 }))).toMatchObject({ code: 'NOT_JOB_TAKER' });
+    slots.moveResults.set(M2, { result: 'stranded', bookingIds: [B2] });
+    expect(await codeOf(accept().execute(member(), B1, { version: 1, memberId: M2 }))).toEqual({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: [B2] } });
+    slots.moveResults.set(M2, { result: 'taken' });
+    expect(await codeOf(accept().execute(member(), B1, { version: 1, memberId: M2 }))).toMatchObject({ code: 'MEMBER_UNAVAILABLE' });
+    slots.moveResults.set(M2, { result: 'not_offered' });
+    expect(await codeOf(accept().execute(member(), B1, { version: 1, memberId: M2 }))).toMatchObject({ code: 'SLOT_NOT_OFFERED' });
+    expect(assignments.active()).toEqual([{ bookingId: B1, memberId: M1 }]);
+    expect(assignments.events).toEqual([]);
+  });
+});
+
 describe('The operator picker', () => {
   it('everyone who takes jobs with name, role, why not, and who has it now; the job’s own time never counts against them', async () => {
     addJob(B1, 'pending');
@@ -137,6 +177,16 @@ describe('The operator picker', () => {
       { memberId: M2, name: 'Sari', role: 'owner', current: false, available: false, conflicts: ['overlap'], otherJobsThatDay: 2 },
     ]);
     expect(slots.asked).toEqual([{ orgId: ORG, start, end, allDay: false, jobId: B1 }]);
+  });
+
+  it('for a waiting reschedule request: who is free at the time it asks for; none waiting is NO_RESCHEDULE_REQUEST', async () => {
+    addJob(B1, 'booked', 1);
+    const picker = new OperatorCandidatesUseCase(bookings, slots, assignments, team);
+    expect(await codeOf(picker.execute(member(), B1, { for: 'reschedule' }))).toMatchObject({ code: 'NO_RESCHEDULE_REQUEST' });
+    const later = { startsAt: new Date('2026-12-20T07:00:00Z'), endsAt: new Date('2026-12-20T08:00:00Z'), allDay: false };
+    bookings.jobs.set(B1, { ...bookings.jobs.get(B1)!, reschedule: later });
+    await picker.execute(member(), B1, { for: 'reschedule' });
+    expect(slots.asked).toEqual([{ orgId: ORG, start: later.startsAt, end: later.endsAt, allDay: false, jobId: B1 }]);
   });
 });
 

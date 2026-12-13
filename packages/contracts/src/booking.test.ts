@@ -23,6 +23,14 @@ import {
   CustomerCancelRequest,
   ProviderCancelRequest,
   CancelBookingErrorCode,
+  RescheduleBookingRequest,
+  WithdrawRescheduleRequest,
+  DeclineRescheduleRequest,
+  AcceptRescheduleRequest,
+  RescheduleRequestStatus,
+  RescheduleRequestView,
+  RescheduleResult,
+  RescheduleErrorCode,
 } from './booking.js';
 
 describe('BookingStatus', () => {
@@ -234,5 +242,51 @@ describe('Answering a Pending booking (roadmap 6.3)', () => {
     const operatorMemberId = '0190a000-0000-7000-8000-000000000001';
     expect(BookingChange.parse({ id, status: 'booked', version: 1, operatorMemberId })).toEqual({ id, status: 'booked', version: 1, operatorMemberId });
     expect(BookingChange.parse({ id, status: 'cancelled', version: 1, operatorMemberId: null }).operatorMemberId).toBeNull();
+  });
+});
+
+describe('Reschedule (roadmap 6.6)', () => {
+  const id = '0190a000-0000-7000-8000-0000000000b1';
+
+  it('the customer asks for a start time, or a date for a full-day booking', () => {
+    expect(RescheduleBookingRequest.parse({ version: 2, start: '2026-12-18T04:00:00.000Z' })).toEqual({ version: 2, start: '2026-12-18T04:00:00.000Z' });
+    expect(RescheduleBookingRequest.parse({ version: 2, date: '2026-12-21' })).toEqual({ version: 2, date: '2026-12-21' });
+    expect(RescheduleBookingRequest.safeParse({ version: 2 }).success).toBe(false);
+    expect(RescheduleBookingRequest.safeParse({ version: 2, start: '2026-12-18T04:00:00.000Z', date: '2026-12-21' }).success).toBe(false);
+    expect(RescheduleBookingRequest.safeParse({ start: '2026-12-18T04:00:00.000Z' }).success).toBe(false);
+  });
+
+  it('withdraw needs the version; decline a reason the customer sees; accept the operator who will do it', () => {
+    expect(WithdrawRescheduleRequest.parse({ version: 3 })).toEqual({ version: 3 });
+    expect(DeclineRescheduleRequest.parse({ version: 3, reason: ' Fully booked then ' })).toEqual({ version: 3, reason: 'Fully booked then' });
+    expect(DeclineRescheduleRequest.safeParse({ version: 3, reason: ' ' }).success).toBe(false);
+    expect(DeclineRescheduleRequest.safeParse({ version: 3 }).success).toBe(false);
+    expect(AcceptRescheduleRequest.parse({ version: 3, memberId: id })).toEqual({ version: 3, memberId: id });
+    expect(AcceptRescheduleRequest.safeParse({ version: 3 }).success).toBe(false);
+  });
+
+  it('a request is pending until accepted, declined, withdrawn, expired or the booking is cancelled', () => {
+    expect(RescheduleRequestStatus.options).toEqual(['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled']);
+  });
+
+  it('the result gives the booking’s time and version and the request', () => {
+    const request = { id, status: 'pending', startsAt: '2026-12-18T07:00:00.000Z', endsAt: '2026-12-18T08:00:00.000Z', allDay: false, requestedAt: '2026-12-14T02:00:00.000Z', answerBy: '2026-12-18T02:00:00.000Z', decidedAt: null, reason: null };
+    expect(RescheduleRequestView.parse(request)).toEqual(request);
+    const result = { id, status: 'booked', version: 4, startsAt: '2026-12-18T03:00:00.000Z', endsAt: '2026-12-18T04:00:00.000Z', allDay: false, reschedule: request };
+    expect(RescheduleResult.parse(result)).toEqual(result);
+    expect(RescheduleResult.parse({ ...result, status: 'pending', reschedule: null }).reschedule).toBeNull();
+  });
+
+  it('lists the refusals the apps translate', () => {
+    expect(RescheduleErrorCode.options).toEqual([
+      'BOOKING_LOCKED',
+      'INVALID_TRANSITION',
+      'RESCHEDULE_PENDING',
+      'NO_RESCHEDULE_REQUEST',
+      'RESCHEDULE_EXPIRED',
+      'SAME_TIME',
+      'SLOT_TAKEN',
+      'SLOT_NOT_OFFERED',
+    ]);
   });
 });

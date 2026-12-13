@@ -57,6 +57,13 @@ describe('A day’s opening (full-day bookings)', () => {
     expect(await service.openingOn(ORG, '2026-12-18')).toBeNull();
     expect(await service.openingOn('nobody', '2026-12-18')).toBeNull();
   });
+
+  it('dateOf: the business’s local date of a time (a full-day booking’s day, 6.6)', async () => {
+    const { service } = setup();
+    expect(await service.dateOf(ORG, new Date('2026-12-18T01:00:00.000Z'))).toBe('2026-12-18');
+    expect(await service.dateOf(ORG, new Date('2026-12-17T17:30:00.000Z'))).toBe('2026-12-18');
+    expect(await service.dateOf('nobody', new Date('2026-12-18T01:00:00.000Z'))).toBeNull();
+  });
 });
 
 describe('Availability on cards and the profile', () => {

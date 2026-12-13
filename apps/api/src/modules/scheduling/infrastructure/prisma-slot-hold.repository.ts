@@ -38,9 +38,9 @@ export class PrismaSlotHoldRepository implements SlotHoldRepository {
     return rows.map(({ bookingId, memberId, ...r }) => ({ jobId: bookingId, memberId: memberId!, ...r }));
   }
 
-  async saveAssignment(hold: SlotHold) {
-    const { id, memberId } = hold.snapshot();
-    const { count } = await this.tx.client.slotHold.updateMany({ where: { id, releasedAt: null }, data: { memberId } });
+  async saveChange(hold: SlotHold) {
+    const { id, memberId, start, end, allDay } = hold.snapshot();
+    const { count } = await this.tx.client.slotHold.updateMany({ where: { id, releasedAt: null }, data: { memberId, start, end, allDay } });
     return count === 1;
   }
 

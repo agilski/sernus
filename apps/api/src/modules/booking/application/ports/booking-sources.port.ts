@@ -42,6 +42,10 @@ export interface BookingSlots {
   /** Takes the time for the booking inside the caller's unit of work, re-checked under the business's lock. */
   hold(bookingId: string, orgId: string, time: HoldTime): Promise<'held' | 'taken' | 'not_offered'>;
   release(bookingId: string, reason: SlotReleaseReason): Promise<boolean>;
+  /** Whether the booking could move to this time (its own time not counting); no lock, nothing held. */
+  check(bookingId: string, time: HoldTime): Promise<'free' | 'taken' | 'not_offered' | 'no_hold'>;
+  /** Moves the booking's hold to this time under the business's lock, in the caller's unit of work. */
+  move(bookingId: string, time: HoldTime): Promise<'moved' | 'taken' | 'not_offered' | 'no_hold'>;
   /** A day's opening and closing (UTC), for a full-day booking's times; null when closed or unknown. */
   openingOn(orgId: string, date: string): Promise<{ opens: Date; closes: Date } | null>;
 }

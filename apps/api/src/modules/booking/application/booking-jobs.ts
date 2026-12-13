@@ -13,6 +13,8 @@ export interface BookingJob {
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
+  /** The time a waiting reschedule request asks for, if one waits (the accept picker). */
+  reschedule: { startsAt: Date; endsAt: Date; allDay: boolean } | null;
 }
 
 /** Bookings for dispatch (exported by BookingModule): read only; changes go through the booking use cases. */
@@ -30,8 +32,8 @@ export class BookingJobs {
   async job(bookingId: string, orgId: string, seenVersion?: number): Promise<BookingJob> {
     const booking = seenVersion === undefined ? await this.bookings.get(bookingId) : await this.store.forChange(bookingId, orgId, seenVersion);
     if (!booking || booking.snapshot().orgId !== orgId) throw new NotFoundError('No such booking');
-    const { id, status, version, startsAt, endsAt, allDay } = booking.snapshot();
-    return { id, orgId, status, version, startsAt, endsAt, allDay };
+    const { id, status, version, startsAt, endsAt, allDay, reschedule } = booking.snapshot();
+    return { id, orgId, status, version, startsAt, endsAt, allDay, reschedule: reschedule ? { startsAt: reschedule.startsAt, endsAt: reschedule.endsAt, allDay: reschedule.allDay } : null };
   }
 
   /** The statuses of these bookings (unknown ids left out). */

@@ -59,6 +59,12 @@ export class SlotHold extends AggregateRoot {
     return previous;
   }
 
+  /** Moves the hold to a new time (a reschedule, checked by SlotHolds under the lock), optionally to another member. */
+  moveTo(span: { start: Date; end: Date; allDay: boolean }, memberId: string | null): void {
+    if (this.props.releasedAt) throw new Error('A released hold can’t move');
+    Object.assign(this.props, { start: span.start, end: span.end, allDay: span.allDay, memberId });
+  }
+
   /** Reopens the slot; false (nothing changes) when it was released already. */
   release(reason: SlotReleaseReason, now: Date): boolean {
     if (this.props.releasedAt) return false;

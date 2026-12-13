@@ -45,8 +45,8 @@ describe('Provider role capabilities (docs/product.md)', () => {
       expect([operator, admin, owner].map((p) => p.can('read', booking))).toEqual([false, true, true]);
     });
 
-    it('confirm, decline, assign an operator, cancel: admin and owner, not operator', () => {
-      for (const action of ['confirm', 'decline', 'assign', 'cancel'] as const) {
+    it('confirm, decline, assign an operator, cancel, answer a reschedule: admin and owner, not operator', () => {
+      for (const action of ['confirm', 'decline', 'assign', 'cancel', 'reschedule'] as const) {
         expect([operator, admin, owner].map((p) => p.can(action, booking))).toEqual([false, true, true]);
       }
     });
@@ -195,7 +195,7 @@ describe('Provider role capabilities (docs/product.md)', () => {
 
   it('owner = admin ∪ operator: an owner can do anything either can', () => {
     const subjects = [booking, myJob, othersJob, invoice, quote, transfer, myCash, myChat, othersChat, anOperator, statement, settings];
-    const actions = ['read', 'confirm', 'decline', 'assign', 'cancel', 'start_trip', 'finish', 'update', 'send', 'chat', 'invite', 'remove'];
+    const actions = ['read', 'confirm', 'decline', 'assign', 'cancel', 'reschedule', 'start_trip', 'finish', 'update', 'send', 'chat', 'invite', 'remove'];
     for (const s of subjects) {
       for (const a of actions) {
         if (canAny(admin, a, s) || canAny(operator, a, s)) expect(canAny(owner, a, s), `${a} ${s.__caslSubjectType__}`).toBe(true);

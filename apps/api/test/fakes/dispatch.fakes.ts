@@ -7,6 +7,7 @@ import type {
   DispatchJob,
   DispatchSlots,
   DispatchTeam,
+  MoveResult,
   PinResult,
 } from '../../src/modules/dispatch/application/ports/dispatch.ports.js';
 import { Assignment, type AssignmentEndReason } from '../../src/modules/dispatch/domain/assignment.js';
@@ -57,6 +58,18 @@ export class FakeDispatchBookings implements DispatchBookings {
     return new Map(bookingIds.flatMap((id) => (this.jobs.has(id) ? [[id, this.jobs.get(id)!.status] as [string, BookingStatus]] : [])));
   }
 
+  /** The time each booking's waiting reschedule request asks for. */
+  requested = new Map<string, { startsAt: Date; endsAt: Date; allDay: boolean }>();
+
+  async acceptReschedule(member: MemberContext, bookingId: string, version: number, pin: (orgId: string, time: { startsAt: Date; endsAt: Date; allDay: boolean }) => Promise<void>) {
+    const job = await this.job(bookingId, member.orgId, version);
+    const time = this.requested.get(bookingId);
+    if (!time) throw new Error('No request');
+    await pin(job.orgId, time);
+    this.jobs.set(bookingId, { ...job, ...time, version: job.version + 1 });
+    return { id: bookingId, status: job.status, version: job.version + 1, startsAt: time.startsAt.toISOString(), endsAt: time.endsAt.toISOString(), allDay: time.allDay, reschedule: null };
+  }
+
   async confirm(member: MemberContext, bookingId: string, version: number, pin: () => Promise<void>) {
     const job = await this.job(bookingId, member.orgId, version);
     if (this.confirmRefusal) throw this.confirmRefusal;
@@ -78,6 +91,18 @@ export class FakeDispatchSlots implements DispatchSlots {
     const result = this.results.get(`${bookingId}:${memberId}`) ?? this.results.get(memberId) ?? { result: 'assigned', previousMemberId: this.holders.get(bookingId) ?? null };
     if (result.result === 'assigned') {
       this.pins.push({ bookingId, memberId });
+      this.holders.set(bookingId, memberId);
+    }
+    return result;
+  }
+
+  moveResults = new Map<string, MoveResult>();
+  moves: { bookingId: string; orgId: string; time: { startsAt: Date; endsAt: Date; allDay: boolean }; memberId: string }[] = [];
+
+  async move(bookingId: string, orgId: string, time: { startsAt: Date; endsAt: Date; allDay: boolean }, memberId: string): Promise<MoveResult> {
+    const result = this.moveResults.get(memberId) ?? { result: 'moved' };
+    if (result.result === 'moved') {
+      this.moves.push({ bookingId, orgId, time, memberId });
       this.holders.set(bookingId, memberId);
     }
     return result;

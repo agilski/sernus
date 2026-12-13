@@ -1,5 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AssignOperatorRequest, BookingChange, BookingStatus, ConfirmBookingRequest, OperatorCandidate } from '@sernus/contracts';
+import type {
+  AcceptRescheduleRequest,
+  AssignOperatorRequest,
+  BookingChange,
+  BookingStatus,
+  ConfirmBookingRequest,
+  OperatorCandidate,
+  OperatorCandidatesQuery,
+  RescheduleResult,
+} from '@sernus/contracts';
 import type { JobTransfers } from '../../../shared/application/access/job-transfers.port.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
@@ -16,6 +25,7 @@ import {
   type DispatchBookings,
   type DispatchSlots,
   type DispatchTeam,
+  type MoveResult,
   type PinResult,
 } from './ports/dispatch.ports.js';
 
@@ -37,6 +47,28 @@ const assertPinned = (pin: PinResult): void => {
       throw new RuleViolationError('BOOKINGS_NEED_MEMBER', 'Other bookings waiting for this member would have nobody to take them', { bookingIds: pin.bookingIds });
     case 'no_hold':
       throw new Error('The booking holds no slot to assign');
+  }
+};
+
+const unavailableThen = (conflicts: unknown) => new RuleViolationError('MEMBER_UNAVAILABLE', 'This member can’t take the job then', { conflicts });
+
+/** Turns a refused move to the new time into the error the screen shows; nothing was changed. */
+const assertMoved = (move: MoveResult): void => {
+  switch (move.result) {
+    case 'moved':
+      return;
+    case 'unavailable':
+      throw unavailableThen(move.conflicts);
+    case 'taken':
+      throw unavailableThen([]);
+    case 'not_job_taker':
+      throw new RuleViolationError('NOT_JOB_TAKER', 'This member doesn’t take jobs in this team');
+    case 'stranded':
+      throw new RuleViolationError('BOOKINGS_NEED_MEMBER', 'Other bookings waiting for this member would have nobody to take them', { bookingIds: move.bookingIds });
+    case 'not_offered':
+      throw new RuleViolationError('SLOT_NOT_OFFERED', 'This time can’t be booked');
+    case 'no_hold':
+      throw new Error('The booking holds no slot to move');
   }
 };
 
@@ -104,7 +136,36 @@ export class ReassignOperatorUseCase {
   }
 }
 
-/** The assign picker (P01, for confirm and reassign): everyone who takes jobs, free or why not. */
+/**
+ * Owner or Admin: accepts a Booked booking's reschedule request with the operator who will do it
+ * at the new time (GAP-07: nobody free means only Decline). The booking's new time, the hold moved
+ * to that member and a hand-over (when it's someone else) commit together; any refusal leaves the
+ * request waiting and the booking at its time.
+ */
+@Injectable()
+export class AcceptRescheduleWithOperatorUseCase {
+  constructor(
+    @Inject(DISPATCH_BOOKINGS) private readonly bookings: DispatchBookings,
+    @Inject(DISPATCH_SLOTS) private readonly slots: DispatchSlots,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  execute(member: MemberContext, bookingId: string, body: AcceptRescheduleRequest): Promise<RescheduleResult> {
+    return this.uow.run(() =>
+      this.bookings.acceptReschedule(member, bookingId, body.version, async (orgId, time) => {
+        assertMoved(await this.slots.move(bookingId, orgId, time, body.memberId));
+        const current = await this.assignments.activeFor(bookingId);
+        if (current?.snapshot().memberId === body.memberId) return;
+        const { assignment, ended } = Assignment.handOver(current, { id: newId(), orgId, bookingId, memberId: body.memberId, by: member.userId, reason: 'rescheduled', now: this.clock.now() });
+        await this.assignments.save(assignment, ended);
+      }),
+    );
+  }
+}
+
+/** The assign picker (P01, for confirm, reassign and accepting a reschedule): everyone who takes jobs, free or why not. */
 @Injectable()
 export class OperatorCandidatesUseCase {
   constructor(
@@ -114,10 +175,12 @@ export class OperatorCandidatesUseCase {
     @Inject(DISPATCH_TEAM) private readonly team: DispatchTeam,
   ) {}
 
-  async execute(member: MemberContext, bookingId: string): Promise<OperatorCandidate[]> {
+  async execute(member: MemberContext, bookingId: string, query: OperatorCandidatesQuery = { for: 'booking' }): Promise<OperatorCandidate[]> {
     const job = await this.bookings.job(bookingId, member.orgId);
+    const time = query.for === 'reschedule' ? job.reschedule : job;
+    if (!time) throw new RuleViolationError('NO_RESCHEDULE_REQUEST', 'No reschedule request waits for an answer');
     const [candidates, current, people] = await Promise.all([
-      this.slots.candidates(member.orgId, { start: job.startsAt, end: job.endsAt, allDay: job.allDay, jobId: job.id }),
+      this.slots.candidates(member.orgId, { start: time.startsAt, end: time.endsAt, allDay: time.allDay, jobId: job.id }),
       this.assignments.activeFor(bookingId),
       this.team.members(member.orgId),
     ]);

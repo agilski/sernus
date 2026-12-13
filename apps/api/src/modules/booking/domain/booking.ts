@@ -1,4 +1,14 @@
-import { canTransition, pendingDeadline, type BookingStatus, type BookingType, type CustomerCancelReason, type ProviderMemberRole } from '@sernus/contracts';
+import {
+  canTransition,
+  pendingDeadline,
+  rescheduleAnswerDeadline,
+  rescheduleRequestDeadline,
+  type BookingStatus,
+  type BookingType,
+  type CustomerCancelReason,
+  type ProviderMemberRole,
+  type RescheduleRequestStatus,
+} from '@sernus/contracts';
 import { AggregateRoot, type DomainEvent } from '../../../shared/domain/index.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
 
@@ -28,6 +38,30 @@ export interface BookingAddress {
   lng: number;
 }
 
+/** A booking's time: a start and end, or a whole day (from the day's opening to its closing). */
+export interface BookingTime {
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+}
+
+/**
+ * A customer's request to move a Booked booking (6.6). The booking keeps its time while it waits;
+ * one waits at a time, and it expires unanswered at `answerBy` (1 hour before the current start).
+ */
+export interface RescheduleRequest extends BookingTime {
+  id: string;
+  status: RescheduleRequestStatus;
+  requestedBy: string;
+  requestedAt: Date;
+  answerBy: Date;
+  /** Who closed it (the customer withdrawing, the Owner or an Admin answering); null for the system. */
+  decidedBy: string | null;
+  decidedAt: Date | null;
+  /** The provider's reason when declined. */
+  reason: string | null;
+}
+
 export interface BookingProps {
   id: string;
   referenceNo: string;
@@ -51,6 +85,8 @@ export interface BookingProps {
   adminFee: number;
   adminFeeWaived: boolean;
   submittedAt: Date;
+  /** The reschedule request waiting for an answer, if any. */
+  reschedule: RescheduleRequest | null;
   /** The version loaded; the repository saves only if it is still this, then adds one. */
   version: number;
 }
@@ -97,6 +133,31 @@ export type BookingCreated = DomainEvent<
 >;
 /** A still-Pending booking's reminder to the provider to confirm or decline (every 2 hours before the start). */
 export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; startsAt: string; confirmBy: string }>;
+type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
+/** The booking's time changed: a Pending booking moved, or a Booked one's request accepted. */
+export type BookingRescheduled = DomainEvent<
+  'BookingRescheduled',
+  { bookingId: string; orgId: string; customerId: string; status: BookingStatus; from: TimeView; to: TimeView; requestId: string | null; actorKind: BookingActor['kind']; actorId: string | null }
+>;
+export type RescheduleRequested = DomainEvent<
+  'RescheduleRequested',
+  { bookingId: string; orgId: string; customerId: string; requestId: string; startsAt: string; endsAt: string; allDay: boolean; answerBy: string }
+>;
+/** A request no longer waits: accepted, declined, withdrawn, expired, or closed by a cancel or the job starting. */
+export type RescheduleRequestClosed = DomainEvent<
+  'RescheduleRequestClosed',
+  {
+    bookingId: string;
+    orgId: string;
+    customerId: string;
+    requestId: string;
+    outcome: Exclude<RescheduleRequestStatus, 'pending'>;
+    actorKind: BookingActor['kind'];
+    actorId: string | null;
+    actorRole: ProviderMemberRole | null;
+  }
+>;
+
 /** The one event for every status change; consumers switch on `to`. */
 export type BookingStatusChanged = DomainEvent<
   'BookingStatusChanged',
@@ -121,6 +182,7 @@ const isMoney = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 export class Booking extends AggregateRoot {
   #history: StatusChange[] = [];
+  #rescheduleWrites: RescheduleRequest[] = [];
 
   private constructor(private props: BookingProps) {
     super();
@@ -145,6 +207,7 @@ export class Booking extends AggregateRoot {
       adminFee: adminFee.amount,
       adminFeeWaived: adminFee.waived,
       submittedAt: now,
+      reschedule: null,
       version: 0,
     });
     const p = booking.props;
@@ -158,11 +221,23 @@ export class Booking extends AggregateRoot {
   }
 
   static restore(props: BookingProps): Booking {
-    return new Booking({ ...props, address: { ...props.address } });
+    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null });
   }
 
   snapshot(): BookingProps {
-    return { ...this.props, address: { ...this.props.address } };
+    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule() };
+  }
+
+  /** The request waiting for an answer, if any. */
+  reschedule(): RescheduleRequest | null {
+    return this.props.reschedule ? { ...this.props.reschedule } : null;
+  }
+
+  /** Reschedule requests added or closed in this unit of work (the repository writes them with the change). */
+  pullRescheduleWrites(): RescheduleRequest[] {
+    const rows = this.#rescheduleWrites;
+    this.#rescheduleWrites = [];
+    return rows;
   }
 
   /** The history rows of this unit of work (the repository writes them with the change). */
@@ -237,6 +312,66 @@ export class Booking extends AggregateRoot {
     return true;
   }
 
+  /** RC-01: the customer moves a Pending booking to another time until 2 hours before its start. */
+  changeTime({ actor, now, time }: { actor: BookingActor; now: Date; time: BookingTime }): void {
+    if (this.props.status !== 'pending') throw this.rescheduleError();
+    this.requireCustomer(actor);
+    if (now >= rescheduleRequestDeadline(this.props.startsAt)) throw locked();
+    this.requireNewTime(time);
+    this.moveTime(time, actor, now, null);
+  }
+
+  /** RC-02: the customer asks to move a Booked booking until 2 hours before its start; it keeps its time meanwhile. */
+  requestReschedule({ actor, now, id, time }: { actor: BookingActor; now: Date; id: string; time: BookingTime }): void {
+    if (this.props.status !== 'booked' || this.props.type !== 'standard') throw this.rescheduleError();
+    this.requireCustomer(actor);
+    if (now >= rescheduleRequestDeadline(this.props.startsAt)) throw locked();
+    const waiting = this.props.reschedule;
+    if (waiting) throw new RuleViolationError('RESCHEDULE_PENDING', 'A reschedule request already waits for an answer', { requestId: waiting.id });
+    this.requireNewTime(time);
+    const request: RescheduleRequest = { id, ...time, status: 'pending', requestedBy: actor.kind === 'customer' ? actor.userId : '', requestedAt: now, answerBy: rescheduleAnswerDeadline(this.props.startsAt), decidedBy: null, decidedAt: null, reason: null };
+    this.props.reschedule = request;
+    this.#rescheduleWrites.push({ ...request });
+    const p = this.props;
+    this.raise({
+      type: 'RescheduleRequested',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, requestId: id, startsAt: time.startsAt.toISOString(), endsAt: time.endsAt.toISOString(), allDay: time.allDay, answerBy: request.answerBy.toISOString() },
+    } satisfies RescheduleRequested);
+  }
+
+  /** The customer takes back their waiting request (they may ask again while still allowed). */
+  withdrawReschedule({ actor, now }: { actor: BookingActor; now: Date }): RescheduleRequest {
+    const request = this.waiting();
+    this.requireCustomer(actor);
+    return this.closeReschedule(request, 'withdrawn', actor, now, null);
+  }
+
+  /** RC-04: the Owner or an Admin declines with a reason the customer sees; the original time stays. */
+  declineReschedule({ actor, now, reason }: { actor: BookingActor; now: Date; reason: string }): RescheduleRequest {
+    const request = this.answerable(actor, now);
+    return this.closeReschedule(request, 'declined', actor, now, required(reason));
+  }
+
+  /**
+   * RC-03: the Owner or an Admin accepts until 1 hour before the current start (RC-05a): the
+   * booking moves to the requested time (the use case pins an operator free then with it).
+   */
+  acceptReschedule({ actor, now }: { actor: BookingActor; now: Date }): RescheduleRequest {
+    const request = this.answerable(actor, now);
+    const { startsAt, endsAt, allDay } = request;
+    this.moveTime({ startsAt, endsAt, allDay }, actor, now, request.id);
+    return this.closeReschedule(request, 'accepted', actor, now, null);
+  }
+
+  /** RC-05: the expiry job closes a request still waiting at its answer time; false (nothing changes) otherwise. */
+  expireReschedule({ now, requestId }: { now: Date; requestId: string }): boolean {
+    const request = this.props.reschedule;
+    if (!request || request.id !== requestId || now < request.answerBy) return false;
+    this.closeReschedule(request, 'expired', { kind: 'system' }, now, null);
+    return true;
+  }
+
   /** Booked → On the way by the assigned member (an Owner may assign themselves). */
   startTrip({ actor, now }: { actor: BookingActor; now: Date }): void {
     this.allowed('on_the_way');
@@ -269,6 +404,62 @@ export class Booking extends AggregateRoot {
     this.move('completed', actor, now, null, null);
   }
 
+  private rescheduleError() {
+    return new RuleViolationError('INVALID_TRANSITION', `A ${this.props.status} booking can’t be rescheduled`, { status: this.props.status });
+  }
+
+  private requireCustomer(actor: BookingActor) {
+    if (actor.kind !== 'customer' || actor.userId !== this.props.customerId) throw new ForbiddenError('Only the customer can reschedule this booking');
+  }
+
+  private requireNewTime(time: BookingTime) {
+    if (time.endsAt <= time.startsAt) throw invalid('A booking must end after it starts');
+    const p = this.props;
+    if (time.startsAt.getTime() === p.startsAt.getTime() && time.endsAt.getTime() === p.endsAt.getTime() && time.allDay === p.allDay) {
+      throw new RuleViolationError('SAME_TIME', 'The booking is already at this time');
+    }
+  }
+
+  private waiting(): RescheduleRequest {
+    const request = this.props.reschedule;
+    if (!request) throw new RuleViolationError('NO_RESCHEDULE_REQUEST', 'No reschedule request waits for an answer');
+    return request;
+  }
+
+  /** The waiting request, for the Owner or an Admin to answer before it expires. */
+  private answerable(actor: BookingActor, now: Date): RescheduleRequest {
+    const request = this.waiting();
+    this.requireManager(actor);
+    if (now >= request.answerBy) throw new RuleViolationError('RESCHEDULE_EXPIRED', 'This reschedule request has expired; the original time stays');
+    return request;
+  }
+
+  private moveTime(time: BookingTime, actor: BookingActor, now: Date, requestId: string | null) {
+    const p = this.props;
+    const view = (t: BookingTime) => ({ startsAt: t.startsAt.toISOString(), endsAt: t.endsAt.toISOString(), allDay: t.allDay });
+    const from = view(p);
+    Object.assign(p, { startsAt: time.startsAt, endsAt: time.endsAt, allDay: time.allDay });
+    this.raise({
+      type: 'BookingRescheduled',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, status: p.status, from, to: view(time), requestId, actorKind: actor.kind, actorId: actor.kind === 'system' ? null : actor.userId },
+    } satisfies BookingRescheduled);
+  }
+
+  private closeReschedule(request: RescheduleRequest, outcome: RescheduleRequestClosed['payload']['outcome'], actor: BookingActor, now: Date, reason: string | null): RescheduleRequest {
+    const actorId = actor.kind === 'system' ? null : actor.userId;
+    const closed: RescheduleRequest = { ...request, status: outcome, decidedBy: actorId, decidedAt: now, reason };
+    this.props.reschedule = null;
+    this.#rescheduleWrites.push(closed);
+    const p = this.props;
+    this.raise({
+      type: 'RescheduleRequestClosed',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, requestId: request.id, outcome, actorKind: actor.kind, actorId, actorRole: actor.kind === 'member' ? actor.role : null },
+    } satisfies RescheduleRequestClosed);
+    return { ...closed };
+  }
+
   private allowed(to: BookingStatus) {
     if (!canTransition(this.props.type, this.props.status, to)) throw this.transitionError(to);
   }
@@ -299,6 +490,8 @@ export class Booking extends AggregateRoot {
 
   private move(to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
     const from = this.props.status;
+    // A waiting request closes with the booking leaving Booked (a cancel, or the job starting).
+    if (this.props.reschedule) this.closeReschedule(this.props.reschedule, to === 'cancelled' ? 'cancelled' : 'expired', actor, now, null);
     this.props.status = to;
     this.record(from, to, actor, now, reason, cancellation, reasonCode);
   }
@@ -317,6 +510,8 @@ export class Booking extends AggregateRoot {
 }
 
 const blankToNull = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
+
+const locked = () => new RuleViolationError('BOOKING_LOCKED', 'A booking cannot be rescheduled within 2 hours of its start');
 
 const reasonRequired = () => new RuleViolationError('REASON_REQUIRED', `Give a reason (up to ${MAX_REASON} characters)`);
 

@@ -55,6 +55,9 @@ class FakeBookings implements BookingRepository {
   async awaitingAnswer() {
     return [];
   }
+  async reschedulesPastAnswer() {
+    return [];
+  }
 }
 
 /** Per-month counters like the table's: each month counts from 1. */

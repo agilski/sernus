@@ -43,7 +43,7 @@ export interface SubjectFacts {
 }
 
 export interface SubjectActions {
-  Booking: 'read' | 'confirm' | 'decline' | 'assign' | 'cancel';
+  Booking: 'read' | 'confirm' | 'decline' | 'assign' | 'cancel' | 'reschedule';
   Job: 'read' | 'start_trip' | 'share_location' | 'start' | 'add_evidence' | 'finish';
   Invoice: 'update' | 'send';
   Payment: 'confirm' | 'reject';
@@ -89,7 +89,7 @@ export const policyFor = ({ userId, orgId, role }: MemberContext): ProviderPolic
   }
 
   if (dispatches) {
-    can(['read', 'confirm', 'decline', 'assign', 'cancel'], 'Booking', org);
+    can(['read', 'confirm', 'decline', 'assign', 'cancel', 'reschedule'], 'Booking', org);
     can(['update', 'send'], 'Invoice', org);
     // Cash is confirmed by whoever did the job, never by the dispatcher.
     can(['confirm', 'reject'], 'Payment', { ...org, method: { $in: ['bank_transfer', 'qris'] } });

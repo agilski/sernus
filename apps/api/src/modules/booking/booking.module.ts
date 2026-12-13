@@ -14,11 +14,20 @@ import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answ
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
+import {
+  AcceptRescheduleUseCase,
+  DeclineRescheduleUseCase,
+  ExpireRescheduleUseCase,
+  RescheduleBookingUseCase,
+  RescheduleTimersUseCase,
+  SweepReschedulesUseCase,
+  WithdrawRescheduleUseCase,
+} from './application/reschedule-booking.use-case.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './application/ports/booking.repository.js';
 import { BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS } from './application/ports/booking-sources.port.js';
 import { ADMIN_FEE_POLICY, BOOKING_ACCOUNT_NAMES, REFERENCE_COUNTER } from './application/ports/booking-support.port.js';
 import { BOOKING_TIMER_QUEUE } from './application/ports/booking-timers.port.js';
-import type { BookingCreated, BookingStatusChanged } from './domain/booking.js';
+import type { BookingCreated, BookingRescheduled, BookingStatusChanged, RescheduleRequested } from './domain/booking.js';
 import {
   BookingAccountNamesAdapter,
   BookingCustomersAdapter,
@@ -45,16 +54,21 @@ const MINUTE = 60_000;
  * the Pending timers (auto-cancel 1 hour before the start, reminders every 2 hours, a safety sweep),
  * confirm and decline by the Owner or an Admin (6.3; confirm is called by dispatch, which pins the
  * operator in the same transaction, 6.4), cancel by the customer (a picked reason) or the Owner or an
- * Admin (Booked only), locked 2 hours before the start (6.5); next, reschedule (6.6).
+ * Admin (Booked only), locked 2 hours before the start (6.5), reschedule (6.6: a Pending booking's
+ * time moves with its hold; a Booked booking's request is withdrawn, declined with a reason, accepted
+ * through dispatch with an operator free then, or expires 1 hour before the current start).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
- * codes only, reasons stay in the history), BookingPendingReminder (for notifications).
+ * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
+ * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
- * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending).
+ * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending), RescheduleRequested
+ * ('booking.reschedule-expiry-timer'), BookingRescheduled ('booking.reschedule-timers': a Pending
+ * booking's auto-cancel and reminders follow its new time).
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
- * reference_counters; no other module reads them).
+ * reschedule_requests, reference_counters; no other module reads them).
  * Uses: CatalogLookup, ProviderBookingGate, SlotHolds and AvailabilityService, MediaService,
  * CustomerDirectory and AccountDirectory (identity).
- * Exports: ConfirmBookingUseCase and BookingJobs (read only) for dispatch.
+ * Exports: ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -78,6 +92,13 @@ const MINUTE = 60_000;
     AutoCancelBookingUseCase,
     RemindPendingBookingUseCase,
     SweepPendingBookingsUseCase,
+    RescheduleBookingUseCase,
+    WithdrawRescheduleUseCase,
+    DeclineRescheduleUseCase,
+    AcceptRescheduleUseCase,
+    ExpireRescheduleUseCase,
+    SweepReschedulesUseCase,
+    RescheduleTimersUseCase,
     BookingMediaRule,
     { provide: CLOCK, useValue: systemClock },
     { provide: BOOKING_REPOSITORY, useClass: PrismaBookingRepository },
@@ -91,7 +112,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_PHOTOS, useClass: BookingPhotosAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase, ConfirmBookingUseCase, BookingJobs],
+  exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
 })
 export class BookingModule implements OnModuleInit {
   constructor(
@@ -102,6 +123,8 @@ export class BookingModule implements OnModuleInit {
     private readonly scheduleTimers: ScheduleBookingTimersUseCase,
     private readonly clearTimers: ClearBookingTimersUseCase,
     private readonly sweep: SweepPendingBookingsUseCase,
+    private readonly rescheduleTimers: RescheduleTimersUseCase,
+    private readonly sweepReschedules: SweepReschedulesUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -115,6 +138,11 @@ export class BookingModule implements OnModuleInit {
       this.scheduleTimers.execute({ bookingId: payload.bookingId, startsAt: new Date(payload.startsAt), submittedAt: new Date(occurredAt) }),
     );
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.clear-timers', ({ payload }) => this.clearTimers.execute(payload));
+    this.handlers.on<RescheduleRequested['payload']>('RescheduleRequested', 'booking.reschedule-expiry-timer', ({ payload }) => this.rescheduleTimers.onRequested(payload));
+    this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.reschedule-timers', ({ payload, occurredAt }) =>
+      this.rescheduleTimers.onRescheduled(payload, new Date(occurredAt)),
+    );
     this.tasks.every('booking.pending-sweep', 5 * MINUTE, () => this.sweep.execute());
+    this.tasks.every('booking.reschedule-sweep', 5 * MINUTE, () => this.sweepReschedules.execute());
   }
 }

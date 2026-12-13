@@ -27,7 +27,8 @@ export class ScheduleBookingTimersUseCase {
   constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
 
   async execute(input: { bookingId: string; startsAt: Date; submittedAt: Date }): Promise<void> {
-    for (const at of pendingReminderTimes(input.submittedAt, input.startsAt)) await this.queue.add('reminder', input.bookingId, at);
+    const forStart = input.startsAt.toISOString();
+    for (const at of pendingReminderTimes(input.submittedAt, input.startsAt)) await this.queue.add('reminder', input.bookingId, at, forStart);
     await this.queue.add('auto-cancel', input.bookingId, pendingDeadline(input.startsAt));
   }
 }
@@ -77,9 +78,11 @@ export class RemindPendingBookingUseCase {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(bookingId: string): Promise<boolean> {
+  /** `forStart`: the start it was added for; once the time changed (6.6) it does nothing (new reminders replace it). */
+  async execute(bookingId: string, forStart?: string): Promise<boolean> {
     const booking = await this.bookings.get(bookingId);
-    if (!booking?.remindPending({ now: this.clock.now() })) return false;
+    if (!booking || (forStart !== undefined && booking.snapshot().startsAt.toISOString() !== forStart)) return false;
+    if (!booking.remindPending({ now: this.clock.now() })) return false;
     await this.store.announce(booking);
     return true;
   }

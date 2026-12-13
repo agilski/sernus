@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AssignOperatorRequest, DispatchErrorCode, OperatorCandidate } from './dispatch.js';
+import { AssignOperatorRequest, DispatchErrorCode, OperatorCandidate, OperatorCandidatesQuery } from './dispatch.js';
 
 const memberId = '0190a000-0000-7000-8000-000000000001';
 
@@ -14,6 +14,12 @@ describe('Dispatch (roadmap 6.4)', () => {
     const row = { memberId, name: 'Budi', role: 'operator', current: false, available: false, conflicts: ['travel_gap'], otherJobsThatDay: 2 };
     expect(OperatorCandidate.parse(row)).toEqual(row);
     expect(OperatorCandidate.safeParse({ ...row, conflicts: ['busy'] }).success).toBe(false);
+  });
+
+  it('the picker for the booking’s time, or for the time a waiting reschedule request asks for (6.6)', () => {
+    expect(OperatorCandidatesQuery.parse({})).toEqual({ for: 'booking' });
+    expect(OperatorCandidatesQuery.parse({ for: 'reschedule' })).toEqual({ for: 'reschedule' });
+    expect(OperatorCandidatesQuery.safeParse({ for: 'later' }).success).toBe(false);
   });
 
   it('error codes', () => {

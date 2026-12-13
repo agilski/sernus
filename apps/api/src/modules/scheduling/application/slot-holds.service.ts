@@ -19,6 +19,18 @@ export type HoldRequest =
 
 export type HoldResult = 'held' | 'taken' | 'not_offered';
 
+/** A booking's new time (a reschedule): a start and its hours, or a full day. */
+export type HoldTime = { start: Date; hours: number } | { date: string; allDay: true };
+
+export type CheckResult = 'free' | 'taken' | 'not_offered' | 'no_hold';
+
+/** Moving a held booking to a new time (6.6); nothing changes unless 'moved'. */
+export type MoveResult =
+  | { result: 'moved' | 'taken' | 'not_offered' | 'no_hold' }
+  | { result: 'unavailable'; conflicts: MemberConflict[] }
+  | { result: 'not_job_taker' }
+  | { result: 'stranded'; bookingIds: string[] };
+
 /** Assigning a held booking to a member: who had it, or why not (nothing changes then). */
 export type AssignResult =
   | { result: 'assigned'; previousMemberId: string | null }
@@ -120,9 +132,84 @@ export class SlotHolds {
       const stranded = strandedHolds(before, after, others, timeZone);
       if (stranded.length > 0) return { result: 'stranded', bookingIds: stranded.map((h) => h.bookingId) };
       const previousMemberId = hold.assignTo(memberId);
-      if (!(await this.holds.saveAssignment(hold))) return { result: 'no_hold' };
+      if (!(await this.holds.saveChange(hold))) return { result: 'no_hold' };
       return { result: 'assigned', previousMemberId };
     });
+  }
+
+  /**
+   * Whether a booking could move to a new time (a reschedule request, 6.6): offered, and someone
+   * who takes jobs is free then (not only whoever has it: accepting picks the operator), its own
+   * hold and job not counting against it. No lock and nothing held: accepting re-checks.
+   */
+  async check(bookingId: string, time: HoldTime): Promise<CheckResult> {
+    const hold = await this.holds.activeFor(bookingId);
+    if (!hold) return 'no_hold';
+    const verdict = await this.evaluate(hold, time, null);
+    return verdict.result === 'ok' ? 'free' : verdict.result === 'not_offered' ? 'not_offered' : 'taken';
+  }
+
+  /**
+   * Moves a booking's hold to a new time under the business's lock, in the caller's unit of work
+   * (a Pending booking's new time, or accepting a Booked booking's request). With a member (or the
+   * member it is pinned to already) that member must take jobs and be free then, and pinning them
+   * mustn't leave another held booking with nobody; otherwise someone must be free.
+   */
+  async move(bookingId: string, time: HoldTime, memberId?: string): Promise<MoveResult> {
+    return this.uow.run(async () => {
+      const found = await this.holds.activeFor(bookingId);
+      if (!found) return { result: 'no_hold' };
+      await this.holds.lock(found.snapshot().orgId);
+      const hold = await this.holds.activeFor(bookingId);
+      if (!hold) return { result: 'no_hold' };
+      const member = memberId ?? hold.snapshot().memberId;
+      const verdict = await this.evaluate(hold, time, member);
+      if (verdict.result !== 'ok') return verdict;
+      hold.moveTo(verdict.span, member);
+      if (!(await this.holds.saveChange(hold))) return { result: 'no_hold' };
+      return { result: 'moved' };
+    });
+  }
+
+  private async evaluate(
+    hold: SlotHold,
+    time: HoldTime,
+    memberId: string | null,
+  ): Promise<Exclude<MoveResult, { result: 'moved' | 'no_hold' }> | { result: 'ok'; span: { start: Date; end: Date; allDay: boolean } }> {
+    const { orgId, bookingId, start: oldStart, end: oldEnd, allDay: oldAllDay, memberId: current } = hold.snapshot();
+    const allDay = 'allDay' in time;
+    if (!allDay && !(Number.isInteger(time.hours) && time.hours >= 1 && time.hours <= MAX_SLOT_HOURS)) return { result: 'not_offered' };
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule) return { result: 'not_offered' };
+    const { timeZone } = schedule;
+    const start = allDay ? utcAt(time.date, 0, timeZone) : time.start;
+    const end = allDay ? utcAt(addDays(time.date, 1), 0, timeZone) : new Date(time.start.getTime() + time.hours * 3_600_000);
+    const from = addDays(localDate(start, timeZone), -1);
+    const to = addDays(localDate(new Date(end.getTime() - 1), timeZone), 1);
+    const window = [new Date(start.getTime() - DAY_MS), new Date(end.getTime() + DAY_MS)] as const;
+    const [closed, daysOff, busyAll, heldAll] = await Promise.all([
+      this.sources.closedDates([orgId], from, to),
+      this.sources.daysOff([orgId], from, to),
+      busyTimes(this.commitments, this.holds, [orgId], ...window),
+      this.holds.active([orgId], ...window),
+    ]);
+    // The booking's own time never counts against its new one.
+    const busy = busyAll.filter((b) => b.jobId !== bookingId);
+    const others = heldAll.filter((h) => h.bookingId !== bookingId);
+    const proposed = { timeZone, hours: schedule.hours, closedDates: new Map(closed.map((c) => [c.date, c.reason])), jobTakers: schedule.jobTakers, busy, daysOff, holds: others };
+    const verdict = checkSlot(proposed, { start, end }, allDay, this.clock.now());
+    if (verdict === 'not_offered') return { result: 'not_offered' };
+    const span = { start, end, allDay };
+    if (!memberId) return verdict === 'ok' ? { result: 'ok', span } : { result: 'taken' };
+    if (!schedule.jobTakers.includes(memberId)) return { result: 'not_job_taker' };
+    const conflicts = conflictsOf(memberId, { ...span, jobId: bookingId }, { busy, daysOff }, timeZone);
+    if (conflicts.length > 0) return { result: 'unavailable', conflicts };
+    const members = schedule.jobTakers;
+    const before = { members, commitments: { busy: current ? [...busy, { jobId: bookingId, memberId: current, start: oldStart, end: oldEnd, allDay: oldAllDay }] : busy, daysOff } };
+    const after = { members, commitments: { busy: [...busy, { jobId: bookingId, memberId, ...span }], daysOff } };
+    const stranded = strandedHolds(before, after, others, timeZone);
+    if (stranded.length > 0) return { result: 'stranded', bookingIds: stranded.map((h) => h.bookingId) };
+    return { result: 'ok', span };
   }
 
   /** Reopens the booking's slot; false when it holds none (released already, or never held). */

@@ -184,3 +184,97 @@ describe('Assigning a held booking to a member (roadmap 6.4)', () => {
     expect(await s.availability.datesWithJobs(ORG, 'budi', ['2026-12-18'], 'Asia/Jakarta')).toEqual([]);
   });
 });
+
+describe('Moving a booking’s slot (roadmap 6.6: reschedule)', () => {
+  const slotTimes = async (s: ReturnType<typeof setup>) => (await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1 }))!.days[0]!.slots.map((x) => x.time);
+
+  it('check: is a new time offered and free, the booking’s own hold not counting against it', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('14:00'), hours: 1 });
+    expect(await s.slotHolds.check('b1', { start: fri('11:00'), hours: 1 })).toBe('free');
+    expect(await s.slotHolds.check('b1', { start: fri('10:00'), hours: 2 })).toBe('free');
+    expect(await s.slotHolds.check('b1', { start: fri('14:00'), hours: 1 })).toBe('taken');
+    expect(await s.slotHolds.check('b1', { start: fri('10:30'), hours: 1 })).toBe('not_offered');
+    expect(await s.slotHolds.check('nope', { start: fri('11:00'), hours: 1 })).toBe('no_hold');
+    expect(s.holds.locks).toEqual([ORG, ORG]);
+  });
+
+  it('move (Pending): the hold takes the new time under the lock and the old one reopens', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.move('b1', { start: fri('15:00'), hours: 1 })).toEqual({ result: 'moved' });
+    expect(s.holds.rows).toHaveLength(1);
+    expect(s.holds.rows[0]).toMatchObject({ bookingId: 'b1', start: fri('15:00'), end: fri('16:00'), memberId: null, releasedAt: null });
+    expect(s.holds.locks.at(-1)).toBe(ORG);
+    expect(await slotTimes(s)).toContain('10:00');
+    expect(await slotTimes(s)).not.toContain('15:00');
+  });
+
+  it('move refuses a time taken or not offered; nothing changes', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('14:00'), hours: 1 });
+    expect(await s.slotHolds.move('b1', { start: fri('14:00'), hours: 1 })).toEqual({ result: 'taken' });
+    expect(await s.slotHolds.move('b1', { start: fri('16:30'), hours: 1 })).toEqual({ result: 'not_offered' });
+    expect(await s.slotHolds.move('nope', { start: fri('11:00'), hours: 1 })).toEqual({ result: 'no_hold' });
+    expect(s.holds.rows.find((r) => r.bookingId === 'b1')).toMatchObject({ start: fri('10:00') });
+  });
+
+  it('move with an operator (accepting a Booked booking’s new time): they must be free then; the hold becomes theirs', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'ana');
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'budi', start: fri('13:00'), end: fri('14:00'), allDay: false });
+    expect(await s.slotHolds.move('b1', { start: fri('14:00'), hours: 1 }, 'budi')).toEqual({ result: 'unavailable', conflicts: ['travel_gap'] });
+    expect(await s.slotHolds.move('b1', { start: fri('15:00'), hours: 1 }, 'citra')).toEqual({ result: 'not_job_taker' });
+    expect(s.holds.rows[0]).toMatchObject({ start: fri('10:00'), memberId: 'ana' });
+    // Ana's own job at 10:00 doesn't count against her moving it to 11:00.
+    expect(await s.slotHolds.move('b1', { start: fri('11:00'), hours: 1 }, 'ana')).toEqual({ result: 'moved' });
+    expect(await s.slotHolds.move('b1', { start: fri('15:00'), hours: 1 }, 'budi')).toEqual({ result: 'moved' });
+    expect(s.holds.rows[0]).toMatchObject({ start: fri('15:00'), end: fri('16:00'), memberId: 'budi' });
+  });
+
+  it('move with an operator refuses leaving another held booking with nobody', async () => {
+    const s = setup(['ana', 'budi']);
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'budi', start: fri('09:00'), end: fri('10:00'), allDay: false });
+    await s.slotHolds.hold({ bookingId: 'b10', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('14:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'budi');
+    expect(await s.slotHolds.move('b1', { start: fri('11:00'), hours: 1 }, 'ana')).toEqual({ result: 'stranded', bookingIds: ['b10'] });
+  });
+
+  it('check for a Booked booking: free when anyone could do the new time (accepting picks who), its own job not counting', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'ana');
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('13:00'), end: fri('14:00'), allDay: false });
+    expect(await s.slotHolds.check('b1', { start: fri('13:00'), hours: 1 })).toBe('free');
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j2', memberId: 'budi', start: fri('13:00'), end: fri('14:00'), allDay: false });
+    expect(await s.slotHolds.check('b1', { start: fri('13:00'), hours: 1 })).toBe('taken');
+    // Only Ana: her own 10:00 job doesn't keep her from 11:00.
+    const solo = setup(['ana']);
+    await solo.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await solo.slotHolds.assign('b1', 'ana');
+    expect(await solo.slotHolds.check('b1', { start: fri('11:00'), hours: 1 })).toBe('free');
+  });
+
+  it('move without a member keeps an assigned hold with its member, who must be free then', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'ana');
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('13:00'), end: fri('14:00'), allDay: false });
+    expect(await s.slotHolds.move('b1', { start: fri('13:00'), hours: 1 })).toEqual({ result: 'unavailable', conflicts: ['overlap'] });
+    expect(await s.slotHolds.move('b1', { start: fri('15:00'), hours: 1 })).toEqual({ result: 'moved' });
+    expect(s.holds.rows[0]).toMatchObject({ start: fri('15:00'), memberId: 'ana' });
+  });
+
+  it('a full-day booking moves to another date', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, date: '2026-12-18', allDay: true });
+    expect(await s.slotHolds.check('b1', { date: '2026-12-21', allDay: true })).toBe('free');
+    expect(await s.slotHolds.move('b1', { date: '2026-12-21', allDay: true })).toEqual({ result: 'moved' });
+    expect(s.holds.rows[0]).toMatchObject({ start: new Date('2026-12-21T00:00:00+07:00'), allDay: true });
+    expect(await s.slotHolds.check('b1', { date: '2026-12-19', allDay: true })).toBe('not_offered');
+  });
+});

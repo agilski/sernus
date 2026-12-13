@@ -14,7 +14,7 @@ export interface SlotHoldRepository {
   /** Saves a new hold and its SlotHeld event. */
   insert(hold: SlotHold): Promise<void>;
   /** Saves who the hold is assigned to; false when it was released meanwhile. */
-  saveAssignment(hold: SlotHold): Promise<boolean>;
+  saveChange(hold: SlotHold): Promise<boolean>;
   /** Saves a release and its SlotReleased event if the hold was still active; false otherwise. */
   saveRelease(hold: SlotHold): Promise<boolean>;
 }

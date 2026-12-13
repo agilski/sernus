@@ -7,6 +7,7 @@ import { BookingModule } from '../booking/booking.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
 import {
+  AcceptRescheduleWithOperatorUseCase,
   ConfirmWithOperatorUseCase,
   EndAssignmentsUseCase,
   JobTransfersService,
@@ -23,12 +24,14 @@ import { DispatchController } from './presentation/dispatch.controller.js';
  * Owns: who does a booking's job (operator assignments, roadmap 6.4; the PIC of quote jobs comes
  * with Phase 7): confirm with an operator (the booking's confirm, the slot hold pinned to the
  * member and the assignment in one transaction; no confirm without an operator free then),
- * reassign until the job starts, the assign picker, and moving a removed member's jobs.
- * Publishes: OperatorAssigned (ids and the reason: confirmed, reassigned, member_removed).
+ * reassign until the job starts, accepting a reschedule request with an operator free at the new
+ * time (6.6: the booking's accept, the hold moved to that member and any hand-over together), the
+ * assign picker (also at a request's time), and moving a removed member's jobs.
+ * Publishes: OperatorAssigned (ids and the reason: confirmed, reassigned, member_removed, rescheduled).
  * Reacts to: BookingStatusChanged ('dispatch.end-assignments': a cancelled, completed or expired
  * booking's assignment ends).
  * Postgres schema: dispatch.* (assignments; no other module reads it).
- * Uses: ConfirmBookingUseCase and BookingJobs (booking), SlotHolds and AvailabilityService
+ * Uses: ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (booking), SlotHolds and AvailabilityService
  * (scheduling), TeamRoster (providers).
  * Fills: JOB_TRANSFERS (a member's jobs, for removing them) for providers.
  */
@@ -37,6 +40,7 @@ import { DispatchController } from './presentation/dispatch.controller.js';
   controllers: [DispatchController],
   providers: [
     ConfirmWithOperatorUseCase,
+    AcceptRescheduleWithOperatorUseCase,
     ReassignOperatorUseCase,
     OperatorCandidatesUseCase,
     JobTransfersService,

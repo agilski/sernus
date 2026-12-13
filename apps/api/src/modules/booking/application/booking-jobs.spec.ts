@@ -10,7 +10,7 @@ const ORG = '0190a000-0000-7000-8000-0000000000aa';
 const B1 = '0190a000-0000-7000-8000-0000000000b1';
 const start = new Date('2026-12-20T03:00:00Z');
 
-const setup = () => {
+const setup = (withRequest = false) => {
   const bookings = new InMemoryBookings();
   const b = Booking.create({
     id: B1,
@@ -28,14 +28,22 @@ const setup = () => {
     address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
     now: new Date('2026-12-18T03:00:00Z'),
   });
-  bookings.rows.set(B1, Booking.restore(b.snapshot()));
+  const later = { startsAt: new Date(start.getTime() + 4 * 3_600_000), endsAt: new Date(start.getTime() + 5 * 3_600_000), allDay: false };
+  const reschedule = withRequest
+    ? { id: 'r1', ...later, status: 'pending' as const, requestedBy: 'c', requestedAt: start, answerBy: start, decidedBy: null, decidedAt: null, reason: null }
+    : null;
+  bookings.rows.set(B1, Booking.restore({ ...b.snapshot(), reschedule }));
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, new FakeUnitOfWork());
   return new BookingJobs(store, bookings);
 };
 
 describe('BookingJobs (what dispatch reads)', () => {
   it('a booking of this business with its status, version and time', async () => {
-    expect(await setup().job(B1, ORG)).toEqual({ id: B1, orgId: ORG, status: 'pending', version: 0, startsAt: start, endsAt: new Date(start.getTime() + 3_600_000), allDay: false });
+    expect(await setup().job(B1, ORG)).toEqual({ id: B1, orgId: ORG, status: 'pending', version: 0, startsAt: start, endsAt: new Date(start.getTime() + 3_600_000), allDay: false, reschedule: null });
+  });
+
+  it('the time a waiting reschedule request asks for (the accept picker)', async () => {
+    expect((await setup(true).job(B1, ORG)).reschedule).toEqual({ startsAt: new Date(start.getTime() + 4 * 3_600_000), endsAt: new Date(start.getTime() + 5 * 3_600_000), allDay: false });
   });
 
   it('another business’s booking is not found; an older version on screen is a 409', async () => {
