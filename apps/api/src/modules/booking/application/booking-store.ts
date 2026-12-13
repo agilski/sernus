@@ -59,6 +59,14 @@ export class BookingStore {
     return booking;
   }
 
+  /** The customer's own booking for a change: not found for anyone else's, 409 for an older version. */
+  async forCustomerChange(bookingId: string, customerId: string, seenVersion: number): Promise<Booking> {
+    const booking = await this.bookings.get(bookingId);
+    if (!booking || booking.snapshot().customerId !== customerId) throw new NotFoundError('No such booking');
+    if (booking.snapshot().version !== seenVersion) throw await this.conflict(bookingId);
+    return booking;
+  }
+
   /** "This booking was just updated", naming who changed it last when known. */
   private async conflict(bookingId: string): Promise<ConflictError> {
     const last = await this.bookings.lastChange(bookingId);

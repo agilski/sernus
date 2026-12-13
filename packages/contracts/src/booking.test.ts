@@ -20,6 +20,9 @@ import {
   BookingChange,
   ConfirmBookingRequest,
   DeclineBookingRequest,
+  CustomerCancelRequest,
+  ProviderCancelRequest,
+  CancelBookingErrorCode,
 } from './booking.js';
 
 describe('BookingStatus', () => {
@@ -209,6 +212,21 @@ describe('Answering a Pending booking (roadmap 6.3)', () => {
     expect(DeclineBookingRequest.parse({ version: 2, reason: '  Fully booked  ' })).toEqual({ version: 2, reason: 'Fully booked' });
     expect(DeclineBookingRequest.safeParse({ version: 2, reason: '   ' }).success).toBe(false);
     expect(DeclineBookingRequest.safeParse({ version: 2, reason: 'x'.repeat(501) }).success).toBe(false);
+  });
+
+  it('a customer cancels with one of the reasons on the cancel sheet, and may add a note', () => {
+    expect(CustomerCancelRequest.parse({ version: 1, reason: 'changed_plans' })).toEqual({ version: 1, reason: 'changed_plans' });
+    expect(CustomerCancelRequest.parse({ version: 1, reason: 'other', note: '  Moving house ' })).toEqual({ version: 1, reason: 'other', note: 'Moving house' });
+    for (const reason of ['found_another_provider', 'wrong_details']) expect(CustomerCancelRequest.safeParse({ version: 1, reason }).success).toBe(true);
+    expect(CustomerCancelRequest.safeParse({ version: 1 }).success).toBe(false);
+    expect(CustomerCancelRequest.safeParse({ version: 1, reason: 'too expensive' }).success).toBe(false);
+    expect(CustomerCancelRequest.safeParse({ version: 1, reason: 'other', note: 'x'.repeat(501) }).success).toBe(false);
+  });
+
+  it('the provider cancels with a reason the customer sees, like decline', () => {
+    expect(ProviderCancelRequest.parse({ version: 3, reason: ' Operator sick ' })).toEqual({ version: 3, reason: 'Operator sick' });
+    expect(ProviderCancelRequest.safeParse({ version: 3, reason: ' ' }).success).toBe(false);
+    expect(CancelBookingErrorCode.options).toEqual(['BOOKING_LOCKED', 'USE_DECLINE', 'INVALID_TRANSITION']);
   });
 
   it('the answer gives the new status and version', () => {

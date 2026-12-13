@@ -635,16 +635,16 @@ enum DayOffStatus {
 
 /// 5.3 A member's request for whole days off, decided as a whole (product.md → Team and scheduling).
 model DayOffRequest {
-  id          String         @id @db.Uuid
-  orgId       String         @map("org_id") @db.Uuid
-  org         ProviderOrg    @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  memberId    String         @map("member_id") @db.Uuid
+  id          String       @id @db.Uuid
+  orgId       String       @map("org_id") @db.Uuid
+  org         ProviderOrg  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  memberId    String       @map("member_id") @db.Uuid
   status      DayOffStatus
-  requestedBy String         @map("requested_by") @db.Uuid
-  requestedAt DateTime       @map("requested_at") @db.Timestamptz(3)
-  decidedBy   String?        @map("decided_by") @db.Uuid
-  decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
-  version     Int            @default(0)
+  requestedBy String       @map("requested_by") @db.Uuid
+  requestedAt DateTime     @map("requested_at") @db.Timestamptz(3)
+  decidedBy   String?      @map("decided_by") @db.Uuid
+  decidedAt   DateTime?    @map("decided_at") @db.Timestamptz(3)
+  version     Int          @default(0)
   days        DayOffDate[]
 
   @@index([orgId, status, requestedAt])
@@ -913,16 +913,19 @@ model Booking {
 /// Every status change of a booking, from Submit on: the timeline and the source of cancel and
 /// decline reasons. actor_id is an identity user id (null for the system).
 model BookingStatusHistory {
-  id        String           @id @db.Uuid
-  bookingId String           @map("booking_id") @db.Uuid
-  booking   Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  from      BookingStatus?   @map("from_status")
-  to        BookingStatus    @map("to_status")
-  actorKind BookingActorKind @map("actor_kind")
-  actorId   String?          @map("actor_id") @db.Uuid
-  actorRole String?          @map("actor_role")
-  reason    String?
-  at        DateTime         @db.Timestamptz(3)
+  id         String           @id @db.Uuid
+  bookingId  String           @map("booking_id") @db.Uuid
+  booking    Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  from       BookingStatus?   @map("from_status")
+  to         BookingStatus    @map("to_status")
+  actorKind  BookingActorKind @map("actor_kind")
+  actorId    String?          @map("actor_id") @db.Uuid
+  actorRole  String?          @map("actor_role")
+  /// Free text: the provider's reason, or the customer's optional note when cancelling.
+  reason     String?
+  /// 6.5: the reason a customer picked when cancelling (CustomerCancelReason in contracts).
+  reasonCode String?          @map("reason_code")
+  at         DateTime         @db.Timestamptz(3)
 
   @@index([bookingId, at])
   @@map("booking_status_history")

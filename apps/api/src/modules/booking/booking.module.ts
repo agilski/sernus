@@ -12,6 +12,7 @@ import { BookingJobs } from './application/booking-jobs.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
+import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './application/ports/booking.repository.js';
 import { BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS } from './application/ports/booking-sources.port.js';
@@ -43,12 +44,14 @@ const MINUTE = 60_000;
  * admin fee snapshot, Book Now (6.2: slot hold, address, photo, one ongoing service per business),
  * the Pending timers (auto-cancel 1 hour before the start, reminders every 2 hours, a safety sweep),
  * confirm and decline by the Owner or an Admin (6.3; confirm is called by dispatch, which pins the
- * operator in the same transaction, 6.4); next, cancel (6.5), reschedule (6.6).
+ * operator in the same transaction, 6.4), cancel by the customer (a picked reason) or the Owner or an
+ * Admin (Booked only), locked 2 hours before the start (6.5); next, reschedule (6.6).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
  * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending).
- * Postgres schema: booking.* (bookings, booking_status_history, reference_counters; no other module reads them).
+ * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
+ * reference_counters; no other module reads them).
  * Uses: CatalogLookup, ProviderBookingGate, SlotHolds and AvailabilityService, MediaService,
  * CustomerDirectory and AccountDirectory (identity).
  * Exports: ConfirmBookingUseCase and BookingJobs (read only) for dispatch.
@@ -68,6 +71,8 @@ const MINUTE = 60_000;
     CreateBookingUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
+    CustomerCancelBookingUseCase,
+    ProviderCancelBookingUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
     AutoCancelBookingUseCase,

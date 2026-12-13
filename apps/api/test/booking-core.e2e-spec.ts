@@ -87,14 +87,14 @@ describe('Booking core (e2e, roadmap 6.1)', () => {
   it('a change bumps the version and writes its history row with the reason', async () => {
     const { id } = (await store.create(newBooking())).snapshot();
     const booking = (await repo.get(id))!;
-    booking.cancel({ actor: { kind: 'customer', userId: booking.snapshot().customerId }, now: new Date(), reason: 'Plans changed' });
+    booking.cancel({ actor: { kind: 'customer', userId: booking.snapshot().customerId }, now: new Date(), reason: { code: 'changed_plans', note: 'Plans changed' } });
     await store.save(booking);
 
     expect(await prisma.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'cancelled', version: 1 });
     const history = await prisma.bookingStatusHistory.findMany({ where: { bookingId: id }, orderBy: { at: 'asc' } });
-    expect(history.map((h) => [h.from, h.to, h.reason])).toEqual([
-      [null, 'pending', null],
-      ['pending', 'cancelled', 'Plans changed'],
+    expect(history.map((h) => [h.from, h.to, h.reason, h.reasonCode])).toEqual([
+      [null, 'pending', null, null],
+      ['pending', 'cancelled', 'Plans changed', 'changed_plans'],
     ]);
     const events = await prisma.outboxEvent.findMany({ where: { type: 'BookingStatusChanged', payload: { path: ['bookingId'], equals: id } } });
     expect(events.map((e) => JSON.stringify(e.payload)).join()).not.toContain('Plans changed');

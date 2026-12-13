@@ -131,9 +131,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | RC-05 | Provider doesn't answer by 1 hour before the current start | Negative | Request expires; original time kept; both sides told | C03 2f Booked – Reschedule expired |
 | RC-05a | Provider tries to accept less than 1 hour before the current start | Negative | Refused; the request has expired | P01 |
 | RC-06 | Reschedule or cancel within 2h, or from On the way | Negative | Actions locked | C03 2b |
-| RC-07 | Customer cancels with a reason | Positive | Cancelled; provider sees who, when, why; slot reopens; operator told | C03, P01 7 Cancelled – By customer |
-| RC-08 | Customer cancels without picking a reason | Negative | Can't submit | C03 |
-| RC-09 | Provider cancels a Booked booking with a reason | Edge | Cancelled; customer told | Rule only |
+| RC-07 | Customer cancels with a reason | Positive | Cancelled; provider sees who, when, why (the picked reason and any note); slot reopens; operator's job ends and they're told; the customer can book this provider again | C03, P01 7 Cancelled – By customer |
+| RC-08 | Customer cancels without picking a reason | Negative | Can't submit (the reason is one of Changed my plans, Found another provider, Booked wrong details, Other) | C03 |
+| RC-09 | Provider cancels a Booked booking with a reason | Edge | Cancelled by provider; customer sees the reason. A Pending booking is declined instead (`USE_DECLINE`); an Operator can't cancel | C03 7b Cancelled – By provider |
+| RC-09a | The customer and an Admin cancel the same booking at once | Edge | The first counts; the other is told it changed (409) | Rule only |
 
 ## 6. Payment (C03 Payment, P01, P02)
 

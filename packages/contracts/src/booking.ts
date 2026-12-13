@@ -246,6 +246,32 @@ export type ConfirmBookingRequest = z.infer<typeof ConfirmBookingRequest>;
 export const DeclineBookingRequest = z.strictObject({ version: SeenVersion, reason: Reason });
 export type DeclineBookingRequest = z.infer<typeof DeclineBookingRequest>;
 
+/** The reasons on the customer's cancel sheet (C03 Booking Actions); the apps translate them. */
+export const CustomerCancelReason = z.enum(['changed_plans', 'found_another_provider', 'wrong_details', 'other']);
+export type CustomerCancelReason = z.infer<typeof CustomerCancelReason>;
+
+/**
+ * Customer: cancel a Pending or Booked booking until 2 hours before the start, picking a reason
+ * (an optional note goes with it); the provider sees who, when and why.
+ */
+export const CustomerCancelRequest = z.strictObject({ version: SeenVersion, reason: CustomerCancelReason, note: Reason.optional() });
+export type CustomerCancelRequest = z.infer<typeof CustomerCancelRequest>;
+
+/** Owner or Admin: cancel a Booked booking until 2 hours before the start, with a reason the customer sees. */
+export const ProviderCancelRequest = z.strictObject({ version: SeenVersion, reason: Reason });
+export type ProviderCancelRequest = z.infer<typeof ProviderCancelRequest>;
+
+/** `error.code` values from cancel (with REASON_REQUIRED from the domain, which validation already covers). */
+export const CancelBookingErrorCode = z.enum([
+  /** Within 2 hours of the start, or the job has started: only Chat. */
+  'BOOKING_LOCKED',
+  /** The provider declines a Pending booking instead (it isn't theirs to cancel yet). */
+  'USE_DECLINE',
+  /** Not Pending or Booked (`details.status`). */
+  'INVALID_TRANSITION',
+]);
+export type CancelBookingErrorCode = z.infer<typeof CancelBookingErrorCode>;
+
 /** A booking after a status change: the new status and the version to send next. */
 export const BookingChange = z.object({
   id: Id,

@@ -1,4 +1,4 @@
-import { canTransition, pendingDeadline, type BookingStatus, type BookingType, type ProviderMemberRole } from '@sernus/contracts';
+import { canTransition, pendingDeadline, type BookingStatus, type BookingType, type CustomerCancelReason, type ProviderMemberRole } from '@sernus/contracts';
 import { AggregateRoot, type DomainEvent } from '../../../shared/domain/index.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
 
@@ -81,9 +81,15 @@ export interface StatusChange {
   actorKind: BookingActor['kind'];
   actorId: string | null;
   actorRole: ProviderMemberRole | null;
+  /** Free text: the provider's reason, or the customer's optional note. */
   reason: string | null;
+  /** The reason a customer picked when cancelling. */
+  reasonCode: CustomerCancelReason | null;
   at: Date;
 }
+
+/** A customer picks a reason (an optional note goes with it); the Owner or an Admin writes theirs. */
+export type CancelReason = { code: CustomerCancelReason; note?: string | null } | { text: string };
 
 export type BookingCreated = DomainEvent<
   'BookingCreated',
@@ -182,26 +188,33 @@ export class Booking extends AggregateRoot {
   }
 
   /**
-   * Pending or Booked → Cancelled, with a reason: by the customer, or by the Owner or an Admin once
-   * Booked (a Pending booking is declined). Locked from 2 hours before the start.
+   * Pending or Booked → Cancelled, with a reason: by the customer (one they pick), or by the Owner
+   * or an Admin once Booked (their own words; a Pending booking is declined). Locked from 2 hours
+   * before the start.
    */
-  cancel({ actor, now, reason }: { actor: BookingActor; now: Date; reason: string }): void {
+  cancel({ actor, now, reason }: { actor: BookingActor; now: Date; reason: CancelReason }): void {
     const { status } = this.props;
     if (status !== 'pending' && status !== 'booked') throw this.transitionError('cancelled');
     let cancellation: Cancellation;
+    let text: string | null;
+    let reasonCode: CustomerCancelReason | null = null;
     if (actor.kind === 'customer' && actor.userId === this.props.customerId) {
+      if (!('code' in reason)) throw reasonRequired();
       cancellation = 'by_customer';
+      reasonCode = reason.code;
+      text = reason.note?.trim() ? required(reason.note) : null;
     } else if (this.isManager(actor)) {
       if (status === 'pending') throw new RuleViolationError('USE_DECLINE', 'Decline a Pending booking instead');
+      if (!('text' in reason)) throw reasonRequired();
       cancellation = 'by_provider';
+      text = required(reason.text);
     } else {
       throw new ForbiddenError('Not allowed to cancel this booking');
     }
-    const text = required(reason);
     if (now.getTime() >= this.props.startsAt.getTime() - LOCK_MINUTES * 60_000) {
       throw new RuleViolationError('BOOKING_LOCKED', 'A booking cannot be cancelled within 2 hours of its start');
     }
-    this.move('cancelled', actor, now, text, cancellation);
+    this.move('cancelled', actor, now, text, cancellation, reasonCode);
   }
 
   /** The auto-cancel job: cancels a still-Pending booking once due; false (and nothing changes) otherwise. */
@@ -284,16 +297,16 @@ export class Booking extends AggregateRoot {
     if (!this.isAssigned(actor)) throw new ForbiddenError('Only the member assigned to this job can do this');
   }
 
-  private move(to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null) {
+  private move(to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
     const from = this.props.status;
     this.props.status = to;
-    this.record(from, to, actor, now, reason, cancellation);
+    this.record(from, to, actor, now, reason, cancellation, reasonCode);
   }
 
-  private record(from: BookingStatus | null, to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null) {
+  private record(from: BookingStatus | null, to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
     const actorId = actor.kind === 'system' ? null : actor.userId;
     const actorRole = actor.kind === 'member' ? actor.role : null;
-    this.#history.push({ from, to, actorKind: actor.kind, actorId, actorRole, reason, at: now });
+    this.#history.push({ from, to, actorKind: actor.kind, actorId, actorRole, reason, reasonCode, at: now });
     const p = this.props;
     this.raise({
       type: 'BookingStatusChanged',
@@ -305,8 +318,10 @@ export class Booking extends AggregateRoot {
 
 const blankToNull = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
 
+const reasonRequired = () => new RuleViolationError('REASON_REQUIRED', `Give a reason (up to ${MAX_REASON} characters)`);
+
 const required = (reason: string): string => {
   const text = reason.trim();
-  if (text.length === 0 || text.length > MAX_REASON) throw new RuleViolationError('REASON_REQUIRED', `Give a reason (up to ${MAX_REASON} characters)`);
+  if (text.length === 0 || text.length > MAX_REASON) throw reasonRequired();
   return text;
 };

@@ -249,9 +249,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Finish 3.6: removing a member moves all their upcoming jobs to one replacement in the same transaction (`?replacementMemberId=`; `REPLACEMENT_NEEDED`, `REPLACEMENT_UNAVAILABLE`), and is blocked while they are on a job (`MEMBER_ON_JOB`). Someone with jobs can't stop taking jobs until they're reassigned. The team schedule and days-off check now see assigned jobs (`MEMBER_JOBS`)
 
 ### 6.5 Cancel
-- [ ] Customer or Admin/Owner from Pending or Booked, reason required
-- [ ] Blocked within 2 hours of the appointment and from On the way onward
-- [ ] Provider sees who, when, why; operator told; Cancelled by provider details for the customer
+- [x] Customer from Pending or Booked with a reason picked from the cancel sheet (`POST /bookings/:id/cancel`; `changed_plans`, `found_another_provider`, `wrong_details`, `other`, optional note); Admin/Owner from Booked with their own reason (`POST /provider/bookings/:id/cancel`; Pending is declined, `USE_DECLINE`). Slot released in the same transaction; the operator's assignment ends
+- [x] Blocked within 2 hours of the appointment (`BOOKING_LOCKED`) and from On the way onward (`INVALID_TRANSITION`)
+- [x] Who, when and why are kept in the status history (`reason_code` for the customer's pick) for the provider's booking detail and the customer's Cancelled by provider screen; showing them comes with the reads (6.7), telling the operator with notifications (Phase 10)
 
 ### 6.6 Reschedule
 - [ ] Pending: requested time simply changes

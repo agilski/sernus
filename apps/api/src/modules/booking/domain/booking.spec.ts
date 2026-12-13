@@ -75,7 +75,7 @@ describe('create', () => {
     const s = b.snapshot();
     expect(s).toMatchObject({ status: 'pending', type: 'standard', total: 150_000, adminFee: 5_000, adminFeeWaived: true, version: 0, submittedAt: hoursBefore(48) });
     expect(s).toMatchObject({ address: { address: 'Jl. Melati 12, Bekasi', details: 'Blue gate', lat: -6.24, lng: 106.99 }, notes: 'Two split units', photoMediaId: null });
-    expect(b.pullHistory()).toEqual([{ from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, at: hoursBefore(48) }]);
+    expect(b.pullHistory()).toEqual([{ from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, reasonCode: null, at: hoursBefore(48) }]);
     const events = b.pullEvents();
     expect(events.map((e) => e.type)).toEqual(['BookingCreated', 'BookingStatusChanged']);
     expect(events[1]!.payload).toMatchObject({ bookingId: s.id, referenceNo: 'SRN-2612-4821', orgId: ORG, customerId: CUSTOMER, from: null, to: 'pending', actorKind: 'customer' });
@@ -152,7 +152,7 @@ describe('decline (Pending → Cancelled by the provider)', () => {
 describe('cancel', () => {
   it('the customer cancels Pending or Booked with a reason until 2 hours before the start', () => {
     for (const b of [pending(), at('booked')]) {
-      b.cancel({ actor: customer, now: ms(hoursBefore(2), -1), reason: 'Plans changed' });
+      b.cancel({ actor: customer, now: ms(hoursBefore(2), -1), reason: { code: 'changed_plans' } });
       expect(b.snapshot().status).toBe('cancelled');
       expect(b.pullEvents()[0]!.payload).toMatchObject({ cancellation: 'by_customer' });
     }
@@ -160,31 +160,51 @@ describe('cancel', () => {
 
   it('the Owner or an Admin cancels a Booked booking until 2 hours before the start', () => {
     const b = at('booked');
-    b.cancel({ actor: admin, now: hoursBefore(3), reason: 'Operator sick' });
+    b.cancel({ actor: admin, now: hoursBefore(3), reason: { text: 'Operator sick' } });
     expect(b.pullEvents()[0]!.payload).toMatchObject({ cancellation: 'by_provider' });
   });
 
   it('is locked from 2 hours before the start, for both sides', () => {
-    expect(code(() => pending().cancel({ actor: customer, now: hoursBefore(2), reason: 'Plans changed' }))).toBe('BOOKING_LOCKED');
-    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(1), reason: 'Plans changed' }))).toBe('BOOKING_LOCKED');
-    expect(code(() => at('booked').cancel({ actor: owner, now: hoursBefore(2), reason: 'Operator sick' }))).toBe('BOOKING_LOCKED');
-    expect(code(() => at('booked').cancel({ actor: owner, now: ms(start, 1), reason: 'Operator sick' }))).toBe('BOOKING_LOCKED');
+    expect(code(() => pending().cancel({ actor: customer, now: hoursBefore(2), reason: { code: 'changed_plans' } }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(1), reason: { code: 'changed_plans' } }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: hoursBefore(2), reason: { text: 'Operator sick' } }))).toBe('BOOKING_LOCKED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: ms(start, 1), reason: { text: 'Operator sick' } }))).toBe('BOOKING_LOCKED');
+  });
+
+  it('the history keeps who and why: the customer’s picked reason with an optional note, the provider’s own words', () => {
+    const b = at('booked');
+    b.pullHistory();
+    b.cancel({ actor: customer, now: hoursBefore(24), reason: { code: 'other', note: '  Moving house ' } });
+    expect(b.pullHistory()).toEqual([expect.objectContaining({ to: 'cancelled', actorKind: 'customer', reasonCode: 'other', reason: 'Moving house' })]);
+    const c = at('booked');
+    c.pullHistory();
+    c.cancel({ actor: admin, now: hoursBefore(24), reason: { text: 'Operator sick' } });
+    expect(c.pullHistory()).toEqual([expect.objectContaining({ actorRole: 'admin', reasonCode: null, reason: 'Operator sick' })]);
+    const d = at('booked');
+    d.pullHistory();
+    d.cancel({ actor: customer, now: hoursBefore(24), reason: { code: 'changed_plans' } });
+    expect(d.pullHistory()[0]).toMatchObject({ reasonCode: 'changed_plans', reason: null });
+  });
+
+  it('a customer picks a reason; the provider writes one (the wrong kind is REASON_REQUIRED)', () => {
+    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(24), reason: { text: 'Plans changed' } }))).toBe('REASON_REQUIRED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: hoursBefore(24), reason: { code: 'changed_plans' } }))).toBe('REASON_REQUIRED');
   });
 
   it('the provider declines a Pending booking instead of cancelling it', () => {
-    expect(code(() => pending().cancel({ actor: owner, now: hoursBefore(24), reason: 'busy' }))).toBe('USE_DECLINE');
+    expect(code(() => pending().cancel({ actor: owner, now: hoursBefore(24), reason: { text: 'busy' } }))).toBe('USE_DECLINE');
   });
 
   it('another customer, an operator or another business cannot cancel', () => {
     for (const actor of [otherCustomer, operator, member('admin', { orgId: OTHER_ORG })]) {
-      expect(code(() => at('booked').cancel({ actor, now: hoursBefore(24), reason: 'Plans changed' }))).toBe('FORBIDDEN');
+      expect(code(() => at('booked').cancel({ actor, now: hoursBefore(24), reason: { code: 'changed_plans' } }))).toBe('FORBIDDEN');
     }
   });
 
   it('needs a reason; not from On the way onward', () => {
-    expect(code(() => at('booked').cancel({ actor: customer, now: hoursBefore(24), reason: '' }))).toBe('REASON_REQUIRED');
+    expect(code(() => at('booked').cancel({ actor: owner, now: hoursBefore(24), reason: { text: '  ' } }))).toBe('REASON_REQUIRED');
     for (const s of ['on_the_way', 'on_progress', 'finished'] as const) {
-      expect(code(() => at(s).cancel({ actor: customer, now: hoursBefore(24), reason: 'Plans changed' }))).toBe('INVALID_TRANSITION');
+      expect(code(() => at(s).cancel({ actor: customer, now: hoursBefore(24), reason: { code: 'changed_plans' } }))).toBe('INVALID_TRANSITION');
     }
   });
 });
@@ -292,7 +312,7 @@ describe('complete (Finished → Completed)', () => {
     done.complete({ actor: owner, now: start, via: 'proof' });
     expect(code(() => done.complete({ actor: owner, now: start, via: 'proof' }))).toBe('INVALID_TRANSITION');
     const cancelled = pending();
-    cancelled.cancel({ actor: customer, now: hoursBefore(24), reason: 'Plans changed' });
+    cancelled.cancel({ actor: customer, now: hoursBefore(24), reason: { code: 'changed_plans' } });
     expect(code(() => cancelled.confirm({ actor: owner, now: hoursBefore(24) }))).toBe('INVALID_TRANSITION');
   });
 });
