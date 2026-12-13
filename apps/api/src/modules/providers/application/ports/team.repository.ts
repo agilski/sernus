@@ -14,12 +14,27 @@ export interface TeamRepository {
    * In the same transaction, revokes the business's pending invites for `revoke.roles`.
    */
   save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation): Promise<boolean>;
+  /**
+   * Job lines (job_assigned, job_unassigned) from dispatch's OperatorAssigned. Delivered at least
+   * once: a line already written (same member, booking, kind and time) is skipped.
+   */
+  recordJobLines(lines: readonly JobLine[]): Promise<void>;
   /** The member's activity, newest first. */
   activity(orgId: string, memberId: string): Promise<ActivityLine[]>;
 }
 
-/** A saved activity line: a member change, or days off set or cancelled (with their dates). */
-export type ActivityLine = Omit<ActivityRecord, 'kind'> & { id: string; kind: MemberActivityKind; dates: string[] | null };
+/** A saved activity line: a member change, days off set or cancelled (with their dates), or a job assigned or taken away (with the booking). */
+export type ActivityLine = Omit<ActivityRecord, 'kind'> & { id: string; kind: MemberActivityKind; dates: string[] | null; bookingId: string | null };
+
+export interface JobLine {
+  orgId: string;
+  memberId: string;
+  kind: 'job_assigned' | 'job_unassigned';
+  /** Who assigned it (the Owner or an Admin). */
+  actorId: string;
+  bookingId: string;
+  at: Date;
+}
 
 /** Pending invites to revoke with a removal or role change: the roles whose codes the member no longer may see. */
 export interface InviteRevocation {

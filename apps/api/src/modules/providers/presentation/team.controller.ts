@@ -13,6 +13,7 @@ import {
   MemberActivity,
   ProviderBusiness,
   ProviderInvite,
+  RemoveMemberQuery,
   TakesJobsRequest,
   TeamMember,
 } from '@sernus/contracts';
@@ -100,7 +101,7 @@ export class TeamController {
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Role changed (logged)' })
   @ApiResponse({ status: 403, description: 'Only the Owner changes roles' })
-  @ApiResponse({ status: 422, description: 'OWNER_STAYS, NOT_YOURSELF' })
+  @ApiResponse({ status: 422, description: 'OWNER_STAYS, NOT_YOURSELF, BOOKINGS_NEED_MEMBER (details.bookingIds: held or assigned bookings)' })
   async role(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: ChangeRoleRequest }) body: ChangeRoleRequest): Promise<void> {
     await this.changeRole.execute(member, id, body);
   }
@@ -113,24 +114,28 @@ export class TeamController {
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Saved' })
   @ApiResponse({ status: 403, description: 'Only the Owner sets it for someone else' })
-  @ApiResponse({ status: 422, description: 'OPERATORS_TAKE_JOBS' })
+  @ApiResponse({ status: 422, description: 'OPERATORS_TAKE_JOBS, BOOKINGS_NEED_MEMBER (details.bookingIds: held or assigned bookings)' })
   async takesJobs(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: TakesJobsRequest }) body: TakesJobsRequest): Promise<void> {
     await this.setTakesJobs.execute(member, id, body);
   }
 
-  @ApiOperation({ summary: 'Remove a member', description: 'Access ends on their next request. Removing an Admin also cancels the pending Operator invites, since an Admin could see their codes.' })
+  @ApiOperation({
+    summary: 'Remove a member',
+    description:
+      'Access ends on their next request. Removing an Admin also cancels the pending Operator invites, since an Admin could see their codes. Their upcoming jobs all move to `replacementMemberId`; not while they are on a job.',
+  })
   @Delete('members/:id')
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Removed: access ends at once' })
   @ApiResponse({ status: 403, description: ROLE_RULE })
-  @ApiResponse({ status: 422, description: 'OWNER_STAYS, NOT_YOURSELF' })
-  async remove(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string): Promise<void> {
-    await this.removeMember.execute(member, id);
+  @ApiResponse({ status: 422, description: 'OWNER_STAYS, NOT_YOURSELF, MEMBER_ON_JOB, REPLACEMENT_NEEDED, REPLACEMENT_UNAVAILABLE, BOOKINGS_NEED_MEMBER (details.bookingIds)' })
+  async remove(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Query({ schema: RemoveMemberQuery }) query: RemoveMemberQuery): Promise<void> {
+    await this.removeMember.execute(member, id, query.replacementMemberId);
   }
 
   @ApiOperation({ summary: 'A member\'s activity log' })
   @Get('members/:id/activity')
-  @ApiResponse({ status: 200, description: 'Newest first; job events from Phase 6', standardSchema: MemberActivity.array() })
+  @ApiResponse({ status: 200, description: 'Newest first; job lines (assigned, unassigned) carry the booking', standardSchema: MemberActivity.array() })
   activity(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Query({ schema: ActivityFilter }) query: ActivityFilter): Promise<MemberActivity[]> {
     return this.memberActivity.execute(member, id, query.filter);
   }

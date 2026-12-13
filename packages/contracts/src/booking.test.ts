@@ -197,11 +197,12 @@ describe('CreateBookingRequest', () => {
 });
 
 describe('Answering a Pending booking (roadmap 6.3)', () => {
-  it('confirm sends the version the screen showed', () => {
-    expect(ConfirmBookingRequest.parse({ version: 0 })).toEqual({ version: 0 });
-    expect(ConfirmBookingRequest.safeParse({}).success).toBe(false);
-    expect(ConfirmBookingRequest.safeParse({ version: -1 }).success).toBe(false);
-    expect(ConfirmBookingRequest.safeParse({ version: 1, extra: true }).success).toBe(false);
+  it('confirm sends the version the screen showed and the operator it assigns (no confirm without one)', () => {
+    const memberId = '0190a000-0000-7000-8000-000000000001';
+    expect(ConfirmBookingRequest.parse({ version: 0, memberId })).toEqual({ version: 0, memberId });
+    expect(ConfirmBookingRequest.safeParse({ version: 0 }).success).toBe(false);
+    expect(ConfirmBookingRequest.safeParse({ version: -1, memberId }).success).toBe(false);
+    expect(ConfirmBookingRequest.safeParse({ version: 1, memberId, extra: true }).success).toBe(false);
   });
 
   it('decline needs a reason of 1–500 characters, trimmed', () => {
@@ -212,6 +213,8 @@ describe('Answering a Pending booking (roadmap 6.3)', () => {
 
   it('the answer gives the new status and version', () => {
     const id = '0190a000-0000-7000-8000-0000000000b1';
-    expect(BookingChange.parse({ id, status: 'booked', version: 1 })).toEqual({ id, status: 'booked', version: 1 });
+    const operatorMemberId = '0190a000-0000-7000-8000-000000000001';
+    expect(BookingChange.parse({ id, status: 'booked', version: 1, operatorMemberId })).toEqual({ id, status: 'booked', version: 1, operatorMemberId });
+    expect(BookingChange.parse({ id, status: 'cancelled', version: 1, operatorMemberId: null }).operatorMemberId).toBeNull();
   });
 });

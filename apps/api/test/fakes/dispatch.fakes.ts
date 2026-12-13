@@ -1,0 +1,97 @@
+import type { BookingStatus, JobCandidate } from '@sernus/contracts';
+import type { MemberContext } from '../../src/shared/application/access/provider-policy.js';
+import { NotFoundError, ConflictError } from '../../src/shared/domain/errors.js';
+import type {
+  AssignmentRepository,
+  DispatchBookings,
+  DispatchJob,
+  DispatchSlots,
+  DispatchTeam,
+  PinResult,
+} from '../../src/modules/dispatch/application/ports/dispatch.ports.js';
+import { Assignment, type AssignmentEndReason } from '../../src/modules/dispatch/domain/assignment.js';
+
+/** Assignments in memory; `saved` records every save in order. */
+export class InMemoryAssignments implements AssignmentRepository {
+  rows = new Map<string, Assignment>();
+  events: { type: string; payload: unknown }[] = [];
+
+  async activeFor(bookingId: string) {
+    const row = [...this.rows.values()].find((a) => a.snapshot().bookingId === bookingId && !a.snapshot().endedAt);
+    return row ? Assignment.restore(row.snapshot()) : null;
+  }
+
+  async save(assignment: Assignment, ended: Assignment | null) {
+    if (ended) this.rows.set(ended.snapshot().id, Assignment.restore(ended.snapshot()));
+    this.rows.set(assignment.snapshot().id, Assignment.restore(assignment.snapshot()));
+    this.events.push(...assignment.pullEvents().map((e) => ({ type: e.type, payload: e.payload })));
+  }
+
+  async activeOf(orgId: string, memberId: string) {
+    return [...this.rows.values()].filter((a) => a.snapshot().orgId === orgId && a.snapshot().memberId === memberId && !a.snapshot().endedAt).map((a) => a.snapshot().bookingId);
+  }
+
+  async endActive(bookingId: string, reason: AssignmentEndReason, now: Date) {
+    const row = [...this.rows.values()].find((a) => a.snapshot().bookingId === bookingId && !a.snapshot().endedAt);
+    return row ? row.end(reason, now) : false;
+  }
+
+  active() {
+    return [...this.rows.values()].filter((a) => !a.snapshot().endedAt).map((a) => ({ bookingId: a.snapshot().bookingId, memberId: a.snapshot().memberId }));
+  }
+}
+
+/** Bookings for dispatch: confirm runs the pin step, then marks the booking Booked. */
+export class FakeDispatchBookings implements DispatchBookings {
+  jobs = new Map<string, DispatchJob>();
+  confirmRefusal: Error | null = null;
+
+  async job(bookingId: string, orgId: string, seenVersion?: number) {
+    const job = this.jobs.get(bookingId);
+    if (!job || job.orgId !== orgId) throw new NotFoundError('No such booking');
+    if (seenVersion !== undefined && seenVersion !== job.version) throw new ConflictError('This booking was just updated');
+    return { ...job };
+  }
+
+  async statuses(bookingIds: readonly string[]) {
+    return new Map(bookingIds.flatMap((id) => (this.jobs.has(id) ? [[id, this.jobs.get(id)!.status] as [string, BookingStatus]] : [])));
+  }
+
+  async confirm(member: MemberContext, bookingId: string, version: number, pin: () => Promise<void>) {
+    const job = await this.job(bookingId, member.orgId, version);
+    if (this.confirmRefusal) throw this.confirmRefusal;
+    await pin();
+    this.jobs.set(bookingId, { ...job, status: 'booked', version: job.version + 1 });
+    return { id: bookingId, status: 'booked' as const, version: job.version + 1 };
+  }
+}
+
+/** Slot pinning with a result per member (default: assigned); records the pins that went through. */
+export class FakeDispatchSlots implements DispatchSlots {
+  results = new Map<string, PinResult>();
+  pins: { bookingId: string; memberId: string }[] = [];
+  holders = new Map<string, string>();
+  list: JobCandidate[] = [];
+  asked: unknown[] = [];
+
+  async assign(bookingId: string, memberId: string): Promise<PinResult> {
+    const result = this.results.get(`${bookingId}:${memberId}`) ?? this.results.get(memberId) ?? { result: 'assigned', previousMemberId: this.holders.get(bookingId) ?? null };
+    if (result.result === 'assigned') {
+      this.pins.push({ bookingId, memberId });
+      this.holders.set(bookingId, memberId);
+    }
+    return result;
+  }
+
+  async candidates(orgId: string, job: { start: Date; end: Date; allDay: boolean; jobId: string }) {
+    this.asked.push({ orgId, ...job });
+    return this.list;
+  }
+}
+
+export class FakeDispatchTeam implements DispatchTeam {
+  people: { memberId: string; name: string | null; role: 'owner' | 'admin' | 'operator' }[] = [];
+  async members() {
+    return this.people;
+  }
+}

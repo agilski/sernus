@@ -1,0 +1,181 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { AssignOperatorRequest, BookingChange, BookingStatus, ConfirmBookingRequest, OperatorCandidate } from '@sernus/contracts';
+import type { JobTransfers } from '../../../shared/application/access/job-transfers.port.js';
+import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
+import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
+import { RuleViolationError } from '../../../shared/domain/errors.js';
+import { newId } from '../../../shared/domain/id.js';
+import { Assignment, type AssignReason } from '../domain/assignment.js';
+import {
+  ASSIGNMENT_REPOSITORY,
+  DISPATCH_BOOKINGS,
+  DISPATCH_SLOTS,
+  DISPATCH_TEAM,
+  type AssignmentRepository,
+  type DispatchBookings,
+  type DispatchSlots,
+  type DispatchTeam,
+  type PinResult,
+} from './ports/dispatch.ports.js';
+
+/** The job is under way or done: it stays with whoever started it. */
+const STARTED: ReadonlySet<BookingStatus> = new Set(['on_the_way', 'on_progress', 'finished', 'completed']);
+/** The booking is over: its assignment ends with it. */
+const ENDED: ReadonlySet<BookingStatus> = new Set(['cancelled', 'completed', 'expired']);
+
+/** Turns a refused pin into the error the screen shows; nothing was changed. */
+const assertPinned = (pin: PinResult): void => {
+  switch (pin.result) {
+    case 'assigned':
+      return;
+    case 'unavailable':
+      throw new RuleViolationError('MEMBER_UNAVAILABLE', 'This member can’t take the job then', { conflicts: pin.conflicts });
+    case 'not_job_taker':
+      throw new RuleViolationError('NOT_JOB_TAKER', 'This member doesn’t take jobs in this team');
+    case 'stranded':
+      throw new RuleViolationError('BOOKINGS_NEED_MEMBER', 'Other bookings waiting for this member would have nobody to take them', { bookingIds: pin.bookingIds });
+    case 'no_hold':
+      throw new Error('The booking holds no slot to assign');
+  }
+};
+
+/**
+ * Pins the hold to the member, then records the assignment. The current assignment is read after
+ * the pin, which takes the business's lock, so two reassigns can't both replace the same one.
+ */
+const pinAndRecord = async (
+  slots: DispatchSlots,
+  assignments: AssignmentRepository,
+  input: { orgId: string; bookingId: string; memberId: string; by: string; reason: AssignReason; now: Date },
+): Promise<void> => {
+  assertPinned(await slots.assign(input.bookingId, input.memberId));
+  const current = await assignments.activeFor(input.bookingId);
+  const { assignment, ended } = Assignment.handOver(current, { id: newId(), ...input });
+  await assignments.save(assignment, ended);
+};
+
+/**
+ * Owner or Admin: Pending → Booked with the operator who will do it (decided 2026-12-13: no
+ * confirm without an operator free then). The confirm, the pinned hold and the assignment
+ * commit together; any refusal leaves the booking Pending.
+ */
+@Injectable()
+export class ConfirmWithOperatorUseCase {
+  constructor(
+    @Inject(DISPATCH_BOOKINGS) private readonly bookings: DispatchBookings,
+    @Inject(DISPATCH_SLOTS) private readonly slots: DispatchSlots,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  execute(member: MemberContext, bookingId: string, body: ConfirmBookingRequest): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const pin = () => pinAndRecord(this.slots, this.assignments, { orgId: member.orgId, bookingId, memberId: body.memberId, by: member.userId, reason: 'confirmed', now: this.clock.now() });
+      const booking = await this.bookings.confirm(member, bookingId, body.version, pin);
+      return { ...booking, operatorMemberId: body.memberId };
+    });
+  }
+}
+
+/**
+ * Owner or Admin: a Booked job to another member free then. JOB_STARTED from On the way on.
+ * The booking itself doesn't change (same version); the version only catches a stale screen.
+ */
+@Injectable()
+export class ReassignOperatorUseCase {
+  constructor(
+    @Inject(DISPATCH_BOOKINGS) private readonly bookings: DispatchBookings,
+    @Inject(DISPATCH_SLOTS) private readonly slots: DispatchSlots,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  execute(member: MemberContext, bookingId: string, body: AssignOperatorRequest): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const job = await this.bookings.job(bookingId, member.orgId, body.version);
+      if (STARTED.has(job.status)) throw new RuleViolationError('JOB_STARTED', 'The job has started; it stays with whoever started it');
+      if (job.status !== 'booked') throw new RuleViolationError('INVALID_TRANSITION', 'Only a Booked job can be reassigned', { status: job.status });
+      await pinAndRecord(this.slots, this.assignments, { orgId: member.orgId, bookingId, memberId: body.memberId, by: member.userId, reason: 'reassigned', now: this.clock.now() });
+      return { id: job.id, status: job.status, version: job.version, operatorMemberId: body.memberId };
+    });
+  }
+}
+
+/** The assign picker (P01, for confirm and reassign): everyone who takes jobs, free or why not. */
+@Injectable()
+export class OperatorCandidatesUseCase {
+  constructor(
+    @Inject(DISPATCH_BOOKINGS) private readonly bookings: DispatchBookings,
+    @Inject(DISPATCH_SLOTS) private readonly slots: DispatchSlots,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
+    @Inject(DISPATCH_TEAM) private readonly team: DispatchTeam,
+  ) {}
+
+  async execute(member: MemberContext, bookingId: string): Promise<OperatorCandidate[]> {
+    const job = await this.bookings.job(bookingId, member.orgId);
+    const [candidates, current, people] = await Promise.all([
+      this.slots.candidates(member.orgId, { start: job.startsAt, end: job.endsAt, allDay: job.allDay, jobId: job.id }),
+      this.assignments.activeFor(bookingId),
+      this.team.members(member.orgId),
+    ]);
+    const byId = new Map(people.map((p) => [p.memberId, p]));
+    const holder = current?.snapshot().memberId ?? null;
+    return (candidates ?? []).flatMap((c) => {
+      const person = byId.get(c.memberId);
+      return person ? [{ memberId: c.memberId, name: person.name, role: person.role, current: c.memberId === holder, available: c.available, conflicts: c.conflicts, otherJobsThatDay: c.otherJobsThatDay }] : [];
+    });
+  }
+}
+
+/** JOB_TRANSFERS (registered for providers): a member's jobs, and moving them when they leave. */
+@Injectable()
+export class JobTransfersService implements JobTransfers {
+  constructor(
+    @Inject(DISPATCH_BOOKINGS) private readonly bookings: DispatchBookings,
+    @Inject(DISPATCH_SLOTS) private readonly slots: DispatchSlots,
+    @Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async jobsOf(orgId: string, memberId: string) {
+    const bookingIds = await this.assignments.activeOf(orgId, memberId);
+    const statuses = await this.bookings.statuses(bookingIds);
+    const of = (wanted: (s: BookingStatus) => boolean) => bookingIds.filter((id) => wanted(statuses.get(id)!)).sort();
+    return { upcoming: of((s) => s === 'booked'), started: of((s) => s === 'on_the_way' || s === 'on_progress') };
+  }
+
+  /** Inside the caller's unit of work (the removal): all move, or REPLACEMENT_UNAVAILABLE and none. */
+  async transfer({ orgId, fromMemberId, toMemberId, by }: { orgId: string; fromMemberId: string; toMemberId: string; by: string }) {
+    const { upcoming } = await this.jobsOf(orgId, fromMemberId);
+    if (toMemberId === fromMemberId) throw unavailable(upcoming);
+    const refused: string[] = [];
+    const now = this.clock.now();
+    for (const bookingId of upcoming) {
+      const pin = await this.slots.assign(bookingId, toMemberId);
+      if (pin.result !== 'assigned') {
+        refused.push(bookingId);
+        continue;
+      }
+      const current = await this.assignments.activeFor(bookingId);
+      const { assignment, ended } = Assignment.handOver(current, { id: newId(), orgId, bookingId, memberId: toMemberId, by, reason: 'member_removed', now });
+      await this.assignments.save(assignment, ended);
+    }
+    if (refused.length > 0) throw unavailable(refused);
+    return upcoming;
+  }
+}
+
+const unavailable = (bookingIds: string[]) => new RuleViolationError('REPLACEMENT_UNAVAILABLE', 'The replacement can’t take every one of these jobs', { bookingIds });
+
+/** On a booking's status change: a cancelled, completed or expired booking's assignment ends. */
+@Injectable()
+export class EndAssignmentsUseCase {
+  constructor(@Inject(ASSIGNMENT_REPOSITORY) private readonly assignments: AssignmentRepository) {}
+
+  async execute(change: { bookingId: string; to: BookingStatus }, at: Date): Promise<void> {
+    if (ENDED.has(change.to)) await this.assignments.endActive(change.bookingId, 'booking_ended', at);
+  }
+}

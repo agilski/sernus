@@ -1,21 +1,65 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
+import type { BookingStatus } from '@sernus/contracts';
+import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { JobTransfersRegistry } from '../../shared/infrastructure/access/job-transfers-registry.js';
+import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
+import { BookingModule } from '../booking/booking.module.js';
+import { ProvidersModule } from '../providers/providers.module.js';
+import { SchedulingModule } from '../scheduling/scheduling.module.js';
+import {
+  ConfirmWithOperatorUseCase,
+  EndAssignmentsUseCase,
+  JobTransfersService,
+  OperatorCandidatesUseCase,
+  ReassignOperatorUseCase,
+} from './application/assign-operator.use-case.js';
+import { ASSIGNMENT_REPOSITORY, DISPATCH_BOOKINGS, DISPATCH_SLOTS, DISPATCH_TEAM } from './application/ports/dispatch.ports.js';
+import { DispatchBookingsAdapter, DispatchSlotsAdapter, DispatchTeamAdapter } from './infrastructure/adapters.js';
+import { PrismaAssignmentRepository } from './infrastructure/prisma-assignment.repository.js';
+import { DispatchController } from './presentation/dispatch.controller.js';
 
 /**
  * Dispatch bounded context.
- * Owns: Technician assignment and reassignment.
- * Publishes: TechnicianAssigned.
- * Postgres schema: dispatch.* (no other module reads these tables).
- *
- * Layers:
- *   domain/          entities, value objects, domain events — no NestJS imports
- *   application/     use cases and ports (interfaces) the domain needs
- *   infrastructure/  Prisma repositories and adapters implementing those ports
- *   presentation/    HTTP controllers and WebSocket gateways
+ * Owns: who does a booking's job (operator assignments, roadmap 6.4; the PIC of quote jobs comes
+ * with Phase 7): confirm with an operator (the booking's confirm, the slot hold pinned to the
+ * member and the assignment in one transaction; no confirm without an operator free then),
+ * reassign until the job starts, the assign picker, and moving a removed member's jobs.
+ * Publishes: OperatorAssigned (ids and the reason: confirmed, reassigned, member_removed).
+ * Reacts to: BookingStatusChanged ('dispatch.end-assignments': a cancelled, completed or expired
+ * booking's assignment ends).
+ * Postgres schema: dispatch.* (assignments; no other module reads it).
+ * Uses: ConfirmBookingUseCase and BookingJobs (booking), SlotHolds and AvailabilityService
+ * (scheduling), TeamRoster (providers).
+ * Fills: JOB_TRANSFERS (a member's jobs, for removing them) for providers.
  */
 @Module({
-  imports: [],
-  controllers: [],
-  providers: [],
-  exports: [],
+  imports: [BookingModule, SchedulingModule, ProvidersModule],
+  controllers: [DispatchController],
+  providers: [
+    ConfirmWithOperatorUseCase,
+    ReassignOperatorUseCase,
+    OperatorCandidatesUseCase,
+    JobTransfersService,
+    EndAssignmentsUseCase,
+    { provide: CLOCK, useValue: systemClock },
+    { provide: ASSIGNMENT_REPOSITORY, useClass: PrismaAssignmentRepository },
+    { provide: DISPATCH_BOOKINGS, useClass: DispatchBookingsAdapter },
+    { provide: DISPATCH_SLOTS, useClass: DispatchSlotsAdapter },
+    { provide: DISPATCH_TEAM, useClass: DispatchTeamAdapter },
+  ],
 })
-export class DispatchModule {}
+export class DispatchModule implements OnModuleInit {
+  constructor(
+    private readonly registry: JobTransfersRegistry,
+    private readonly transfers: JobTransfersService,
+    private readonly handlers: OutboxHandlers,
+    private readonly endAssignments: EndAssignmentsUseCase,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.use(this.transfers);
+    this.handlers.on<{ bookingId: string; to: BookingStatus }>('BookingStatusChanged', 'dispatch.end-assignments', ({ payload, occurredAt }) =>
+      this.endAssignments.execute(payload, new Date(occurredAt)),
+    );
+  }
+}

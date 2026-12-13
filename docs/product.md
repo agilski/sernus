@@ -35,17 +35,17 @@ Code names: provider roles are `owner`, `admin`, `operator`.
 
 ### Provider role capabilities
 
-Owner = Admin ∪ Operator.
+Owner = Admin ∪ Operator. An Admin with **Takes jobs** on also does jobs: they can be assigned and then have the Operator's job rights for those jobs (decided 2026-12-13).
 
 | Area | Capability | Operator | Admin | Owner |
 | --- | --- | --- | --- | --- |
 | Bookings | See the booking inbox (New, Scheduled, Active, Payment) | No | Yes | Yes |
-| Bookings | Confirm a booking, or decline it with a reason (the customer sees the reason) | No | Yes | Yes |
-| Bookings | Assign an operator | No | Yes | Yes, including themselves |
+| Bookings | Confirm a booking (choosing the operator who will do it), or decline it with a reason (the customer sees the reason) | No | Yes | Yes |
+| Bookings | Assign or reassign an operator | No | Yes, including themselves with Takes jobs on | Yes, including themselves |
 | Bookings | Cancel a booking (with a reason) | No | Yes | Yes |
-| Jobs | See own assigned jobs (My jobs) | Yes | No | Yes, when assigned to themselves |
-| Jobs | Start the trip, share live location, start the job | Yes | No | Yes, when assigned to themselves |
-| Jobs | Add work evidence (≥ 1 photo where the category requires it) and a note, then finish | Yes | No | Yes, when assigned to themselves |
+| Jobs | See own assigned jobs (My jobs) | Yes | Only with Takes jobs on, when assigned | Yes, when assigned to themselves |
+| Jobs | Start the trip, share live location, start the job | Yes | Only with Takes jobs on, when assigned | Yes, when assigned to themselves |
+| Jobs | Add work evidence (≥ 1 photo where the category requires it) and a note, then finish | Yes | Only with Takes jobs on, when assigned | Yes, when assigned to themselves |
 | Invoice and payment | Edit and send the final invoice | No | Yes | Yes |
 | Invoice and payment | Confirm or reject a bank transfer / QRIS payment | No | Yes | Yes |
 | Invoice and payment | Confirm cash received | Only the operator who did the job | No | Only if they did the job |
@@ -116,12 +116,12 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 
 - **Who can change what**: an Admin adds and removes Operators only. The Owner invites, promotes and removes Admins and Operators. Only the Owner changes or removes an Admin. **A business has one Owner** (the person who started it, decided 2026-12-11): nobody is invited or promoted to Owner, and the Owner can't be removed or change role; moving ownership is a support request for now. Nobody removes themselves or changes their own role. Removing an Admin, or making them an Operator, cancels the business's pending Operator invites (the Admin could see those codes); the Owner sends new ones.
 - **Statuses**: members are Active or On leave. Invites are Pending, Expired or Revoked; pending invites can be copied or revoked, expired ones resent. No Paused status.
-- **Removing a member** with open jobs needs one available replacement who takes **all** of those jobs at once; if nobody is free for every job, removal is blocked. Access ends immediately. A removed member stays named on past jobs and in logs.
+- **Removing a member** with upcoming (Booked) jobs needs one available replacement who takes **all** of those jobs at once; if the chosen person isn't free for every job, removal is blocked. **Not while they are on a job** (On the way or On progress): remove them once it is finished (decided 2026-12-13). Access ends immediately. A removed member stays named on past jobs and in logs. Someone who still has jobs can't stop taking jobs (role change, Takes jobs off) until those are reassigned.
 - **Scheduling rules**: jobs use **hourly slots**. One person can't have two jobs in the same hour. Keep **at least 1 hour of travel time** between jobs. A daily job (such as an event) blocks the whole day. The same rules decide the free slots customers see (so with the only operator's job at 10:00–11:00, 09:00 and 11:00 aren't offered). Pickers (assign operator, assign PIC, replacement) list everyone who takes jobs; they grey out anyone who can't take the job and show why: on leave, an all-day job, overlapping hours, or < 1 hour travel time. **Busy** is a warning only: the person is free at that time but already has other jobs that day ("2 other jobs today"). Reassigning a job doesn't count that job against the person who has it.
 - **Takes jobs**: Operators always take jobs. The Owner and Admins take jobs only with the **Takes jobs** switch on: on for the Owner from the start (so a one-person business is bookable), off for Admins. The Owner sets it for themselves or an Admin; an Admin for themselves. Free slots count only members who take jobs.
 - **Days off** are whole days, only on days with no jobs (reassign a job first). Anyone **requests** their own: one request holds 1–14 dates (any dates, from today up to a year ahead on the business's calendar) and is approved or declined as a whole (it shows under Needs action). The Owner decides anyone's; an Admin decides Operators'. **An Admin's own days off go to the Owner.** Whoever may approve someone's days off can also set them directly, applying at once, and an Owner's own apply straight away. A date can be in only one pending or approved request per person. **Cancel**: the person or whoever may approve theirs; a pending request is withdrawn, an approved one loses its dates from today on (past dates stay as history). Declined and withdrawn dates can be asked for again. Approved days off take the person out of free slots and pickers (on leave) and are logged in their activity.
 - **Team schedule**: Admins and Owners open **Schedule** from the menu (above Team) to see one day for the whole team: a column or row per person across working hours, each job a block coloured by status (booked, in progress, finished), the hour of travel time after each job shaded, and anyone on leave greyed out. A multi-day quote job shows as one block across the day, marked "Day 1 of 2" and "Continues". A line marks the current time on today. **View only**: a note links to new bookings still to assign (assigning stays in Bookings) and tapping a job opens it. Admins who don't take jobs aren't shown; Owners are. A week view comes later. Jobs on the schedule arrive with bookings (until then it shows hours, closed days and leave).
-- **Activity log** per member (visible to Admin and Owner): job events (assigned, trip started, evidence uploaded, finished) and account events (joined, role changed, days off). Filter: All, Jobs, Account.
+- **Activity log** per member (visible to Admin and Owner): job events (assigned, unassigned when the job moves to someone else, trip started, evidence uploaded, finished) and account events (joined, role changed, days off). Filter: All, Jobs, Account.
 
 ## Provider settings after go-live
 
@@ -172,7 +172,7 @@ The provider sets the type per service; the profile shows the matching button.
 **Pending → Booked → On the way → On progress → Finished → Completed**, plus **Cancelled**. Customers see "Step N of 6" with an expandable timeline that shows the date, time and who for each step (the same detail as the provider app).
 
 1. **Pending**: waiting for the provider. Auto-cancels **1 hour before its start time** if still not confirmed, no charge, so nothing is cancelled at the booking time itself and both sides can plan. The provider gets a reminder **every 2 hours before the start** (2h, 4h, 6h … before, from the time it was made; none when the booking was made 2 hours or less before it). The provider can **decline with a reason**, which the customer sees.
-2. **Booked**: confirmed; an operator is assigned.
+2. **Booked**: confirmed; an operator is assigned. **There is no confirm without an operator**: the Owner or an Admin confirms by choosing someone who takes jobs and is free then (decided 2026-12-13); if nobody is free, they decline. The job can be **reassigned** to someone else free then until it starts (On the way); from then on it stays with whoever started it.
 3. **On the way**: live location, distance and ETA.
 4. **On progress**: the operator started on site; extras are agreed verbally.
 5. **Finished** (shown as "Payment due"): work evidence (≥ 1 photo, mandatory where the category requires photos) and the final invoice are in; the customer pays.
@@ -183,7 +183,8 @@ The provider sets the type per service; the profile shows the matching button.
 | Area | Rule |
 | --- | --- |
 | Confirmation | Pending auto-cancels 1 hour before its start time if not confirmed. The provider gets a reminder every 2 hours before the start (2h, 4h, 6h … before; none when booked 2 hours or less ahead) |
-| Decline | The provider must give a reason; the customer is told why. The Owner or an Admin can decline any time while Pending, and can confirm until 1 hour before the start. If two people answer at once, the first answer counts and the other is told who changed it |
+| Decline | The provider must give a reason; the customer is told why. The Owner or an Admin can decline any time while Pending, and can confirm (with an operator free then) until 1 hour before the start. If two people answer at once, the first answer counts and the other is told who changed it |
+| Assign | Confirm picks the operator; a Booked job can be reassigned until it starts. The picker lists everyone who takes jobs, greys out who can't take it (and why) and marks who has it now. If two people reassign at once, the job ends with one of them |
 | Lock window | No reschedule or cancel within **2 hours** of the appointment, or once the job has started (On the way onward) |
 | Reschedule | The customer asks for a new time; the booking **stays Booked at its current time** while the provider decides. The customer can ask until **2 hours before** the start; the provider can accept until **1 hour before** the current start. A decline, or no answer by then, keeps the original time, so a reschedule request never cancels a booking. A Pending booking (not confirmed yet) simply changes its requested time |
 | Cancel | The customer must pick a reason. When the customer cancels, the provider sees who, when, the reason and whether there's a charge; the slot reopens and the assigned operator is told |

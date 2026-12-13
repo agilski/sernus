@@ -73,7 +73,8 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
     const booking = CustomerBooking.parse(
       (await http().post('/bookings').set('authorization', customer.auth).set('idempotency-key', newId()).send({ serviceId, start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
-    return { orgId, owner, serviceId, customer, booking, start };
+    const { id: ownerMemberId } = await prisma.providerMember.findFirstOrThrow({ where: { orgId, role: 'owner' } });
+    return { orgId, owner, ownerMemberId, serviceId, customer, booking, start };
   };
 
   const member = async (orgId: string, role: 'admin' | 'operator') => {
@@ -82,13 +83,14 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
     return who;
   };
 
+  /** Confirm (6.4: with an operator; the Owner takes jobs from the start). */
   const confirm = (auth: string, id: string, body: Record<string, unknown>) =>
     http().post(`/provider/bookings/${id}/confirm`).set('authorization', auth).set('idempotency-key', newId()).send(body);
   const decline = (auth: string, id: string, body: Record<string, unknown>) =>
     http().post(`/provider/bookings/${id}/decline`).set('authorization', auth).set('idempotency-key', newId()).send(body);
 
   it('LC-01: the Owner confirms a Pending booking; history names them and the auto-cancel job goes', async () => {
-    const { owner, booking } = await pendingBooking();
+    const { owner, ownerMemberId, booking } = await pendingBooking();
     const queue = app.get<Queue>(getQueueToken(QueueName.BookingTimers));
     const handlers = app.get(OutboxHandlers);
     const event = async (type: string, match: Record<string, string>) => {
@@ -101,7 +103,7 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
       await handlers.get('BookingCreated', 'booking.schedule-timers')!(await event('BookingCreated', { bookingId: booking.id }));
       expect(await queue.getJob(`auto-cancel_${booking.id}`)).toBeDefined();
 
-      expect(BookingChange.parse((await confirm(owner.auth, booking.id, { version: 0 }).expect(200)).body)).toEqual({ id: booking.id, status: 'booked', version: 1 });
+      expect(BookingChange.parse((await confirm(owner.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(200)).body)).toEqual({ id: booking.id, status: 'booked', version: 1, operatorMemberId: ownerMemberId });
       expect(await prisma.bookingStatusHistory.findFirst({ where: { bookingId: booking.id, to: 'booked' } })).toMatchObject({ from: 'pending', actorKind: 'member', actorId: owner.userId, actorRole: 'owner' });
 
       const changed = await event('BookingStatusChanged', { bookingId: booking.id, to: 'booked' });
@@ -115,18 +117,18 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
   });
 
   it('an Admin may confirm; an Operator, a customer and another business may not', async () => {
-    const { orgId, booking } = await pendingBooking();
+    const { orgId, ownerMemberId, booking } = await pendingBooking();
     const operator = await member(orgId, 'operator');
-    expect(errorOf((await confirm(operator.auth, booking.id, { version: 0 }).expect(403)).body).code).toBe('FORBIDDEN');
+    expect(errorOf((await confirm(operator.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(403)).body).code).toBe('FORBIDDEN');
     const other = await pendingBooking();
-    expect(errorOf((await confirm(other.owner.auth, booking.id, { version: 0 }).expect(404)).body).code).toBe('NOT_FOUND');
-    expect((await confirm(other.customer.auth, booking.id, { version: 0 })).status).toBe(403);
+    expect(errorOf((await confirm(other.owner.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(404)).body).code).toBe('NOT_FOUND');
+    expect((await confirm(other.customer.auth, booking.id, { version: 0, memberId: ownerMemberId })).status).toBe(403);
     const admin = await member(orgId, 'admin');
-    await confirm(admin.auth, booking.id, { version: 0 }).expect(200);
+    await confirm(admin.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(200);
   });
 
   it('LC-03: decline needs a reason; it cancels, keeps the reason in the history and frees the slot', async () => {
-    const { owner, serviceId, booking, start } = await pendingBooking();
+    const { owner, ownerMemberId, serviceId, booking, start } = await pendingBooking();
     expect(errorOf((await decline(owner.auth, booking.id, { version: 0, reason: '  ' }).expect(400)).body).code).toBe('VALIDATION_FAILED');
     expect(BookingChange.parse((await decline(owner.auth, booking.id, { version: 0, reason: 'Fully booked that day' }).expect(200)).body)).toMatchObject({ status: 'cancelled', version: 1 });
     expect(await prisma.bookingStatusHistory.findFirst({ where: { bookingId: booking.id, to: 'cancelled' } })).toMatchObject({ reason: 'Fully booked that day', actorId: owner.userId });
@@ -135,32 +137,32 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
     expect(JSON.stringify(event.payload)).not.toContain('Fully booked');
     expect(await prisma.slotHold.count({ where: { bookingId: booking.id, releasedAt: null } })).toBe(0);
     // Declined is final, and the time is free for someone else.
-    expect(errorOf((await confirm(owner.auth, booking.id, { version: 1 }).expect(422)).body).code).toBe('INVALID_TRANSITION');
+    expect(errorOf((await confirm(owner.auth, booking.id, { version: 1, memberId: ownerMemberId }).expect(422)).body).code).toBe('INVALID_TRANSITION');
     const next = await account('customer');
     await http().post('/bookings').set('authorization', next.auth).set('idempotency-key', newId()).send({ serviceId, start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201);
   });
 
   it('a screen with an older version gets 409; confirm and decline at once: exactly one wins', async () => {
-    const { orgId, owner, booking } = await pendingBooking();
-    expect(errorOf((await confirm(owner.auth, booking.id, { version: 3 }).expect(409)).body).code).toBe('CONFLICT');
+    const { orgId, owner, ownerMemberId, booking } = await pendingBooking();
+    expect(errorOf((await confirm(owner.auth, booking.id, { version: 3, memberId: ownerMemberId }).expect(409)).body).code).toBe('CONFLICT');
     const admin = await member(orgId, 'admin');
-    const results = await Promise.all([confirm(owner.auth, booking.id, { version: 0 }), decline(admin.auth, booking.id, { version: 0, reason: 'No one free' })]);
+    const results = await Promise.all([confirm(owner.auth, booking.id, { version: 0, memberId: ownerMemberId }), decline(admin.auth, booking.id, { version: 0, reason: 'No one free' })]);
     expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
     expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(2);
   });
 
   it('confirm is refused from 1 hour before the start (CONFIRM_TOO_LATE); decline still works', async () => {
-    const { owner, booking } = await pendingBooking();
+    const { owner, ownerMemberId, booking } = await pendingBooking();
     await prisma.booking.update({ where: { id: booking.id }, data: { scheduledAt: new Date(Date.now() + 30 * 60_000), endsAt: new Date(Date.now() + 90 * 60_000) } });
-    expect(errorOf((await confirm(owner.auth, booking.id, { version: 0 }).expect(422)).body).code).toBe('CONFIRM_TOO_LATE');
+    expect(errorOf((await confirm(owner.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(422)).body).code).toBe('CONFIRM_TOO_LATE');
     await decline(owner.auth, booking.id, { version: 0, reason: 'Too late to send someone' }).expect(200);
   });
 
   it('a service can’t be paused while a booking for it waits for an answer; it can once confirmed', async () => {
-    const { owner, serviceId, booking } = await pendingBooking();
+    const { owner, ownerMemberId, serviceId, booking } = await pendingBooking();
     const pause = () => http().post(`/provider/services/${serviceId}/pause`).set('authorization', owner.auth).set('idempotency-key', newId()).send();
     expect(errorOf((await pause().expect(422)).body)).toMatchObject({ code: 'SERVICE_HAS_PENDING', details: { bookingIds: [booking.id] } });
-    await confirm(owner.auth, booking.id, { version: 0 }).expect(200);
+    await confirm(owner.auth, booking.id, { version: 0, memberId: ownerMemberId }).expect(200);
     expect((await pause()).status).toBeLessThan(300);
   });
 });

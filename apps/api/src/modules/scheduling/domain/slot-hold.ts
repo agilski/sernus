@@ -20,6 +20,8 @@ export interface SlotHoldProps {
   start: Date;
   end: Date;
   allDay: boolean;
+  /** The member it is assigned to (that member's job); null until assigned, when it takes any one member. */
+  memberId: string | null;
   heldAt: Date;
   releasedAt: Date | null;
   releaseReason: SlotReleaseReason | null;
@@ -36,7 +38,7 @@ export class SlotHold extends AggregateRoot {
 
   static place(input: { id: string; orgId: string; bookingId: string; start: Date; end: Date; allDay: boolean; now: Date }): SlotHold {
     const { id, orgId, bookingId, start, end, allDay, now } = input;
-    const hold = new SlotHold({ id, orgId, bookingId, start, end, allDay, heldAt: now, releasedAt: null, releaseReason: null });
+    const hold = new SlotHold({ id, orgId, bookingId, start, end, allDay, memberId: null, heldAt: now, releasedAt: null, releaseReason: null });
     hold.raise({ type: 'SlotHeld', occurredAt: now, payload: { orgId, holdId: id, bookingId, start: start.toISOString(), end: end.toISOString(), allDay } } satisfies SlotHeld);
     return hold;
   }
@@ -47,6 +49,14 @@ export class SlotHold extends AggregateRoot {
 
   snapshot(): SlotHoldProps {
     return { ...this.props };
+  }
+
+  /** Pins the hold to a member (checked by SlotHolds under the business's lock); returns who had it. */
+  assignTo(memberId: string): string | null {
+    if (this.props.releasedAt) throw new Error('A released hold can’t be assigned');
+    const previous = this.props.memberId;
+    this.props.memberId = memberId;
+    return previous;
   }
 
   /** Reopens the slot; false (nothing changes) when it was released already. */

@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MAX_SLOT_HOURS, type SlotReleaseReason } from '@sernus/contracts';
+import { MAX_SLOT_HOURS, type MemberConflict, type SlotReleaseReason } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { newId } from '../../../shared/domain/id.js';
 import { addDays, localDate, utcAt } from '../../../shared/domain/zoned-time.js';
 import { checkSlot } from '../domain/availability.js';
+import { conflictsOf, strandedHolds } from '../domain/member-availability.js';
 import { SlotHold } from '../domain/slot-hold.js';
 import { ScheduleSources } from './ports/schedule-source.js';
+import { busyTimes } from './busy-times.js';
 import { SLOT_HOLD_REPOSITORY, type SlotHoldRepository } from './ports/slot-hold.repository.js';
 import { TEAM_COMMITMENTS, type TeamCommitments } from './ports/team-commitments.port.js';
 
@@ -16,6 +18,14 @@ export type HoldRequest =
   | { bookingId: string; orgId: string; date: string; allDay: true };
 
 export type HoldResult = 'held' | 'taken' | 'not_offered';
+
+/** Assigning a held booking to a member: who had it, or why not (nothing changes then). */
+export type AssignResult =
+  | { result: 'assigned'; previousMemberId: string | null }
+  | { result: 'unavailable'; conflicts: MemberConflict[] }
+  | { result: 'not_job_taker' }
+  | { result: 'stranded'; bookingIds: string[] }
+  | { result: 'no_hold' };
 
 const DAY_MS = 86_400_000;
 
@@ -60,7 +70,7 @@ export class SlotHolds {
       const [closed, daysOff, busy, held] = await Promise.all([
         this.sources.closedDates([orgId], from, to),
         this.sources.daysOff([orgId], from, to),
-        this.commitments.busy([orgId], ...window),
+        busyTimes(this.commitments, this.holds, [orgId], ...window),
         this.holds.active([orgId], ...window),
       ]);
       const now = this.clock.now();
@@ -73,6 +83,45 @@ export class SlotHolds {
       if (verdict !== 'ok') return verdict;
       await this.holds.insert(SlotHold.place({ id: newId(), orgId, bookingId, start, end, allDay, now }));
       return 'held';
+    });
+  }
+
+  /**
+   * Pins a held booking to one member (dispatch, 6.4: confirm with an operator, reassign, a removed
+   * member's replacement), under the business's lock inside the caller's unit of work. The member
+   * must take jobs, be free then (the booking's own time never counts against whoever has it), and
+   * pinning them mustn't leave another held booking with nobody free.
+   */
+  async assign(bookingId: string, memberId: string): Promise<AssignResult> {
+    return this.uow.run(async () => {
+      const found = await this.holds.activeFor(bookingId);
+      if (!found) return { result: 'no_hold' };
+      const { orgId, start, end, allDay, memberId: current } = found.snapshot();
+      await this.holds.lock(orgId);
+      const hold = await this.holds.activeFor(bookingId);
+      if (!hold) return { result: 'no_hold' };
+      const [schedule] = await this.sources.schedulesOf([orgId]);
+      if (!schedule?.jobTakers.includes(memberId)) return { result: 'not_job_taker' };
+      const { timeZone } = schedule;
+      const window = [new Date(start.getTime() - DAY_MS), new Date(end.getTime() + DAY_MS)] as const;
+      const [busyAll, daysOff, unassigned] = await Promise.all([
+        busyTimes(this.commitments, this.holds, [orgId], ...window),
+        this.sources.daysOff([orgId], addDays(localDate(start, timeZone), -1), addDays(localDate(new Date(end.getTime() - 1), timeZone), 1)),
+        this.holds.active([orgId], ...window),
+      ]);
+      const busy = busyAll.filter((b) => b.jobId !== bookingId);
+      const job = { start, end, allDay, jobId: bookingId };
+      const conflicts = conflictsOf(memberId, job, { busy, daysOff }, timeZone);
+      if (conflicts.length > 0) return { result: 'unavailable', conflicts };
+      const others = unassigned.filter((h) => h.bookingId !== bookingId);
+      const members = schedule.jobTakers;
+      const before = { members, commitments: { busy: current ? [...busy, { jobId: bookingId, memberId: current, start, end, allDay }] : busy, daysOff } };
+      const after = { members, commitments: { busy: [...busy, { jobId: bookingId, memberId, start, end, allDay }], daysOff } };
+      const stranded = strandedHolds(before, after, others, timeZone);
+      if (stranded.length > 0) return { result: 'stranded', bookingIds: stranded.map((h) => h.bookingId) };
+      const previousMemberId = hold.assignTo(memberId);
+      if (!(await this.holds.saveAssignment(hold))) return { result: 'no_hold' };
+      return { result: 'assigned', previousMemberId };
     });
   }
 

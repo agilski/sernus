@@ -17,7 +17,9 @@ import {
 } from '@sernus/contracts';
 import { assertCan, policyFor, subjectOf } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
+import { JOB_TRANSFERS, type JobTransfers } from '../../../shared/application/access/job-transfers.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, TooManyAttemptsError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { Invite } from '../domain/invite.js';
@@ -30,7 +32,7 @@ import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } fro
 import { assertNoneStranded } from './held-bookings.js';
 import { HELD_BOOKINGS, type HeldBookings } from './ports/held-bookings.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
-import { TEAM_REPOSITORY, type InviteRevocation, type TeamRepository } from './ports/team.repository.js';
+import { TEAM_REPOSITORY, type InviteRevocation, type JobLine, type TeamRepository } from './ports/team.repository.js';
 
 /** Expired invites stay on the Team page this long, to resend. */
 const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -277,6 +279,18 @@ const assertStillCovered = async (held: HeldBookings, orgId: string, before: boo
   if (before && (p.removedAt !== null || !takesJobs(p))) await assertNoneStranded(held, orgId, { withoutMembers: [p.id] });
 };
 
+/**
+ * 6.4: someone who stops taking jobs (role change, Takes jobs off) can't keep jobs assigned to
+ * them: BOOKINGS_NEED_MEMBER until those are reassigned (removal moves them to a replacement instead).
+ */
+const assertNoJobsLeft = async (transfers: JobTransfers, orgId: string, before: boolean, target: TeamMemberEntity) => {
+  const p = target.snapshot();
+  if (!before || takesJobs(p)) return;
+  const { upcoming, started } = await transfers.jobsOf(orgId, p.id);
+  const bookingIds = [...started, ...upcoming];
+  if (bookingIds.length > 0) throw new RuleViolationError('BOOKINGS_NEED_MEMBER', 'This member still has jobs; reassign them first', { bookingIds });
+};
+
 const saveOrConflict = async (team: TeamRepository, target: TeamMemberEntity, loadedRole: ProviderMemberRole, now: Date) => {
   const { orgId, removedAt, role } = target.snapshot();
   const after = codesSeenBy(orgId, removedAt ? null : role);
@@ -290,6 +304,7 @@ export class ChangeRoleUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
     @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
+    @Inject(JOB_TRANSFERS) private readonly transfers: JobTransfers,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -300,6 +315,7 @@ export class ChangeRoleUseCase {
     const now = this.clock.now();
     const tookJobs = takesJobs(target.snapshot());
     if (!target.changeRole(input.role, { by: member.userId, now })) return;
+    await assertNoJobsLeft(this.transfers, member.orgId, tookJobs, target);
     await assertStillCovered(this.held, member.orgId, tookJobs, target);
     await saveOrConflict(this.team, target, loadedRole, now);
   }
@@ -314,6 +330,7 @@ export class SetTakesJobsUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
     @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
+    @Inject(JOB_TRANSFERS) private readonly transfers: JobTransfers,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -326,33 +343,51 @@ export class SetTakesJobsUseCase {
     const loadedRole = target.role;
     const tookJobs = takesJobs(target.snapshot());
     if (!target.setTakesJobs(input.takesJobs)) return;
+    await assertNoJobsLeft(this.transfers, member.orgId, tookJobs, target);
     await assertStillCovered(this.held, member.orgId, tookJobs, target);
     await saveOrConflict(this.team, target, loadedRole, this.clock.now());
   }
 }
 
-/** An Admin removes Operators; the Owner removes Admins and Operators. Access ends at once. */
+/**
+ * An Admin removes Operators; the Owner removes Admins and Operators. Access ends at once.
+ * 6.4 (decided 2026-12-13): not while they have a job On the way or On progress (MEMBER_ON_JOB);
+ * their upcoming jobs all move to one replacement (REPLACEMENT_NEEDED without one), in the same
+ * transaction as the removal.
+ */
 @Injectable()
 export class RemoveMemberUseCase {
   constructor(
     @Inject(TEAM_REPOSITORY) private readonly team: TeamRepository,
     @Inject(HELD_BOOKINGS) private readonly held: HeldBookings,
+    @Inject(JOB_TRANSFERS) private readonly transfers: JobTransfers,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(member: Member, memberId: string): Promise<void> {
+  async execute(member: Member, memberId: string, replacementMemberId?: string): Promise<void> {
     const target = await loadMember(this.team, member, memberId);
     const loadedRole = target.role;
     assertCan(member.policy, 'remove', subjectOf('TeamMember', { orgId: member.orgId, role: loadedRole }));
-    const now = this.clock.now();
-    const tookJobs = takesJobs(target.snapshot());
-    target.remove({ by: member.userId, now });
-    await assertStillCovered(this.held, member.orgId, tookJobs, target);
-    await saveOrConflict(this.team, target, loadedRole, now);
+    const { upcoming, started } = await this.transfers.jobsOf(member.orgId, memberId);
+    if (started.length > 0) throw new RuleViolationError('MEMBER_ON_JOB', 'This member is on a job; remove them once it is finished', { bookingIds: started });
+    if (upcoming.length > 0 && !replacementMemberId) {
+      throw new RuleViolationError('REPLACEMENT_NEEDED', 'This member has upcoming jobs; choose who takes them', { bookingIds: upcoming });
+    }
+    await this.uow.run(async () => {
+      if (upcoming.length > 0) await this.transfers.transfer({ orgId: member.orgId, fromMemberId: memberId, toMemberId: replacementMemberId!, by: member.userId });
+      const now = this.clock.now();
+      const tookJobs = takesJobs(target.snapshot());
+      target.remove({ by: member.userId, now });
+      await assertStillCovered(this.held, member.orgId, tookJobs, target);
+      await saveOrConflict(this.team, target, loadedRole, now);
+    });
   }
 }
 
-/** TM-14: a member's activity, newest first; job events come with Phase 6. */
+const categoryOf = (kind: MemberActivity['kind']): MemberActivity['category'] => (kind === 'job_assigned' || kind === 'job_unassigned' ? 'job' : 'account');
+
+/** TM-14: a member's activity, newest first: account lines, and job lines from 6.4. */
 @Injectable()
 export class MemberActivityUseCase {
   constructor(
@@ -363,19 +398,35 @@ export class MemberActivityUseCase {
   async execute(member: Member, memberId: string, filter: ActivityFilter['filter']): Promise<MemberActivity[]> {
     assertCan(member.policy, 'read', subjectOf('TeamMember', { orgId: member.orgId, role: 'operator' }));
     if (!(await this.team.exists(member.orgId, memberId))) throw new NotFoundError('No such member');
-    if (filter === 'jobs') return [];
-    const lines = await this.team.activity(member.orgId, memberId);
+    const all = await this.team.activity(member.orgId, memberId);
+    const lines = filter === 'all' ? all : all.filter((l) => categoryOf(l.kind) === (filter === 'jobs' ? 'job' : 'account'));
     const names = await this.names.namesOf(lines.flatMap((l) => (l.actorId ? [l.actorId] : [])));
     return lines.map((l) => ({
       id: l.id,
       kind: l.kind,
-      category: 'account',
+      category: categoryOf(l.kind),
       actorId: l.actorId,
       actorName: l.actorId ? (names.get(l.actorId) ?? null) : null,
       role: l.role,
       previousRole: l.previousRole,
       dates: l.dates,
+      bookingId: l.bookingId,
       at: l.at.toISOString(),
     }));
+  }
+}
+
+/**
+ * 6.4, on dispatch's OperatorAssigned: "job assigned" in the new member's log, "job unassigned"
+ * in the log of whoever had it (idempotent: the outbox delivers at least once).
+ */
+@Injectable()
+export class RecordJobActivityUseCase {
+  constructor(@Inject(TEAM_REPOSITORY) private readonly team: TeamRepository) {}
+
+  async execute(event: { orgId: string; bookingId: string; memberId: string; previousMemberId: string | null; assignedBy: string }, at: Date): Promise<void> {
+    const { orgId, bookingId, memberId, previousMemberId, assignedBy } = event;
+    const line = (who: string, kind: JobLine['kind']): JobLine => ({ orgId, memberId: who, kind, actorId: assignedBy, bookingId, at });
+    await this.team.recordJobLines([...(previousMemberId ? [line(previousMemberId, 'job_unassigned')] : []), line(memberId, 'job_assigned')]);
   }
 }

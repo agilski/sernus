@@ -125,3 +125,62 @@ describe('Would a team change leave held bookings with nobody? (decided 2026-12-
     expect(await s.availability.strandedBy('nobody', { withoutMembers: ['ana'] })).toEqual([]);
   });
 });
+
+describe('Assigning a held booking to a member (roadmap 6.4)', () => {
+  it('pins the hold to a free member who takes jobs: it becomes their job and they are busy then', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.assign('b1', 'ana')).toEqual({ result: 'assigned', previousMemberId: null });
+    expect(s.holds.locks).toEqual([ORG, ORG]);
+    expect(s.holds.rows[0]).toMatchObject({ bookingId: 'b1', memberId: 'ana' });
+    const pick = await s.availability.candidates(ORG, { start: fri('10:00'), end: fri('11:00') });
+    expect(pick!.map((c) => [c.memberId, c.conflicts])).toEqual([
+      ['ana', ['overlap']],
+      ['budi', []],
+    ]);
+    // Still one booking at 10:00: Budi keeps 10:00 free for customers.
+    expect((await s.availability.daysFor(ORG, { from: '2026-12-18', days: 1 }))!.days[0]!.slots.map((x) => x.time)).toContain('10:00');
+  });
+
+  it('refuses a member who can’t take it then, or who doesn’t take jobs; nothing changes', async () => {
+    const s = setup(['ana', 'budi']);
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('09:00'), end: fri('10:00'), allDay: false });
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.assign('b1', 'ana')).toEqual({ result: 'unavailable', conflicts: ['travel_gap'] });
+    expect(await s.slotHolds.assign('b1', 'citra')).toEqual({ result: 'not_job_taker' });
+    expect(await s.slotHolds.assign('nope', 'budi')).toEqual({ result: 'no_hold' });
+    expect(s.holds.rows[0]!.memberId).toBeNull();
+  });
+
+  it('reassigning: the job doesn’t count against whoever has it, and the previous member is named', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'ana');
+    const pick = await s.availability.candidates(ORG, { start: fri('10:00'), end: fri('11:00'), jobId: 'b1' });
+    expect(pick!.every((c) => c.available)).toBe(true);
+    expect(await s.slotHolds.assign('b1', 'budi')).toEqual({ result: 'assigned', previousMemberId: 'ana' });
+    expect(s.holds.rows[0]!.memberId).toBe('budi');
+  });
+
+  it('refuses a pin that would leave another held booking with nobody free', async () => {
+    const s = setup(['ana', 'budi']);
+    // Budi's job 09:00–10:00 leaves only Ana for 10:00; Ana can't do 10:00 and 11:00 back to back.
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'budi', start: fri('09:00'), end: fri('10:00'), allDay: false });
+    await s.slotHolds.hold({ bookingId: 'b10', orgId: ORG, start: fri('10:00'), hours: 1 });
+    expect(await s.slotHolds.hold({ bookingId: 'b11', orgId: ORG, start: fri('11:00'), hours: 1 })).toBe('held');
+    expect(await s.slotHolds.assign('b11', 'ana')).toEqual({ result: 'stranded', bookingIds: ['b10'] });
+    expect(await s.slotHolds.assign('b11', 'budi')).toEqual({ result: 'assigned', previousMemberId: null });
+  });
+
+  it('members’ jobs for the team schedule and days off come from assigned holds', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 2 });
+    await s.slotHolds.hold({ bookingId: 'b2', orgId: ORG, start: fri('14:00'), hours: 1 });
+    await s.slotHolds.assign('b1', 'ana');
+    expect(await s.availability.jobsOn(ORG, ['ana', 'budi'], '2026-12-18', 'Asia/Jakarta')).toEqual([
+      { jobId: 'b1', memberId: 'ana', start: fri('10:00'), end: fri('12:00'), allDay: false },
+    ]);
+    expect(await s.availability.datesWithJobs(ORG, 'ana', ['2026-12-18', '2026-12-19'], 'Asia/Jakarta')).toEqual(['2026-12-18']);
+    expect(await s.availability.datesWithJobs(ORG, 'budi', ['2026-12-18'], 'Asia/Jakarta')).toEqual([]);
+  });
+});

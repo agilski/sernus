@@ -4,7 +4,9 @@ import { ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js'
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { InMemoryProviderOrgs } from '../../../../test/fakes/providers.fakes.js';
 import { FakeHeldBookings } from '../../../../test/fakes/days-off.fakes.js';
-import { FakeAccountNames, FakeInviteCodes, FakeInviteGuessBudget, InMemoryInvites, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
+import { FakeAccountNames, FakeInviteCodes, FakeInviteGuessBudget, FakeJobTransfers, InMemoryInvites, InMemoryTeam } from '../../../../test/fakes/team.fakes.js';
+import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
+import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { ProviderOrg } from '../domain/provider-org.js';
 import {
   ChangeRoleUseCase,
@@ -14,6 +16,7 @@ import {
   ListTeamUseCase,
   MemberActivityUseCase,
   PreviewInviteUseCase,
+  RecordJobActivityUseCase,
   RemoveMemberUseCase,
   ResendInviteUseCase,
   RevokeInviteUseCase,
@@ -35,6 +38,8 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
   const names = new FakeAccountNames();
   const clock = new FakeClock(T0);
   const held = new FakeHeldBookings();
+  const transfers = new FakeJobTransfers();
+  const uow = new FakeUnitOfWork();
   const business = (orgId: string, ownerUserId: string, name: string) => {
     const { org, owner } = ProviderOrg.start({ orgId, memberId: id(Number(ownerUserId.slice(-3)) + 100), userId: ownerUserId, now: T0 });
     orgs.orgs.set(orgId, ProviderOrg.restore({ ...org.snapshot(), name }));
@@ -64,6 +69,7 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
     names,
     clock,
     held,
+    transfers,
     owner: as(owner),
     admin: as(admin),
     operator: as(operator),
@@ -77,10 +83,11 @@ const setup = ({ guessLimit }: { guessLimit?: number } = {}) => {
     preview: new PreviewInviteUseCase(invites, codes, guesses, orgs, names, clock),
     join: new JoinTeamUseCase(invites, codes, guesses, orgs, clock),
     listTeam: new ListTeamUseCase(team, names),
-    changeRole: new ChangeRoleUseCase(team, held, clock),
-    remove: new RemoveMemberUseCase(team, held, clock),
-    takesJobs: new SetTakesJobsUseCase(team, held, clock),
+    changeRole: new ChangeRoleUseCase(team, held, transfers, clock),
+    remove: new RemoveMemberUseCase(team, held, transfers, uow, clock),
+    takesJobs: new SetTakesJobsUseCase(team, held, transfers, clock),
     activity: new MemberActivityUseCase(team, names),
+    jobActivity: new RecordJobActivityUseCase(team),
   };
 };
 const staff = (n: number) => ({ userId: id(n), kind: 'staff' as const, sessionId: id(n + 500) });
@@ -376,3 +383,90 @@ describe('Team changes can’t leave a held booking with nobody (decided 2026-12
   });
 });
 
+
+describe('A member with jobs (roadmap 6.4)', () => {
+  const codeOf = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return e instanceof RuleViolationError ? { code: e.code, details: e.details } : (e as Error).constructor.name;
+    }
+    return 'no error';
+  };
+  const stillThere = async (s: ReturnType<typeof setup>) => (await s.listTeam.execute(s.owner)).map((m) => m.id).includes(s.ids.operator.id);
+
+  it('MEMBER_ON_JOB while a job is On the way or On progress, even with a replacement', async () => {
+    const s = setup();
+    s.transfers.jobs.set(s.ids.operator.id, { upcoming: ['b1'], started: ['b2'] });
+    expect(await codeOf(s.remove.execute(s.owner, s.ids.operator.id, s.ids.owner.id))).toEqual({ code: 'MEMBER_ON_JOB', details: { bookingIds: ['b2'] } });
+    expect(s.transfers.moved).toEqual([]);
+    expect(await stillThere(s)).toBe(true);
+  });
+
+  it('REPLACEMENT_NEEDED with upcoming jobs and no replacement named', async () => {
+    const s = setup();
+    s.transfers.jobs.set(s.ids.operator.id, { upcoming: ['b1', 'b3'], started: [] });
+    expect(await codeOf(s.remove.execute(s.owner, s.ids.operator.id))).toEqual({ code: 'REPLACEMENT_NEEDED', details: { bookingIds: ['b1', 'b3'] } });
+    expect(await stillThere(s)).toBe(true);
+  });
+
+  it('moves every upcoming job to the replacement, then removes, in one unit of work', async () => {
+    const s = setup();
+    s.transfers.jobs.set(s.ids.operator.id, { upcoming: ['b1', 'b3'], started: [] });
+    await s.remove.execute(s.owner, s.ids.operator.id, s.ids.owner.id);
+    expect(s.transfers.moved).toEqual([{ orgId: ORG, fromMemberId: s.ids.operator.id, toMemberId: s.ids.owner.id, by: s.owner.userId }]);
+    expect(await stillThere(s)).toBe(false);
+  });
+
+  it('a replacement who can’t take them all: nothing is removed', async () => {
+    const s = setup();
+    s.transfers.jobs.set(s.ids.operator.id, { upcoming: ['b1'], started: [] });
+    s.transfers.refuse = new RuleViolationError('REPLACEMENT_UNAVAILABLE', 'No', { bookingIds: ['b1'] });
+    expect(await codeOf(s.remove.execute(s.owner, s.ids.operator.id, s.ids.owner.id))).toMatchObject({ code: 'REPLACEMENT_UNAVAILABLE' });
+    expect(await stillThere(s)).toBe(true);
+  });
+
+  it('a member without jobs is removed as before; a replacement named then is ignored', async () => {
+    const s = setup();
+    await s.remove.execute(s.owner, s.ids.operator.id, s.ids.owner.id);
+    expect(s.transfers.moved).toEqual([]);
+    expect(await stillThere(s)).toBe(false);
+  });
+
+  it('no longer taking jobs (role change, Takes jobs off) while holding jobs: BOOKINGS_NEED_MEMBER until they are reassigned', async () => {
+    const s = setup();
+    s.transfers.jobs.set(s.ids.operator.id, { upcoming: ['b1'], started: [] });
+    expect(await codeOf(s.changeRole.execute(s.owner, s.ids.operator.id, { role: 'admin' }))).toEqual({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: ['b1'] } });
+    s.transfers.jobs.set(s.ids.owner.id, { upcoming: [], started: ['b2'] });
+    expect(await codeOf(s.takesJobs.execute(s.owner, s.ids.owner.id, { takesJobs: false }))).toEqual({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: ['b2'] } });
+  });
+});
+
+describe('Job lines in the activity log (6.4: OperatorAssigned)', () => {
+  const assigned = (s: ReturnType<typeof setup>, previousMemberId: string | null) => ({
+    orgId: ORG,
+    bookingId: id(700),
+    memberId: s.ids.operator.id,
+    previousMemberId,
+    assignedBy: s.ids.admin.userId,
+  });
+
+  it('job assigned for the new member, job unassigned for whoever had it; the Jobs filter shows only these', async () => {
+    const s = setup();
+    await s.jobActivity.execute(assigned(s, s.ids.owner.id), T0);
+    s.names.names.set(s.ids.admin.userId, 'Rina');
+    expect(await s.activity.execute(s.owner, s.ids.operator.id, 'jobs')).toEqual([
+      expect.objectContaining({ kind: 'job_assigned', category: 'job', bookingId: id(700), actorId: s.ids.admin.userId, actorName: 'Rina', at: T0.toISOString() }),
+    ]);
+    expect(await s.activity.execute(s.owner, s.ids.owner.id, 'jobs')).toMatchObject([{ kind: 'job_unassigned', bookingId: id(700) }]);
+    expect(await s.activity.execute(s.owner, s.ids.operator.id, 'account')).toEqual([]);
+  });
+
+  it('delivered twice (at least once), written once; no unassigned line for a first assignment', async () => {
+    const s = setup();
+    await s.jobActivity.execute(assigned(s, null), T0);
+    await s.jobActivity.execute(assigned(s, null), T0);
+    expect(await s.activity.execute(s.owner, s.ids.operator.id, 'all')).toHaveLength(1);
+    expect(await s.activity.execute(s.owner, s.ids.owner.id, 'all')).toEqual([]);
+  });
+});

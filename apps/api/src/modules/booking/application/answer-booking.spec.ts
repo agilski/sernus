@@ -31,7 +31,7 @@ beforeEach(() => {
   now = hoursBefore(24);
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => names }, uow);
   const clock = { now: () => now };
-  confirm = new ConfirmBookingUseCase(store, clock);
+  confirm = new ConfirmBookingUseCase(store, uow, clock);
   decline = new DeclineBookingUseCase(store, slots, uow, clock);
   const b = Booking.create({
     id: B1,
@@ -97,9 +97,33 @@ describe('ConfirmBookingUseCase (Pending → Booked)', () => {
   });
 });
 
+describe('Confirming with an operator (6.4: dispatch pins the operator in the same unit of work)', () => {
+  it('runs the pin step after the save, inside the same unit of work (booking row first, then the slot lock)', async () => {
+    const seen: string[] = [];
+    await confirm.execute(member('owner'), B1, { version: 0 }, async () => {
+      seen.push(`${row().status}@${uow.runs}`);
+    });
+    expect(seen).toEqual(['booked@1']);
+  });
+
+  it('a refused pin fails the unit of work (it rolls back); refused booking rules never reach the pin', async () => {
+    const refusal = new RuleViolationError('MEMBER_UNAVAILABLE', 'Busy then');
+    await expect(confirm.execute(member('owner'), B1, { version: 0 }, () => Promise.reject(refusal))).rejects.toBe(refusal);
+    let pinned = false;
+    bookings.rows.set(B1, Booking.restore({ ...row(), status: 'pending', version: 0 }));
+    now = hoursBefore(1);
+    await expect(
+      confirm.execute(member('owner'), B1, { version: 0 }, async () => {
+        pinned = true;
+      }),
+    ).rejects.toBeInstanceOf(RuleViolationError);
+    expect(pinned).toBe(false);
+  });
+});
+
 describe('DeclineBookingUseCase (Pending → Cancelled)', () => {
   it('declines with the reason and releases the slot in one unit of work', async () => {
-    expect(await decline.execute(member('owner'), B1, { version: 0, reason: 'Fully booked that day' })).toEqual({ id: B1, status: 'cancelled', version: 1 });
+    expect(await decline.execute(member('owner'), B1, { version: 0, reason: 'Fully booked that day' })).toEqual({ id: B1, status: 'cancelled', version: 1, operatorMemberId: null });
     expect(row().status).toBe('cancelled');
     expect(slots.released).toEqual([{ bookingId: B1, reason: 'declined' }]);
     expect(uow.runs).toBe(1);

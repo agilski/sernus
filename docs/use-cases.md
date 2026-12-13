@@ -95,7 +95,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
-| LC-01 | Provider confirms before the deadline (1h before the start) and assigns an operator | Positive | Booked; customer notified | P01, C03 2 Booked |
+| LC-01 | Provider confirms before the deadline (1h before the start) and assigns an operator | Positive | Booked with that operator, in one step; customer notified | P01, C03 2 Booked |
+| LC-01a | Provider tries to confirm with someone who isn't free then, doesn't take jobs, or whose pinning would leave another waiting booking with nobody | Negative | Refused (`MEMBER_UNAVAILABLE` with why, `NOT_JOB_TAKER`, `BOOKINGS_NEED_MEMBER`); the booking stays Pending. No confirm without an operator: if nobody is free, decline | Rule only |
 | LC-02 | Not confirmed by 1 hour before the start | Negative | Auto-cancelled, no charge; customer told; the slot reopens | C03 7 Cancelled |
 | LC-02a | Booked for 2 hours from now (the earliest) | Edge | No reminder; the provider has 1 hour to confirm before it auto-cancels | Rule only |
 | LC-02b | Booked days ahead and still Pending | Positive | Provider gets the "Pending near deadline" push every 2 hours before the start (… 6h, 4h, 2h); it auto-cancels 1 hour before the start if still unconfirmed | Rule only |
@@ -106,6 +107,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-03c | Admin pauses a service that has a Pending booking | Negative | Refused; the app lists the waiting bookings to confirm or decline first; once answered, the pause goes through and confirmed bookings go ahead | Rule only |
 | LC-04 | Assign picker greys out busy operators with the reason | Edge | Overlap, < 1h travel, all-day job, on leave | P01 Assign operator |
 | LC-04b | Assign picker: an operator free at that time but with other jobs that day | Edge | Pickable, with the busy warning ("2 other jobs today") | P01 Assign operator |
+| LC-04c | Admin reassigns a Booked job to another operator | Positive | The job moves; it shows as job unassigned and job assigned in the two members' activity; the picker marks who has it now. Choosing whoever has it is refused (`SAME_OPERATOR`) | P01 Assign operator |
+| LC-04d | Two admins reassign the same job at once | Edge | The job ends with one of them; never two operators | Rule only |
+| LC-04e | Admin tries to reassign once the operator is On the way (or later), or a booking still Pending | Negative | Refused (`JOB_STARTED`; Pending: confirm it with an operator instead) | Rule only |
 | LC-05 | Owner assigns themselves | Positive | Job appears in Owner's My jobs | P04 Assign myself |
 | LC-06 | Booked within 2h of the appointment | Edge | Reschedule and cancel locked | C03 2b Booked within 2h |
 | LC-07 | Operator starts the trip | Positive | On the way; live map, distance, ETA | P02, C03 3 On the way |
@@ -247,7 +251,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | TM-06 | Admin tries to add or change an Admin or Owner | Negative | Only Owner can | P06 – Admin variants |
 | TM-07 | Owner changes a role | Positive | Role updated, logged | P06 – Change role |
 | TM-08 | Remove a member with open jobs, replacement available | Positive | All jobs move at once; access ends | P06 – Choose replacement |
-| TM-09 | Remove with no one free for every job | Negative | Blocked | P06 – No replacement available |
+| TM-08a | Remove a member while they are On the way or On progress | Negative | Blocked until the job is finished (`MEMBER_ON_JOB`, naming it) | Rule only |
+| TM-08b | Remove a member with upcoming jobs without choosing a replacement | Negative | Asked for one (`REPLACEMENT_NEEDED`, listing the jobs) | P06 – Choose replacement |
+| TM-09 | Remove with no one free for every job | Negative | Blocked (`REPLACEMENT_UNAVAILABLE`, naming the jobs the chosen person can't take); nothing moves | P06 – No replacement available |
 | TM-10 | Operator requests a day off; Admin/Owner approves or declines | Positive / Negative | On leave that day or stays active | P10 My Days Off, P06 – Days off request |
 | TM-10a | Admin requests their own days off | Positive | Waits for the Owner; another Admin can't decide it | P10 My Days Off |
 | TM-10b | Admin or Owner sets an Operator's days off directly | Positive | Applies at once, logged in the member's activity | P06 – Days off request |
@@ -255,7 +261,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | TM-11 | Day off on a day with jobs | Negative | Not selectable (`DAY_HAS_JOBS`, also checked when approving) | Rule only |
 | TM-12 | Owner sets own days off | Positive | Applies at once | P10 |
 | TM-12a | Cancel days off | Positive / Edge | Pending: withdrawn. Approved: dates from today on removed, past dates stay; nothing upcoming refused (`NOTHING_UPCOMING`) | P10 My Days Off |
-| TM-12c | Approve or set days off, remove a member, turn Takes jobs off or change a role when a held booking would have nobody free | Negative | Refused (`BOOKINGS_NEED_MEMBER`, naming the bookings); decline or reassign them first. With someone else free, it goes ahead | Rule only |
+| TM-12c | Approve or set days off, remove a member, turn Takes jobs off or change a role when a held booking would have nobody free, or while the member still has jobs assigned | Negative | Refused (`BOOKINGS_NEED_MEMBER`, naming the bookings); decline or reassign them first. With someone else free, it goes ahead | Rule only |
 | TM-12b | Two people decide the same request at once | Edge | One wins; the other is told it changed (409) or that it is decided (422) | Rule only |
 | TM-13 | Owner tries to leave the team | Negative | Not allowed | Rule only |
 | TM-14 | Activity log filters | Positive | All / Jobs / Account | P06 – Activity log |

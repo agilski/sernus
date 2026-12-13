@@ -8,6 +8,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
+import { BookingJobs } from './application/booking-jobs.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
@@ -41,7 +42,8 @@ const MINUTE = 60_000;
  * per month, from 1), the state machine with its role and timing guards, the status history, the
  * admin fee snapshot, Book Now (6.2: slot hold, address, photo, one ongoing service per business),
  * the Pending timers (auto-cancel 1 hour before the start, reminders every 2 hours, a safety sweep),
- * confirm and decline by the Owner or an Admin (6.3); next, assign (6.4), cancel (6.5), reschedule (6.6).
+ * confirm and decline by the Owner or an Admin (6.3; confirm is called by dispatch, which pins the
+ * operator in the same transaction, 6.4); next, cancel (6.5), reschedule (6.6).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
@@ -49,6 +51,7 @@ const MINUTE = 60_000;
  * Postgres schema: booking.* (bookings, booking_status_history, reference_counters; no other module reads them).
  * Uses: CatalogLookup, ProviderBookingGate, SlotHolds and AvailabilityService, MediaService,
  * CustomerDirectory and AccountDirectory (identity).
+ * Exports: ConfirmBookingUseCase and BookingJobs (read only) for dispatch.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -61,6 +64,7 @@ const MINUTE = 60_000;
   controllers: [BookingsController, ProviderBookingsController],
   providers: [
     BookingStore,
+    BookingJobs,
     CreateBookingUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
@@ -82,7 +86,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_PHOTOS, useClass: BookingPhotosAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase],
+  exports: [AutoCancelBookingUseCase, RemindPendingBookingUseCase, ConfirmBookingUseCase, BookingJobs],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

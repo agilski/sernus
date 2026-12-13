@@ -5,7 +5,8 @@ import { CancelDaysOffUseCase, DecideDaysOffUseCase, ListDaysOffUseCase, Request
 import { DAY_OFF_REPOSITORY } from './application/ports/day-off.repository.js';
 import { MEMBER_JOBS } from './application/ports/member-jobs.port.js';
 import { HELD_BOOKINGS } from './application/ports/held-bookings.port.js';
-import { NoJobsYet } from './infrastructure/no-jobs-yet.js';
+import { TeamRoster } from './application/team-roster.js';
+import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaDayOffRepository } from './infrastructure/prisma-day-off.repository.js';
 import { DaysOffController, TeamScheduleController } from './presentation/days-off.controller.js';
 import { Module, type OnModuleInit } from '@nestjs/common';
@@ -50,6 +51,7 @@ import {
   ListInvitesUseCase,
   ListTeamUseCase,
   MemberActivityUseCase,
+  RecordJobActivityUseCase,
   PreviewInviteUseCase,
   RemoveMemberUseCase,
   ResendInviteUseCase,
@@ -161,7 +163,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: INVITE_REPOSITORY, useClass: PrismaInviteRepository },
     { provide: TEAM_REPOSITORY, useClass: PrismaTeamRepository },
     { provide: DAY_OFF_REPOSITORY, useClass: PrismaDayOffRepository },
-    { provide: MEMBER_JOBS, useClass: NoJobsYet },
+    { provide: MEMBER_JOBS, useExisting: AvailabilityService },
     { provide: HELD_BOOKINGS, useExisting: AvailabilityService },
     { provide: ACCOUNT_NAMES, useClass: AccountNamesAdapter },
     {
@@ -220,6 +222,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     SetTakesJobsUseCase,
     RemoveMemberUseCase,
     MemberActivityUseCase,
+    RecordJobActivityUseCase,
+    TeamRoster,
     RequestDaysOffUseCase,
     DecideDaysOffUseCase,
     CancelDaysOffUseCase,
@@ -230,7 +234,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     { provide: APP_GUARD, useClass: MemberGuard },
     ProviderBookingGate,
   ],
-  exports: [ProviderBookingGate],
+  exports: [ProviderBookingGate, TeamRoster],
 })
 export class ProvidersModule implements OnModuleInit {
   constructor(
@@ -238,10 +242,18 @@ export class ProvidersModule implements OnModuleInit {
     private readonly forgetOwnerIds: ForgetOwnerIdsUseCase,
     private readonly memberships: MembershipRegistry,
     private readonly membershipSource: PrismaMembershipLookup,
+    private readonly handlers: OutboxHandlers,
+    private readonly jobActivity: RecordJobActivityUseCase,
   ) {}
 
   onModuleInit(): void {
     this.memberships.use(this.membershipSource);
+    // Dispatch's event, by name: providers doesn't import dispatch (dispatch imports providers).
+    this.handlers.on<{ orgId: string; bookingId: string; memberId: string; previousMemberId: string | null; assignedBy: string }>(
+      'OperatorAssigned',
+      'providers.job-activity',
+      ({ payload, occurredAt }) => this.jobActivity.execute(payload, new Date(occurredAt)),
+    );
     this.tasks.every('providers.owner-id-clean-up', 6 * 60 * 60 * 1000, () => this.forgetOwnerIds.execute());
   }
 }

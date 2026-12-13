@@ -167,7 +167,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Wrong-code budget shared by all clients (100 an hour in Redis), then preview and join pause (429)
 - [x] Invite link token (128 bits, `https://sernus.com/j#<token>`) that skips the budget; web `/j` page and Android App Links come with the clients
 - [x] Role rules: Admin manages Operators only; Owner any role; only an Owner changes or removes an Admin; Owner can't leave (one Owner per business)
-- [x] Remove member (immediate access loss; replacement for open jobs is finished in 6.4)
+- [x] Remove member (immediate access loss; replacement for open jobs finished in 6.4)
 - [x] Member activity log (account events now, job events from Phase 6)
 - [x] `MemberJoined`, `MemberRemoved` events
 
@@ -239,14 +239,14 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going (through the shared `BOOKING_FACTS`)
 
 ### 6.3 Confirm or decline
-- [x] Admin/Owner confirm → Booked; removes the auto-cancel job (`POST /provider/bookings/:id/confirm` with the `version` the screen showed; refused from 1 hour before the start; the `booking.clear-timers` outbox handler removes the job)
+- [x] Admin/Owner confirm → Booked; removes the auto-cancel job (`POST /provider/bookings/:id/confirm` with the `version` the screen showed; refused from 1 hour before the start; the `booking.clear-timers` outbox handler removes the job). Since 6.4 confirm needs an operator (`memberId`) and dispatch owns the route
 - [x] Decline with a required reason shown to the customer → Cancelled; slot released in the same transaction (`POST /provider/bookings/:id/decline`)
 - [x] Pausing a service waits until its Pending bookings are answered (owner decided: 422 `SERVICE_HAS_PENDING` with `details.bookingIds`; confirmed bookings go ahead). Reschedule and quote requests join the same check in 6.6 and 12.1
 
 ### 6.4 Assign operator (Dispatch)
-- [ ] Assign at confirm or later; Owner can assign themselves; pickers use 5.2
-- [ ] Reassign; `OperatorAssigned` event; member activity log entries
-- [ ] Finish 3.6: removing a member needs one replacement for all their open jobs, else blocked
+- [x] Assign at confirm (owner decided: no confirm without an operator free then; `POST /provider/bookings/:id/confirm` with `{ version, memberId }`, one transaction with the slot hold, now carrying `member_id`, and the `dispatch.assignments` row). The Owner, and Admins with Takes jobs on, can assign themselves; the picker (`GET /provider/bookings/:id/candidates`) uses 5.2 with names, roles and who has it now
+- [x] Reassign a Booked job until it starts (`POST /provider/bookings/:id/assign`; `JOB_STARTED`, `SAME_OPERATOR`); `OperatorAssigned` event; job_assigned and job_unassigned lines in the member activity log (Jobs filter); assignments end with a cancelled, completed or expired booking
+- [x] Finish 3.6: removing a member moves all their upcoming jobs to one replacement in the same transaction (`?replacementMemberId=`; `REPLACEMENT_NEEDED`, `REPLACEMENT_UNAVAILABLE`), and is blocked while they are on a job (`MEMBER_ON_JOB`). Someone with jobs can't stop taking jobs until they're reassigned. The team schedule and days-off check now see assigned jobs (`MEMBER_JOBS`)
 
 ### 6.5 Cancel
 - [ ] Customer or Admin/Owner from Pending or Booked, reason required

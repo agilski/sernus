@@ -2,9 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { BOOKING_HORIZON_DAYS, LABEL_DAYS, TIME_OF_DAY_MINUTES, type AvailabilityDay, type JobCandidate, type ProviderAvailability, type TimeOfDayFilter } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { addDays, localDate, minuteOfDay, utcAt, weekdayOf } from '../../../shared/domain/zoned-time.js';
-import { availableDays, groupBy } from '../domain/availability.js';
+import { availableDays, groupBy, type BusyTime } from '../domain/availability.js';
 import { conflictsOf, otherJobsOnDays, strandedHolds, type Proposed } from '../domain/member-availability.js';
 import { ScheduleSources, type BusinessSchedule } from './ports/schedule-source.js';
+import { busyTimes } from './busy-times.js';
 import { SLOT_HOLD_REPOSITORY, type SlotHoldRepository } from './ports/slot-hold.repository.js';
 import { TEAM_COMMITMENTS, type TeamCommitments } from './ports/team-commitments.port.js';
 
@@ -90,7 +91,7 @@ export class AvailabilityService {
     const { timeZone } = schedule;
     const day = 86_400_000;
     const [busy, daysOff] = await Promise.all([
-      this.commitments.busy([orgId], new Date(job.start.getTime() - day), new Date(job.end.getTime() + day)),
+      busyTimes(this.commitments, this.holds, [orgId], new Date(job.start.getTime() - day), new Date(job.end.getTime() + day)),
       this.sources.daysOff([orgId], localDate(job.start, timeZone), localDate(new Date(job.end.getTime() - 1), timeZone)),
     ]);
     const commitments = { busy, daysOff };
@@ -116,13 +117,36 @@ export class AvailabilityService {
     const from = addDays(localDate(now, timeZone), -1);
     const to = addDays(localDate(until, timeZone), 1);
     const [busy, daysOff] = await Promise.all([
-      this.commitments.busy([orgId], new Date(now.getTime() - 86_400_000), until),
+      busyTimes(this.commitments, this.holds, [orgId], new Date(now.getTime() - 86_400_000), until),
       this.sources.daysOff([orgId], from, to),
     ]);
     const without = new Set(change.withoutMembers ?? []);
     const before = { members: schedule.jobTakers, commitments: { busy, daysOff } };
     const after = { members: schedule.jobTakers.filter((m) => !without.has(m)), commitments: { busy, daysOff: [...daysOff, ...(change.daysOff ?? [])] } };
     return strandedHolds(before, after, held, timeZone).map((h) => h.bookingId);
+  }
+
+  /** The team schedule and days off (providers' MemberJobs): these members' jobs touching `date`, by start. */
+  async jobsOn(orgId: string, memberIds: readonly string[], date: string, timeZone: string): Promise<BusyTime[]> {
+    const from = utcAt(date, 0, timeZone);
+    const to = utcAt(addDays(date, 1), 0, timeZone);
+    const wanted = new Set(memberIds);
+    return (await busyTimes(this.commitments, this.holds, [orgId], from, to))
+      .filter((j) => wanted.has(j.memberId))
+      .sort((a, b) => a.start.getTime() - b.start.getTime())
+      .map(({ jobId, memberId, start, end, allDay }) => ({ jobId, memberId, start, end, allDay }));
+  }
+
+  /** The dates among `dates` on which the member has a job (a day with a job can't be taken off). */
+  async datesWithJobs(orgId: string, memberId: string, dates: readonly string[], timeZone: string): Promise<string[]> {
+    if (dates.length === 0) return [];
+    const sorted = [...dates].sort();
+    const jobs = (await busyTimes(this.commitments, this.holds, [orgId], utcAt(sorted[0]!, 0, timeZone), utcAt(addDays(sorted.at(-1)!, 1), 0, timeZone))).filter((j) => j.memberId === memberId);
+    return dates.filter((date) => {
+      const from = utcAt(date, 0, timeZone).getTime();
+      const to = utcAt(addDays(date, 1), 0, timeZone).getTime();
+      return jobs.some((j) => j.start.getTime() < to && j.end.getTime() > from);
+    });
   }
 
   /** Summaries for many businesses at once (one page of search), by org id. */
@@ -175,7 +199,7 @@ export class AvailabilityService {
     const window = [new Date(`${addDays(from, -1)}T00:00:00Z`), new Date(`${addDays(to, 3)}T00:00:00Z`)] as const;
     const [closed, busy, off, held] = await Promise.all([
       this.sources.closedDates(ids, from, to),
-      this.commitments.busy(ids, ...window),
+      busyTimes(this.commitments, this.holds, ids, ...window),
       this.sources.daysOff(ids, from, to),
       this.holds.active(ids, ...window),
     ]);

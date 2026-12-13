@@ -46,8 +46,22 @@ export class InMemorySlotHolds implements SlotHoldRepository {
 
   async active(orgIds: readonly string[], from: Date, to: Date) {
     return this.rows
-      .filter((h) => !h.releasedAt && orgIds.includes(h.orgId) && h.start < to && h.end > from)
+      .filter((h) => !h.releasedAt && !h.memberId && orgIds.includes(h.orgId) && h.start < to && h.end > from)
       .map((h) => ({ orgId: h.orgId, bookingId: h.bookingId, holdId: h.id, start: h.start, end: h.end, allDay: h.allDay }));
+  }
+
+  async assigned(orgIds: readonly string[], from: Date, to: Date) {
+    return this.rows
+      .filter((h) => !h.releasedAt && h.memberId && orgIds.includes(h.orgId) && h.start < to && h.end > from)
+      .map((h) => ({ orgId: h.orgId, jobId: h.bookingId, memberId: h.memberId!, start: h.start, end: h.end, allDay: h.allDay }));
+  }
+
+  async saveAssignment(hold: SlotHold) {
+    const p = hold.snapshot();
+    const row = this.rows.find((h) => h.id === p.id);
+    if (!row || row.releasedAt) return false;
+    row.memberId = p.memberId;
+    return true;
   }
 
   async activeFor(bookingId: string) {

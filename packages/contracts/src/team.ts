@@ -108,8 +108,8 @@ export type ChangeRoleRequest = z.infer<typeof ChangeRoleRequest>;
 export const TakesJobsRequest = z.strictObject({ takesJobs: z.boolean() });
 export type TakesJobsRequest = z.infer<typeof TakesJobsRequest>;
 
-/** Account events now; job events (assigned, trip started, evidence uploaded, finished) from Phase 6. */
-export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed', 'days_off_set', 'days_off_cancelled']);
+/** Account events, and job events: assigned and taken off a job (6.4); trip started, evidence and finished come with Phase 8. */
+export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed', 'days_off_set', 'days_off_cancelled', 'job_assigned', 'job_unassigned']);
 export type MemberActivityKind = z.infer<typeof MemberActivityKind>;
 
 export const ActivityFilter = z.object({ filter: z.enum(['all', 'jobs', 'account']).default('all') });
@@ -129,14 +129,26 @@ export const MemberActivity = z.object({
   previousRole: ProviderMemberRole.nullable(),
   /** Days off set or cancelled: those dates. */
   dates: z.array(LocalDate).nullable(),
+  /** Job lines: the booking. */
+  bookingId: Id.nullable(),
   at: UtcTimestamp,
 });
 export type MemberActivity = z.infer<typeof MemberActivity>;
+
+/** Removing a member with upcoming jobs: the one member who takes all of them (`REPLACEMENT_NEEDED` without one). */
+export const RemoveMemberQuery = z.strictObject({ replacementMemberId: Id.optional() });
+export type RemoveMemberQuery = z.infer<typeof RemoveMemberQuery>;
 
 /** `error.code` values from the team and invite routes. */
 export const TeamErrorCode = z.enum([
   /** Removal, role change or Takes jobs off would leave held bookings with nobody (`details.bookingIds`). */
   'BOOKINGS_NEED_MEMBER',
+  /** The member has upcoming jobs: name one replacement for all of them (`details.bookingIds`). */
+  'REPLACEMENT_NEEDED',
+  /** The replacement isn't free for every one of those jobs (`details.bookingIds`: the ones they can't take). */
+  'REPLACEMENT_UNAVAILABLE',
+  /** The member has a job On the way or On progress: remove them once it is finished (`details.bookingIds`). */
+  'MEMBER_ON_JOB',
   'INVITE_EXPIRED',
   'INVITE_USED',
   'INVITE_REVOKED',

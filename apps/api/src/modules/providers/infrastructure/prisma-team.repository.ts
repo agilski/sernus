@@ -4,8 +4,9 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
+import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { CreateInviteResult, InviteRepository, Inviter } from '../application/ports/invite.repository.js';
-import type { ActivityLine, InviteRevocation, TeamRepository } from '../application/ports/team.repository.js';
+import type { ActivityLine, InviteRevocation, JobLine, TeamRepository } from '../application/ports/team.repository.js';
 import { Invite } from '../domain/invite.js';
 import { Member, type ActivityRecord, type TeamMemberProps } from '../domain/member.js';
 
@@ -168,10 +169,12 @@ export class PrismaInviteRepository implements InviteRepository {
   }
 }
 
+/** Joins the caller's unit of work (a removal moving the member's jobs first), else runs on its own. */
 @Injectable()
 export class PrismaTeamRepository implements TeamRepository {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly tx: PrismaTransactions,
     private readonly outbox: OutboxWriter,
   ) {}
 
@@ -190,7 +193,8 @@ export class PrismaTeamRepository implements TeamRepository {
 
   async save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation) {
     const { id, orgId, role, removedAt, takesJobs } = member.snapshot();
-    return this.prisma.$transaction(async (tx) => {
+    return this.tx.run(async () => {
+      const tx = this.tx.client;
       await lockInvites(tx, orgId);
       const { count } = await tx.providerMember.updateMany({ where: { id, orgId, removedAt: null, role: loadedRole }, data: { role, removedAt, takesJobs } });
       if (count === 0) return false;
@@ -203,6 +207,15 @@ export class PrismaTeamRepository implements TeamRepository {
       }
       await writeMemberChange(tx, this.outbox, member);
       return true;
+    });
+  }
+
+  async recordJobLines(lines: readonly JobLine[]) {
+    await this.tx.run(async () => {
+      for (const l of lines) {
+        const seen = await this.tx.client.memberActivity.count({ where: { orgId: l.orgId, memberId: l.memberId, bookingId: l.bookingId, kind: l.kind, at: l.at } });
+        if (seen === 0) await this.tx.client.memberActivity.create({ data: { id: newId(), ...l } });
+      }
     });
   }
 

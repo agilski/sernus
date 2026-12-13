@@ -23,10 +23,25 @@ export class PrismaSlotHoldRepository implements SlotHoldRepository {
   async active(orgIds: readonly string[], from: Date, to: Date) {
     if (orgIds.length === 0) return [];
     const rows = await this.tx.client.slotHold.findMany({
-      where: { orgId: { in: [...orgIds] }, releasedAt: null, start: { lt: to }, end: { gt: from } },
+      where: { orgId: { in: [...orgIds] }, releasedAt: null, memberId: null, start: { lt: to }, end: { gt: from } },
       select: { id: true, orgId: true, bookingId: true, start: true, end: true, allDay: true },
     });
     return rows.map(({ id, ...r }) => ({ holdId: id, ...r }));
+  }
+
+  async assigned(orgIds: readonly string[], from: Date, to: Date) {
+    if (orgIds.length === 0) return [];
+    const rows = await this.tx.client.slotHold.findMany({
+      where: { orgId: { in: [...orgIds] }, releasedAt: null, memberId: { not: null }, start: { lt: to }, end: { gt: from } },
+      select: { orgId: true, bookingId: true, memberId: true, start: true, end: true, allDay: true },
+    });
+    return rows.map(({ bookingId, memberId, ...r }) => ({ jobId: bookingId, memberId: memberId!, ...r }));
+  }
+
+  async saveAssignment(hold: SlotHold) {
+    const { id, memberId } = hold.snapshot();
+    const { count } = await this.tx.client.slotHold.updateMany({ where: { id, releasedAt: null }, data: { memberId } });
+    return count === 1;
   }
 
   async activeFor(bookingId: string) {

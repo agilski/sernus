@@ -1,10 +1,11 @@
+import type { JobTransfers } from '../../src/shared/application/access/job-transfers.port.js';
 import { INVITE_CODE_ALPHABET } from '@sernus/contracts';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { AccountNames } from '../../src/modules/providers/application/ports/account-names.port.js';
 import type { InviteGuessBudget } from '../../src/modules/providers/application/ports/invite-guess-budget.port.js';
 import type { InviteCodes } from '../../src/modules/providers/application/ports/invite-codes.port.js';
 import type { CreateInviteResult, InviteRepository, Inviter } from '../../src/modules/providers/application/ports/invite.repository.js';
-import type { ActivityLine, InviteRevocation, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
+import type { ActivityLine, InviteRevocation, JobLine, TeamRepository } from '../../src/modules/providers/application/ports/team.repository.js';
 import { Invite } from '../../src/modules/providers/domain/invite.js';
 import { Member, type TeamMemberProps } from '../../src/modules/providers/domain/member.js';
 import type { InMemoryProviderOrgs } from './providers.fakes.js';
@@ -97,13 +98,20 @@ export class InMemoryTeam implements TeamRepository {
     return true;
   }
 
+  async recordJobLines(lines: readonly JobLine[]) {
+    for (const l of lines) {
+      const seen = this.activityLog.some((a) => a.memberId === l.memberId && a.bookingId === l.bookingId && a.kind === l.kind && a.at.getTime() === l.at.getTime());
+      if (!seen) this.activityLog.push({ ...l, id: `act-${++this.#seq}`, role: null, previousRole: null, dates: null });
+    }
+  }
+
   async activity(orgId: string, memberId: string) {
     return this.activityLog.filter((a) => a.orgId === orgId && a.memberId === memberId).toReversed();
   }
 
   record(member: Member) {
     this.events.push(...member.pullEvents());
-    this.activityLog.push(...member.pullActivity().map((a) => ({ ...a, id: `act-${++this.#seq}`, dates: null })));
+    this.activityLog.push(...member.pullActivity().map((a) => ({ ...a, id: `act-${++this.#seq}`, dates: null, bookingId: null })));
   }
 }
 
@@ -177,5 +185,24 @@ export class InMemoryInvites implements InviteRepository {
     this.orgs.members.push({ id, orgId, userId, role, joinedAt, removedAt, takesJobs });
     this.team.record(member);
     return 'joined' as const;
+  }
+}
+
+/** A member's jobs as dispatch would report them; `transfer` records the moves (or throws `refuse`). */
+export class FakeJobTransfers implements JobTransfers {
+  jobs = new Map<string, { upcoming: string[]; started: string[] }>();
+  moved: { orgId: string; fromMemberId: string; toMemberId: string; by: string }[] = [];
+  refuse: Error | null = null;
+
+  async jobsOf(_orgId: string, memberId: string) {
+    return this.jobs.get(memberId) ?? { upcoming: [], started: [] };
+  }
+
+  async transfer(input: { orgId: string; fromMemberId: string; toMemberId: string; by: string }) {
+    if (this.refuse) throw this.refuse;
+    this.moved.push(input);
+    const { upcoming } = await this.jobsOf(input.orgId, input.fromMemberId);
+    this.jobs.set(input.fromMemberId, { upcoming: [], started: [] });
+    return upcoming;
   }
 }

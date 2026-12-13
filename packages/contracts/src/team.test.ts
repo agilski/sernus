@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateInviteRequest, INVITE_CODE_ALPHABET, InviteCode, InviteLinkToken, InvitePreviewRequest, JoinTeamRequest, ChangeRoleRequest, ActivityFilter, TakesJobsRequest } from './team.js';
+import { CreateInviteRequest, INVITE_CODE_ALPHABET, InviteCode, InviteLinkToken, InvitePreviewRequest, JoinTeamRequest, ChangeRoleRequest, ActivityFilter, TakesJobsRequest, MemberActivity, MemberActivityKind, RemoveMemberQuery, TeamErrorCode } from './team.js';
 
 describe('Invite code', () => {
   it('is 6 characters from an alphabet without look-alikes; typed in any case', () => {
@@ -48,5 +48,20 @@ describe('Takes jobs', () => {
     expect(TakesJobsRequest.parse({ takesJobs: true })).toEqual({ takesJobs: true });
     expect(TakesJobsRequest.safeParse({ takesJobs: 'yes' }).success).toBe(false);
     expect(TakesJobsRequest.safeParse({ takesJobs: true, role: 'admin' }).success).toBe(false);
+  });
+});
+
+describe('Team and jobs (roadmap 6.4)', () => {
+  it('job lines in the activity log name the booking', () => {
+    expect(MemberActivityKind.options).toEqual(expect.arrayContaining(['job_assigned', 'job_unassigned']));
+    const line = { id: '0190a000-0000-7000-8000-0000000000a1', kind: 'job_assigned', category: 'job', actorId: null, actorName: null, role: null, previousRole: null, dates: null, bookingId: '0190a000-0000-7000-8000-0000000000b1', at: '2026-12-13T03:00:00.000Z' };
+    expect(MemberActivity.parse(line)).toEqual(line);
+  });
+
+  it('removing a member with upcoming jobs names one replacement', () => {
+    const replacementMemberId = '0190a000-0000-7000-8000-000000000002';
+    expect(RemoveMemberQuery.parse({ replacementMemberId })).toEqual({ replacementMemberId });
+    expect(RemoveMemberQuery.parse({})).toEqual({});
+    expect(TeamErrorCode.options).toEqual(expect.arrayContaining(['REPLACEMENT_NEEDED', 'REPLACEMENT_UNAVAILABLE', 'MEMBER_ON_JOB']));
   });
 });
