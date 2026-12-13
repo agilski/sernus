@@ -125,7 +125,7 @@ Navigation: Operators get **My jobs, Chat, Profile**. Admins get **Bookings, Quo
 
 ## Provider settings after go-live
 
-- **Services**: edit, pause or delete. A business always keeps at least one service, during setup too (add another before deleting the last). A service keeps its type (standard or quote). A quote service can hold a default deposit (10–50 %) and refund terms that each of its quotes starts with. A new price applies to new bookings only. A paused service is hidden from profile and search, but its existing bookings go ahead. A service with upcoming bookings can't be deleted (the app offers pause). Past bookings and reviews keep a deleted service's name.
+- **Services**: edit, pause or delete. A business always keeps at least one service, during setup too (add another before deleting the last). A service keeps its type (standard or quote). A quote service can hold a default deposit (10–50 %) and refund terms that each of its quotes starts with. A new price applies to new bookings only. A paused service is hidden from profile and search, but its confirmed bookings go ahead; it can't be paused while bookings for it still wait for an answer. A service with upcoming bookings can't be deleted (the app offers pause). Past bookings and reviews keep a deleted service's name.
 - **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main. The last method can't be removed.
 - **Quantity** (per standard service): the provider chooses whether customers can pick a quantity. On: price and hours are per unit, with a maximum per booking (for example 10 AC units). Off: every booking is 1 unit and the form shows no stepper. Start times aren't limited by the longer duration; if a long booking won't fit the team's day, the Admin can decline it. The quantity shows with the service ("2 × AC cleaning") on the confirmation, booking details and invoice, for both sides.
 - **Payment methods**: several bank accounts plus QRIS. One bank account is the **main account** customers pay into; the others are backups. The main account can't be removed until another is made main.
@@ -183,7 +183,7 @@ The provider sets the type per service; the profile shows the matching button.
 | Area | Rule |
 | --- | --- |
 | Confirmation | Pending auto-cancels 1 hour before its start time if not confirmed. The provider gets a reminder every 2 hours before the start (2h, 4h, 6h … before; none when booked 2 hours or less ahead) |
-| Decline | The provider must give a reason; the customer is told why |
+| Decline | The provider must give a reason; the customer is told why. The Owner or an Admin can decline any time while Pending, and can confirm until 1 hour before the start. If two people answer at once, the first answer counts and the other is told who changed it |
 | Lock window | No reschedule or cancel within **2 hours** of the appointment, or once the job has started (On the way onward) |
 | Reschedule | The customer asks for a new time; the booking **stays Booked at its current time** while the provider decides. The customer can ask until **2 hours before** the start; the provider can accept until **1 hour before** the current start. A decline, or no answer by then, keeps the original time, so a reschedule request never cancels a booking. A Pending booking (not confirmed yet) simply changes its requested time |
 | Cancel | The customer must pick a reason. When the customer cancels, the provider sees who, when, the reason and whether there's a charge; the slot reopens and the assigned operator is told |
@@ -339,7 +339,7 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 **Providers**
 - **Overdue admin fee statement**: a warning banner from the day after the due date; **7 days** after it, bookings pause (hidden from search, no new bookings or quote requests; confirmed bookings continue) with an orange "Bookings paused: statement overdue" banner until paid.
 - **Payment account changed after approval**: the new account must be in the Owner's or business name and Sernus re-reviews it; the old main account stays main until approved.
-- **Pausing or deleting a service**: pending quote and reschedule requests for it must be answered first; a service can't be deleted while any job uses it (pause is offered).
+- **Pausing or deleting a service**: Pending bookings, quote requests and reschedule requests for it must be answered first (the refusal lists them); a service can't be deleted while any job uses it (pause is offered).
 - **Notifications off**: permission asked in onboarding; a banner stays in the provider app while off. No WhatsApp fallback (WhatsApp is for login codes only).
 - **Closing or handing over a business**: support-only. Sernus closes it after open bookings finish, or transfers ownership to another Admin after an ID check.
 - **Abusive customers**: report only; Sernus can warn or ban a customer. Providers can't block.

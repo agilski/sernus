@@ -36,7 +36,13 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
   };
   const clock = new FakeClock(T0);
   const inUse = new Set<string>();
-  const facts = { ongoingWith: async () => null, hasOngoing: async () => false, serviceInUse: async (id: string) => inUse.has(id) };
+  const pending = new Map<string, string[]>();
+  const facts = {
+    ongoingWith: async () => null,
+    hasOngoing: async () => false,
+    serviceInUse: async (id: string) => inUse.has(id),
+    awaitingAnswer: async (id: string) => pending.get(id) ?? [],
+  };
   const as = (role: ProviderMemberRole, orgId = ORG) => {
     const context = { userId: `0193a1b2-0000-7000-8000-00000000090${role.length}`, orgId, role };
     return { ...context, policy: policyFor(context) };
@@ -45,11 +51,12 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
     listings,
     businesses,
     inUse,
+    pending,
     as,
     list: new ListListingsUseCase(listings),
     create: new CreateListingUseCase(listings, owners, categories, clock),
     update: new UpdateListingUseCase(listings, owners, categories, clock),
-    pause: new PauseListingUseCase(listings, owners, clock),
+    pause: new PauseListingUseCase(listings, owners, facts, clock),
     resume: new ResumeListingUseCase(listings, owners, clock),
     remove: new DeleteListingUseCase(listings, owners, facts, clock),
     lookup: new CatalogLookup(categories, { list: async () => [], areaAt: async () => null }, listings),
@@ -111,6 +118,17 @@ describe('Services (roadmap 3.4)', () => {
     await s.remove.execute(s.as('owner'), first.id);
     expect((await s.list.execute(s.as('owner'))).map((l) => l.id)).toEqual([second.id]);
     await expect(s.update.execute(s.as('owner'), first.id, standard)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('a service can’t be paused while bookings for it wait for an answer; it pauses once they are answered', async () => {
+    const s = setup();
+    const first = await s.create.execute(s.as('owner'), standard);
+    const B = '0193a1b2-0000-7000-8000-0000000000b1';
+    s.pending.set(first.id, [B]);
+    await expect(s.pause.execute(s.as('admin'), first.id)).rejects.toMatchObject({ code: 'SERVICE_HAS_PENDING', details: { bookingIds: [B] } });
+    expect((await s.list.execute(s.as('owner'))).find((l) => l.id === first.id)?.status).toBe('active');
+    s.pending.delete(first.id);
+    expect(await s.pause.execute(s.as('admin'), first.id)).toMatchObject({ status: 'paused' });
   });
 
   it('a service with bookings not finished can’t be deleted (the app offers pause)', async () => {

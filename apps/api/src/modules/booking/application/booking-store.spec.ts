@@ -52,6 +52,9 @@ class FakeBookings implements BookingRepository {
   async pendingPastDeadline() {
     return [];
   }
+  async awaitingAnswer() {
+    return [];
+  }
 }
 
 /** Per-month counters like the table's: each month counts from 1. */

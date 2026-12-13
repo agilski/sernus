@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ModuleAccountDeletionChecks } from './account-deletion-checks.js';
 
 const memberships = (inTeam: Set<string>) => ({ findActive: async (userId: string) => (inTeam.has(userId) ? { orgId: 'o', role: 'operator' as const } : null) });
-const bookings = (going: Set<string>) => ({ ongoingWith: async () => null, hasOngoing: async (c: string) => going.has(c), serviceInUse: async () => false });
+const bookings = (going: Set<string>) => ({ ongoingWith: async () => null, hasOngoing: async (c: string) => going.has(c), serviceInUse: async () => false, awaitingAnswer: async () => [] });
 
 describe('Account deletion blockers', () => {
   it('a customer with a booking or quote still going (CA-19)', async () => {

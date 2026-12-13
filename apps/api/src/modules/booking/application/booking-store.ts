@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
-import { ConflictError } from '../../../shared/domain/errors.js';
+import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
 import { Booking, type NewBooking } from '../domain/booking.js';
 import { bookingReference, referenceMonth } from '../domain/booking-reference.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
@@ -45,8 +45,24 @@ export class BookingStore {
   /** Saves a change; a lost version check is a 409 naming who changed the booking first. */
   async save(booking: Booking): Promise<void> {
     if (await this.bookings.save(booking)) return;
-    const last = await this.bookings.lastChange(booking.snapshot().id);
+    throw await this.conflict(booking.snapshot().id);
+  }
+
+  /**
+   * A booking of this business for a change its screen asked for: not found for anyone else's
+   * (no hint it exists), 409 when the screen showed an older version.
+   */
+  async forChange(bookingId: string, orgId: string, seenVersion: number): Promise<Booking> {
+    const booking = await this.bookings.get(bookingId);
+    if (!booking || booking.snapshot().orgId !== orgId) throw new NotFoundError('No such booking');
+    if (booking.snapshot().version !== seenVersion) throw await this.conflict(bookingId);
+    return booking;
+  }
+
+  /** "This booking was just updated", naming who changed it last when known. */
+  private async conflict(bookingId: string): Promise<ConflictError> {
+    const last = await this.bookings.lastChange(bookingId);
     const name = last?.actorId ? ((await this.names.namesOf([last.actorId])).get(last.actorId) ?? null) : null;
-    throw new ConflictError('This booking was just updated', name ? { name } : undefined);
+    return new ConflictError('This booking was just updated', name ? { name } : undefined);
   }
 }

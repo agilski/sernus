@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BookingFactsRegistry } from './booking-facts-registry.js';
 
-const source = { ongoingWith: async () => 'b1', hasOngoing: async () => true, serviceInUse: async () => false };
+const source = { ongoingWith: async () => 'b1', hasOngoing: async () => true, serviceInUse: async () => false, awaitingAnswer: async () => [] };
 
 describe('BookingFactsRegistry', () => {
   it('answers from the registered source', async () => {

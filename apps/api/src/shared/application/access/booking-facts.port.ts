@@ -10,6 +10,8 @@ export interface BookingFacts {
   hasOngoing(customerId: string): Promise<boolean>;
   /** Whether a service has bookings not finished yet (it can't be deleted; the app offers pause). */
   serviceInUse(serviceId: string): Promise<boolean>;
+  /** Bookings of a service still waiting for the provider's answer (Pending; later quote and reschedule requests), at most 20: they block pausing it. */
+  awaitingAnswer(serviceId: string): Promise<string[]>;
 }
 
 export const BOOKING_FACTS = Symbol('BookingFacts');

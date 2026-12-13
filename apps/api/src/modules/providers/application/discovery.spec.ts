@@ -84,7 +84,7 @@ const setup = () => {
   };
 
   const ongoing = new Map<string, string>();
-  const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false };
+  const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false, awaitingAnswer: async () => [] };
 
   return {
     orgs,

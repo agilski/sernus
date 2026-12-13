@@ -232,16 +232,16 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Slot re-checked in the transaction → "This time was just taken" (`SlotHolds.hold` in the booking's unit of work: `SLOT_TAKEN`, `SLOT_NOT_OFFERED`)
 - [x] One ongoing service per customer and provider (partial unique index `bookings_one_ongoing_key`, plus a check first for the friendly error with the booking id); profile shows View booking instead (`ongoingBookingId`)
 - [x] Paused or suspended providers refused (only live businesses serving the pin's city; `OUT_OF_AREA`)
-- [ ] Banned customers refused: the check is in place (`BookingCustomers.isBanned`), always false until bans exist (Phase 14)
+- [ ] Banned customers refused: the check is in place (`BookingCustomers.isBanned`), always false until bans exist (Phase 13, Sernus admin)
 - [x] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with bookings not finished can't be deleted (`SERVICE_IN_USE`, the app offers pause); bookings snapshot the service's name and price
-- [ ] Pausing a service waits until its pending requests are answered (moved to 6.3, with confirm and decline)
+- [x] Pausing a service waits until its pending requests are answered: done in 6.3 for Pending bookings; reschedule and quote requests join in 6.6 and 12.1
 - [x] → Pending; auto-cancel job 1 hour before the start (`pendingDeadline`, `jobId` `auto-cancel_<id>`), reminders every 2 hours before the start (`pendingReminderTimes`, `BookingPendingReminder` for notifications) and a safety sweep every 5 minutes (`booking.pending-sweep`)
 - [x] Wire the delete-account block from 1.5: `ModuleAccountDeletionChecks` (identity) returns `ongoing_service` while the customer has a booking or quote going (through the shared `BOOKING_FACTS`)
 
 ### 6.3 Confirm or decline
-- [ ] Admin/Owner confirm → Booked; removes the auto-cancel job
-- [ ] Pausing a service waits until its pending requests are answered (from 6.2)
-- [ ] Decline with a required reason shown to the customer → Cancelled; slot released
+- [x] Admin/Owner confirm → Booked; removes the auto-cancel job (`POST /provider/bookings/:id/confirm` with the `version` the screen showed; refused from 1 hour before the start; the `booking.clear-timers` outbox handler removes the job)
+- [x] Decline with a required reason shown to the customer → Cancelled; slot released in the same transaction (`POST /provider/bookings/:id/decline`)
+- [x] Pausing a service waits until its Pending bookings are answered (owner decided: 422 `SERVICE_HAS_PENDING` with `details.bookingIds`; confirmed bookings go ahead). Reschedule and quote requests join the same check in 6.6 and 12.1
 
 ### 6.4 Assign operator (Dispatch)
 - [ ] Assign at confirm or later; Owner can assign themselves; pickers use 5.2
@@ -256,6 +256,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 6.6 Reschedule
 - [ ] Pending: requested time simply changes
 - [ ] Booked: `reschedule_requests`, booking keeps its time; accept (needs an operator free at the new time) or decline
+- [ ] Pausing or deleting a service waits until its pending reschedule requests are answered (from 6.3)
 - [ ] Requests until `scheduled_at − 2h` (`rescheduleRequestDeadline`); expiry job at `scheduled_at − 1h` (`rescheduleAnswerDeadline`), accept refused after it; both sides told
 
 ### 6.7 Booking reads
@@ -375,6 +376,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Brief: one or several days, location, budget range, notes, answers to the category's brief fields (checked against their definitions; stored by key), optional files
 - [ ] Custom request (no service) under the customer's project name; minimum notice for named quote services
 - [ ] → Quote requested; auto-cancel 6 hours before the first date (reminder 12 hours before; requests at least 6 hours ahead); editable while Quote requested; provider declines with a reason
+- [ ] Pausing or deleting a service waits until its pending quote requests are answered (from 6.3)
 
 ### 12.2 Quotes and terms
 - [ ] Quote lines, total including the admin fee once, schedule (`booking_days`), expiry

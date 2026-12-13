@@ -127,8 +127,8 @@ Six main states plus one cancel exit: **Pending → Booked → On the way → On
 | Transition | Who | Rule or job |
 | --- | --- | --- |
 | Created → Pending | Customer | Slot is held; a delayed job auto-cancels it 1 hour before the start (`pendingDeadline`), and reminders go every 2 hours before the start (`pendingReminderTimes`: 2h, 4h, 6h … before, after submission; none when booked 2 hours or less ahead) |
-| Pending → Booked | Admin or owner | Removes the auto-cancel job; an operator is assigned |
-| Pending → Cancelled | Admin or owner (decline, reason required and shown to the customer), the customer (reason required), or the auto-cancel job | Slot released |
+| Pending → Booked | Admin or owner | Until 1 hour before the start (`CONFIRM_TOO_LATE` after). The client sends the `version` it showed (an older one gets 409, naming who changed it). The `booking.clear-timers` outbox handler removes the auto-cancel job (reminders left behind do nothing). An operator is assigned at confirm or later (6.4) |
+| Pending → Cancelled | Admin or owner (decline, reason required and shown to the customer, any time while Pending), the customer (reason required), or the auto-cancel job | Slot released in the same transaction; the reason stays in `booking_status_history`, events carry only the code (`declined`, `by_customer`, `auto_cancelled`) |
 | Booked → Booked (reschedule request) | Customer asks, admin or owner answers | Allowed only more than 2h before the appointment. The booking keeps its time while a `reschedule_requests` row is pending; accept moves `scheduled_at` and is allowed until 1h before the current start; decline or no answer by then keeps the original time. In Pending, the requested time simply changes |
 | Booked → Cancelled | Customer or admin/owner | Reason required; blocked within 2h of the appointment. The provider sees who, when, why; the operator is told |
 | Booked → On the way | Assigned technician | Requires an assignment; starts a tracking session |

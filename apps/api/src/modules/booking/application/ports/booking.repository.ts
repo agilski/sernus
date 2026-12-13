@@ -23,6 +23,8 @@ export interface BookingRepository {
   hasOngoing(customerId: string): Promise<boolean>;
   /** Whether a service has bookings not finished yet (not completed, cancelled or expired). */
   serviceInUse(serviceId: string): Promise<boolean>;
+  /** A service's bookings waiting for the provider's answer (Pending), oldest first, at most `limit`. */
+  awaitingAnswer(serviceId: string, limit: number): Promise<string[]>;
   /** Pending bookings whose auto-cancel time has passed (the safety sweep), oldest start first. */
   pendingPastDeadline(now: Date, limit: number): Promise<string[]>;
 }

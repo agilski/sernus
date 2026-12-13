@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { pendingDeadline, pendingReminderTimes } from '@sernus/contracts';
+import { pendingDeadline, pendingReminderTimes, type BookingStatus } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
@@ -29,6 +29,19 @@ export class ScheduleBookingTimersUseCase {
   async execute(input: { bookingId: string; startsAt: Date; submittedAt: Date }): Promise<void> {
     for (const at of pendingReminderTimes(input.submittedAt, input.startsAt)) await this.queue.add('reminder', input.bookingId, at);
     await this.queue.add('auto-cancel', input.bookingId, pendingDeadline(input.startsAt));
+  }
+}
+
+/**
+ * On BookingStatusChanged: a booking that left Pending (confirmed, declined, cancelled) drops its
+ * auto-cancel job. Reminders are left to run and find it no longer Pending (they do nothing).
+ */
+@Injectable()
+export class ClearBookingTimersUseCase {
+  constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
+
+  async execute(change: { bookingId: string; from: BookingStatus | null; to: BookingStatus }): Promise<void> {
+    if (change.from === 'pending' && change.to !== 'pending') await this.queue.remove('auto-cancel', change.bookingId);
   }
 }
 

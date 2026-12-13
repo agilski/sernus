@@ -98,22 +98,40 @@ abstract class ChangeStatus {
   ) {}
 
   protected abstract apply(listing: Listing, now: Date): void;
+  /** Refuses the change for reasons outside the listing (bookings); nothing by default. */
+  protected async check(_listing: Listing): Promise<void> {}
 
   async execute(member: Member, id: string): Promise<ProviderListing> {
     assertMay(member, 'update');
     await editableBusiness(this.owners, member.orgId);
     const listing = await found(this.listings, member, id);
+    await this.check(listing);
     this.apply(listing, this.clock.now());
     if (!(await this.listings.save(listing))) throw conflict();
     return listingView(listing);
   }
 }
 
-/** Hidden from profile and search; existing bookings go ahead. */
+/**
+ * Hidden from profile and search; confirmed bookings go ahead. Refused while bookings for it still
+ * wait for the provider's answer (422 SERVICE_HAS_PENDING, `details.bookingIds`): answer them first.
+ */
 @Injectable()
 export class PauseListingUseCase extends ChangeStatus {
-  constructor(@Inject(LISTING_REPOSITORY) listings: ListingRepository, owners: ListingOwners, @Inject(CLOCK) clock: Clock) {
+  constructor(
+    @Inject(LISTING_REPOSITORY) listings: ListingRepository,
+    owners: ListingOwners,
+    @Inject(BOOKING_FACTS) private readonly bookings: BookingFacts,
+    @Inject(CLOCK) clock: Clock,
+  ) {
     super(listings, owners, clock);
+  }
+
+  protected override async check(listing: Listing) {
+    const bookingIds = await this.bookings.awaitingAnswer(listing.id);
+    if (bookingIds.length > 0) {
+      throw new RuleViolationError('SERVICE_HAS_PENDING', 'Confirm or decline this service’s waiting bookings before pausing it', { bookingIds });
+    }
   }
 
   protected apply(listing: Listing, now: Date) {

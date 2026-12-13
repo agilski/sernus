@@ -104,6 +104,11 @@ export class PrismaBookingRepository implements BookingRepository {
     return (await this.tx.client.booking.count({ where: { listingId: serviceId, status: { in: [...ONGOING] } } })) > 0;
   }
 
+  async awaitingAnswer(serviceId: string, limit: number) {
+    const rows = await this.tx.client.booking.findMany({ where: { listingId: serviceId, status: 'pending' }, orderBy: { submittedAt: 'asc' }, take: limit, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async pendingPastDeadline(now: Date, limit: number) {
     // Auto-cancel is 1 hour before the start (pendingDeadline).
     const rows = await this.tx.client.booking.findMany({

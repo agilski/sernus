@@ -26,6 +26,10 @@ export class BookingFactsRegistry implements BookingFacts {
     return this.source().serviceInUse(serviceId);
   }
 
+  awaitingAnswer(serviceId: string) {
+    return this.source().awaitingAnswer(serviceId);
+  }
+
   private source(): BookingFacts {
     if (!this.#source) throw new Error('No booking facts source registered');
     return this.#source;

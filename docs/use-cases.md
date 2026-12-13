@@ -101,6 +101,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-02b | Booked days ahead and still Pending | Positive | Provider gets the "Pending near deadline" push every 2 hours before the start (… 6h, 4h, 2h); it auto-cancels 1 hour before the start if still unconfirmed | Rule only |
 | LC-02c | Confirmed between two reminders | Positive | The remaining reminders are skipped | Rule only |
 | LC-03 | Provider declines with a reason | Negative | Cancelled; customer sees the reason | P01 Decline reason |
+| LC-03a | Provider tries to confirm from 1 hour before the start | Negative | Refused ("past its time to confirm"); Decline still works, otherwise it auto-cancels | Rule only |
+| LC-03b | Two admins answer the same Pending booking at once (one confirms, one declines), or one answers from an old screen | Edge | The first answer wins; the other sees "This booking was just updated by Rina" and reloads | Rule only |
+| LC-03c | Admin pauses a service that has a Pending booking | Negative | Refused; the app lists the waiting bookings to confirm or decline first; once answered, the pause goes through and confirmed bookings go ahead | Rule only |
 | LC-04 | Assign picker greys out busy operators with the reason | Edge | Overlap, < 1h travel, all-day job, on leave | P01 Assign operator |
 | LC-04b | Assign picker: an operator free at that time but with other jobs that day | Edge | Pickable, with the busy warning ("2 other jobs today") | P01 Assign operator |
 | LC-05 | Owner assigns themselves | Positive | Job appears in Owner's My jobs | P04 Assign myself |

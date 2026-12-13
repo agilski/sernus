@@ -17,6 +17,9 @@ import {
   PENDING_REMINDER_EVERY_MINUTES,
   quoteDeadline,
   quoteReminderAt,
+  BookingChange,
+  ConfirmBookingRequest,
+  DeclineBookingRequest,
 } from './booking.js';
 
 describe('BookingStatus', () => {
@@ -190,5 +193,25 @@ describe('CreateBookingRequest', () => {
     for (const quantity of [0, 51, 1.5]) {
       expect(CreateBookingRequest.safeParse({ ...base, start: '2026-12-20T03:00:00.000Z', quantity }).success).toBe(false);
     }
+  });
+});
+
+describe('Answering a Pending booking (roadmap 6.3)', () => {
+  it('confirm sends the version the screen showed', () => {
+    expect(ConfirmBookingRequest.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(ConfirmBookingRequest.safeParse({}).success).toBe(false);
+    expect(ConfirmBookingRequest.safeParse({ version: -1 }).success).toBe(false);
+    expect(ConfirmBookingRequest.safeParse({ version: 1, extra: true }).success).toBe(false);
+  });
+
+  it('decline needs a reason of 1–500 characters, trimmed', () => {
+    expect(DeclineBookingRequest.parse({ version: 2, reason: '  Fully booked  ' })).toEqual({ version: 2, reason: 'Fully booked' });
+    expect(DeclineBookingRequest.safeParse({ version: 2, reason: '   ' }).success).toBe(false);
+    expect(DeclineBookingRequest.safeParse({ version: 2, reason: 'x'.repeat(501) }).success).toBe(false);
+  });
+
+  it('the answer gives the new status and version', () => {
+    const id = '0190a000-0000-7000-8000-0000000000b1';
+    expect(BookingChange.parse({ id, status: 'booked', version: 1 })).toEqual({ id, status: 'booked', version: 1 });
   });
 });

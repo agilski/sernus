@@ -49,8 +49,9 @@ export class InMemoryBookings implements BookingRepository {
     return row ? Booking.restore(row.snapshot()) : null;
   }
 
+  last: LastChange | null = null;
   async lastChange(): Promise<LastChange | null> {
-    return null;
+    return this.last;
   }
 
   async hasOngoing(customerId: string) {
@@ -59,6 +60,10 @@ export class InMemoryBookings implements BookingRepository {
 
   async serviceInUse(serviceId: string) {
     return [...this.rows.values()].some((r) => r.snapshot().listingId === serviceId && ONGOING.has(r.snapshot().status));
+  }
+
+  async awaitingAnswer(serviceId: string, limit: number) {
+    return [...this.rows.values()].map((r) => r.snapshot()).filter((b) => b.listingId === serviceId && b.status === 'pending').slice(0, limit).map((b) => b.id);
   }
 
   async pendingPastDeadline(now: Date, limit: number) {
@@ -166,6 +171,9 @@ export class FakeBookingTimerQueue implements BookingTimerQueue {
   jobs = new Map<string, { kind: BookingTimerKind; bookingId: string; at: Date }>();
   async add(kind: BookingTimerKind, bookingId: string, at: Date) {
     this.jobs.set(`${kind}_${bookingId}_${at.getTime()}`, { kind, bookingId, at });
+  }
+  async remove(kind: BookingTimerKind, bookingId: string) {
+    for (const [key, job] of this.jobs) if (job.kind === kind && job.bookingId === bookingId) this.jobs.delete(key);
   }
   list() {
     return [...this.jobs.values()].sort((a, b) => a.at.getTime() - b.at.getTime());

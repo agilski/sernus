@@ -57,10 +57,11 @@ export class ServicesController {
     return this.update.execute(member, id, body);
   }
 
-  @ApiOperation({ summary: 'Pause a service', description: 'Hidden from the profile and search; bookings already made go ahead.' })
+  @ApiOperation({ summary: 'Pause a service', description: 'Hidden from the profile and search; confirmed bookings go ahead. Refused while bookings for it wait for an answer.' })
   @Post(':id/pause')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Hidden from profile and search; its bookings go ahead', standardSchema: ProviderListing })
+  @ApiResponse({ status: 422, description: 'SERVICE_HAS_PENDING (details.bookingIds: confirm or decline them first)' })
   paused(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string): Promise<ProviderListing> {
     return this.pause.execute(member, id);
   }

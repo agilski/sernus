@@ -75,7 +75,7 @@ export class BookingProvidersAdapter implements BookingProviders {
 }
 
 /**
- * Identity's customer directory. Nobody is banned yet: bans come with Sernus support (Phase 14),
+ * Identity's customer directory. Nobody is banned yet: bans come with the Sernus admin backend (Phase 13),
  * which will answer `isBanned` here.
  */
 @Injectable()

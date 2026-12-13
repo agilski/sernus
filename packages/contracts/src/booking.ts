@@ -228,3 +228,21 @@ export const CustomerBooking = z.object({
   addressSaved: z.boolean().nullable(),
 });
 export type CustomerBooking = z.infer<typeof CustomerBooking>;
+
+/** The booking's version as the screen showed it: a booking changed since is refused with 409. */
+const SeenVersion = z.number().int().min(0);
+/** Cancel and decline reasons: shown to the other side, kept in the history (not in events). */
+export const BOOKING_REASON_MAX = 500;
+const Reason = z.string().trim().min(1).max(BOOKING_REASON_MAX);
+
+/** Owner or Admin: Pending → Booked, until 1 hour before the start (`CONFIRM_TOO_LATE` after). */
+export const ConfirmBookingRequest = z.strictObject({ version: SeenVersion });
+export type ConfirmBookingRequest = z.infer<typeof ConfirmBookingRequest>;
+
+/** Owner or Admin: Pending → Cancelled with a reason the customer sees. */
+export const DeclineBookingRequest = z.strictObject({ version: SeenVersion, reason: Reason });
+export type DeclineBookingRequest = z.infer<typeof DeclineBookingRequest>;
+
+/** A booking after a status change: the new status and the version to send next. */
+export const BookingChange = z.object({ id: Id, status: BookingStatus, version: z.number().int() });
+export type BookingChange = z.infer<typeof BookingChange>;

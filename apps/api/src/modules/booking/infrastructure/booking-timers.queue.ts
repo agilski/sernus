@@ -30,6 +30,11 @@ export class BullBookingTimerQueue implements BookingTimerQueue {
       removeOnFail: { age: 7 * 24 * 3600 },
     });
   }
+
+  async remove(kind: 'auto-cancel', bookingId: string): Promise<void> {
+    // Removes a waiting or delayed job; a running or finished one is left (it re-checks the booking).
+    await this.queue.remove(timerJobId(kind, bookingId, new Date(0)));
+  }
 }
 
 /** Worker only (BookingWorkerModule). Each job re-checks the booking, so a stale one does nothing. */
