@@ -30,6 +30,12 @@ export class CatalogLookup {
     return found ? { id: found.id, slug: found.slug } : null;
   }
 
+  /** Whether finishing a job of this category needs work evidence photos (off for Massage); an unknown category uses the AC rules. */
+  async evidencePhotosRequired(categoryId: string | null): Promise<boolean> {
+    const found = (await this.categories.list()).find((c) => c.id === categoryId);
+    return found?.rules.evidencePhotosRequired ?? true;
+  }
+
   /** The ids a provider can't serve: unknown, hidden or not live yet. */
   async unavailableAreas(ids: readonly string[]): Promise<string[]> {
     const open = new Set((await this.areas.list()).filter((a) => a.isServed).map((a) => a.id));

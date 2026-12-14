@@ -53,6 +53,7 @@ import {
   ListTeamUseCase,
   MemberActivityUseCase,
   RecordJobActivityUseCase,
+  RecordJobStepUseCase,
   PreviewInviteUseCase,
   RemoveMemberUseCase,
   ResendInviteUseCase,
@@ -225,6 +226,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     RemoveMemberUseCase,
     MemberActivityUseCase,
     RecordJobActivityUseCase,
+  RecordJobStepUseCase,
     TeamRoster,
     RequestDaysOffUseCase,
     DecideDaysOffUseCase,
@@ -246,6 +248,7 @@ export class ProvidersModule implements OnModuleInit {
     private readonly membershipSource: PrismaMembershipLookup,
     private readonly handlers: OutboxHandlers,
     private readonly jobActivity: RecordJobActivityUseCase,
+    private readonly jobSteps: RecordJobStepUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -255,6 +258,18 @@ export class ProvidersModule implements OnModuleInit {
       'OperatorAssigned',
       'providers.job-activity',
       ({ payload, occurredAt }) => this.jobActivity.execute(payload, new Date(occurredAt)),
+    );
+    // Booking's events, by name too (booking imports providers): a member's steps on the job.
+    this.handlers.on<{ orgId: string; bookingId: string; to: string; actorKind: string; actorId: string | null }>(
+      'BookingStatusChanged',
+      'providers.job-steps',
+      async ({ payload, occurredAt }) => {
+        const kind = RecordJobStepUseCase.stepOf(payload);
+        if (kind && payload.actorId) await this.jobSteps.execute({ ...payload, actorId: payload.actorId, kind }, new Date(occurredAt));
+      },
+    );
+    this.handlers.on<{ orgId: string; bookingId: string; actorId: string }>('JobEvidenceAdded', 'providers.job-evidence', ({ payload, occurredAt }) =>
+      this.jobSteps.execute({ ...payload, kind: 'evidence_added' }, new Date(occurredAt)),
     );
     this.tasks.every('providers.owner-id-clean-up', 6 * 60 * 60 * 1000, () => this.forgetOwnerIds.execute());
   }

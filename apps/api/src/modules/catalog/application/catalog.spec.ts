@@ -58,6 +58,13 @@ describe('Catalog lookup (for other modules)', () => {
     expect(await lookup.category(ids[1]!)).toBeNull();
   });
 
+  it('tells whether a category needs work evidence photos; an unknown one does (the AC rules)', async () => {
+    const massage = new CatalogLookup({ list: async () => [Category.restore({ id: ids[0]!, slug: 'massage', name: { en: 'Massage' }, sortOrder: 3, rules: LAUNCH_CATEGORY_RULES.massage })] }, areas, new InMemoryListings());
+    expect(await massage.evidencePhotosRequired(ids[0]!)).toBe(false);
+    expect(await lookup.evidencePhotosRequired(ids[0]!)).toBe(true);
+    expect(await lookup.evidencePhotosRequired(ids[1]!)).toBe(true);
+  });
+
   it('tells which areas are open to providers: live and not hidden', async () => {
     expect(await lookup.unavailableAreas([ids[0]!, ids[1]!, ids[2]!, '0193a1b2-0000-7000-8000-00000000000f'])).toEqual([
       ids[1],

@@ -23,6 +23,15 @@ describe('What booking reads about businesses and teams (roadmap 6.7)', () => {
     expect(await new ProviderDirectory(orgs).summariesOf([ORG, '0190a000-0000-7000-8000-0000000000bb'])).toEqual(new Map([[ORG, { name: 'Dingin AC', timeZone: 'Asia/Makassar' }]]));
   });
 
+  it('ProviderDirectory.categoryOf: the business’s category id, null for an unknown business', async () => {
+    const { orgs } = setup();
+    const CATEGORY = '0190a000-0000-7000-8000-0000000000c7';
+    orgs.orgs.set(ORG, ProviderOrg.restore({ ...orgs.orgs.get(ORG)!.snapshot(), categoryId: CATEGORY }));
+    const directory = new ProviderDirectory(orgs);
+    expect(await directory.categoryOf(ORG)).toBe(CATEGORY);
+    expect(await directory.categoryOf('0190a000-0000-7000-8000-0000000000bb')).toBeNull();
+  });
+
   it('TeamRoster.memberIdOf: a user’s active membership id in this team, else null', async () => {
     const { orgs, owner } = setup();
     const roster = new TeamRoster(new InMemoryTeam(orgs), new FakeAccountNames());

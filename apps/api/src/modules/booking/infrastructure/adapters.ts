@@ -15,6 +15,7 @@ import { TeamRoster } from '../../providers/application/team-roster.js';
 import { AvailabilityService } from '../../scheduling/application/availability.service.js';
 import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
+import type { EvidenceSources } from '../application/ports/job-evidence.port.js';
 import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
@@ -170,3 +171,39 @@ export class BookingPhotosAdapter implements BookingPhotos {
 
 /** Media subject type of a booking's files (the form photo now; work evidence and proofs later). */
 export const BOOKING_MEDIA_SUBJECT = 'booking';
+
+/** Media subject type of a job's work evidence photos (8.2): its own rule (the customer from Finished on). */
+export const EVIDENCE_MEDIA_SUBJECT = 'booking_evidence';
+
+/** The category rule (providers' category, catalog's rules) and media for work evidence. */
+@Injectable()
+export class EvidenceSourcesAdapter implements EvidenceSources {
+  constructor(
+    private readonly directory: ProviderDirectory,
+    private readonly catalog: CatalogLookup,
+    private readonly media: MediaService,
+  ) {}
+
+  async photosRequired(orgId: string) {
+    return this.catalog.evidencePhotosRequired(await this.directory.categoryOf(orgId));
+  }
+
+  async attach(mediaId: string, by: string, bookingId: string) {
+    try {
+      await this.media.attach(mediaId, { by, purposes: ['work_evidence'], subject: { type: EVIDENCE_MEDIA_SUBJECT, id: bookingId } });
+      return true;
+    } catch (error) {
+      // Not found, not theirs, the wrong purpose, not uploaded, used elsewhere or changed meanwhile.
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+
+  remove(mediaId: string) {
+    return this.media.remove(mediaId);
+  }
+
+  views(bookingId: string, mediaIds: readonly string[]) {
+    return this.media.attachedPhotos(EVIDENCE_MEDIA_SUBJECT, mediaIds.map((mediaId) => ({ mediaId, subjectId: bookingId })), ['work_evidence']);
+  }
+}

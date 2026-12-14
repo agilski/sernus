@@ -5,6 +5,7 @@ export * from './booking.js';
 export * from './billing.js';
 export * from './review.js';
 export * from './tracking.js';
+export * from './job.js';
 export * from './socket-events.js';
 export * from './identity.js';
 export * from './media.js';

@@ -5,6 +5,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
+import { JobMembers } from './job-members.js';
 import { StartTripUseCase, type Trip } from './start-trip.use-case.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -38,7 +39,7 @@ beforeEach(() => {
   uow = new FakeUnitOfWork();
   now = hoursBefore(1);
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
-  useCase = new StartTripUseCase(store, team, operators, uow, { now: () => now });
+  useCase = new StartTripUseCase(store, new JobMembers(team, operators), uow, { now: () => now });
   open = vi.fn(async () => {});
   const b = Booking.create({
     id: B1,

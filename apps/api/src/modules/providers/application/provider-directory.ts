@@ -11,6 +11,11 @@ export class ProviderDirectory {
     return new Map(found.flatMap((org) => (org ? [[org.id, { name: org.name, timeZone: org.timeZone }] as const] : [])));
   }
 
+  /** The business's category id (its rules: work evidence photos, 8.2); null when unknown or not chosen. */
+  async categoryOf(orgId: string): Promise<string | null> {
+    return (await this.orgs.get(orgId))?.categoryId ?? null;
+  }
+
   /** Whether the business is live (chat's Ask a question, roadmap 7.2). */
   async isLive(orgId: string): Promise<boolean> {
     return (await this.orgs.get(orgId))?.isPublic ?? false;

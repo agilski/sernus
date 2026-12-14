@@ -19,6 +19,11 @@ import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBooki
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { StartTripUseCase } from './application/start-trip.use-case.js';
+import { JobMembers } from './application/job-members.js';
+import { JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
+import { EVIDENCE_SOURCES, JOB_EVIDENCE_REPOSITORY } from './application/ports/job-evidence.port.js';
+import { PrismaJobEvidenceRepository } from './infrastructure/prisma-job-evidence.repository.js';
+import { JobsController } from './presentation/jobs.controller.js';
 import {
   AcceptRescheduleUseCase,
   DeclineRescheduleUseCase,
@@ -42,6 +47,7 @@ import {
   BookingSlotsAdapter,
   BookingTeamAdapter,
   ConfiguredAdminFee,
+  EvidenceSourcesAdapter,
   PrismaReferenceCounter,
 } from './infrastructure/adapters.js';
 import { BookingMediaRule } from './infrastructure/booking-media-rule.js';
@@ -65,17 +71,20 @@ const MINUTE = 60_000;
  * time moves with its hold; a Booked booking's request is withdrawn, declined with a reason, accepted
  * through dispatch with an operator free then, or expires 1 hour before the current start), and the
  * reads (6.7: My Bookings and its detail, the provider's inbox and detail, My jobs), and live
- * updates (7.1: status changes to the booking, business and customer rooms; the updates feed to catch up).
+ * updates (7.1: status changes to the booking, business and customer rooms; the updates feed to catch up),
+ * and the job's work (8.2: On the way → On progress by the member on the job; work evidence photos, up
+ * to 10 and none where the category has them off, and a note, changed while On progress under the
+ * booking row's lock; the customer sees them from Finished on).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
- * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome).
+ * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome), JobEvidenceAdded (ids).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
  * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending; 'booking.live-status':
  * sends it to the apps' sockets), RescheduleRequested
  * ('booking.reschedule-expiry-timer'), BookingRescheduled ('booking.reschedule-timers': a Pending
  * booking's auto-cancel and reminders follow its new time).
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
- * reschedule_requests, reference_counters; no other module reads them).
+ * reschedule_requests, reference_counters, job_evidence_photos, job_notes; no other module reads them).
  * Uses: CatalogLookup, ProviderBookingGate, ProviderDirectory and TeamRoster, SlotHolds and
  * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
@@ -90,7 +99,7 @@ const MINUTE = 60_000;
  */
 @Module({
   imports: [IdentityModule, CatalogModule, ProvidersModule, SchedulingModule, MediaModule],
-  controllers: [BookingsController, ProviderBookingsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
+  controllers: [BookingsController, ProviderBookingsController, JobsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
   providers: [
     BookingCards,
     BookingStore,
@@ -104,6 +113,9 @@ const MINUTE = 60_000;
     CustomerCancelBookingUseCase,
     ProviderCancelBookingUseCase,
     StartTripUseCase,
+    JobMembers,
+    StartJobUseCase,
+    JobEvidenceUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
     AutoCancelBookingUseCase,
@@ -128,6 +140,8 @@ const MINUTE = 60_000;
     { provide: BOOKING_SLOTS, useClass: BookingSlotsAdapter },
     { provide: BOOKING_PHOTOS, useClass: BookingPhotosAdapter },
     { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
+    { provide: JOB_EVIDENCE_REPOSITORY, useClass: PrismaJobEvidenceRepository },
+    { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
   exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase],

@@ -32,7 +32,7 @@ import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } fro
 import { assertNoneStranded } from './held-bookings.js';
 import { HELD_BOOKINGS, type HeldBookings } from './ports/held-bookings.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
-import { TEAM_REPOSITORY, type InviteRevocation, type JobLine, type TeamRepository } from './ports/team.repository.js';
+import { TEAM_REPOSITORY, type InviteRevocation, type JobLine, type JobStep, type TeamRepository } from './ports/team.repository.js';
 
 /** Expired invites stay on the Team page this long, to resend. */
 const LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -385,7 +385,8 @@ export class RemoveMemberUseCase {
   }
 }
 
-const categoryOf = (kind: MemberActivity['kind']): MemberActivity['category'] => (kind === 'job_assigned' || kind === 'job_unassigned' ? 'job' : 'account');
+const JOB_KINDS: ReadonlySet<MemberActivity['kind']> = new Set(['job_assigned', 'job_unassigned', 'trip_started', 'job_started', 'evidence_added']);
+const categoryOf = (kind: MemberActivity['kind']): MemberActivity['category'] => (JOB_KINDS.has(kind) ? 'job' : 'account');
 
 /** TM-14: a member's activity, newest first: account lines, and job lines from 6.4. */
 @Injectable()
@@ -428,5 +429,28 @@ export class RecordJobActivityUseCase {
     const { orgId, bookingId, memberId, previousMemberId, assignedBy } = event;
     const line = (who: string, kind: JobLine['kind']): JobLine => ({ orgId, memberId: who, kind, actorId: assignedBy, bookingId, at });
     await this.team.recordJobLines([...(previousMemberId ? [line(previousMemberId, 'job_unassigned')] : []), line(memberId, 'job_assigned')]);
+  }
+}
+
+/**
+ * A step a member took on a job (On the way, On progress, a photo added) goes in that member's log. The event names
+ * the user; a user no longer in the team gets no line. At least once: the same line twice is written once.
+ */
+@Injectable()
+export class RecordJobStepUseCase {
+  constructor(@Inject(TEAM_REPOSITORY) private readonly team: TeamRepository) {}
+
+  /** The step a booking status change stands for, or null: only a member starting the trip or the job. */
+  static stepOf(change: { to: string; actorKind: string }): JobStep | null {
+    if (change.actorKind !== 'member') return null;
+    if (change.to === 'on_the_way') return 'trip_started';
+    if (change.to === 'on_progress') return 'job_started';
+    return null;
+  }
+
+  async execute(step: { orgId: string; bookingId: string; actorId: string; kind: JobStep }, at: Date): Promise<void> {
+    const member = (await this.team.listActive(step.orgId)).find((m) => m.userId === step.actorId);
+    if (!member) return;
+    await this.team.recordJobLines([{ orgId: step.orgId, memberId: member.id, kind: step.kind, actorId: step.actorId, bookingId: step.bookingId, at }]);
   }
 }

@@ -774,6 +774,9 @@ enum MemberActivityKind {
   days_off_cancelled
   job_assigned
   job_unassigned
+  trip_started
+  job_started
+  evidence_added
 
   @@map("member_activity_kind")
   @@schema("providers")
@@ -1083,6 +1086,31 @@ model Message {
   @@index([conversationId, id])
   @@map("messages")
   @@schema("messaging")
+}
+
+/// 8.2 A job's work evidence photos (media files attached to subject `booking_evidence`), in the
+/// order added; up to 10, changed only while On progress (checked under the booking row's lock).
+model JobEvidencePhoto {
+  bookingId String   @map("booking_id") @db.Uuid
+  mediaId   String   @unique @map("media_id") @db.Uuid
+  addedBy   String   @map("added_by") @db.Uuid
+  addedAt   DateTime @map("added_at") @db.Timestamptz(3)
+
+  @@id([bookingId, mediaId])
+  @@index([bookingId, addedAt])
+  @@map("job_evidence_photos")
+  @@schema("booking")
+}
+
+/// 8.2 The note on a job's work evidence (one per booking), for the customer from Finished on.
+model JobNote {
+  bookingId String   @id @map("booking_id") @db.Uuid
+  note      String?
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  @@map("job_notes")
+  @@schema("booking")
 }
 
 // ── tracking ────────────────────────────────────────────────────────────────

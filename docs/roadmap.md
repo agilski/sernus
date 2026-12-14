@@ -300,9 +300,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Gap logging and the tracking-gap metric; raw points kept 30 days, summary on the booking
 
 ### 8.2 On progress and Finished
-- [ ] On the way → On progress (ends tracking)
-- [ ] Work evidence photos per the category rule (≥ 1, or off for Massage) and a note
-- [ ] On progress → Finished by the operator or Admin/Owner
+- [x] On the way → On progress (ends tracking)
+- [x] Work evidence photos per the category rule (≥ 1, or off for Massage) and a note: up to 10 photos, locked from Finished
+- [ ] On progress → Finished by the operator or Admin/Owner: moved to 9.1 with the final invoice (decided 2026-12-19)
 
 ### 8.3 No-shows and lateness
 - [ ] "Customer not there" unlocks 30 minutes after arrival, needs a photo → Cancelled (no-show)
@@ -319,6 +319,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Invoice lines, Subtotal, Sernus admin fee line (struck through, "Free" while waived), Total
 - [ ] Only Admin/Owner edit; each edit before payment is a new revision ("Invoice updated by provider")
 - [ ] Immutable once paid; `InvoiceIssued` event
+- [ ] On progress → Finished (moved from 8.2): by the member on the job or the Owner/an Admin, with ≥ 1 evidence photo unless the category has photos off; issuing the invoice finishes the job; `finished` line in the activity log
 
 ### 9.2 Payments
 - [ ] `PaymentMethod` port with manual transfer, QRIS and cash implementations

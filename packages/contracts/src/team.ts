@@ -108,8 +108,19 @@ export type ChangeRoleRequest = z.infer<typeof ChangeRoleRequest>;
 export const TakesJobsRequest = z.strictObject({ takesJobs: z.boolean() });
 export type TakesJobsRequest = z.infer<typeof TakesJobsRequest>;
 
-/** Account events, and job events: assigned and taken off a job (6.4); trip started, evidence and finished come with Phase 8. */
-export const MemberActivityKind = z.enum(['joined', 'role_changed', 'removed', 'days_off_set', 'days_off_cancelled', 'job_assigned', 'job_unassigned']);
+/** Account events, and job events: assigned and taken off a job (6.4); trip started, job started and evidence added (8.2); finished comes with 9.1. */
+export const MemberActivityKind = z.enum([
+  'joined',
+  'role_changed',
+  'removed',
+  'days_off_set',
+  'days_off_cancelled',
+  'job_assigned',
+  'job_unassigned',
+  'trip_started',
+  'job_started',
+  'evidence_added',
+]);
 export type MemberActivityKind = z.infer<typeof MemberActivityKind>;
 
 export const ActivityFilter = z.object({ filter: z.enum(['all', 'jobs', 'account']).default('all') });

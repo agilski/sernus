@@ -119,7 +119,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-07d | The booking leaves On the way | Positive | The app is told to stop; further points refused (`TRACKING_ENDED`); the trip keeps its distance | Rule only |
 | LC-07e | No location point for 2 minutes | Edge | The customer sees "Location unavailable" with the last point; the gap is logged and alerted | C03 Booking Detail / 3c On the way – Location unavailable |
 | LC-07f | The tracking token runs out during a long trip | Edge | The app gets a new one while On the way; nobody else can | Rule only |
-| LC-08 | Operator starts the job | Positive | On progress; reschedule and cancel stay locked | P02, C03 4 |
+| LC-08 | Operator starts the job | Positive | On progress; reschedule and cancel stay locked; the trip ends and further points are refused; "Job started" in the operator's activity log | P02, C03 4 |
+| LC-08a | Someone other than the assigned member starts the job, or the booking isn't On the way | Negative | Refused (403; `INVALID_TRANSITION`); a stale screen gets 409 | Rule only |
+| LC-08b | Operator adds evidence photos and a note while On progress | Positive | The team sees them; the customer only from Finished; a removed photo's file is deleted | P02 |
+| LC-08c | Evidence by someone else, an 11th photo, or a photo that isn't the operator's own work photo | Negative | Refused (403, `TOO_MANY_PHOTOS`, `INVALID_PHOTO`); before On progress or from Finished `EVIDENCE_LOCKED` | P02 |
+| LC-08d | A Massage session's evidence | Edge | No photos (`PHOTOS_OFF`); the note only | P02 |
 | LC-09 | Operator tries to finish without a photo | Negative | Finish disabled until ≥ 1 evidence photo | P02 |
 | LC-10 | Operator adds evidence and finishes; provider issues invoice | Positive | Finished ("Payment due") | P02, P01, C03 5 |
 | LC-11 | Provider edits the invoice before payment | Edge | New revision; customer sees "Invoice updated by provider" | C03 5, timeline |
