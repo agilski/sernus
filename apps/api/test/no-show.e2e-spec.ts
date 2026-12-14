@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { ApiError, BookingChange, CustomerBooking, CustomerBookingDetail, OperatorJobCard, ProviderBusiness, StartTripResult, TrackingView } from '@sernus/contracts';
+import { ApiError, BookingChange, CustomerBooking, CustomerBookingDetail, OperatorJobCard, ProviderBookingDetail, ProviderBusiness, StartTripResult, TrackingView } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -124,10 +124,13 @@ describe('No-shows and lateness (e2e, roadmap 8.3)', () => {
     return { ...s, tracking };
   };
 
-  it('LC-14: the operator arrives, waits 30 minutes past the start and cancels as Customer not there, with a photo', async () => {
+  it('LC-14: the operator arrives, waits 30 minutes past the start and cancels as Customer not there, with a photo both sides see', async () => {
     const { admin, operator, other, customer, booking, tracking } = await onTheWay();
     const shot = await photo(operator.userId);
     // Not at the address yet.
+    expect(errorOf((await notThere(operator.auth, booking.id, { version: 2, mediaId: shot }).expect(422)).body).code).toBe('NOT_ARRIVED');
+    // A vague point at the address doesn't count.
+    await http().post(`/tracking/${booking.id}/points`).set('authorization', `Bearer ${tracking.token}`).send({ points: [{ ...near(newId(), 20), accuracy: 500 }] }).expect(200);
     expect(errorOf((await notThere(operator.auth, booking.id, { version: 2, mediaId: shot }).expect(422)).body).code).toBe('NOT_ARRIVED');
     await sendAt(tracking.token, booking.id, 40);
     const view = TrackingView.parse((await get(`/provider/bookings/${booking.id}/tracking`, operator.auth).expect(200)).body);
@@ -141,6 +144,10 @@ describe('No-shows and lateness (e2e, roadmap 8.3)', () => {
     await startedAgo(booking.id, 31);
     await prisma.trackingSession.updateMany({ where: { bookingId: booking.id }, data: { arrivedAt: new Date(Date.now() - 45 * MIN) } });
     expect(errorOf((await notThere(operator.auth, booking.id, { version: 2, mediaId: newId() }).expect(422)).body).code).toBe('INVALID_PHOTO');
+    // A photo uploaded before arriving can't be used.
+    const old = await photo(operator.userId);
+    await prisma.mediaFile.update({ where: { id: old }, data: { createdAt: new Date(Date.now() - 50 * MIN) } });
+    expect(errorOf((await notThere(operator.auth, booking.id, { version: 2, mediaId: old }).expect(422)).body).code).toBe('INVALID_PHOTO');
     const change = BookingChange.parse((await notThere(operator.auth, booking.id, { version: 2, mediaId: shot }).expect(200)).body);
     expect(change).toMatchObject({ status: 'cancelled', version: 3 });
     expect(await prisma.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: booking.id }, orderBy: { at: 'desc' } })).toMatchObject({ from: 'on_the_way', to: 'cancelled', actorId: operator.userId, reasonCode: 'customer_not_there' });
@@ -148,14 +155,16 @@ describe('No-shows and lateness (e2e, roadmap 8.3)', () => {
     // The trip ends; the customer sees why; the operator's Done list says so.
     await runHandler('BookingStatusChanged', 'tracking.end-trip', booking.id);
     expect(await prisma.trackingSession.findFirstOrThrow({ where: { bookingId: booking.id } })).toMatchObject({ endedAs: 'cancelled' });
-    expect(CustomerBookingDetail.parse((await get(`/bookings/${booking.id}`, customer.auth).expect(200)).body).cancellation).toMatchObject({ kind: 'customer_not_there', reasonCode: null });
+    expect(CustomerBookingDetail.parse((await get(`/bookings/${booking.id}`, customer.auth).expect(200)).body).cancellation).toMatchObject({ kind: 'customer_not_there', reasonCode: null, photoMediaId: shot });
+    expect(ProviderBookingDetail.parse((await get(`/provider/bookings/${booking.id}`, admin.auth).expect(200)).body).cancellation).toMatchObject({ kind: 'customer_not_there', photoMediaId: shot });
     const done = (await get('/provider/jobs?tab=done', operator.auth).expect(200)).body as unknown[];
     expect(done.map((j) => OperatorJobCard.parse(j)).find((j) => j.id === booking.id)?.ending).toBe('customer_not_there');
-    // The photo: the business's Owner and Admins and the member on the job; never the customer or another operator.
+    // The photo: the business's Owner and Admins, the member on the job and the booking's customer; not another operator or customer.
     expect((await get(`/media/${shot}`, admin.auth)).status).toBe(200);
     expect((await get(`/media/${shot}`, operator.auth)).status).toBe(200);
-    expect((await get(`/media/${shot}`, customer.auth)).status).toBe(404);
+    expect((await get(`/media/${shot}`, customer.auth)).status).toBe(200);
     expect((await get(`/media/${shot}`, other.auth)).status).toBe(404);
+    expect((await get(`/media/${shot}`, (await account('customer')).auth)).status).toBe(404);
   });
 
   it("LC-15: the customer reports Technician didn't come from 1 hour after the start while nobody is On the way", async () => {

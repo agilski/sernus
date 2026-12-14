@@ -27,7 +27,7 @@ import { REALTIME, type Realtime } from '../../../shared/application/realtime.po
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/index.js';
-import { arrivalIn, estimateArrival, gapBefore, pathMeters, sortPoints, timely } from '../domain/trip.js';
+import { estimateArrival, reachedIn, gapBefore, pathMeters, sortPoints, timely } from '../domain/trip.js';
 import {
   LATEST_POSITIONS,
   TRACKING_BOOKINGS,
@@ -95,7 +95,8 @@ export class Trips {
           lastReceivedAt: now,
           travelledMeters: null,
           pointCount: null,
-          arrivedAt: arrivalIn([first], trip.destination),
+          // Arrived by the server's clock, never the phone's (a point can't be dated back).
+          arrivedAt: reachedIn([first], trip.destination) ? now : null,
           lateAt: runningLateAt(etaAt, trip.startsAt),
           lateNotifiedAt: null,
         };
@@ -132,8 +133,7 @@ export class Trips {
     if (gap !== null) this.signals.gap(session, gap);
     const newest = sortPoints(kept).at(-1)!;
     await this.repo.touch(session.id, newest.recordedAt, now);
-    const arrived = arrivalIn(kept, session.destination);
-    if (arrived && (!session.arrivedAt || arrived < session.arrivedAt)) await this.repo.markArrived(session.id, arrived);
+    if (!session.arrivedAt && reachedIn(kept, session.destination)) await this.repo.markArrived(session.id, now);
     if (await this.latest.offer(bookingId, newest)) this.send(session, newest);
     return { accepted, duplicates: body.points.length - rejected - accepted, rejected };
   }

@@ -248,10 +248,13 @@ export class FakeBookingSlots implements BookingSlots {
 
 export class FakeBookingPhotos implements BookingPhotos {
   valid = new Set<string>();
-  attached: { mediaId: string; by: string; bookingId: string }[] = [];
-  async attach(mediaId: string, by: string, bookingId: string) {
+  /** When each file's upload began (for `uploadedFrom`); unset is the epoch's start. */
+  uploadedAt = new Map<string, Date>();
+  attached: { mediaId: string; by: string; bookingId: string; uploadedFrom?: Date }[] = [];
+  async attach(mediaId: string, by: string, bookingId: string, uploadedFrom?: Date) {
     if (!this.valid.has(mediaId)) return false;
-    this.attached.push({ mediaId, by, bookingId });
+    if (uploadedFrom && (this.uploadedAt.get(mediaId) ?? new Date(0)) < uploadedFrom) return false;
+    this.attached.push(uploadedFrom ? { mediaId, by, bookingId, uploadedFrom } : { mediaId, by, bookingId });
     return true;
   }
 }

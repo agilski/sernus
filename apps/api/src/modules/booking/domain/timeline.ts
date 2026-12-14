@@ -23,6 +23,8 @@ export interface CancellationRecord {
   actor: StepActorRef;
   reasonCode: CustomerCancelReason | null;
   reason: string | null;
+  /** The "Customer not there" photo (8.3); null for every other cancellation. */
+  photoMediaId: string | null;
 }
 
 const actorOf = (row: StatusChange): StepActorRef => ({ kind: row.actorKind, id: row.actorId, role: row.actorRole });
@@ -35,10 +37,10 @@ const actorOf = (row: StatusChange): StepActorRef => ({ kind: row.actorKind, id:
 export const cancellationOf = (row: StatusChange): CancellationRecord | null => {
   if (row.to !== 'cancelled') return null;
   if (row.reasonCode === 'customer_not_there' || row.reasonCode === 'technician_didnt_come') {
-    return { kind: row.reasonCode, at: row.at, actor: actorOf(row), reasonCode: null, reason: row.reason };
+    return { kind: row.reasonCode, at: row.at, actor: actorOf(row), reasonCode: null, reason: row.reason, photoMediaId: row.mediaId };
   }
   const kind: Cancellation = row.actorKind === 'system' ? 'auto_cancelled' : row.actorKind === 'customer' ? 'by_customer' : row.from === 'pending' ? 'declined' : 'by_provider';
-  return { kind, at: row.at, actor: actorOf(row), reasonCode: row.reasonCode, reason: row.reason };
+  return { kind, at: row.at, actor: actorOf(row), reasonCode: row.reasonCode as CustomerCancelReason | null, reason: row.reason, photoMediaId: null };
 };
 
 /**

@@ -167,8 +167,9 @@ export class MediaFile extends AggregateRoot {
   }
 
   /** Called by the module that uses the file, for the user who uploaded it. One subject per file. */
-  attach(input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject }): void {
-    const { by, purposes, subject } = input;
+  /** `uploadedFrom`: the upload must have begun then or later (a photo taken on the spot, not an old one). */
+  attach(input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject; uploadedFrom?: Date }): void {
+    const { by, purposes, subject, uploadedFrom } = input;
     if (by !== this.props.ownerId) throw new ForbiddenError('Only the uploader can use this file');
     if (!purposes.includes(this.props.purpose)) {
       throw new RuleViolationError('MEDIA_WRONG_PURPOSE', `A ${this.props.purpose} can't be used here`);
@@ -176,6 +177,7 @@ export class MediaFile extends AggregateRoot {
     if (this.props.status !== 'processing' && this.props.status !== 'ready') {
       throw new RuleViolationError('MEDIA_NOT_UPLOADED', 'The file was not uploaded');
     }
+    if (uploadedFrom && this.props.createdAt < uploadedFrom) throw new RuleViolationError('MEDIA_TOO_OLD', 'This file was uploaded too early to be used here');
     const current = this.props.subject;
     if (current && (current.type !== subject.type || current.id !== subject.id)) {
       throw new RuleViolationError('MEDIA_IN_USE', 'The file is already used elsewhere');

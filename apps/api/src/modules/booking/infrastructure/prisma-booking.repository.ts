@@ -116,8 +116,8 @@ export class PrismaBookingRepository implements BookingRepository {
     const out = new Map<string, StatusChange[]>(bookingIds.map((id) => [id, []]));
     if (bookingIds.length === 0) return out;
     const rows = await this.tx.client.bookingStatusHistory.findMany({ where: { bookingId: { in: [...bookingIds] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
-    for (const { id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at } of rows) {
-      out.get(bookingId)?.push({ id, from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CancelCode | null, at });
+    for (const { id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, mediaId, at } of rows) {
+      out.get(bookingId)?.push({ id, from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CancelCode | null, mediaId, at });
     }
     return out;
   }
@@ -141,7 +141,7 @@ export class PrismaBookingRepository implements BookingRepository {
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
       take: q.limit,
     });
-    return rows.map(({ id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at }) => ({
+    return rows.map(({ id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, mediaId, at }) => ({
       id,
       bookingId,
       from,
@@ -151,6 +151,7 @@ export class PrismaBookingRepository implements BookingRepository {
       actorRole: actorRole as ProviderMemberRole | null,
       reason,
       reasonCode: reasonCode as CancelCode | null,
+      mediaId,
       at,
     }));
   }

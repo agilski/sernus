@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalIn, estimateArrival, gapBefore, metersBetween, pathMeters, sortPoints, timely, type Point } from './trip.js';
+import { reachedIn, estimateArrival, gapBefore, metersBetween, pathMeters, sortPoints, timely, type Point } from './trip.js';
 
 const at = (iso: string) => new Date(iso);
 const p = (lat: number, lng: number, recordedAt: string): Point => ({ lat, lng, recordedAt: at(recordedAt) });
@@ -74,17 +74,18 @@ describe('gapBefore', () => {
   });
 });
 
-describe('arrivalIn (8.3: arrived = the first point within 100 m of the pin)', () => {
+describe('reachedIn (8.3: a precise point within 100 m of the pin)', () => {
   const pin = { lat: -6.2383, lng: 106.9756 };
-  const at = (s: number) => new Date(Date.UTC(2026, 11, 20, 2, 0, s));
-  const north = (m: number, s: number) => ({ lat: pin.lat + m / 111_200, lng: pin.lng, recordedAt: at(s) });
+  const north = (m: number, accuracy: number | null) => ({ lat: pin.lat + m / 111_200, lng: pin.lng, accuracy, recordedAt: new Date(0) });
 
-  it('is the earliest point by phone time within 100 m, whatever the order they came in', () => {
-    expect(arrivalIn([north(80, 30), north(500, 5), north(99, 20), north(150, 10)], pin)).toEqual(at(20));
+  it('a point within 100 m with an accuracy of 100 m or better counts', () => {
+    expect(reachedIn([north(500, 10), north(99, 100)], pin)).toBe(true);
   });
 
-  it('is null when no point is that close', () => {
-    expect(arrivalIn([north(101, 1), north(2_000, 2)], pin)).toBeNull();
-    expect(arrivalIn([], pin)).toBeNull();
+  it('too far, too vague or with no accuracy does not', () => {
+    expect(reachedIn([north(101, 5)], pin)).toBe(false);
+    expect(reachedIn([north(20, 101)], pin)).toBe(false);
+    expect(reachedIn([north(20, null)], pin)).toBe(false);
+    expect(reachedIn([], pin)).toBe(false);
   });
 });

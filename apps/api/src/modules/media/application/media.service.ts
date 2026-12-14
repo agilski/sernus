@@ -64,7 +64,7 @@ export class MediaService {
     return new Map(items.flatMap((i) => (out.has(i.mediaId) ? [[i.mediaId, out.get(i.mediaId)!] as const] : [])));
   }
 
-  async attach(mediaId: string, input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject }): Promise<void> {
+  async attach(mediaId: string, input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject; uploadedFrom?: Date }): Promise<void> {
     const media = await this.media.get(mediaId);
     if (!media) throw new NotFoundError('No such file');
     const expected = { status: media.status, subjectId: media.subject?.id ?? null };

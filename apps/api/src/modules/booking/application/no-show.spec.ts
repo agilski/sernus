@@ -60,6 +60,7 @@ beforeEach(() => {
   slots = new FakeBookingSlots();
   photos = new FakeBookingPhotos();
   photos.valid.add(PHOTO);
+  photos.uploadedAt.set(PHOTO, minutes(35));
   uow = new FakeUnitOfWork();
   const team = new FakeBookingTeam();
   team.people = [{ orgId: ORG, memberId: OP_MEMBER, userId: OP_USER, name: 'Rudi' }];
@@ -80,9 +81,16 @@ describe('Customer not there (8.3)', () => {
   it('cancels with the photo attached and the slot released, in one unit of work', async () => {
     expect(await notThere.execute(operator(), B1, { version: 2, mediaId: PHOTO }, minutes(5))).toEqual({ id: B1, status: 'cancelled', version: 3, operatorMemberId: null });
     expect(bookings.rows.get(B1)!.snapshot().status).toBe('cancelled');
-    expect(photos.attached).toEqual([{ mediaId: PHOTO, by: OP_USER, bookingId: B1 }]);
+    expect(photos.attached).toEqual([{ mediaId: PHOTO, by: OP_USER, bookingId: B1, uploadedFrom: minutes(5) }]);
+    expect(bookings.history.get(B1)?.at(-1)).toMatchObject({ to: 'cancelled', reasonCode: 'customer_not_there', mediaId: PHOTO });
     expect(slots.released).toEqual([{ bookingId: B1, reason: 'cancelled' }]);
     expect(uow.runs).toBeGreaterThan(0);
+  });
+
+  it('a photo whose upload began before arriving is INVALID_PHOTO (an old photo can\'t be reused)', async () => {
+    photos.uploadedAt.set(PHOTO, minutes(4));
+    expect(await codeOf(notThere.execute(operator(), B1, { version: 2, mediaId: PHOTO }, minutes(5)))).toBe('INVALID_PHOTO');
+    expect(slots.released).toEqual([]);
   });
 
   it('a photo that is not theirs or not uploaded is INVALID_PHOTO, and nothing changes', async () => {

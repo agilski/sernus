@@ -243,7 +243,7 @@ export class BookingReads {
         step,
         timeline: steps.map((s) => ({ status: s.status, at: s.at?.toISOString() ?? null, by: s.actor ? actor(s.actor) : null })),
         reschedule: requestView(latest),
-        cancellation: cancellation ? { kind: cancellation.kind, at: cancellation.at.toISOString(), by: actor(cancellation.actor), reasonCode: cancellation.reasonCode, reason: cancellation.reason } : null,
+        cancellation: cancellation ? { kind: cancellation.kind, at: cancellation.at.toISOString(), by: actor(cancellation.actor), reasonCode: cancellation.reasonCode, reason: cancellation.reason, photoMediaId: cancellation.photoMediaId } : null,
       },
     };
   }

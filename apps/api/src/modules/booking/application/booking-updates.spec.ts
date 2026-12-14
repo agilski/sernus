@@ -47,7 +47,7 @@ const changed = (bookingId: string, to: BookingStatus, s: number) => {
   const changeId = change(++seq);
   bookings.history.set(bookingId, [
     ...(bookings.history.get(bookingId) ?? []),
-    { id: changeId, from: 'pending', to, actorKind: 'system', actorId: null, actorRole: null, reason: null, reasonCode: null, at: sec(s) },
+    { id: changeId, from: 'pending', to, actorKind: 'system', actorId: null, actorRole: null, reason: null, reasonCode: null, mediaId: null, at: sec(s) },
   ]);
   return changeId;
 };

@@ -280,19 +280,28 @@ describe('arrival and running late (8.3)', () => {
     expect(late).toBeGreaterThan(plus(60 + 1800).getTime());
   });
 
-  it('arrived is the earliest point within 100 m, kept earliest across batches; a first point at the address counts', async () => {
+  it('arrived is when the server got the first precise point within 100 m, never the phone\'s time; the earliest is kept', async () => {
+    await start();
+    // Timed back at the trip's start, received at +700 s: arrival is +700 s, so a point can't be dated back.
+    now = plus(700);
+    await record([near('p1', 0, 50), near('p2', 600, 400)]);
+    expect((await session()).arrivedAt).toEqual(plus(700));
+    now = plus(800);
+    await record([near('p3', 790, 20)]);
+    expect((await session()).arrivedAt).toEqual(plus(700));
+  });
+
+  it('a vague point (accuracy over 100 m, or none) at the address does not count as arrived', async () => {
     await start();
     now = plus(700);
-    await record([near('p1', 600, 50), near('p2', 590, 80), near('p3', 580, 400)]);
-    expect((await session()).arrivedAt).toEqual(plus(590));
-    await record([near('p4', 650, 20)]);
-    expect((await session()).arrivedAt).toEqual(plus(590));
-    await record([near('p5', 500, 90)]);
-    expect((await session()).arrivedAt).toEqual(plus(500));
-    repo.sessions.clear();
-    now = T0;
+    const { accuracy: _dropped, ...noAccuracy } = near('p2', 695, 20);
+    await record([{ ...near('p1', 690, 20), accuracy: 150 }, noAccuracy]);
+    expect((await session()).arrivedAt).toBeNull();
+  });
+
+  it('a precise first point at the address counts from the start, by the server\'s clock', async () => {
     await trips.start(operator, B1, { version: 1, point: near('q0', -10, 30) });
-    expect((await session()).arrivedAt).toEqual(plus(-10));
+    expect((await session()).arrivedAt).toEqual(T0);
   });
 
   it('the view says when they arrived, when Customer not there opens and whether the trip is running late', async () => {
@@ -306,7 +315,7 @@ describe('arrival and running late (8.3)', () => {
     expect((await trips.view(viewer, B1)).runningLate).toBe(true);
     // Arrived (late): the wait counts from the arrival, and no longer running late.
     await record([near('p1', 5390, 50)]);
-    expect(await trips.view(viewer, B1)).toMatchObject({ arrivedAt: plus(5390).toISOString(), customerNotThereFrom: plus(5390 + 1800).toISOString(), runningLate: false });
+    expect(await trips.view(viewer, B1)).toMatchObject({ arrivedAt: plus(5400).toISOString(), customerNotThereFrom: plus(5400 + 1800).toISOString(), runningLate: false });
     await trips.end({ bookingId: B1, from: 'on_the_way', to: 'on_progress' }, now);
     expect((await trips.view(viewer, B1)).runningLate).toBe(false);
   });
@@ -319,7 +328,7 @@ describe('arrival and running late (8.3)', () => {
     now = plus(700);
     await record([near('p1', 600, 50)]);
     await trips.customerNotThere(operator, B1, body);
-    expect(bookings.notThere.at(-1)).toEqual({ bookingId: B1, body, arrivedAt: plus(600) });
+    expect(bookings.notThere.at(-1)).toEqual({ bookingId: B1, body, arrivedAt: plus(700) });
     await trips.end({ bookingId: B1, from: 'on_the_way', to: 'cancelled' }, now);
     await trips.customerNotThere(operator, B1, body);
     expect(bookings.notThere.at(-1)!.arrivedAt).toBeNull();

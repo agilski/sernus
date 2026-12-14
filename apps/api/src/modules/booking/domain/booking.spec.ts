@@ -76,7 +76,7 @@ describe('create', () => {
     expect(s).toMatchObject({ status: 'pending', type: 'standard', total: 150_000, adminFee: 5_000, adminFeeWaived: true, version: 0, submittedAt: hoursBefore(48) });
     expect(s).toMatchObject({ address: { address: 'Jl. Melati 12, Bekasi', details: 'Blue gate', lat: -6.24, lng: 106.99 }, notes: 'Two split units', photoMediaId: null });
     const history = b.pullHistory();
-    expect(history).toEqual([{ id: expect.any(String), from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, reasonCode: null, at: hoursBefore(48) }]);
+    expect(history).toEqual([{ id: expect.any(String), from: null, to: 'pending', actorKind: 'customer', actorId: CUSTOMER, actorRole: null, reason: null, reasonCode: null, mediaId: null, at: hoursBefore(48) }]);
     const events = b.pullEvents();
     expect(events.map((e) => e.type)).toEqual(['BookingCreated', 'BookingStatusChanged']);
     expect(events[1]!.payload).toMatchObject({ bookingId: s.id, referenceNo: 'SRN-2612-4821', orgId: ORG, customerId: CUSTOMER, from: null, to: 'pending', actorKind: 'customer' });
@@ -498,6 +498,7 @@ describe('bookingReference', () => {
 });
 
 describe('no-shows (8.3)', () => {
+  const PHOTO = '0190a000-0000-7000-8000-000000000a01';
   const arrived = ms(start, -10 * 60_000); // 09:50, before the start
   const failWith = (fn: () => unknown) => {
     try {
@@ -510,30 +511,30 @@ describe('no-shows (8.3)', () => {
   it('Customer not there: the member on the job cancels from On the way 30 minutes after the later of arriving and the start', () => {
     const b = at('on_the_way');
     const opensAt = ms(start, 30 * 60_000);
-    const early = failWith(() => b.customerNotThere({ actor: operator, now: ms(opensAt, -1), arrivedAt: arrived }));
+    const early = failWith(() => b.customerNotThere({ actor: operator, now: ms(opensAt, -1), arrivedAt: arrived, photoMediaId: PHOTO }));
     expect(early?.code).toBe('NO_SHOW_TOO_EARLY');
     expect(early?.details).toEqual({ opensAt: opensAt.toISOString() });
-    b.customerNotThere({ actor: operator, now: opensAt, arrivedAt: arrived });
+    b.customerNotThere({ actor: operator, now: opensAt, arrivedAt: arrived, photoMediaId: PHOTO });
     expect(b.snapshot().status).toBe('cancelled');
     const [event] = b.pullEvents();
     expect(event!.payload).toMatchObject({ from: 'on_the_way', to: 'cancelled', actorKind: 'member', cancellation: 'customer_not_there' });
-    expect(b.pullHistory()).toEqual([expect.objectContaining({ from: 'on_the_way', to: 'cancelled', reasonCode: 'customer_not_there', reason: null })]);
+    expect(b.pullHistory()).toEqual([expect.objectContaining({ from: 'on_the_way', to: 'cancelled', reasonCode: 'customer_not_there', reason: null, mediaId: PHOTO })]);
   });
 
   it('Customer not there: arriving after the start counts from the arrival', () => {
     const late = ms(start, 20 * 60_000);
-    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000 - 1), arrivedAt: late }))).toBe('NO_SHOW_TOO_EARLY');
-    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000), arrivedAt: late }))).toBe('no error');
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000 - 1), arrivedAt: late, photoMediaId: PHOTO }))).toBe('NO_SHOW_TOO_EARLY');
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000), arrivedAt: late, photoMediaId: PHOTO }))).toBe('no error');
   });
 
   it('Customer not there: not before arriving, only by the member on the job, only from On the way', () => {
     const now = ms(start, 3_600_000);
-    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now, arrivedAt: null }))).toBe('NOT_ARRIVED');
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now, arrivedAt: null, photoMediaId: PHOTO }))).toBe('NOT_ARRIVED');
     for (const actor of [member('operator'), owner, admin, customer]) {
-      expect(code(() => at('on_the_way').customerNotThere({ actor, now, arrivedAt: arrived }))).toBe('FORBIDDEN');
+      expect(code(() => at('on_the_way').customerNotThere({ actor, now, arrivedAt: arrived, photoMediaId: PHOTO }))).toBe('FORBIDDEN');
     }
     for (const status of ['booked', 'on_progress'] as const) {
-      expect(code(() => at(status).customerNotThere({ actor: operator, now, arrivedAt: arrived }))).toBe('INVALID_TRANSITION');
+      expect(code(() => at(status).customerNotThere({ actor: operator, now, arrivedAt: arrived, photoMediaId: PHOTO }))).toBe('INVALID_TRANSITION');
     }
   });
 

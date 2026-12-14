@@ -46,7 +46,7 @@ const put = (n: number, status: BookingStatus, startsAt: Date, o: { orgId?: stri
   return id(n);
 };
 const change = (bookingId: string, from: BookingStatus | null, to: BookingStatus, at: Date, by: Partial<StatusChange> = {}) => {
-  const row: StatusChange = { id: `${bookingId}-${to}`, from, to, actorKind: 'member', actorId: ADMIN_USER, actorRole: 'admin', reason: null, reasonCode: null, at, ...by };
+  const row: StatusChange = { id: `${bookingId}-${to}`, from, to, actorKind: 'member', actorId: ADMIN_USER, actorRole: 'admin', reason: null, reasonCode: null, mediaId: null, at, ...by };
   bookings.history.set(bookingId, [...(bookings.history.get(bookingId) ?? []), row]);
 };
 const waiting = (startsAt: Date): RescheduleRequest => ({
@@ -175,7 +175,7 @@ describe('booking detail (customer)', () => {
     operators.operators.set(b, OP);
     const d = await reads.customerDetail(asCustomer(), b);
     expect(d.step).toBeNull();
-    expect(d.cancellation).toEqual({ kind: 'by_provider', at: at(-30).toISOString(), by: { kind: 'member', name: 'Rina', role: 'admin' }, reasonCode: null, reason: 'Our van broke down' });
+    expect(d.cancellation).toEqual({ kind: 'by_provider', at: at(-30).toISOString(), by: { kind: 'member', name: 'Rina', role: 'admin' }, reasonCode: null, reason: 'Our van broke down', photoMediaId: null });
     const p = put(2, 'pending', at(24));
     operators.operators.set(p, OP);
     expect((await reads.customerDetail(asCustomer(), p)).operator).toBeNull();

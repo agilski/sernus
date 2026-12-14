@@ -139,6 +139,19 @@ describe('MediaFile.attach', () => {
     expect(() => used.attach({ by: staff.userId, purposes: ['chat_photo'], subject: { ...subject, id: id } })).toThrow(RuleViolationError);
     expect(() => photo(staff).attach({ by: staff.userId, purposes: ['chat_photo'], subject })).toThrow(RuleViolationError);
   });
+
+  it('with uploadedFrom, refuses a file whose upload began before then (8.3: a no-show photo taken after arriving)', () => {
+    const code = (fn: () => void) => {
+      try {
+        fn();
+      } catch (e) {
+        return (e as RuleViolationError).code;
+      }
+      return 'no error';
+    };
+    expect(code(() => ready().attach({ by: staff.userId, purposes: ['chat_photo'], subject, uploadedFrom: new Date(now.getTime() + 1) }))).toBe('MEDIA_TOO_OLD');
+    expect(code(() => ready().attach({ by: staff.userId, purposes: ['chat_photo'], subject, uploadedFrom: now }))).toBe('no error');
+  });
 });
 
 describe('sniffContentType', () => {

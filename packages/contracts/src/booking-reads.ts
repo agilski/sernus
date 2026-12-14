@@ -33,6 +33,8 @@ export const CancellationView = z.object({
   by: StepActor,
   reasonCode: CustomerCancelReason.nullable(),
   reason: z.string().nullable(),
+  /** The "Customer not there" photo (open it with GET /media/:id); null for every other kind. */
+  photoMediaId: Id.nullable(),
 });
 export type CancellationView = z.infer<typeof CancellationView>;
 

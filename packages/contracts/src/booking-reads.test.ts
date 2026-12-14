@@ -94,7 +94,7 @@ describe('Booking reads (roadmap 6.7)', () => {
       cancellation: null,
     };
     expect(CustomerBookingDetail.parse(detail)).toEqual(detail);
-    const cancelled = { ...detail, status: 'cancelled', step: null, cancellation: { kind: 'by_provider', at: t, by: { kind: 'member', name: 'Rina', role: 'owner' }, reasonCode: null, reason: 'Operator sick' } };
+    const cancelled = { ...detail, status: 'cancelled', step: null, cancellation: { kind: 'by_provider', at: t, by: { kind: 'member', name: 'Rina', role: 'owner' }, reasonCode: null, reason: 'Operator sick', photoMediaId: null } };
     expect(CustomerBookingDetail.parse(cancelled).cancellation).toMatchObject({ kind: 'by_provider', reason: 'Operator sick' });
     expect(CustomerBookingDetail.safeParse({ ...detail, step: 7 }).success).toBe(false);
   });
@@ -138,7 +138,7 @@ describe('Booking reads (roadmap 6.7)', () => {
       step: 2,
       timeline,
       reschedule: request,
-      cancellation: { kind: 'by_customer', at: t, by: { kind: 'customer', name: 'Dewi', role: null }, reasonCode: 'other', reason: 'Moving house' },
+      cancellation: { kind: 'by_customer', at: t, by: { kind: 'customer', name: 'Dewi', role: null }, reasonCode: 'other', reason: 'Moving house', photoMediaId: null },
     };
     expect(ProviderBookingDetail.parse(detail)).toEqual(detail);
   });

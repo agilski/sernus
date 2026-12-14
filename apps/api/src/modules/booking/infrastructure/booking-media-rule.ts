@@ -9,7 +9,7 @@ import { BOOKING_MEDIA_SUBJECT, EVIDENCE_MEDIA_SUBJECT, NO_SHOW_MEDIA_SUBJECT } 
  * Who opens a booking's files through /media/:id: its customer, its business's team and Sernus
  * admin. Work evidence as GET /provider/jobs/:id/evidence: the Owner, Admins and the member on the
  * job (not every operator), and the customer only from Finished on (8.2). The "Customer not there"
- * photo (8.3): the same team, never the customer (a dispute goes through Sernus).
+ * photo (8.3): the same team and the booking's customer (shown with the cancellation, to dispute it).
  */
 @Injectable()
 export class BookingMediaRule implements OnModuleInit {
@@ -37,9 +37,10 @@ export class BookingMediaRule implements OnModuleInit {
     });
     this.media.rules.allow(NO_SHOW_MEDIA_SUBJECT, async (viewer, bookingId) => {
       if (viewer.kind === 'admin') return true;
-      if (viewer.kind === 'customer') return false;
       const booking = (await this.bookings.get(bookingId))?.snapshot();
-      return booking ? this.onTheJobTeam(viewer.userId, booking.orgId, bookingId) : false;
+      if (!booking) return false;
+      if (viewer.kind === 'customer') return booking.customerId === viewer.userId;
+      return this.onTheJobTeam(viewer.userId, booking.orgId, bookingId);
     });
   }
 

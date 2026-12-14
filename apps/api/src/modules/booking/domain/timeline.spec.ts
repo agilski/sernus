@@ -12,6 +12,7 @@ const row = (from: StatusChange['from'], to: StatusChange['to'], h: number, acto
   actorRole: 'admin',
   reason: null,
   reasonCode: null,
+  mediaId: null,
   at: at(h),
   ...actor,
 });
@@ -34,7 +35,7 @@ describe('Step N of 6 and the timeline (roadmap 6.7)', () => {
     const t = timelineOf('cancelled', history);
     expect(t.step).toBeNull();
     expect(t.steps[1]!.at).toEqual(at(2));
-    expect(t.cancellation).toEqual({ kind: 'by_customer', at: at(4), actor: { kind: 'customer', id: 'u-cust', role: null }, reasonCode: 'other', reason: 'Moving' });
+    expect(t.cancellation).toEqual({ kind: 'by_customer', at: at(4), actor: { kind: 'customer', id: 'u-cust', role: null }, reasonCode: 'other', reason: 'Moving', photoMediaId: null });
   });
 
   it('how it was cancelled: declined (from Pending by staff), by the provider, by the customer, or auto-cancelled', () => {
@@ -54,11 +55,11 @@ describe('Step N of 6 and the timeline (roadmap 6.7)', () => {
 });
 
 describe('no-show cancellations (8.3)', () => {
-  const row = (o: Partial<StatusChange>): StatusChange => ({ id: 'h1', from: 'on_the_way', to: 'cancelled', actorKind: 'member', actorId: 'u1', actorRole: 'operator', reason: null, reasonCode: null, at: new Date('2026-12-20T04:00:00Z'), ...o });
+  const row = (o: Partial<StatusChange>): StatusChange => ({ id: 'h1', from: 'on_the_way', to: 'cancelled', actorKind: 'member', actorId: 'u1', actorRole: 'operator', reason: null, reasonCode: null, mediaId: null, at: new Date('2026-12-20T04:00:00Z'), ...o });
 
   it('each no-show is a cancellation of its own kind, with no customer reason code', () => {
-    expect(cancellationOf(row({ reasonCode: 'customer_not_there' }))).toMatchObject({ kind: 'customer_not_there', reasonCode: null });
+    expect(cancellationOf(row({ reasonCode: 'customer_not_there', mediaId: 'm1' }))).toMatchObject({ kind: 'customer_not_there', reasonCode: null, photoMediaId: 'm1' });
     expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'technician_didnt_come' }))).toMatchObject({ kind: 'technician_didnt_come', reasonCode: null });
-    expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'changed_plans' }))).toMatchObject({ kind: 'by_customer', reasonCode: 'changed_plans' });
+    expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'changed_plans' }))).toMatchObject({ kind: 'by_customer', reasonCode: 'changed_plans', photoMediaId: null });
   });
 });

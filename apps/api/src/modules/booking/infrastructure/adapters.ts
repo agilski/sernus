@@ -17,6 +17,7 @@ import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
 import type { EvidenceSources } from '../application/ports/job-evidence.port.js';
 import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
+import type { NoShowPhotos } from '../application/no-show.use-case.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
 @Injectable()
@@ -175,17 +176,17 @@ export const BOOKING_MEDIA_SUBJECT = 'booking';
 /** Media subject type of a job's work evidence photos (8.2): its own rule (the customer from Finished on). */
 export const EVIDENCE_MEDIA_SUBJECT = 'booking_evidence';
 
-/** Media subject type of the "Customer not there" photo (8.3): Sernus, the Owner and Admins, and the member on the job. */
+/** Media subject type of the "Customer not there" photo (8.3): Sernus, the Owner and Admins, the member on the job, and the booking's customer. */
 export const NO_SHOW_MEDIA_SUBJECT = 'booking_no_show';
 
-/** Media's attach for the no-show photo: the member's own uploaded `work_evidence` photo, not used elsewhere. */
+/** Media's attach for the no-show photo: the member's own `work_evidence` photo, uploaded from arriving on, not used elsewhere. */
 @Injectable()
-export class NoShowPhotosAdapter implements BookingPhotos {
+export class NoShowPhotosAdapter implements NoShowPhotos {
   constructor(private readonly media: MediaService) {}
 
-  async attach(mediaId: string, by: string, bookingId: string) {
+  async attach(mediaId: string, by: string, bookingId: string, uploadedFrom: Date) {
     try {
-      await this.media.attach(mediaId, { by, purposes: ['work_evidence'], subject: { type: NO_SHOW_MEDIA_SUBJECT, id: bookingId } });
+      await this.media.attach(mediaId, { by, purposes: ['work_evidence'], subject: { type: NO_SHOW_MEDIA_SUBJECT, id: bookingId }, uploadedFrom });
       return true;
     } catch (error) {
       if (error instanceof DomainError) return false;

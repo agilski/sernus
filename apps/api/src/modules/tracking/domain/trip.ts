@@ -70,6 +70,13 @@ export const gapBefore = (last: Date | null, points: readonly Point[]): number |
   return longest > TRACKING_GAP_SECONDS * 1000 ? Math.floor(longest / 1000) : null;
 };
 
-/** When the operator arrived (8.3): the earliest point, by phone time, within 100 m of the pin; null when none is. */
-export const arrivalIn = (points: readonly Point[], destination: LatLng): Date | null =>
-  sortPoints(points).find((p) => metersBetween(p, destination) <= ARRIVED_METERS)?.recordedAt ?? null;
+/** The worst accuracy a point may report and still count as arrived (8.3). */
+const ARRIVAL_ACCURACY_METERS = 100;
+
+/**
+ * Whether the points show the operator at the address (8.3): one within 100 m of the pin that
+ * reports an accuracy of 100 m or better. When they got there is the server's time, not the
+ * phone's, so a point can't be dated back.
+ */
+export const reachedIn = (points: readonly (Point & { accuracy: number | null })[], destination: LatLng): boolean =>
+  points.some((p) => p.accuracy !== null && p.accuracy <= ARRIVAL_ACCURACY_METERS && metersBetween(p, destination) <= ARRIVED_METERS);

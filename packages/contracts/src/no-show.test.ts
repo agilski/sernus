@@ -7,7 +7,7 @@ import {
   TechnicianDidntComeRequest,
   technicianDidntComeOpensAt,
 } from './index.js';
-import { BookingCancellation, JobEnding } from './booking-reads.js';
+import { BookingCancellation, CancellationView, JobEnding } from './booking-reads.js';
 import { SocketEvent, TrackingRunningLatePayload } from './socket-events.js';
 import { TrackingView } from './tracking.js';
 
@@ -42,6 +42,12 @@ describe('no-shows and lateness (8.3)', () => {
       expect(BookingCancellation.parse(code)).toBe(code);
       expect(JobEnding.parse(code)).toBe(code);
     }
+  });
+
+  it('a cancellation carries the Customer not there photo (null for every other kind), for both sides to open', () => {
+    const view = { kind: 'customer_not_there', at: '2026-12-20T03:40:00.000Z', by: { kind: 'member', name: 'Rudi', role: 'operator' }, reasonCode: null, reason: null, photoMediaId: ID };
+    expect(CancellationView.parse(view)).toEqual(view);
+    expect(CancellationView.safeParse({ ...view, photoMediaId: undefined }).success).toBe(false);
   });
 
   it('the tracking view says when the operator arrived, when the no-show opens and whether they are running late', () => {

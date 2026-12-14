@@ -957,6 +957,8 @@ model BookingStatusHistory {
   reason     String?
   /// 6.5: the reason a customer picked when cancelling (CustomerCancelReason in contracts).
   reasonCode String?          @map("reason_code")
+  /// 8.3: a file that goes with the change (the "Customer not there" photo; a media id, no relation).
+  mediaId    String?          @map("media_id") @db.Uuid
   at         DateTime         @db.Timestamptz(3)
 
   @@index([bookingId, at])
