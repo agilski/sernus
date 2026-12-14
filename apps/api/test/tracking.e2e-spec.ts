@@ -212,6 +212,9 @@ describe('On the way and tracking (e2e, roadmap 8.1)', () => {
     expect(errorOf((await http().get(`/provider/bookings/${booking.id}/tracking`).set('authorization', other.auth).expect(404)).body).code).toBe('NOT_FOUND');
     const stranger = await account('customer');
     expect(errorOf((await http().get(`/bookings/${booking.id}/tracking`).set('authorization', stranger.auth).expect(404)).body).code).toBe('NOT_FOUND');
+    // Once the holder is no longer in the team, the token stops working (checked on every batch).
+    await prisma.providerMember.update({ where: { id: operator.memberId }, data: { removedAt: new Date() } });
+    expect(errorOf((await sendPoints(renewed.token, booking.id, [point('p2', 3)]).expect(403)).body).code).toBe('FORBIDDEN');
   });
 
   it('LC-07d: once the booking leaves On the way, the app is told to stop, points are refused and the trip keeps its distance', async () => {

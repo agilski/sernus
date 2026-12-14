@@ -41,6 +41,9 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - A reader whose access ends at a point in time (an operator who left a chat: `readUntil` /
   `readUpTo`) sees only what existed up to then; returning the customer's bookings as they are now
   (open booking strip, live card status) or anything after their cut-off is a finding.
+- A token scoped to one task (the tracking token for one trip's points) is re-checked against the
+  holder's live access on every use: still the task's assignee and an active member of the team.
+  Trusting the token's claims alone until it expires is a finding.
 
 ## Secrets, tokens and personal data
 

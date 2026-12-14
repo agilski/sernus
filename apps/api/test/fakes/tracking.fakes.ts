@@ -108,14 +108,20 @@ export class FakeTrackingBookings implements TrackingBookings {
   watchers = new Set<string>();
   trip = { orgId: '', customerId: '', operatorMemberId: '', destination: { lat: 0, lng: 0 } };
   refuse: Error | null = null;
+  /** `${orgId}:${userId}` → active member id; the trip's operator is added on start. */
+  members = new Map<string, string>();
   started: { member: MemberContext; bookingId: string; version: number }[] = [];
 
   async startTrip(member: MemberContext, bookingId: string, version: number, open: Open): Promise<BookingChange> {
     if (this.refuse) throw this.refuse;
     this.started.push({ member, bookingId, version });
+    this.members.set(`${member.orgId}:${member.userId}`, this.trip.operatorMemberId);
     await open({ bookingId, operatorUserId: member.userId, ...this.trip });
     this.statuses.set(bookingId, 'on_the_way');
     return { id: bookingId, status: 'on_the_way', version: version + 1, operatorMemberId: this.trip.operatorMemberId };
+  }
+  async memberIdOf(orgId: string, userId: string) {
+    return this.members.get(`${orgId}:${userId}`) ?? null;
   }
   async statusOf(bookingId: string) {
     return this.statuses.get(bookingId) ?? null;

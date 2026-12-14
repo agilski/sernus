@@ -84,6 +84,8 @@ export interface TrackingBookings {
     open: (trip: { bookingId: string; orgId: string; customerId: string; operatorMemberId: string; operatorUserId: string; destination: LatLng }) => Promise<void>,
   ): Promise<BookingChange>;
   statusOf(bookingId: string): Promise<BookingStatus | null>;
+  /** The user's active membership in this team (providers' TeamRoster); null once they left it. */
+  memberIdOf(orgId: string, userId: string): Promise<string | null>;
   /** The booking's customer, its business's Owner and Admins, or the member assigned to the job. */
   canWatch(viewer: { user: AuthUser; member: MemberContext | null }, bookingId: string): Promise<boolean>;
 }

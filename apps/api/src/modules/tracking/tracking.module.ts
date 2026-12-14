@@ -7,6 +7,7 @@ import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/hous
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { BookingModule } from '../booking/booking.module.js';
+import { ProvidersModule } from '../providers/providers.module.js';
 import { LATEST_POSITIONS, TRACKING_BOOKINGS, TRACKING_REPOSITORY, TRACKING_SIGNALS, TRACKING_TOKENS } from './application/ports/tracking.ports.js';
 import { Trips } from './application/trips.js';
 import { LoggedTrackingSignals, registerTrackingMetrics, TrackingBookingsAdapter } from './infrastructure/adapters.js';
@@ -30,10 +31,12 @@ const DAY = 86_400_000;
  * Housekeeping: 'tracking.retention' deletes raw points after 30 days (summaries stay).
  * Signals: `tracking.gap` log and `sernus.tracking.gaps`; `sernus.tracking.silent_trips` (worker).
  * Postgres schema: tracking.* (sessions, points; no other module reads them).
- * Uses: StartTripUseCase, BookingJobs and BookingLive (booking).
+ * Every batch and token renewal re-checks that the holder is still the trip's operator and an active
+ * member of the team (TeamRoster), so a token stops working when its holder leaves the team.
+ * Uses: StartTripUseCase, BookingJobs and BookingLive (booking), TeamRoster (providers).
  */
 @Module({
-  imports: [BookingModule],
+  imports: [BookingModule, ProvidersModule],
   controllers: [TrackingController],
   providers: [
     Trips,

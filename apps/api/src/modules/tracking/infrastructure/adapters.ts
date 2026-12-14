@@ -7,16 +7,22 @@ import { METER } from '../../../shared/infrastructure/metrics/metrics.module.js'
 import { BookingJobs } from '../../booking/application/booking-jobs.js';
 import { BookingLive } from '../../booking/application/booking-live.js';
 import { StartTripUseCase } from '../../booking/application/start-trip.use-case.js';
+import { TeamRoster } from '../../providers/application/team-roster.js';
 import type { TrackingBookings, TrackingSession, TrackingSignals } from '../application/ports/tracking.ports.js';
 
-/** The booking through booking's exported StartTripUseCase, BookingJobs and BookingLive. */
+/** The booking through booking's exported StartTripUseCase, BookingJobs and BookingLive; membership through providers' TeamRoster. */
 @Injectable()
 export class TrackingBookingsAdapter implements TrackingBookings {
   constructor(
     private readonly startTripUseCase: StartTripUseCase,
     private readonly jobs: BookingJobs,
     private readonly live: BookingLive,
+    private readonly roster: TeamRoster,
   ) {}
+
+  memberIdOf(orgId: string, userId: string) {
+    return this.roster.memberIdOf(orgId, userId);
+  }
 
   startTrip(member: MemberContext, bookingId: string, version: number, open: Parameters<TrackingBookings['startTrip']>[3]) {
     return this.startTripUseCase.execute(member, bookingId, { version }, open);

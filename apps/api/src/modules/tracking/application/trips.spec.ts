@@ -142,6 +142,14 @@ describe('record (points in batches)', () => {
     expect(await codeOf(trips.record({ sessionId: '0190a000-0000-7000-8000-000000000999', bookingId: B1, userId: OP_USER }, B1, { points: [point('p1', 20)] }))).toBe('NotFoundError');
   });
 
+  it('a token whose holder is no longer this trip’s team member is refused, and so is a token naming someone else', async () => {
+    bookings.members.delete(`${ORG}:${OP_USER}`);
+    expect(await codeOf(trips.record(await tokenFor(), B1, { points: [point('p1', 20)] }))).toBe('ForbiddenError');
+    expect(await codeOf(trips.renewToken(operator, B1))).toBe('NotFoundError');
+    bookings.members.set(`${ORG}:${OTHER_USER}`, OP_MEMBER);
+    expect(await codeOf(trips.record({ ...(await tokenFor()), userId: OTHER_USER }, B1, { points: [point('p1', 20)] }))).toBe('ForbiddenError');
+  });
+
   it('once the booking left On the way, points are refused even before the trip is closed', async () => {
     bookings.statuses.set(B1, 'on_progress');
     expect(await codeOf(trips.record(await tokenFor(), B1, { points: [point('p1', 20)] }))).toBe('TRACKING_ENDED');

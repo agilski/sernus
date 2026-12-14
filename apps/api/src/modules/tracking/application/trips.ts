@@ -91,7 +91,7 @@ export class Trips {
 
   async renewToken(member: MemberContext, bookingId: string): Promise<TrackingToken> {
     const session = await this.repo.sessionOf(bookingId);
-    if (!session || session.orgId !== member.orgId || session.operatorUserId !== member.userId) throw new NotFoundError('No trip for this booking');
+    if (!session || session.orgId !== member.orgId || !(await this.isOnTrip(session, member.userId))) throw new NotFoundError('No trip for this booking');
     if (session.endedAt || (await this.bookings.statusOf(bookingId)) !== 'on_the_way') throw ended();
     return this.token(session);
   }
@@ -100,6 +100,8 @@ export class Trips {
     if (claims.bookingId !== bookingId) throw new ForbiddenError('This token is for another trip');
     const session = await this.repo.get(claims.sessionId);
     if (!session || session.bookingId !== bookingId) throw new NotFoundError('No such trip');
+    // Re-checked on every batch: a token outlives nothing but the holder's place on this trip.
+    if (!(await this.isOnTrip(session, claims.userId))) throw new ForbiddenError('No longer on this trip');
     if (session.endedAt || (await this.bookings.statusOf(bookingId)) !== 'on_the_way') throw ended();
     const now = this.clock.now();
     const unique = [...new Map(body.points.map((p) => [p.clientPointId, stored(p)])).values()];
@@ -159,6 +161,11 @@ export class Trips {
   /** Trips On the way with no point for 2 minutes (the tracking-gap metric). */
   silentTrips(): Promise<number> {
     return this.repo.silentSessions(new Date(this.clock.now().getTime() - TRACKING_GAP_SECONDS * 1000));
+  }
+
+  /** The user is the trip's operator and still that active member of the team. */
+  private async isOnTrip(session: TrackingSession, userId: string): Promise<boolean> {
+    return session.operatorUserId === userId && (await this.bookings.memberIdOf(session.orgId, userId)) === session.operatorMemberId;
   }
 
   private send(session: TrackingSession, point: StoredPoint) {
