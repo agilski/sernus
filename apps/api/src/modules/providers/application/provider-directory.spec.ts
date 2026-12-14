@@ -29,4 +29,21 @@ describe('What booking reads about businesses and teams (roadmap 6.7)', () => {
     expect(await roster.memberIdOf(ORG, OWNER)).toBe(owner.id);
     expect(await roster.memberIdOf(ORG, '0190a000-0000-7000-8000-000000000999')).toBeNull();
   });
+
+  it('TeamRoster.userIdOf: the account of an active member of this team, else null (chat, roadmap 7.2)', async () => {
+    const { orgs, owner } = setup();
+    const roster = new TeamRoster(new InMemoryTeam(orgs), new FakeAccountNames());
+    expect(await roster.userIdOf(ORG, owner.id)).toBe(OWNER);
+    expect(await roster.userIdOf('0190a000-0000-7000-8000-0000000000bb', owner.id)).toBeNull();
+    expect(await roster.userIdOf(ORG, '0190a000-0000-7000-8000-000000000999')).toBeNull();
+  });
+
+  it('ProviderDirectory.isLive: only a live business takes questions (chat, roadmap 7.2)', async () => {
+    const { orgs } = setup();
+    const directory = new ProviderDirectory(orgs);
+    expect(await directory.isLive(ORG)).toBe(false);
+    orgs.orgs.set(ORG, ProviderOrg.restore({ ...orgs.orgs.get(ORG)!.snapshot(), status: 'live' }));
+    expect(await directory.isLive(ORG)).toBe(true);
+    expect(await directory.isLive('0190a000-0000-7000-8000-0000000000bb')).toBe(false);
+  });
 });

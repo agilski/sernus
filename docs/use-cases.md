@@ -220,6 +220,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CH-04 | Photo attach, sending, not sent, viewer | Edge | Retry on failure | C07 photo states |
 | CH-05 | Operator opens chats | Edge | Sees only customers whose job is or was theirs | P08 Operator |
 | CH-06 | Report a chat (rude, pay outside Sernus, spam) | Negative | Report sent | C09 From a chat |
+| CH-07 | Message with a phone number or WhatsApp link | Edge | The sender is asked to confirm; sent as written if they do, nothing sent if not | Rule only |
+| CH-08 | A booking is made and moves through its steps | Positive | A card when made, a line per status change naming who; each added once even if the event repeats | Rule only |
 
 **Live updates (roadmap 7.1)**
 

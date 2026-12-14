@@ -84,6 +84,7 @@ const TAGS: [name: string, description: string][] = [
   ['discovery', 'What customers see of providers: search, suggestions, public profiles and saved providers. Open to guests; a customer’s token adds distance from a saved address and the hearts.'],
   ['catalog', 'Categories and cities, and the services a provider offers (standard or by quote).'],
   ['bookings', 'Bookings: a customer’s Book Now into a free slot (Pending until the provider answers; auto-cancelled 1 hour before the start if not), the provider’s answers (confirm with an operator, or decline) reassigning the operator until the job starts, and cancelling (the customer with a picked reason, the provider with theirs) until 2 hours before the start. Changes send the `version` the screen showed; an older one gets 409.'],
+  ['chat', 'Chat: one thread per customer and provider business. Customers open it with Ask a question; bookings add a card and a line per status change; operators join with a job and leave when it ends or moves. New messages also come on the socket (`message.sent`).'],
   ['media', 'Uploading files and getting short-lived download links. See Files above.'],
   ['admin', 'Sernus admin: reviewing providers before they go live, and the admin audit log. Sernus admin accounts only.'],
   ['health', 'For the platform: whether the API and its database are up (Railway’s health check).'],

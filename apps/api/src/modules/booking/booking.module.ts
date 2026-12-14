@@ -9,6 +9,7 @@ import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { SchedulingModule } from '../scheduling/scheduling.module.js';
 import { BookingJobs } from './application/booking-jobs.js';
+import { BookingCards } from './application/booking-cards.js';
 import { BookingLive } from './application/booking-live.js';
 import { BookingReads } from './application/booking-reads.js';
 import { BookingUpdates } from './application/booking-updates.js';
@@ -89,6 +90,7 @@ const MINUTE = 60_000;
   imports: [IdentityModule, CatalogModule, ProvidersModule, SchedulingModule, MediaModule],
   controllers: [BookingsController, ProviderBookingsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
   providers: [
+    BookingCards,
     BookingStore,
     BookingJobs,
     BookingReads,
@@ -125,7 +127,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

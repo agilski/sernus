@@ -304,3 +304,39 @@ describe('Public photo links (roadmap 4.1)', () => {
     expect(await service.publicPhotos(org, [], ['provider_photo'])).toEqual({ photos: new Map(), expiresAt: null });
   });
 });
+
+describe('Attached photo links for a module that checked its reader (chat, roadmap 7.2)', () => {
+  const subject = (id: string) => ({ type: 'chat_message', id });
+
+  it('links each file attached to its own subject with that purpose; a processing one shows its status without a link', async () => {
+    const { upload, process, service } = setup();
+    const ready = (await upload(customer, 'chat_photo', jpegBytes())).id;
+    await process.execute(ready);
+    await service.attach(ready, { by: customer.userId, purposes: ['chat_photo'], subject: subject('m1') });
+    const processing = (await upload(customer, 'chat_photo', jpegBytes())).id;
+    await service.attach(processing, { by: customer.userId, purposes: ['chat_photo'], subject: subject('m2') });
+    const otherMessage = (await upload(customer, 'chat_photo', jpegBytes())).id;
+    await process.execute(otherMessage);
+    await service.attach(otherMessage, { by: customer.userId, purposes: ['chat_photo'], subject: subject('m3') });
+
+    const photos = await service.attachedPhotos(
+      'chat_message',
+      [
+        { mediaId: ready, subjectId: 'm1' },
+        { mediaId: processing, subjectId: 'm2' },
+        { mediaId: otherMessage, subjectId: 'm1' },
+        { mediaId: '0193a1b2-0000-7000-8000-00000000dead', subjectId: 'm1' },
+      ],
+      ['chat_photo'],
+    );
+    expect([...photos.keys()]).toEqual([ready, processing]);
+    expect(photos.get(ready)).toEqual({
+      id: ready,
+      status: 'ready',
+      url: `https://storage.test/bucket/media/${ready}/full.webp?expires=3600`,
+      thumbnailUrl: `https://storage.test/bucket/media/${ready}/thumb.webp?expires=3600`,
+      urlExpiresAt: new Date(T0.getTime() + HOUR).toISOString(),
+    });
+    expect(photos.get(processing)).toEqual({ id: processing, status: 'processing', url: null, thumbnailUrl: null, urlExpiresAt: null });
+  });
+});

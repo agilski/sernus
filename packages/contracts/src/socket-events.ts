@@ -70,14 +70,7 @@ export type BookingUpdatesQuery = z.infer<typeof BookingUpdatesQuery>;
 export const BookingUpdatesPage = z.object({ items: z.array(BookingUpdate), nextCursor: z.string().nullable() });
 export type BookingUpdatesPage = z.infer<typeof BookingUpdatesPage>;
 
-export const MessageSentPayload = z.object({
-  id: Id,
-  conversationId: Id,
-  senderId: Id,
-  body: z.string().nullable(),
-  attachmentId: Id.nullable(),
-  sentAt: UtcTimestamp,
-});
+/** `message.sent` carries a `ChatMessage` (chat.ts), to the customer, the business's Owner and Admins and the operators in the thread. */
 
 export const LocationUpdatedPayload = z.object({
   bookingId: Id,

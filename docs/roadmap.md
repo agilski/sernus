@@ -277,13 +277,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Reconnect: clients fetch everything after their last id (`GET /bookings/updates`, `GET /provider/bookings/updates`; owner decided the feed)
 
 ### 7.2 Messaging
-- [ ] One thread per customer and provider org, created on Ask a question or first booking
-- [ ] Members: customer, Admins, Owner always; operator joins at Booked, leaves at Completed, Cancelled or reassignment (status lines)
-- [ ] Operators read the whole thread, send only while joined, and see only threads of their customers
-- [ ] Message kinds: text, photo (Media), status line, booking card; sender name and role; no read receipts
-- [ ] Open booking strip data; written to Postgres first, then socket and push
-- [ ] Optional soft warning for phone numbers and WhatsApp links
-- [ ] `MessageSent` event
+- [x] One thread per customer and provider org, created on Ask a question or first booking
+- [x] Members: customer, Admins, Owner always; operator joins when given the job (at Booked), leaves at Completed, Cancelled or reassignment (status lines)
+- [x] Operators read the whole thread, send only while joined, and see only threads of their customers
+- [x] Message kinds: text, photo (Media), status line (every status change, owner decided), booking card; sender name and role; no read receipts
+- [x] Open booking strip data; written to Postgres first, then socket (push from `MessageSent` in 10.2)
+- [x] Soft warning for phone numbers and WhatsApp links (owner decided: the sender confirms, `CONTACT_DETAILS`)
+- [x] `MessageSent` event
 
 **Done when:** use cases §10 pass.
 

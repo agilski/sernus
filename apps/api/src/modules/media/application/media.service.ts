@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { MediaPurpose, PublicPhoto } from '@sernus/contracts';
+import type { MediaPurpose, MediaStatus, PublicPhoto } from '@sernus/contracts';
 import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
 import type { MediaSubject } from '../domain/media-file.js';
 import { MediaAccessRules } from './media-access-rules.js';
@@ -41,6 +41,27 @@ export class MediaService {
       expiresAt ??= view.urlExpiresAt;
     }
     return { photos, expiresAt };
+  }
+
+  /**
+   * Links for files attached to subjects the calling module has already checked its reader may see
+   * (each chat photo to its message): only files on that exact subject with one of these purposes;
+   * a file not ready yet comes with its status and no link.
+   */
+  async attachedPhotos(
+    subjectType: string,
+    items: readonly { mediaId: string; subjectId: string }[],
+    purposes: readonly MediaPurpose[],
+  ): Promise<Map<string, { id: string; status: MediaStatus; url: string | null; thumbnailUrl: string | null; urlExpiresAt: string | null }>> {
+    const wanted = new Map(items.map((i) => [i.mediaId, i.subjectId]));
+    const out = new Map<string, { id: string; status: MediaStatus; url: string | null; thumbnailUrl: string | null; urlExpiresAt: string | null }>();
+    for (const media of await this.media.getMany([...wanted.keys()])) {
+      const ours = media.subject?.type === subjectType && media.subject.id === wanted.get(media.id);
+      if (!ours || !purposes.includes(media.purpose)) continue;
+      const view = await this.views.of(media, true);
+      out.set(media.id, { id: media.id, status: view.status, url: view.url, thumbnailUrl: view.thumbnailUrl, urlExpiresAt: view.urlExpiresAt });
+    }
+    return new Map(items.flatMap((i) => (out.has(i.mediaId) ? [[i.mediaId, out.get(i.mediaId)!] as const] : [])));
   }
 
   async attach(mediaId: string, input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject }): Promise<void> {

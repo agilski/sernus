@@ -1010,3 +1010,77 @@ enum AssignmentEndReason {
   @@map("assignment_end_reason")
   @@schema("dispatch")
 }
+
+// ── messaging ───────────────────────────────────────────────────────────────
+
+enum ChatMessageKind {
+  text
+  photo
+  status
+  booking_card
+
+  @@map("chat_message_kind")
+  @@schema("messaging")
+}
+
+/// 7.2 One thread per customer and provider business, never locked. `lastMessageAt` orders the chat
+/// lists (null until the first message: a thread opened by Ask a question with nothing sent yet).
+model Conversation {
+  id            String               @id @db.Uuid
+  customerId    String               @map("customer_id") @db.Uuid
+  orgId         String               @map("org_id") @db.Uuid
+  createdAt     DateTime             @map("created_at") @db.Timestamptz(3)
+  lastMessageAt DateTime?            @map("last_message_at") @db.Timestamptz(3)
+  members       ConversationMember[]
+  messages      Message[]
+
+  @@unique([customerId, orgId])
+  @@index([customerId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@index([orgId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@map("conversations")
+  @@schema("messaging")
+}
+
+/// 7.2 An operator's time in a thread: one row per assignment (dispatch's), from being given the job
+/// to it ending or moving. The customer, Owner and Admins are always in it and have no rows.
+model ConversationMember {
+  id             String       @id @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  assignmentId   String       @unique @map("assignment_id") @db.Uuid
+  bookingId      String       @map("booking_id") @db.Uuid
+  memberId       String       @map("member_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  joinedAt       DateTime     @map("joined_at") @db.Timestamptz(3)
+  leftAt         DateTime?    @map("left_at") @db.Timestamptz(3)
+  /// Their leaving line: after leaving they read messages up to it (ids are time-ordered).
+  lastMessageId  String?      @map("last_message_id") @db.Uuid
+
+  @@index([conversationId])
+  @@index([bookingId])
+  @@index([userId])
+  @@map("conversation_members")
+  @@schema("messaging")
+}
+
+/// 7.2 Ordered by id (time-ordered). Automatic messages (booking card, status lines) have no sender
+/// and a unique `source_key`, so a retried event handler adds each once. `line` holds a status
+/// line's facts (event, booking, status, who); the apps word it.
+model Message {
+  id             String          @id @db.Uuid
+  conversationId String          @map("conversation_id") @db.Uuid
+  conversation   Conversation    @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  kind           ChatMessageKind
+  senderId       String?         @map("sender_id") @db.Uuid
+  senderRole     String?         @map("sender_role")
+  body           String?
+  mediaId        String?         @map("media_id") @db.Uuid
+  bookingId      String?         @map("booking_id") @db.Uuid
+  line           Json?
+  sourceKey      String?         @unique @map("source_key")
+  sentAt         DateTime        @map("sent_at") @db.Timestamptz(3)
+
+  @@index([conversationId, id])
+  @@map("messages")
+  @@schema("messaging")
+}

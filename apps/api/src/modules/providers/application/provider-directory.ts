@@ -10,4 +10,9 @@ export class ProviderDirectory {
     const found = await Promise.all([...new Set(orgIds)].map((id) => this.orgs.get(id)));
     return new Map(found.flatMap((org) => (org ? [[org.id, { name: org.name, timeZone: org.timeZone }] as const] : [])));
   }
+
+  /** Whether the business is live (chat's Ask a question, roadmap 7.2). */
+  async isLive(orgId: string): Promise<boolean> {
+    return (await this.orgs.get(orgId))?.isPublic ?? false;
+  }
 }

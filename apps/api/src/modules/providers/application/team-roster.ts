@@ -21,4 +21,9 @@ export class TeamRoster {
   async memberIdOf(orgId: string, userId: string): Promise<string | null> {
     return (await this.team.listActive(orgId)).find((m) => m.userId === userId)?.id ?? null;
   }
+
+  /** The account of an active member of this team, else null (chat's operator rooms, roadmap 7.2). */
+  async userIdOf(orgId: string, memberId: string): Promise<string | null> {
+    return (await this.team.listActive(orgId)).find((m) => m.id === memberId)?.userId ?? null;
+  }
 }
