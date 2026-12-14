@@ -127,6 +127,11 @@ export class FakeChatPeople implements ChatPeople {
   async userIdOf(orgId: string, memberId: string) {
     return this.members.get(`${orgId}:${memberId}`) ?? null;
   }
+
+  async memberIdOf(orgId: string, userId: string) {
+    const found = [...this.members.entries()].find(([key, user]) => key.startsWith(`${orgId}:`) && user === userId);
+    return found ? found[0].slice(orgId.length + 1) : null;
+  }
 }
 
 export class FakeChatPhotos implements ChatPhotos {

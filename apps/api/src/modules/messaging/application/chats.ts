@@ -67,7 +67,7 @@ export class Chats {
     const more = found.length > q.limit;
     // `after` reads forward (the extra one is the newest); otherwise backward (the extra one is the oldest).
     const page = more ? (q.after ? found.slice(0, q.limit) : found.slice(1)) : found;
-    return { items: await this.views.messages(page), hasMore: more };
+    return { items: await this.views.messages(page, { liveBookings: access.readUpTo === null && access.readUntil === null }), hasMore: more };
   }
 
   async send(viewer: ChatViewer, threadId: string, request: SendMessageRequest): Promise<ChatMessage> {
@@ -114,7 +114,8 @@ export class Chats {
     const [customers, providers, openBooking] = await Promise.all([
       this.people.namesOf([thread.customerId]),
       this.people.providerNamesOf([thread.orgId]),
-      this.bookings.openWith(thread.customerId, thread.orgId),
+      // A reader who left sees nothing of the customer's bookings as they are now.
+      access.readUpTo === null && access.readUntil === null ? this.bookings.openWith(thread.customerId, thread.orgId) : null,
     ]);
     return {
       id: thread.id,

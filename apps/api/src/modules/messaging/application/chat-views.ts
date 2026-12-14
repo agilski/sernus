@@ -16,7 +16,8 @@ export class ChatViews {
     @Inject(CHAT_PHOTOS) private readonly photos: ChatPhotos,
   ) {}
 
-  async messages(records: readonly MessageRecord[]): Promise<ChatMessage[]> {
+  /** `liveBookings` false (a reader who left): cards without the booking as it is now. */
+  async messages(records: readonly MessageRecord[], { liveBookings = true }: { liveBookings?: boolean } = {}): Promise<ChatMessage[]> {
     const userIds = records.flatMap((m) => [m.senderId, m.line?.userId ?? null]).filter((id): id is string => id !== null);
     const [names, cards, photos] = await Promise.all([
       this.people.namesOf([...new Set(userIds)]),
@@ -34,7 +35,7 @@ export class ChatViews {
       status: m.line
         ? { event: m.line.event, bookingId: m.line.bookingId, to: m.line.to, actorKind: m.line.actorKind, name: m.line.userId ? (names.get(m.line.userId) ?? null) : null }
         : null,
-      booking: m.kind === 'booking_card' && m.bookingId ? (cards.get(m.bookingId)?.card ?? null) : null,
+      booking: liveBookings && m.kind === 'booking_card' && m.bookingId ? (cards.get(m.bookingId)?.card ?? null) : null,
     }));
   }
 

@@ -47,6 +47,10 @@ export class ChatPeopleAdapter implements ChatPeople {
   userIdOf(orgId: string, memberId: string) {
     return this.roster.userIdOf(orgId, memberId);
   }
+
+  memberIdOf(orgId: string, userId: string) {
+    return this.roster.memberIdOf(orgId, userId);
+  }
 }
 
 @Injectable()

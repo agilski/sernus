@@ -34,6 +34,13 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   (reason codes, step keys) only; the text lives in its own module's table. Admin views show bank
   account numbers masked to their last 4 digits; a full account number in an admin response is a
   finding.
+- Live socket delivery (`Realtime.emit` to `user:{id}` rooms) re-checks that each staff recipient
+  is still an active member of the business at send time; delivering from stored membership rows
+  alone (chat periods, assignments) is a finding, because removal writes those rows a moment later
+  from the worker.
+- A reader whose access ends at a point in time (an operator who left a chat: `readUntil` /
+  `readUpTo`) sees only what existed up to then; returning the customer's bookings as they are now
+  (open booking strip, live card status) or anything after their cut-off is a finding.
 
 ## Secrets, tokens and personal data
 

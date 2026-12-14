@@ -94,7 +94,7 @@ beforeEach(() => {
   people.members.set(`${ORG}:${OP2_MEMBER}`, OP2);
   const clockPort = { now: () => clock };
   const views = new ChatViews(bookings, people, photos);
-  const delivery = new ChatDelivery(repo, realtime);
+  const delivery = new ChatDelivery(repo, realtime, people);
   chats = new Chats(repo, bookings, people, photos, views, delivery, new FakeUnitOfWork(), clockPort);
   timeline = new ChatTimeline(repo, bookings, people, views, delivery, new FakeUnitOfWork());
 });
@@ -190,6 +190,27 @@ describe('the operator (CH-02, CH-03)', () => {
     expect(bodies((await chats.messages(operator(), threadId(), { limit: 50 })).items)).toEqual(['booking_card', 'operator_joined', 'Sebelum ganti', 'operator_left']);
     expect(await codeOf(send(operator(), 'Masih bisa?'))).toBe('CHAT_READ_ONLY');
     expect((await chats.thread(operator(OP2), threadId())).canSend).toBe(true);
+  });
+
+  it('after leaving, the booking as it is now is hidden: no open booking strip, cards without the live booking', async () => {
+    await moved(null, 'pending', { kind: 'customer', id: CUST });
+    await assigned(OP_MEMBER);
+    await assigned(OP2_MEMBER);
+    setStatus('booked');
+    expect((await chats.thread(operator(), threadId())).openBooking).toBeNull();
+    const [cardMessage] = (await chats.messages(operator(), threadId(), { limit: 50 })).items;
+    expect(cardMessage).toMatchObject({ kind: 'booking_card', booking: null });
+    expect((await chats.thread(operator(OP2), threadId())).openBooking).toEqual(card('booked'));
+    expect((await chats.messages(operator(OP2), threadId(), { limit: 50 })).items[0]!.booking).toEqual(card('booked'));
+  });
+
+  it('an operator no longer in the team gets nothing live, even before their leaving line is written', async () => {
+    await moved(null, 'pending', { kind: 'customer', id: CUST });
+    await assigned(OP_MEMBER);
+    people.members.delete(`${ORG}:${OP_MEMBER}`);
+    realtime.sent = [];
+    await send(customer(), 'Rudi was removed');
+    expect(realtime.sent[0]!.rooms).toEqual([`user:${CUST}`, `org:${ORG}`]);
   });
 
   it('leaves when the booking is completed or cancelled', async () => {
