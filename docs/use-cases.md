@@ -113,6 +113,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-05 | Owner assigns themselves | Positive | Job appears in Owner's My jobs | P04 Assign myself |
 | LC-06 | Booked within 2h of the appointment | Edge | Reschedule and cancel locked | C03 2b Booked within 2h |
 | LC-07 | Operator starts the trip | Positive | On the way; live map, distance, ETA | P02, C03 3 On the way |
+| LC-07a | Operator taps On the way more than 2 hours before the start | Negative | Refused (`TRIP_TOO_EARLY`, with the time it opens) | Rule only |
+| LC-07b | Someone not assigned to the job (another operator, the Owner, an Admin) starts the trip, or no first location point is sent | Negative | Refused (403; no point: 400, a point not from the last few minutes `INVALID_POINT`); the booking stays Booked | P02 Job Detail / 2b Booked – Location required |
+| LC-07c | The app resends points after a dropped connection, or a late batch arrives | Edge | Each point stored once; the marker never moves back | Rule only |
+| LC-07d | The booking leaves On the way | Positive | The app is told to stop; further points refused (`TRACKING_ENDED`); the trip keeps its distance | Rule only |
+| LC-07e | No location point for 2 minutes | Edge | The customer sees "Location unavailable" with the last point; the gap is logged and alerted | C03 Booking Detail / 3c On the way – Location unavailable |
+| LC-07f | The tracking token runs out during a long trip | Edge | The app gets a new one while On the way; nobody else can | Rule only |
 | LC-08 | Operator starts the job | Positive | On progress; reschedule and cancel stay locked | P02, C03 4 |
 | LC-09 | Operator tries to finish without a photo | Negative | Finish disabled until ≥ 1 evidence photo | P02 |
 | LC-10 | Operator adds evidence and finishes; provider issues invoice | Positive | Finished ("Payment due") | P02, P01, C03 5 |

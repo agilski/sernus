@@ -18,6 +18,7 @@ import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answ
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
+import { StartTripUseCase } from './application/start-trip.use-case.js';
 import {
   AcceptRescheduleUseCase,
   DeclineRescheduleUseCase,
@@ -78,7 +79,8 @@ const MINUTE = 60_000;
  * Uses: CatalogLookup, ProviderBookingGate, ProviderDirectory and TeamRoster, SlotHolds and
  * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
- * Exports: BookingLive (who may follow a booking live) for the socket gateway, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
+ * Exports: BookingLive (who may follow a booking live) for the socket gateway and tracking, StartTripUseCase
+ * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -101,6 +103,7 @@ const MINUTE = 60_000;
     DeclineBookingUseCase,
     CustomerCancelBookingUseCase,
     ProviderCancelBookingUseCase,
+    StartTripUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
     AutoCancelBookingUseCase,
@@ -127,7 +130,7 @@ const MINUTE = 60_000;
     { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

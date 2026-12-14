@@ -3,6 +3,7 @@ import {
   pendingDeadline,
   rescheduleAnswerDeadline,
   rescheduleRequestDeadline,
+  tripOpensAt,
   type BookingStatus,
   type BookingType,
   type CustomerCancelReason,
@@ -376,10 +377,15 @@ export class Booking extends AggregateRoot {
     return true;
   }
 
-  /** Booked → On the way by the assigned member (an Owner may assign themselves). */
+  /**
+   * Booked → On the way by the assigned member (an Owner may assign themselves), from 2 hours
+   * before the start (owner decided 2026-12-18); a late start stays allowed.
+   */
   startTrip({ actor, now }: { actor: BookingActor; now: Date }): void {
     this.allowed('on_the_way');
     this.requireAssigned(actor);
+    const opensAt = tripOpensAt(this.props.startsAt);
+    if (now < opensAt) throw new RuleViolationError('TRIP_TOO_EARLY', 'The trip can start from 2 hours before the booking', { opensAt: opensAt.toISOString() });
     this.move('on_the_way', actor, now, null, null);
   }
 

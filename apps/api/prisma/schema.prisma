@@ -1084,3 +1084,52 @@ model Message {
   @@map("messages")
   @@schema("messaging")
 }
+
+// ── tracking ────────────────────────────────────────────────────────────────
+
+/// 8.1 One trip during On the way: opened with the booking's move (with its first point), ended
+/// when the booking leaves On the way, keeping the summary (start, end, distance, points). One open
+/// per booking (partial unique index tracking_sessions_one_open_key, added by hand).
+model TrackingSession {
+  id               String          @id @db.Uuid
+  bookingId        String          @map("booking_id") @db.Uuid
+  orgId            String          @map("org_id") @db.Uuid
+  customerId       String          @map("customer_id") @db.Uuid
+  operatorMemberId String          @map("operator_member_id") @db.Uuid
+  operatorUserId   String          @map("operator_user_id") @db.Uuid
+  /// The booking's pin, copied at the start (for the ETA).
+  destLat          Float           @map("dest_lat")
+  destLng          Float           @map("dest_lng")
+  startedAt        DateTime        @map("started_at") @db.Timestamptz(3)
+  endedAt          DateTime?       @map("ended_at") @db.Timestamptz(3)
+  /// The booking status it moved to (on_progress, cancelled).
+  endedAs          String?         @map("ended_as")
+  /// The phone time of the newest point, and when the server last got one (gaps).
+  lastPointAt      DateTime?       @map("last_point_at") @db.Timestamptz(3)
+  lastReceivedAt   DateTime?       @map("last_received_at") @db.Timestamptz(3)
+  travelledMeters  Int?            @map("travelled_meters")
+  pointCount       Int?            @map("point_count")
+  points           TrackingPoint[]
+
+  @@index([bookingId, startedAt(sort: Desc)])
+  @@map("sessions")
+  @@schema("tracking")
+}
+
+/// 8.1 Raw points, kept 30 days (housekeeping 'tracking.retention'); stored once per app point id.
+model TrackingPoint {
+  sessionId     String          @map("session_id") @db.Uuid
+  session       TrackingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  clientPointId String          @map("client_point_id")
+  lat           Float
+  lng           Float
+  accuracy      Float?
+  recordedAt    DateTime        @map("recorded_at") @db.Timestamptz(3)
+  receivedAt    DateTime        @map("received_at") @db.Timestamptz(3)
+
+  @@id([sessionId, clientPointId])
+  @@index([sessionId, recordedAt])
+  @@index([recordedAt])
+  @@map("points")
+  @@schema("tracking")
+}

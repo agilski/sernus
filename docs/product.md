@@ -173,7 +173,7 @@ The provider sets the type per service; the profile shows the matching button.
 
 1. **Pending**: waiting for the provider. Auto-cancels **1 hour before its start time** if still not confirmed, no charge, so nothing is cancelled at the booking time itself and both sides can plan. The provider gets a reminder **every 2 hours before the start** (2h, 4h, 6h … before, from the time it was made; none when the booking was made 2 hours or less before it). The provider can **decline with a reason**, which the customer sees.
 2. **Booked**: confirmed; an operator is assigned. **There is no confirm without an operator**: the Owner or an Admin confirms by choosing someone who takes jobs and is free then (decided 2026-12-13); if nobody is free, they decline. The job can be **reassigned** to someone else free then until it starts (On the way); from then on it stays with whoever started it.
-3. **On the way**: live location, distance and ETA.
+3. **On the way**: live location, distance and ETA. The assigned operator can tap On the way from **2 hours before the start** (owner decided 2026-12-18). Until a maps provider is chosen, the ETA is a rough estimate from the straight-line distance (× 1.4 for roads at 25 km/h).
 4. **On progress**: the operator started on site; extras are agreed verbally.
 5. **Finished** (shown as "Payment due"): work evidence (≥ 1 photo, mandatory where the category requires photos) and the final invoice are in; the customer pays.
 6. **Completed**: payment confirmed; review unlocked.

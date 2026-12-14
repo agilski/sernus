@@ -283,6 +283,23 @@ describe('the job (Booked → On the way → On progress → Finished)', () => {
     }
   });
 
+  it('the trip opens exactly 2 hours before the start, and stays open after the start time (late)', () => {
+    const early = (() => {
+      try {
+        at('booked').startTrip({ actor: operator, now: ms(hoursBefore(2), -1) });
+      } catch (e) {
+        return e as RuleViolationError;
+      }
+    })();
+    expect(early?.code).toBe('TRIP_TOO_EARLY');
+    expect(early?.details).toEqual({ opensAt: hoursBefore(2).toISOString() });
+    for (const now of [hoursBefore(2), ms(start, 3_600_000)]) {
+      const b = at('booked');
+      b.startTrip({ actor: operator, now });
+      expect(b.snapshot().status).toBe('on_the_way');
+    }
+  });
+
   it('only the assigned member starts the work', () => {
     expect(code(() => at('on_the_way').startWork({ actor: admin, now: start }))).toBe('FORBIDDEN');
   });

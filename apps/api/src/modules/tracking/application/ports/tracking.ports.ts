@@ -1,0 +1,96 @@
+import type { BookingChange, BookingStatus } from '@sernus/contracts';
+import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
+import type { AuthUser } from '../../../../shared/application/auth-user.js';
+import type { LatLng, Point } from '../../domain/trip.js';
+
+/** One trip: opened with On the way, ended when the booking leaves it. One open per booking. */
+export interface TrackingSession {
+  id: string;
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  operatorMemberId: string;
+  operatorUserId: string;
+  /** The booking's pin, copied at the start. */
+  destination: LatLng;
+  startedAt: Date;
+  endedAt: Date | null;
+  /** The status the booking moved to. */
+  endedAs: BookingStatus | null;
+  /** The phone time of the newest point stored, and when the server last got one. */
+  lastPointAt: Date | null;
+  lastReceivedAt: Date | null;
+  /** The summary, once ended. */
+  travelledMeters: number | null;
+  pointCount: number | null;
+}
+
+export interface StoredPoint extends Point {
+  clientPointId: string;
+  accuracy: number | null;
+}
+
+/** Sessions and raw points (tracking schema). Writes join the caller's unit of work. */
+export interface TrackingRepository {
+  open(session: TrackingSession): Promise<void>;
+  get(sessionId: string): Promise<TrackingSession | null>;
+  /** The booking's latest session, open or ended. */
+  sessionOf(bookingId: string): Promise<TrackingSession | null>;
+  /** Stores points not stored yet (by session and client point id); how many were new. */
+  addPoints(sessionId: string, points: readonly StoredPoint[], receivedAt: Date): Promise<number>;
+  /** Moves the newest point time forward (never back) and sets when one was last received. */
+  touch(sessionId: string, lastPointAt: Date, receivedAt: Date): Promise<void>;
+  /** A session's points in phone-time order. */
+  pointsOf(sessionId: string): Promise<StoredPoint[]>;
+  lastPoint(sessionId: string): Promise<StoredPoint | null>;
+  /** Ends an open session with its summary; false when it had already ended. */
+  end(sessionId: string, at: Date, endedAs: BookingStatus, summary: { travelledMeters: number; pointCount: number }): Promise<boolean>;
+  /** Deletes raw points recorded before `cutoff` (sessions and summaries stay); how many. */
+  deletePointsBefore(cutoff: Date): Promise<number>;
+  /** Open sessions with no point received since `cutoff` (nor started since). */
+  silentSessions(cutoff: Date): Promise<number>;
+}
+export const TRACKING_REPOSITORY = Symbol('TrackingRepository');
+
+/** The newest position of each trip (Redis): read by the screens, replaced only by a newer point. */
+export interface LatestPositions {
+  /** Keeps `point` if newer than the one kept; true when it was. */
+  offer(bookingId: string, point: StoredPoint): Promise<boolean>;
+  get(bookingId: string): Promise<StoredPoint | null>;
+  clear(bookingId: string): Promise<void>;
+}
+export const LATEST_POSITIONS = Symbol('LatestPositions');
+
+export interface TrackingClaims {
+  sessionId: string;
+  bookingId: string;
+  userId: string;
+}
+
+/** Short-lived tokens that can only post points for one trip. */
+export interface TrackingTokens {
+  issue(claims: TrackingClaims): Promise<{ token: string; expiresAt: Date }>;
+  /** Throws 401 for a token that is invalid, expired or not a tracking token. */
+  verify(token: string): Promise<TrackingClaims>;
+}
+export const TRACKING_TOKENS = Symbol('TrackingTokens');
+
+/** The booking as tracking needs it (booking's exported StartTripUseCase, BookingJobs and BookingLive). */
+export interface TrackingBookings {
+  startTrip(
+    member: MemberContext,
+    bookingId: string,
+    version: number,
+    open: (trip: { bookingId: string; orgId: string; customerId: string; operatorMemberId: string; operatorUserId: string; destination: LatLng }) => Promise<void>,
+  ): Promise<BookingChange>;
+  statusOf(bookingId: string): Promise<BookingStatus | null>;
+  /** The booking's customer, its business's Owner and Admins, or the member assigned to the job. */
+  canWatch(viewer: { user: AuthUser; member: MemberContext | null }, bookingId: string): Promise<boolean>;
+}
+export const TRACKING_BOOKINGS = Symbol('TrackingBookings');
+
+/** Gaps in a trip's points: a log line (ids only) and the gap counter. */
+export interface TrackingSignals {
+  gap(session: Pick<TrackingSession, 'id' | 'bookingId'>, seconds: number): void;
+}
+export const TRACKING_SIGNALS = Symbol('TrackingSignals');

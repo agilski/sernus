@@ -72,9 +72,21 @@ export type BookingUpdatesPage = z.infer<typeof BookingUpdatesPage>;
 
 /** `message.sent` carries a `ChatMessage` (chat.ts), to the customer, the business's Owner and Admins and the operators in the thread. */
 
+/**
+ * `tracking.location_updated` to `booking:{id}`: the newest point of the trip, the straight-line
+ * distance to the booking's pin and a rough ETA (null until there is a point).
+ */
 export const LocationUpdatedPayload = z.object({
   bookingId: Id,
   lat: z.number(),
   lng: z.number(),
+  accuracy: z.number().nullable(),
   recordedAt: UtcTimestamp,
+  distanceMeters: z.number().int(),
+  etaAt: UtcTimestamp,
 });
+export type LocationUpdatedPayload = z.infer<typeof LocationUpdatedPayload>;
+
+/** `tracking.stopped` to `booking:{id}` and the operator: the booking left On the way, so the app stops sending points. */
+export const TrackingStoppedPayload = z.object({ bookingId: Id, status: BookingStatus });
+export type TrackingStoppedPayload = z.infer<typeof TrackingStoppedPayload>;

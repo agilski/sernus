@@ -292,12 +292,12 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 8: Doing the job and live tracking
 
 ### 8.1 On the way and tracking
-- [ ] Booked → On the way by the assigned operator; requires an assignment and a first location point
-- [ ] Tracking session with a short-lived token scoped to the booking
-- [ ] `POST /tracking/{bookingId}/points` in batches, idempotent on `client_point_id`
-- [ ] Latest point in Redis, broadcast to `booking:{id}`, rough ETA
-- [ ] Points refused once the booking leaves On the way; stop signal pushed
-- [ ] Gap logging and the tracking-gap metric; raw points kept 30 days, summary on the booking
+- [x] Booked → On the way by the assigned operator; requires an assignment and a first location point; from 2 hours before the start (owner decided)
+- [x] Tracking session with a short-lived token scoped to the booking
+- [x] `POST /tracking/{bookingId}/points` in batches, idempotent on `client_point_id`
+- [x] Latest point in Redis, broadcast to `booking:{id}`, rough ETA (straight line × 1.4 at 25 km/h until a maps provider; owner decided)
+- [x] Points refused once the booking leaves On the way; stop signal sent on the socket (push with 10.2)
+- [x] Gap logging and the tracking-gap metric; raw points kept 30 days, summary on the booking
 
 ### 8.2 On progress and Finished
 - [ ] On the way → On progress (ends tracking)
