@@ -1,16 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  customerNotThereOpensAt,
   rooms,
+  runningLateAt,
   SocketEvent,
   TRACKING_GAP_SECONDS,
   TRACKING_POINTS_KEEP_DAYS,
+  type BookingChange,
   type BookingStatus,
+  type CustomerNotThereRequest,
   type LocationPoint,
   type LocationUpdatedPayload,
   type PostLocationPointsRequest,
   type PostLocationPointsResult,
   type StartTripRequest,
   type StartTripResult,
+  type TrackingRunningLatePayload,
   type TrackingStoppedPayload,
   type TrackingToken,
   type TrackingView,
@@ -22,7 +27,7 @@ import { REALTIME, type Realtime } from '../../../shared/application/realtime.po
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/index.js';
-import { estimateArrival, gapBefore, pathMeters, sortPoints, timely } from '../domain/trip.js';
+import { arrivalIn, estimateArrival, gapBefore, pathMeters, sortPoints, timely } from '../domain/trip.js';
 import {
   LATEST_POSITIONS,
   TRACKING_BOOKINGS,
@@ -79,7 +84,21 @@ export class Trips {
     let session: TrackingSession | undefined;
     const booking = await this.uow.run(() =>
       this.bookings.startTrip(member, bookingId, body.version, async (trip) => {
-        session = { id: newId(), ...trip, startedAt: now, endedAt: null, endedAs: null, lastPointAt: first.recordedAt, lastReceivedAt: now, travelledMeters: null, pointCount: null };
+        const { etaAt } = estimateArrival(first, trip.destination, first.recordedAt);
+        session = {
+          id: newId(),
+          ...trip,
+          startedAt: now,
+          endedAt: null,
+          endedAs: null,
+          lastPointAt: first.recordedAt,
+          lastReceivedAt: now,
+          travelledMeters: null,
+          pointCount: null,
+          arrivedAt: arrivalIn([first], trip.destination),
+          lateAt: runningLateAt(etaAt, trip.startsAt),
+          lateNotifiedAt: null,
+        };
         await this.repo.open(session);
         await this.repo.addPoints(session.id, [first], now);
       }),
@@ -113,6 +132,8 @@ export class Trips {
     if (gap !== null) this.signals.gap(session, gap);
     const newest = sortPoints(kept).at(-1)!;
     await this.repo.touch(session.id, newest.recordedAt, now);
+    const arrived = arrivalIn(kept, session.destination);
+    if (arrived && (!session.arrivedAt || arrived < session.arrivedAt)) await this.repo.markArrived(session.id, arrived);
     if (await this.latest.offer(bookingId, newest)) this.send(session, newest);
     return { accepted, duplicates: body.points.length - rejected - accepted, rejected };
   }
@@ -150,7 +171,42 @@ export class Trips {
       etaAt: eta?.etaAt.toISOString() ?? null,
       stale: active && now.getTime() - (session.lastReceivedAt ?? session.startedAt).getTime() > TRACKING_GAP_SECONDS * 1000,
       travelledMeters: session.travelledMeters,
+      arrivedAt: session.arrivedAt?.toISOString() ?? null,
+      customerNotThereFrom: session.arrivedAt ? customerNotThereOpensAt(session.arrivedAt, session.startsAt).toISOString() : null,
+      lateAt: session.lateAt.toISOString(),
+      runningLate: active && session.arrivedAt === null && now >= session.lateAt,
     };
+  }
+
+  /**
+   * "Customer not there" (8.3): the booking decides (the member on the job, 30 minutes after the
+   * later of arriving and the start, with a photo); tracking gives it when they arrived, from the open trip.
+   */
+  async customerNotThere(member: MemberContext, bookingId: string, body: CustomerNotThereRequest): Promise<BookingChange> {
+    const session = await this.repo.sessionOf(bookingId);
+    const arrivedAt = session && !session.endedAt && session.orgId === member.orgId ? session.arrivedAt : null;
+    return this.bookings.customerNotThere(member, bookingId, body, arrivedAt);
+  }
+
+  /**
+   * The Running late sweep (housekeeping, every minute): each open trip past its late time, once,
+   * if its booking is still On the way and the operator hasn't arrived (waiting at the door isn't late). The customer's screen is told; the event is for the
+   * provider's Needs action item (10.x). How many were flagged.
+   */
+  async flagLate(): Promise<number> {
+    const now = this.clock.now();
+    let flagged = 0;
+    for (const s of await this.repo.dueLate(now)) {
+      if (s.arrivedAt || (await this.bookings.statusOf(s.bookingId)) !== 'on_the_way') continue;
+      const lateAt = s.lateAt.toISOString();
+      const event = { type: 'TripRunningLate' as const, occurredAt: now, payload: { bookingId: s.bookingId, orgId: s.orgId, sessionId: s.id, operatorMemberId: s.operatorMemberId, lateAt } };
+      if (!(await this.repo.markLate(s.id, now, event))) continue;
+      flagged += 1;
+      this.signals.late(s);
+      const payload: TrackingRunningLatePayload = { bookingId: s.bookingId, lateAt };
+      this.realtime.emit([rooms.booking(s.bookingId)], SocketEvent.TrackingRunningLate, payload);
+    }
+    return flagged;
   }
 
   /** Housekeeping: raw points go after 30 days; the trips' summaries stay. */

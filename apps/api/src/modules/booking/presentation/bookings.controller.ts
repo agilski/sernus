@@ -9,11 +9,13 @@ import {
   Id,
   RescheduleBookingRequest,
   RescheduleResult,
+  TechnicianDidntComeRequest,
   WithdrawRescheduleRequest,
 } from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CustomerCancelBookingUseCase } from '../application/cancel-booking.use-case.js';
 import { CreateBookingUseCase } from '../application/create-booking.use-case.js';
+import { TechnicianDidntComeUseCase } from '../application/no-show.use-case.js';
 import { RescheduleBookingUseCase, WithdrawRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
 
 const CHANGED = 'Changed meanwhile (details.changedBy.name when known); reload';
@@ -28,6 +30,7 @@ export class BookingsController {
     private readonly cancelBooking: CustomerCancelBookingUseCase,
     private readonly rescheduleBooking: RescheduleBookingUseCase,
     private readonly withdrawReschedule: WithdrawRescheduleUseCase,
+    private readonly didntCome: TechnicianDidntComeUseCase,
   ) {}
 
   @ApiOperation({
@@ -65,6 +68,23 @@ export class BookingsController {
   @ApiResponse({ status: 422, description: 'BOOKING_LOCKED (within 2 hours of the start), INVALID_TRANSITION (details.status: from On the way on, or already over)' })
   cancel(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: CustomerCancelRequest }) body: CustomerCancelRequest): Promise<BookingChange> {
     return this.cancelBooking.execute(user, id, body);
+  }
+
+  @ApiOperation({
+    summary: "Technician didn't come: cancel my booking (customers)",
+    description:
+      'A standard booking still Booked (nobody On the way) from 1 hour after its start. Cancels it with no charge; the slot reopens and Sernus gets a report (13.1).',
+  })
+  @Post(':id/technician-didnt-come')
+  @AccountKind('customer')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Cancelled', standardSchema: BookingChange })
+  @ApiResponse({ status: 404, description: 'Not one of your bookings' })
+  @ApiResponse({ status: 409, description: CHANGED })
+  @ApiResponse({ status: 422, description: 'NO_SHOW_TOO_EARLY (details.opensAt), INVALID_TRANSITION (details.status: not Booked, or a quote job)' })
+  technicianDidntCome(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: TechnicianDidntComeRequest }) body: TechnicianDidntComeRequest): Promise<BookingChange> {
+    return this.didntCome.execute(user, id, body);
   }
 
   @ApiOperation({

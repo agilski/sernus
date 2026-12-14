@@ -1137,6 +1137,11 @@ model TrackingSession {
   lastReceivedAt   DateTime?       @map("last_received_at") @db.Timestamptz(3)
   travelledMeters  Int?            @map("travelled_meters")
   pointCount       Int?            @map("point_count")
+  /// 8.3: the booking's start (copied), the first point within 100 m of the pin, and Running late.
+  startsAt         DateTime        @map("starts_at") @db.Timestamptz(3)
+  arrivedAt        DateTime?       @map("arrived_at") @db.Timestamptz(3)
+  lateAt           DateTime        @map("late_at") @db.Timestamptz(3)
+  lateNotifiedAt   DateTime?       @map("late_notified_at") @db.Timestamptz(3)
   points           TrackingPoint[]
 
   @@index([bookingId, startedAt(sort: Desc)])

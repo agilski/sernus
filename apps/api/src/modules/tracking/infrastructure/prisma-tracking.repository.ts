@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { BookingStatus } from '@sernus/contracts';
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
-import type { StoredPoint, TrackingRepository, TrackingSession } from '../application/ports/tracking.ports.js';
+import type { StoredPoint, TrackingRepository, TrackingSession, TripRunningLate } from '../application/ports/tracking.ports.js';
 
 type SessionRow = Prisma.TrackingSessionGetPayload<object>;
 type PointRow = Prisma.TrackingPointGetPayload<object>;
@@ -22,6 +23,10 @@ const toSession = (r: SessionRow): TrackingSession => ({
   lastReceivedAt: r.lastReceivedAt,
   travelledMeters: r.travelledMeters,
   pointCount: r.pointCount,
+  startsAt: r.startsAt,
+  arrivedAt: r.arrivedAt,
+  lateAt: r.lateAt,
+  lateNotifiedAt: r.lateNotifiedAt,
 });
 
 const toPoint = (r: PointRow): StoredPoint => ({ clientPointId: r.clientPointId, lat: r.lat, lng: r.lng, accuracy: r.accuracy, recordedAt: r.recordedAt });
@@ -29,7 +34,10 @@ const toPoint = (r: PointRow): StoredPoint => ({ clientPointId: r.clientPointId,
 /** The tracking schema. Writes join the caller's unit of work; points are stored with ON CONFLICT DO NOTHING. */
 @Injectable()
 export class PrismaTrackingRepository implements TrackingRepository {
-  constructor(private readonly tx: PrismaTransactions) {}
+  constructor(
+    private readonly tx: PrismaTransactions,
+    private readonly outbox: OutboxWriter,
+  ) {}
 
   async open(s: TrackingSession) {
     await this.tx.client.trackingSession.create({
@@ -45,6 +53,9 @@ export class PrismaTrackingRepository implements TrackingRepository {
         startedAt: s.startedAt,
         lastPointAt: s.lastPointAt,
         lastReceivedAt: s.lastReceivedAt,
+        startsAt: s.startsAt,
+        arrivedAt: s.arrivedAt,
+        lateAt: s.lateAt,
       },
     });
   }
@@ -94,5 +105,24 @@ export class PrismaTrackingRepository implements TrackingRepository {
 
   async silentSessions(cutoff: Date) {
     return this.tx.client.trackingSession.count({ where: { endedAt: null, OR: [{ lastReceivedAt: { lt: cutoff } }, { lastReceivedAt: null, startedAt: { lt: cutoff } }] } });
+  }
+
+  async markArrived(sessionId: string, at: Date) {
+    await this.tx.client.$executeRaw`
+      UPDATE tracking.sessions SET arrived_at = LEAST(COALESCE(arrived_at, ${at}), ${at}) WHERE id = ${sessionId}::uuid`;
+  }
+
+  async dueLate(now: Date) {
+    const rows = await this.tx.client.trackingSession.findMany({ where: { endedAt: null, lateNotifiedAt: null, arrivedAt: null, lateAt: { lte: now } }, orderBy: { lateAt: 'asc' }, take: 500 });
+    return rows.map(toSession);
+  }
+
+  async markLate(sessionId: string, at: Date, event: TripRunningLate) {
+    return this.tx.run(async () => {
+      const { count } = await this.tx.client.trackingSession.updateMany({ where: { id: sessionId, endedAt: null, lateNotifiedAt: null, arrivedAt: null }, data: { lateNotifiedAt: at } });
+      if (count !== 1) return false;
+      await this.outbox.append(this.tx.client, [event]);
+      return true;
+    });
   }
 }

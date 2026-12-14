@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateArrival, gapBefore, metersBetween, pathMeters, sortPoints, timely, type Point } from './trip.js';
+import { arrivalIn, estimateArrival, gapBefore, metersBetween, pathMeters, sortPoints, timely, type Point } from './trip.js';
 
 const at = (iso: string) => new Date(iso);
 const p = (lat: number, lng: number, recordedAt: string): Point => ({ lat, lng, recordedAt: at(recordedAt) });
@@ -71,5 +71,20 @@ describe('gapBefore', () => {
   it('without an earlier point only the new ones count; points older than the last one are no gap', () => {
     expect(gapBefore(null, [p(0, 0, '2026-12-20T02:00:00Z'), p(0, 0, '2026-12-20T02:04:00Z')])).toBe(240);
     expect(gapBefore(at('2026-12-20T02:10:00Z'), [p(0, 0, '2026-12-20T02:00:00Z')])).toBeNull();
+  });
+});
+
+describe('arrivalIn (8.3: arrived = the first point within 100 m of the pin)', () => {
+  const pin = { lat: -6.2383, lng: 106.9756 };
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 20, 2, 0, s));
+  const north = (m: number, s: number) => ({ lat: pin.lat + m / 111_200, lng: pin.lng, recordedAt: at(s) });
+
+  it('is the earliest point by phone time within 100 m, whatever the order they came in', () => {
+    expect(arrivalIn([north(80, 30), north(500, 5), north(99, 20), north(150, 10)], pin)).toEqual(at(20));
+  });
+
+  it('is null when no point is that close', () => {
+    expect(arrivalIn([north(101, 1), north(2_000, 2)], pin)).toBeNull();
+    expect(arrivalIn([], pin)).toBeNull();
   });
 });

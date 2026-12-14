@@ -175,6 +175,25 @@ export const BOOKING_MEDIA_SUBJECT = 'booking';
 /** Media subject type of a job's work evidence photos (8.2): its own rule (the customer from Finished on). */
 export const EVIDENCE_MEDIA_SUBJECT = 'booking_evidence';
 
+/** Media subject type of the "Customer not there" photo (8.3): Sernus, the Owner and Admins, and the member on the job. */
+export const NO_SHOW_MEDIA_SUBJECT = 'booking_no_show';
+
+/** Media's attach for the no-show photo: the member's own uploaded `work_evidence` photo, not used elsewhere. */
+@Injectable()
+export class NoShowPhotosAdapter implements BookingPhotos {
+  constructor(private readonly media: MediaService) {}
+
+  async attach(mediaId: string, by: string, bookingId: string) {
+    try {
+      await this.media.attach(mediaId, { by, purposes: ['work_evidence'], subject: { type: NO_SHOW_MEDIA_SUBJECT, id: bookingId } });
+      return true;
+    } catch (error) {
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+}
+
 /** The category rule (providers' category, catalog's rules) and media for work evidence. */
 @Injectable()
 export class EvidenceSourcesAdapter implements EvidenceSources {

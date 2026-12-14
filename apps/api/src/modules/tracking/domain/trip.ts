@@ -69,3 +69,7 @@ export const gapBefore = (last: Date | null, points: readonly Point[]): number |
   }
   return longest > TRACKING_GAP_SECONDS * 1000 ? Math.floor(longest / 1000) : null;
 };
+
+/** When the operator arrived (8.3): the earliest point, by phone time, within 100 m of the pin; null when none is. */
+export const arrivalIn = (points: readonly Point[], destination: LatLng): Date | null =>
+  sortPoints(points).find((p) => metersBetween(p, destination) <= ARRIVED_METERS)?.recordedAt ?? null;

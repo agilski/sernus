@@ -3,10 +3,13 @@ import {
   pendingDeadline,
   rescheduleAnswerDeadline,
   rescheduleRequestDeadline,
+  customerNotThereOpensAt,
+  technicianDidntComeOpensAt,
   tripOpensAt,
   type BookingStatus,
   type BookingType,
   type CustomerCancelReason,
+  type NoShowCode,
   type ProviderMemberRole,
   type RescheduleRequestStatus,
 } from '@sernus/contracts';
@@ -29,7 +32,7 @@ export type BookingActor =
 type Member = Extract<BookingActor, { kind: 'member' }>;
 
 /** How a booking ended up Cancelled; null for any other status change. */
-export type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled';
+export type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | NoShowCode;
 
 /** Where the job is, as given at Submit (a saved address is copied, so later edits don't move it). */
 export interface BookingAddress {
@@ -123,12 +126,16 @@ export interface StatusChange {
   /** Free text: the provider's reason, or the customer's optional note. */
   reason: string | null;
   /** The reason a customer picked when cancelling. */
-  reasonCode: CustomerCancelReason | null;
+  /** The customer's picked cancel reason, or a no-show's code. */
+  reasonCode: CancelCode | null;
   at: Date;
 }
 
 /** A customer picks a reason (an optional note goes with it); the Owner or an Admin writes theirs. */
 export type CancelReason = { code: CustomerCancelReason; note?: string | null } | { text: string };
+
+/** What a history row's reason_code holds. */
+export type CancelCode = CustomerCancelReason | NoShowCode;
 
 export type BookingCreated = DomainEvent<
   'BookingCreated',
@@ -396,6 +403,28 @@ export class Booking extends AggregateRoot {
     this.move('on_progress', actor, now, null, null);
   }
 
+  /**
+   * "Customer not there" (8.3): On the way → Cancelled by the member on the job, once they have
+   * arrived (`arrivedAt`, from tracking) and waited 30 minutes, never before the start + 30.
+   */
+  customerNotThere({ actor, now, arrivedAt }: { actor: BookingActor; now: Date; arrivedAt: Date | null }): void {
+    if (this.props.status !== 'on_the_way') throw this.transitionError('cancelled');
+    this.requireAssigned(actor);
+    if (!arrivedAt) throw new RuleViolationError('NOT_ARRIVED', 'Not at the address yet: no location within 100 m of the pin');
+    const opensAt = customerNotThereOpensAt(arrivedAt, this.props.startsAt);
+    if (now < opensAt) throw new RuleViolationError('NO_SHOW_TOO_EARLY', 'Wait 30 minutes at the address first', { opensAt: opensAt.toISOString() });
+    this.move('cancelled', actor, now, null, 'customer_not_there', 'customer_not_there');
+  }
+
+  /** "Technician didn't come" (8.3): a standard booking still Booked 1 hour after its start → Cancelled by its customer. */
+  technicianDidntCome({ actor, now }: { actor: BookingActor; now: Date }): void {
+    if (this.props.type !== 'standard' || this.props.status !== 'booked') throw this.transitionError('cancelled');
+    if (actor.kind !== 'customer' || actor.userId !== this.props.customerId) throw new ForbiddenError('Only the customer can report this');
+    const opensAt = technicianDidntComeOpensAt(this.props.startsAt);
+    if (now < opensAt) throw new RuleViolationError('NO_SHOW_TOO_EARLY', 'Available from 1 hour after the start', { opensAt: opensAt.toISOString() });
+    this.move('cancelled', actor, now, null, 'technician_didnt_come', 'technician_didnt_come');
+  }
+
   /** On progress → Finished by the assigned member, the Owner or an Admin. */
   finish({ actor, now }: { actor: BookingActor; now: Date }): void {
     this.allowed('finished');
@@ -498,7 +527,7 @@ export class Booking extends AggregateRoot {
     if (!this.isAssigned(actor)) throw new ForbiddenError('Only the member assigned to this job can do this');
   }
 
-  private move(to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
+  private move(to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CancelCode | null = null) {
     const from = this.props.status;
     // A waiting request closes with the booking leaving Booked (a cancel, or the job starting).
     if (this.props.reschedule) this.closeReschedule(this.props.reschedule, to === 'cancelled' ? 'cancelled' : 'expired', actor, now, null);
@@ -506,7 +535,7 @@ export class Booking extends AggregateRoot {
     this.record(from, to, actor, now, reason, cancellation, reasonCode);
   }
 
-  private record(from: BookingStatus | null, to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CustomerCancelReason | null = null) {
+  private record(from: BookingStatus | null, to: BookingStatus, actor: BookingActor, now: Date, reason: string | null, cancellation: Cancellation | null, reasonCode: CancelCode | null = null) {
     const actorId = actor.kind === 'system' ? null : actor.userId;
     const actorRole = actor.kind === 'member' ? actor.role : null;
     const changeId = newId();

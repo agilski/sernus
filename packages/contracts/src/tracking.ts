@@ -11,6 +11,10 @@ export const TRACKING_GAP_SECONDS = 120;
 /** Raw points are deleted after this; the session's summary (start, end, distance) stays. */
 export const TRACKING_POINTS_KEEP_DAYS = 30;
 
+/** Running late (8.3): still On the way 30 minutes after the later of the ETA at the trip's start and the booking's start. */
+export const RUNNING_LATE_AFTER_MINUTES = 30;
+export const runningLateAt = (firstEtaAt: Date, startsAt: Date): Date => new Date(Math.max(firstEtaAt.getTime(), startsAt.getTime()) + RUNNING_LATE_AFTER_MINUTES * 60_000);
+
 export const LocationPoint = z.object({
   /** Made by the app; a point sent again with the same id is stored once. */
   clientPointId: z.string().min(1).max(100),
@@ -86,5 +90,12 @@ export const TrackingView = z.object({
   stale: z.boolean(),
   /** The distance travelled, once the trip ended. */
   travelledMeters: z.number().int().nullable(),
+  /** The first point within 100 m of the pin; null until then. */
+  arrivedAt: UtcTimestamp.nullable(),
+  /** When the operator may tap "Customer not there" (null until arrived). */
+  customerNotThereFrom: UtcTimestamp.nullable(),
+  /** When the trip counts as running late, and whether it is now (On the way past that time). */
+  lateAt: UtcTimestamp,
+  runningLate: z.boolean(),
 });
 export type TrackingView = z.infer<typeof TrackingView>;

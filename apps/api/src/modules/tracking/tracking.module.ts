@@ -19,7 +19,7 @@ import { TrackingController, TrackingTokenGuard } from './presentation/tracking.
 const DAY = 86_400_000;
 
 /**
- * Tracking bounded context (roadmap 8.1).
+ * Tracking bounded context (roadmap 8.1, 8.3).
  * Owns: trips during On the way: `POST /provider/jobs/:id/start-trip` moves the booking (booking's
  * StartTripUseCase, from 2 hours before the start) and opens the trip with its first point in one
  * transaction, then answers with a 2-hour token that can only post this trip's points
@@ -28,8 +28,14 @@ const DAY = 86_400_000;
  * ETA; the screens read `GET /bookings/:id/tracking` and `/provider/bookings/:id/tracking`.
  * Reacts to: BookingStatusChanged ('tracking.end-trip': leaving On the way closes the trip with
  * its distance and sends `tracking.stopped`; points are refused from then on).
- * Housekeeping: 'tracking.retention' deletes raw points after 30 days (summaries stay).
- * Signals: `tracking.gap` log and `sernus.tracking.gaps`; `sernus.tracking.silent_trips` (worker).
+ * 8.3: a trip keeps when the operator arrived (the first point within 100 m of the pin) and when it
+ * runs late (30 minutes past the later of the first ETA and the start). `POST
+ * /provider/jobs/:id/customer-not-there` hands the arrival to booking's CustomerNotThereUseCase.
+ * Publishes: TripRunningLate (outbox; the provider's Needs action item in 10.x).
+ * Housekeeping: 'tracking.retention' deletes raw points after 30 days (summaries stay);
+ * 'tracking.running-late' (every minute) flags trips once and sends `tracking.running_late`.
+ * Signals: `tracking.gap` log and `sernus.tracking.gaps`; `tracking.running_late` log and
+ * `sernus.tracking.running_late`; `sernus.tracking.silent_trips` (worker).
  * Postgres schema: tracking.* (sessions, points; no other module reads them).
  * Every batch and token renewal re-checks that the holder is still the trip's operator and an active
  * member of the team (TeamRoster), so a token stops working when its holder leaves the team.
@@ -66,6 +72,7 @@ export class TrackingModule implements OnModuleInit {
       this.trips.end(payload, new Date(occurredAt)),
     );
     this.tasks.every('tracking.retention', DAY, () => this.trips.deleteOldPoints());
+    this.tasks.every('tracking.running-late', 60_000, () => this.trips.flagLate());
   }
 }
 

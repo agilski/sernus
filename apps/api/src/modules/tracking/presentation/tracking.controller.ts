@@ -1,7 +1,7 @@
 import { Body, Controller, createParamDecorator, Get, HttpCode, Inject, Injectable, Param, Post, UseGuards, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Id, PostLocationPointsRequest, PostLocationPointsResult, StartTripRequest, StartTripResult, TrackingToken, TrackingView } from '@sernus/contracts';
+import { BookingChange, CustomerNotThereRequest, Id, PostLocationPointsRequest, PostLocationPointsResult, StartTripRequest, StartTripResult, TrackingToken, TrackingView } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { UnauthorizedError } from '../../../shared/domain/index.js';
 import { AccountKind, CurrentUser, Public } from '../../../shared/presentation/auth.js';
@@ -49,6 +49,26 @@ export class TrackingController {
   @ApiResponse({ status: 422, description: 'TRIP_TOO_EARLY (details.opensAt), INVALID_POINT (not from the last few minutes), INVALID_TRANSITION (details.status)' })
   start(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: StartTripRequest }) body: StartTripRequest): Promise<StartTripResult> {
     return this.trips.start(member, id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Customer not there: cancel after waiting at the address (the member on the job)',
+    description:
+      'On the way → Cancelled (no-show), from 30 minutes after the later of arriving (the first location point within 100 m of the pin) and the start. ' +
+      '`mediaId`: a photo taken at the address, uploaded as `work_evidence`. The trip ends; no charge in the app.',
+  })
+  @ApiBearerAuth()
+  @Post('provider/jobs/:id/customer-not-there')
+  @MemberRoute()
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Cancelled', standardSchema: BookingChange })
+  @ApiResponse({ status: 403, description: 'Only the member assigned to the job' })
+  @ApiResponse({ status: 404, description: 'No such booking in this business' })
+  @ApiResponse({ status: 409, description: CHANGED })
+  @ApiResponse({ status: 422, description: 'NOT_ARRIVED, NO_SHOW_TOO_EARLY (details.opensAt), INVALID_PHOTO, INVALID_TRANSITION (details.status)' })
+  customerNotThere(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: CustomerNotThereRequest }) body: CustomerNotThereRequest): Promise<BookingChange> {
+    return this.trips.customerNotThere(member, id, body);
   }
 
   @ApiOperation({ summary: 'A new tracking token while On the way (the member on the trip)', description: 'Tokens last 2 hours; ask before `expiresAt`.' })

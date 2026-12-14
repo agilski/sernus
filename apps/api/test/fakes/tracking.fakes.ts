@@ -1,4 +1,4 @@
-import type { BookingChange, BookingStatus } from '@sernus/contracts';
+import type { BookingChange, BookingStatus, CustomerNotThereRequest } from '@sernus/contracts';
 import type { MemberContext } from '../../src/shared/application/access/provider-policy.js';
 import { UnauthorizedError } from '../../src/shared/domain/index.js';
 import type {
@@ -10,6 +10,7 @@ import type {
   TrackingSession,
   TrackingSignals,
   TrackingTokens,
+  TripRunningLate,
 } from '../../src/modules/tracking/application/ports/tracking.ports.js';
 
 export class InMemoryTracking implements TrackingRepository {
@@ -69,6 +70,21 @@ export class InMemoryTracking implements TrackingRepository {
   async silentSessions(cutoff: Date) {
     return [...this.sessions.values()].filter((s) => s.endedAt === null && (s.lastReceivedAt ?? s.startedAt) < cutoff).length;
   }
+  async markArrived(id: string, at: Date) {
+    const s = this.sessions.get(id)!;
+    if (!s.arrivedAt || at < s.arrivedAt) s.arrivedAt = at;
+  }
+  async dueLate(now: Date) {
+    return [...this.sessions.values()].filter((s) => s.endedAt === null && s.lateNotifiedAt === null && s.arrivedAt === null && s.lateAt <= now).map((s) => ({ ...s }));
+  }
+  lateEvents: TripRunningLate[] = [];
+  async markLate(id: string, at: Date, event: TripRunningLate) {
+    const s = this.sessions.get(id)!;
+    if (s.endedAt || s.lateNotifiedAt || s.arrivedAt) return false;
+    s.lateNotifiedAt = at;
+    this.lateEvents.push(event);
+    return true;
+  }
 }
 
 export class FakeLatestPositions implements LatestPositions {
@@ -106,7 +122,8 @@ type Open = Parameters<TrackingBookings['startTrip']>[3];
 export class FakeTrackingBookings implements TrackingBookings {
   statuses = new Map<string, BookingStatus>();
   watchers = new Set<string>();
-  trip = { orgId: '', customerId: '', operatorMemberId: '', destination: { lat: 0, lng: 0 } };
+  trip = { orgId: '', customerId: '', operatorMemberId: '', destination: { lat: 0, lng: 0 }, startsAt: new Date(0) };
+  notThere: { bookingId: string; body: CustomerNotThereRequest; arrivedAt: Date | null }[] = [];
   refuse: Error | null = null;
   /** `${orgId}:${userId}` → active member id; the trip's operator is added on start. */
   members = new Map<string, string>();
@@ -119,6 +136,10 @@ export class FakeTrackingBookings implements TrackingBookings {
     await open({ bookingId, operatorUserId: member.userId, ...this.trip });
     this.statuses.set(bookingId, 'on_the_way');
     return { id: bookingId, status: 'on_the_way', version: version + 1, operatorMemberId: this.trip.operatorMemberId };
+  }
+  async customerNotThere(_member: MemberContext, bookingId: string, body: CustomerNotThereRequest, arrivedAt: Date | null): Promise<BookingChange> {
+    this.notThere.push({ bookingId, body, arrivedAt });
+    return { id: bookingId, status: 'cancelled', version: body.version + 1, operatorMemberId: null };
   }
   async memberIdOf(orgId: string, userId: string) {
     return this.members.get(`${orgId}:${userId}`) ?? null;
@@ -135,5 +156,9 @@ export class FakeTrackingSignals implements TrackingSignals {
   gaps: { sessionId: string; bookingId: string; seconds: number }[] = [];
   gap(session: { id: string; bookingId: string }, seconds: number) {
     this.gaps.push({ sessionId: session.id, bookingId: session.bookingId, seconds });
+  }
+  lates: string[] = [];
+  late(session: { id: string }) {
+    this.lates.push(session.id);
   }
 }

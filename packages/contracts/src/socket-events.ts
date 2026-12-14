@@ -20,6 +20,7 @@ export const SocketEvent = {
   MessageSent: 'message.sent',
   LocationUpdated: 'tracking.location_updated',
   TrackingStopped: 'tracking.stopped',
+  TrackingRunningLate: 'tracking.running_late',
   NotificationCreated: 'notification.created',
 } as const;
 
@@ -90,3 +91,7 @@ export type LocationUpdatedPayload = z.infer<typeof LocationUpdatedPayload>;
 /** `tracking.stopped` to `booking:{id}` and the operator: the booking left On the way, so the app stops sending points. */
 export const TrackingStoppedPayload = z.object({ bookingId: Id, status: BookingStatus });
 export type TrackingStoppedPayload = z.infer<typeof TrackingStoppedPayload>;
+
+/** The trip passed its late time while still On the way (8.3): the customer's Running late banner. */
+export const TrackingRunningLatePayload = z.object({ bookingId: Id, lateAt: UtcTimestamp });
+export type TrackingRunningLatePayload = z.infer<typeof TrackingRunningLatePayload>;

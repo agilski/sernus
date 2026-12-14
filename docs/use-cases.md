@@ -129,6 +129,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | LC-11 | Provider edits the invoice before payment | Edge | New revision; customer sees "Invoice updated by provider" | C03 5, timeline |
 | LC-12 | Payment confirmed | Positive | Completed; review unlocked | C03 6 Completed |
 | LC-13 | Customer views the timeline | Positive | Expands inline with times | C03 Timeline open |
+| LC-14 | Operator waits 30 minutes at the address and taps Customer not there with a photo | Positive | Cancelled (no-show); the trip ends; the customer sees why; My jobs Done shows Customer not there; the photo is seen by the business and Sernus only | P02 Job Detail / 3b On the way |
+| LC-14a | Customer not there before arriving, before the wait is over, without the operator's own photo, or by someone else | Negative | Refused (`NOT_ARRIVED`, `NO_SHOW_TOO_EARLY` with when it opens, `INVALID_PHOTO`, 403) | P02 |
+| LC-15 | Nobody is On the way 1 hour after the start; the customer taps Technician didn't come | Positive | Cancelled; the slot reopens; a report for Sernus (13.1) | C03 Booking Detail |
+| LC-15a | Technician didn't come before 1 hour, once On the way, for a quote, or by someone else | Negative | Refused (`NO_SHOW_TOO_EARLY`, `INVALID_TRANSITION`, 404) | Rule only |
+| LC-16 | Still On the way 30 minutes past the first ETA (or the start, if later) | Edge | The customer sees Running late (once flagged, an event for the provider's Needs action item) | C03 Booking Detail / 3b On the way – Running late |
+| LC-16a | The technician arrived and waits at the address past the late time | Edge | Not running late (Customer not there applies instead) | Rule only |
 
 ## 5. Reschedule and cancel (C03 Booking Actions, P01)
 

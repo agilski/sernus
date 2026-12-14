@@ -496,3 +496,64 @@ describe('bookingReference', () => {
     expect(() => bookingReference('26-12', 1)).toThrow();
   });
 });
+
+describe('no-shows (8.3)', () => {
+  const arrived = ms(start, -10 * 60_000); // 09:50, before the start
+  const failWith = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      return e as RuleViolationError;
+    }
+  };
+
+  it('Customer not there: the member on the job cancels from On the way 30 minutes after the later of arriving and the start', () => {
+    const b = at('on_the_way');
+    const opensAt = ms(start, 30 * 60_000);
+    const early = failWith(() => b.customerNotThere({ actor: operator, now: ms(opensAt, -1), arrivedAt: arrived }));
+    expect(early?.code).toBe('NO_SHOW_TOO_EARLY');
+    expect(early?.details).toEqual({ opensAt: opensAt.toISOString() });
+    b.customerNotThere({ actor: operator, now: opensAt, arrivedAt: arrived });
+    expect(b.snapshot().status).toBe('cancelled');
+    const [event] = b.pullEvents();
+    expect(event!.payload).toMatchObject({ from: 'on_the_way', to: 'cancelled', actorKind: 'member', cancellation: 'customer_not_there' });
+    expect(b.pullHistory()).toEqual([expect.objectContaining({ from: 'on_the_way', to: 'cancelled', reasonCode: 'customer_not_there', reason: null })]);
+  });
+
+  it('Customer not there: arriving after the start counts from the arrival', () => {
+    const late = ms(start, 20 * 60_000);
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000 - 1), arrivedAt: late }))).toBe('NO_SHOW_TOO_EARLY');
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now: ms(late, 30 * 60_000), arrivedAt: late }))).toBe('no error');
+  });
+
+  it('Customer not there: not before arriving, only by the member on the job, only from On the way', () => {
+    const now = ms(start, 3_600_000);
+    expect(code(() => at('on_the_way').customerNotThere({ actor: operator, now, arrivedAt: null }))).toBe('NOT_ARRIVED');
+    for (const actor of [member('operator'), owner, admin, customer]) {
+      expect(code(() => at('on_the_way').customerNotThere({ actor, now, arrivedAt: arrived }))).toBe('FORBIDDEN');
+    }
+    for (const status of ['booked', 'on_progress'] as const) {
+      expect(code(() => at(status).customerNotThere({ actor: operator, now, arrivedAt: arrived }))).toBe('INVALID_TRANSITION');
+    }
+  });
+
+  it("Technician didn't come: the customer cancels a Booked booking from 1 hour after the start", () => {
+    const opensAt = ms(start, 3_600_000);
+    const early = failWith(() => at('booked').technicianDidntCome({ actor: customer, now: ms(opensAt, -1) }));
+    expect(early?.code).toBe('NO_SHOW_TOO_EARLY');
+    expect(early?.details).toEqual({ opensAt: opensAt.toISOString() });
+    const b = at('booked');
+    b.technicianDidntCome({ actor: customer, now: opensAt });
+    expect(b.snapshot().status).toBe('cancelled');
+    expect(b.pullEvents().at(-1)!.payload).toMatchObject({ from: 'booked', to: 'cancelled', actorKind: 'customer', cancellation: 'technician_didnt_come' });
+    expect(b.pullHistory()).toEqual([expect.objectContaining({ to: 'cancelled', reasonCode: 'technician_didnt_come' })]);
+  });
+
+  it("Technician didn't come: only the booking's customer, only while Booked, only for a standard booking", () => {
+    const now = ms(start, 2 * 3_600_000);
+    for (const actor of [otherCustomer, owner, operator]) expect(code(() => at('booked').technicianDidntCome({ actor, now }))).toBe('FORBIDDEN');
+    for (const status of ['on_the_way', 'on_progress'] as const) expect(code(() => at(status).technicianDidntCome({ actor: customer, now }))).toBe('INVALID_TRANSITION');
+    const quote = Booking.restore({ ...at('booked').snapshot(), type: 'quote' });
+    expect(code(() => quote.technicianDidntCome({ actor: customer, now }))).toBe('INVALID_TRANSITION');
+  });
+});

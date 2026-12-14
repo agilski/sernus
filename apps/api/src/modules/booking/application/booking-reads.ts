@@ -90,7 +90,14 @@ const requestView = (r: RescheduleRequest | null): RescheduleRequestView | null 
       }
     : null;
 
-const ENDINGS: Record<string, JobEnding> = { declined: 'cancelled_by_provider', by_provider: 'cancelled_by_provider', by_customer: 'cancelled_by_customer', auto_cancelled: 'auto_cancelled' };
+const ENDINGS: Record<BookingCancellation, JobEnding> = {
+  declined: 'cancelled_by_provider',
+  by_provider: 'cancelled_by_provider',
+  by_customer: 'cancelled_by_customer',
+  auto_cancelled: 'auto_cancelled',
+  customer_not_there: 'customer_not_there',
+  technician_didnt_come: 'technician_didnt_come',
+};
 
 /**
  * Booking reads (roadmap 6.7): My Bookings and its detail for customers, the inbox and detail for

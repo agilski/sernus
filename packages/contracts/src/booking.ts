@@ -261,6 +261,31 @@ export type CustomerCancelRequest = z.infer<typeof CustomerCancelRequest>;
 export const ProviderCancelRequest = z.strictObject({ version: SeenVersion, reason: Reason });
 export type ProviderCancelRequest = z.infer<typeof ProviderCancelRequest>;
 
+/**
+ * No-shows (8.3), both standard bookings only: the operator's "Customer not there" from On the way
+ * (with a photo, from 30 minutes after arriving, never before the start + 30), and the customer's
+ * "Technician didn't come" while still Booked, from 1 hour after the start. Both cancel the booking.
+ */
+export const NoShowCode = z.enum(['customer_not_there', 'technician_didnt_come']);
+export type NoShowCode = z.infer<typeof NoShowCode>;
+
+export const NO_SHOW_WAIT_MINUTES = 30;
+export const TECHNICIAN_NO_SHOW_AFTER_MINUTES = 60;
+
+/** When "Customer not there" opens: 30 minutes after the later of arriving and the start. */
+export const customerNotThereOpensAt = (arrivedAt: Date, startsAt: Date): Date => new Date(Math.max(arrivedAt.getTime(), startsAt.getTime()) + NO_SHOW_WAIT_MINUTES * 60_000);
+
+/** When "Technician didn't come" opens: 1 hour after the start. */
+export const technicianDidntComeOpensAt = (startsAt: Date): Date => new Date(startsAt.getTime() + TECHNICIAN_NO_SHOW_AFTER_MINUTES * 60_000);
+
+/** The member on the job: On the way → Cancelled, with a photo taken at the address (an uploaded `work_evidence` photo). */
+export const CustomerNotThereRequest = z.strictObject({ version: SeenVersion, mediaId: Id });
+export type CustomerNotThereRequest = z.infer<typeof CustomerNotThereRequest>;
+
+/** The customer: Booked → Cancelled when nobody is On the way 1 hour after the start. */
+export const TechnicianDidntComeRequest = z.strictObject({ version: SeenVersion });
+export type TechnicianDidntComeRequest = z.infer<typeof TechnicianDidntComeRequest>;
+
 /** `error.code` values from cancel (with REASON_REQUIRED from the domain, which validation already covers). */
 export const CancelBookingErrorCode = z.enum([
   /** Within 2 hours of the start, or the job has started: only Chat. */

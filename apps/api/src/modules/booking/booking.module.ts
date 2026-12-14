@@ -17,6 +17,7 @@ import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
 import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
+import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } from './application/no-show.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { StartTripUseCase } from './application/start-trip.use-case.js';
 import { JobMembers } from './application/job-members.js';
@@ -48,6 +49,7 @@ import {
   BookingTeamAdapter,
   ConfiguredAdminFee,
   EvidenceSourcesAdapter,
+  NoShowPhotosAdapter,
   PrismaReferenceCounter,
 } from './infrastructure/adapters.js';
 import { BookingMediaRule } from './infrastructure/booking-media-rule.js';
@@ -111,6 +113,9 @@ const MINUTE = 60_000;
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
     CustomerCancelBookingUseCase,
+    CustomerNotThereUseCase,
+    TechnicianDidntComeUseCase,
+    { provide: NO_SHOW_PHOTOS, useClass: NoShowPhotosAdapter },
     ProviderCancelBookingUseCase,
     StartTripUseCase,
     JobMembers,
@@ -144,7 +149,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

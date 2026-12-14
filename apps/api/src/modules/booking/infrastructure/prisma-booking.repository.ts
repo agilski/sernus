@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type CustomerCancelReason, type ProviderMemberRole } from '@sernus/contracts';
+import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
 import { Prisma as PrismaNamespace, type Prisma } from '../../../generated/prisma/client.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { BookingChangesQuery, BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
-import { Booking, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
+import { Booking, type CancelCode, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
 const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 } } as const;
 type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
@@ -117,7 +117,7 @@ export class PrismaBookingRepository implements BookingRepository {
     if (bookingIds.length === 0) return out;
     const rows = await this.tx.client.bookingStatusHistory.findMany({ where: { bookingId: { in: [...bookingIds] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
     for (const { id, bookingId, from, to, actorKind, actorId, actorRole, reason, reasonCode, at } of rows) {
-      out.get(bookingId)?.push({ id, from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CustomerCancelReason | null, at });
+      out.get(bookingId)?.push({ id, from, to, actorKind, actorId, actorRole: actorRole as ProviderMemberRole | null, reason, reasonCode: reasonCode as CancelCode | null, at });
     }
     return out;
   }
@@ -150,7 +150,7 @@ export class PrismaBookingRepository implements BookingRepository {
       actorId,
       actorRole: actorRole as ProviderMemberRole | null,
       reason,
-      reasonCode: reasonCode as CustomerCancelReason | null,
+      reasonCode: reasonCode as CancelCode | null,
       at,
     }));
   }

@@ -16,6 +16,8 @@ const OTHER_USER = '0190a000-0000-7000-8000-000000000e02';
 const PIN = { lat: -6.2383, lng: 106.9756 };
 const T0 = new Date('2026-12-20T02:00:00Z');
 const plus = (s: number) => new Date(T0.getTime() + s * 1000);
+/** The booking starts an hour after the trip. */
+const STARTS = plus(3600);
 /** About `km` north of the pin. */
 const north = (km: number) => ({ lat: PIN.lat + km / 111.2, lng: PIN.lng });
 const point = (id: string, s: number, km = 5): LocationPoint => ({ clientPointId: id, ...north(km), accuracy: 8, recordedAt: plus(s).toISOString() });
@@ -43,7 +45,7 @@ beforeEach(() => {
   repo = new InMemoryTracking();
   latest = new FakeLatestPositions();
   bookings = new FakeTrackingBookings();
-  bookings.trip = { orgId: ORG, customerId: CUSTOMER, operatorMemberId: OP_MEMBER, destination: PIN };
+  bookings.trip = { orgId: ORG, customerId: CUSTOMER, operatorMemberId: OP_MEMBER, destination: PIN, startsAt: STARTS };
   bookings.statuses.set(B1, 'booked');
   realtime = new FakeRealtime();
   signals = new FakeTrackingSignals();
@@ -262,3 +264,101 @@ describe('housekeeping', () => {
   });
 });
 
+
+describe('arrival and running late (8.3)', () => {
+  const near = (id: string, s: number, metres: number): LocationPoint => point(id, s, metres / 1000);
+  const record = async (points: LocationPoint[]) => trips.record(await tokenFor(), B1, { points });
+
+  it('the trip starts with its late time: 30 minutes past the later of the first ETA and the start', async () => {
+    await start();
+    // 5 km at the start: ETA about 17 minutes in, before the booking's start, so the start counts.
+    expect(await session()).toMatchObject({ startsAt: STARTS, arrivedAt: null, lateAt: plus(3600 + 1800), lateNotifiedAt: null });
+    bookings.trip.startsAt = plus(60);
+    repo.sessions.clear();
+    await start();
+    const late = (await session()).lateAt.getTime();
+    expect(late).toBeGreaterThan(plus(60 + 1800).getTime());
+  });
+
+  it('arrived is the earliest point within 100 m, kept earliest across batches; a first point at the address counts', async () => {
+    await start();
+    now = plus(700);
+    await record([near('p1', 600, 50), near('p2', 590, 80), near('p3', 580, 400)]);
+    expect((await session()).arrivedAt).toEqual(plus(590));
+    await record([near('p4', 650, 20)]);
+    expect((await session()).arrivedAt).toEqual(plus(590));
+    await record([near('p5', 500, 90)]);
+    expect((await session()).arrivedAt).toEqual(plus(500));
+    repo.sessions.clear();
+    now = T0;
+    await trips.start(operator, B1, { version: 1, point: near('q0', -10, 30) });
+    expect((await session()).arrivedAt).toEqual(plus(-10));
+  });
+
+  it('the view says when they arrived, when Customer not there opens and whether the trip is running late', async () => {
+    bookings.watchers.add(`${CUSTOMER}:${B1}`);
+    const viewer = { user: { userId: CUSTOMER, kind: 'customer' as const, sessionId: 's' }, member: null };
+    await start();
+    expect(await trips.view(viewer, B1)).toMatchObject({ arrivedAt: null, customerNotThereFrom: null, lateAt: plus(5400).toISOString(), runningLate: false });
+    now = plus(5399);
+    expect((await trips.view(viewer, B1)).runningLate).toBe(false);
+    now = plus(5400);
+    expect((await trips.view(viewer, B1)).runningLate).toBe(true);
+    // Arrived (late): the wait counts from the arrival, and no longer running late.
+    await record([near('p1', 5390, 50)]);
+    expect(await trips.view(viewer, B1)).toMatchObject({ arrivedAt: plus(5390).toISOString(), customerNotThereFrom: plus(5390 + 1800).toISOString(), runningLate: false });
+    await trips.end({ bookingId: B1, from: 'on_the_way', to: 'on_progress' }, now);
+    expect((await trips.view(viewer, B1)).runningLate).toBe(false);
+  });
+
+  it('Customer not there goes to the booking with the open trip\'s arrival time, or none', async () => {
+    const body = { version: 2, mediaId: '0190a000-0000-7000-8000-000000000a01' };
+    await trips.customerNotThere(operator, B1, body);
+    expect(bookings.notThere.at(-1)).toEqual({ bookingId: B1, body, arrivedAt: null });
+    await start();
+    now = plus(700);
+    await record([near('p1', 600, 50)]);
+    await trips.customerNotThere(operator, B1, body);
+    expect(bookings.notThere.at(-1)).toEqual({ bookingId: B1, body, arrivedAt: plus(600) });
+    await trips.end({ bookingId: B1, from: 'on_the_way', to: 'cancelled' }, now);
+    await trips.customerNotThere(operator, B1, body);
+    expect(bookings.notThere.at(-1)!.arrivedAt).toBeNull();
+  });
+
+  it('the sweep flags a trip once when it passes its late time still On the way: the customer is told and an event is written', async () => {
+    await start();
+    realtime.sent.length = 0;
+    now = plus(5399);
+    expect(await trips.flagLate()).toBe(0);
+    now = plus(5400);
+    expect(await trips.flagLate()).toBe(1);
+    expect(realtime.sent).toEqual([{ rooms: [rooms.booking(B1)], event: SocketEvent.TrackingRunningLate, payload: { bookingId: B1, lateAt: plus(5400).toISOString() } }]);
+    expect(repo.lateEvents).toEqual([expect.objectContaining({ type: 'TripRunningLate', payload: { bookingId: B1, orgId: ORG, sessionId: (await session()).id, operatorMemberId: OP_MEMBER, lateAt: plus(5400).toISOString() } })]);
+    expect(signals.lates).toEqual([(await session()).id]);
+    expect(await trips.flagLate()).toBe(0);
+    expect(realtime.sent).toHaveLength(1);
+  });
+
+  it('a technician who has arrived (waiting for the customer) is never running late', async () => {
+    bookings.watchers.add(`${CUSTOMER}:${B1}`);
+    const viewer = { user: { userId: CUSTOMER, kind: 'customer' as const, sessionId: 's' }, member: null };
+    await start();
+    now = plus(700);
+    await record([near('p1', 600, 50)]);
+    realtime.sent.length = 0;
+    now = plus(6000);
+    expect((await trips.view(viewer, B1)).runningLate).toBe(false);
+    expect(await trips.flagLate()).toBe(0);
+    expect(realtime.sent).toHaveLength(0);
+    expect(repo.lateEvents).toHaveLength(0);
+  });
+
+  it('a trip whose booking already moved on (not yet closed) is not flagged', async () => {
+    await start();
+    bookings.statuses.set(B1, 'on_progress');
+    now = plus(6000);
+    expect(await trips.flagLate()).toBe(0);
+    expect(realtime.sent.filter((m) => m.event === SocketEvent.TrackingRunningLate)).toHaveLength(0);
+    expect((await session()).lateNotifiedAt).toBeNull();
+  });
+});

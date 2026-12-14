@@ -52,3 +52,13 @@ describe('Step N of 6 and the timeline (roadmap 6.7)', () => {
     expect(twice.steps[1]).toMatchObject({ at: at(5), actor: { id: 'u-owner' } });
   });
 });
+
+describe('no-show cancellations (8.3)', () => {
+  const row = (o: Partial<StatusChange>): StatusChange => ({ id: 'h1', from: 'on_the_way', to: 'cancelled', actorKind: 'member', actorId: 'u1', actorRole: 'operator', reason: null, reasonCode: null, at: new Date('2026-12-20T04:00:00Z'), ...o });
+
+  it('each no-show is a cancellation of its own kind, with no customer reason code', () => {
+    expect(cancellationOf(row({ reasonCode: 'customer_not_there' }))).toMatchObject({ kind: 'customer_not_there', reasonCode: null });
+    expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'technician_didnt_come' }))).toMatchObject({ kind: 'technician_didnt_come', reasonCode: null });
+    expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'changed_plans' }))).toMatchObject({ kind: 'by_customer', reasonCode: 'changed_plans' });
+  });
+});

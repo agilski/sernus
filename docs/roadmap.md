@@ -305,9 +305,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] On progress → Finished by the operator or Admin/Owner: moved to 9.1 with the final invoice (decided 2026-12-19)
 
 ### 8.3 No-shows and lateness
-- [ ] "Customer not there" unlocks 30 minutes after arrival, needs a photo → Cancelled (no-show)
-- [ ] "Technician didn't come" unlocks 1 hour after `scheduled_at` when not On the way → Cancelled, report opened in 13.1
-- [ ] "Running late" job when On the way passes its ETA by 30 minutes
+- [x] "Customer not there" unlocks 30 minutes after arrival, needs a photo → Cancelled (no-show)
+- [x] "Technician didn't come" unlocks 1 hour after `scheduled_at` when not On the way → Cancelled, report opened in 13.1 (the event is there; the report comes with 13.1)
+- [x] "Running late" job when On the way passes its ETA by 30 minutes (the Needs action item comes with 10.x)
 
 **Done when:** use cases §16 pass, and the rest of §4.
 

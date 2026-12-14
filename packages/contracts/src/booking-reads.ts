@@ -11,7 +11,7 @@ const Limit = z.coerce.number().int().min(1).max(BOOKING_PAGE_MAX).default(BOOKI
 const Cursor = z.string().min(1).max(200);
 
 /** How a booking ended up Cancelled. */
-export const BookingCancellation = z.enum(['declined', 'by_customer', 'by_provider', 'auto_cancelled']);
+export const BookingCancellation = z.enum(['declined', 'by_customer', 'by_provider', 'auto_cancelled', 'customer_not_there', 'technician_didnt_come']);
 export type BookingCancellation = z.infer<typeof BookingCancellation>;
 
 /** The waiting reschedule request on a card ("Reschedule requested"). */
@@ -137,7 +137,7 @@ export const OperatorJobsQuery = z.strictObject({ tab: z.enum(['today', 'upcomin
 export type OperatorJobsQuery = z.infer<typeof OperatorJobsQuery>;
 
 /** How a Done job ended; how it was paid (cash, transfer) joins with billing (Phase 9). */
-export const JobEnding = z.enum(['waiting_for_payment', 'completed', 'cancelled_by_customer', 'cancelled_by_provider', 'auto_cancelled']);
+export const JobEnding = z.enum(['waiting_for_payment', 'completed', 'cancelled_by_customer', 'cancelled_by_provider', 'auto_cancelled', 'customer_not_there', 'technician_didnt_come']);
 export type JobEnding = z.infer<typeof JobEnding>;
 
 export const OperatorJobCard = z.object({

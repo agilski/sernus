@@ -1,4 +1,5 @@
-import type { BookingChange, BookingStatus } from '@sernus/contracts';
+import type { BookingChange, BookingStatus, CustomerNotThereRequest } from '@sernus/contracts';
+import type { DomainEvent } from '../../../../shared/domain/index.js';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../../shared/application/auth-user.js';
 import type { LatLng, Point } from '../../domain/trip.js';
@@ -23,7 +24,18 @@ export interface TrackingSession {
   /** The summary, once ended. */
   travelledMeters: number | null;
   pointCount: number | null;
+  /** The booking's start, copied at the trip's start (8.3). */
+  startsAt: Date;
+  /** The first point within 100 m of the pin (phone time); null until then. */
+  arrivedAt: Date | null;
+  /** Running late from then on while still On the way; set at the start. */
+  lateAt: Date;
+  /** When the sweep flagged it late (once). */
+  lateNotifiedAt: Date | null;
 }
+
+/** The trip passed its late time still On the way (8.3): for the provider's Needs action item (10.x). */
+export type TripRunningLate = DomainEvent<'TripRunningLate', { bookingId: string; orgId: string; sessionId: string; operatorMemberId: string; lateAt: string }>;
 
 export interface StoredPoint extends Point {
   clientPointId: string;
@@ -49,6 +61,12 @@ export interface TrackingRepository {
   deletePointsBefore(cutoff: Date): Promise<number>;
   /** Open sessions with no point received since `cutoff` (nor started since). */
   silentSessions(cutoff: Date): Promise<number>;
+  /** Sets when the operator arrived, keeping the earliest. */
+  markArrived(sessionId: string, at: Date): Promise<void>;
+  /** Open sessions past their late time, not flagged yet and not arrived. */
+  dueLate(now: Date): Promise<TrackingSession[]>;
+  /** Flags the session late and writes the event (one transaction); false when already flagged, ended or arrived. */
+  markLate(sessionId: string, at: Date, event: TripRunningLate): Promise<boolean>;
 }
 export const TRACKING_REPOSITORY = Symbol('TrackingRepository');
 
@@ -81,8 +99,10 @@ export interface TrackingBookings {
     member: MemberContext,
     bookingId: string,
     version: number,
-    open: (trip: { bookingId: string; orgId: string; customerId: string; operatorMemberId: string; operatorUserId: string; destination: LatLng }) => Promise<void>,
+    open: (trip: { bookingId: string; orgId: string; customerId: string; operatorMemberId: string; operatorUserId: string; destination: LatLng; startsAt: Date }) => Promise<void>,
   ): Promise<BookingChange>;
+  /** "Customer not there" (booking's exported CustomerNotThereUseCase), with when the operator arrived. */
+  customerNotThere(member: MemberContext, bookingId: string, body: CustomerNotThereRequest, arrivedAt: Date | null): Promise<BookingChange>;
   statusOf(bookingId: string): Promise<BookingStatus | null>;
   /** The user's active membership in this team (providers' TeamRoster); null once they left it. */
   memberIdOf(orgId: string, userId: string): Promise<string | null>;
@@ -94,5 +114,7 @@ export const TRACKING_BOOKINGS = Symbol('TrackingBookings');
 /** Gaps in a trip's points: a log line (ids only) and the gap counter. */
 export interface TrackingSignals {
   gap(session: Pick<TrackingSession, 'id' | 'bookingId'>, seconds: number): void;
+  /** A trip flagged running late: a log line (ids only) and the counter. */
+  late(session: Pick<TrackingSession, 'id' | 'bookingId'>): void;
 }
 export const TRACKING_SIGNALS = Symbol('TrackingSignals');

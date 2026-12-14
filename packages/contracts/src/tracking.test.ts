@@ -53,6 +53,10 @@ describe('tracking', () => {
       etaAt: AT,
       stale: false,
       travelledMeters: null,
+      arrivedAt: null,
+      customerNotThereFrom: null,
+      lateAt: AT,
+      runningLate: false,
     };
     expect(TrackingView.parse(view)).toEqual(view);
     expect(TrackingView.parse({ ...view, lastPoint: null, distanceMeters: null, etaAt: null }).lastPoint).toBeNull();

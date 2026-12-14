@@ -335,10 +335,10 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 - **Customer doesn't pay**: once Finished, the customer is reminded at **1h, 2h and 3h**. After **5h** the provider gets **Customer didn't pay** (opens a report). The booking stays Finished until Sernus resolves it.
 
 **No-shows and lateness**
-- **Customer not there**: after waiting **30 minutes** at the address, the technician taps **Customer not there** and adds a photo → Cancelled (no-show).
-- **Technician didn't come**: if the booking isn't On the way **1 hour** after the start time, the customer taps **Technician didn't come** → Cancelled and a report goes to Sernus.
+- **Customer not there**: after waiting **30 minutes** at the address, the technician taps **Customer not there** and adds a photo → Cancelled (no-show). The technician counts as arrived from their first location within 100 m of the pin, and the 30 minutes never end before 30 minutes after the start time. The photo is seen by the business and Sernus, not the customer.
+- **Technician didn't come**: if the booking isn't On the way **1 hour** after the start time, the customer taps **Technician didn't come** → Cancelled and a report goes to Sernus. Standard bookings only; for a quote job the customer uses Report a problem.
 - No charge happens in the app either way; disputes go through reports.
-- **Running late**: when On the way passes its ETA by **30 minutes**, the customer sees a "Running late" banner with Chat, and Admins/Owner get a Needs action item.
+- **Running late**: when On the way passes its ETA by **30 minutes**, the customer sees a "Running late" banner with Chat, and Admins/Owner get a Needs action item. The ETA is the one given when the trip started, and never earlier than the start time, so leaving early doesn't count as late. A technician who has arrived (within 100 m of the pin) and is waiting for the customer is never running late.
 - **Location off**: On the way can't start without location permission and GPS; the app explains and opens settings. If location drops mid-trip, the customer sees "Location unavailable" with the last known point.
 
 **Booking, reschedule and cancel**
