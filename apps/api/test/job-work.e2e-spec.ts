@@ -173,6 +173,10 @@ describe('On progress and work evidence (e2e, roadmap 8.2)', () => {
     expect((await get(`/bookings/${booking.id}/evidence`, customer.auth)).status).toBe(404);
     expect((await get(`/media/${b}`, customer.auth)).status).toBe(404);
     expect((await get(`/media/${b}`, admin.auth)).status).toBe(200);
+    // Same rule as the evidence route: Owner, Admins and the member on the job; not another operator.
+    expect((await get(`/media/${b}`, owner.auth)).status).toBe(200);
+    expect((await get(`/media/${b}`, operator.auth)).status).toBe(200);
+    expect((await get(`/media/${b}`, other.auth)).status).toBe(404);
     const otherBusiness = await bookedTrip();
     expect((await get(`/media/${b}`, otherBusiness.admin.auth)).status).toBe(404);
     // Finished (9.1 adds the route): the customer sees the photos and note; nobody edits any more.

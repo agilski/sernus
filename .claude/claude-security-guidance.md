@@ -44,6 +44,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - A token scoped to one task (the tracking token for one trip's points) is re-checked against the
   holder's live access on every use: still the task's assignee and an active member of the team.
   Trusting the token's claims alone until it expires is a finding.
+- A file that is also served through `/media/:id` has a media rule (`media.rules.allow(subject, …)`)
+  that lets in exactly who the screen or route showing it lets in, no more: work evidence is the
+  Owner, Admins and the member on the job, not every operator in the business. A media rule wider
+  than its route (any active member, any customer) is a finding, since the file link is checked
+  only by that rule.
 
 ## Secrets, tokens and personal data
 
