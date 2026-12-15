@@ -12,10 +12,10 @@ import { InvoicesController } from './presentation/invoices.controller.js';
  * Owns: the final invoice of each booking (9.1): drafted when the job finishes (booking's Finish
  * calls back into billing in the same transaction, so there is no Finished booking without one),
  * from the booked service or the Owner's or an Admin's lines; the team sees the draft, the Owner or
- * an Admin edits it and sends it to the customer (revision 1); each edit after that, before
- * payment, is a new revision kept with its lines and totals; locked once paid.
+ * an Admin edits it and submits it to the customer once, after which it never changes (a wrong one
+ * is reopened only by Sernus support, 13.1).
  * Later: payments (9.2), completion and the admin fee ledger (9.3), monthly statements (12.x).
- * Publishes: InvoiceIssued (each sent revision; ids, revision and total).
+ * Publishes: InvoiceIssued (the submit; ids and the total).
  * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines; no other module reads them).
  * Uses: booking's FinishJobUseCase and JobMembers (billing imports booking, never the other way).
  */

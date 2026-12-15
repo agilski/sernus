@@ -41,7 +41,7 @@ describe('final invoice (9.1)', () => {
     expect(() => FinishJobRequest.parse({})).toThrow();
   });
 
-  it('an edit sends the version seen and the whole new list of lines; sending sends the version seen', () => {
+  it('a draft edit sends the version seen and the whole new list of lines; Submit sends the version seen', () => {
     const line = { description: 'AC cleaning', qty: 2, unitPrice: 100_000 };
     expect(EditInvoiceRequest.parse({ version: 0, lines: [line] })).toEqual({ version: 0, lines: [line] });
     expect(() => EditInvoiceRequest.parse({ version: -1, lines: [line] })).toThrow();
@@ -59,13 +59,12 @@ describe('final invoice (9.1)', () => {
     expect(invoiceTotals(lines, { amount: 5_000, waived: false })).toEqual({ subtotal: 250_000, adminFeeCharged: 5_000, total: 255_000 });
   });
 
-  it('the invoice shows its lines, the fee row, the revision and the earlier revisions', () => {
+  it('the invoice shows its lines, the fee row and Total; a draft was never sent', () => {
     const lines = [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000, amount: 200_000 }];
     const invoice = {
       bookingId: ID,
       status: 'issued',
       version: 3,
-      revision: 2,
       lines,
       subtotal: 200_000,
       adminFee: 5_000,
@@ -74,15 +73,12 @@ describe('final invoice (9.1)', () => {
       total: 200_000,
       issuedAt: AT,
       updatedAt: AT,
-      updatedByProvider: true,
-      earlier: [{ revision: 1, issuedAt: AT, lines, subtotal: 200_000, total: 200_000 }],
     };
     expect(InvoiceView.parse(invoice)).toEqual(invoice);
-    // A draft (before Send invoice): revision 0, never issued.
-    const draft = { ...invoice, status: 'draft', version: 0, revision: 0, issuedAt: null, updatedByProvider: false, earlier: [] };
+    const draft = { ...invoice, status: 'draft', version: 0, issuedAt: null };
     expect(InvoiceView.parse(draft)).toEqual(draft);
     expect(() => InvoiceView.parse({ ...invoice, status: 'sent' })).toThrow();
-    expect(FinishedJob.parse({ id: ID, status: 'finished', version: 5, operatorMemberId: ID, invoice })).toMatchObject({ status: 'finished' });
+    expect(FinishedJob.parse({ id: ID, status: 'finished', version: 5, operatorMemberId: ID, invoice: draft })).toMatchObject({ status: 'finished' });
   });
 
   it('finishing a job is a line in the member’s activity log', () => {

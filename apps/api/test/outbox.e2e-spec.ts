@@ -121,7 +121,10 @@ describe('Transactional outbox (e2e)', () => {
   });
 
   it('reports how old the oldest unpublished event is', async () => {
-    await relay.publishPending();
+    // Drain everything first: other specs leave more than one batch (100) unpublished, as no worker runs here.
+    while ((await relay.publishPending()) > 0) {
+      // keep going until nothing is left
+    }
     expect(await relay.oldestUnpublishedAgeMs()).toBe(0);
     await prisma.outboxEvent.create({
       data: { id: newId(), type: `${RUN}.Lagging`, payload: {}, occurredAt: new Date(Date.now() - 60_000) },

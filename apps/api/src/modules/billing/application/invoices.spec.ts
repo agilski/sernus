@@ -61,7 +61,6 @@ describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
       bookingId: B1,
       status: 'draft',
       version: 0,
-      revision: 0,
       lines: [{ ...service, amount: 200_000 }],
       subtotal: 200_000,
       adminFee: 5_000,
@@ -70,8 +69,6 @@ describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
       total: 200_000,
       issuedAt: null,
       updatedAt: T0.toISOString(),
-      updatedByProvider: false,
-      earlier: [],
     });
     expect(invoices.events).toEqual([]);
   });
@@ -112,27 +109,28 @@ describe('InvoicesUseCase', () => {
     expect(await codeOf(read.forCustomer(customer(), B1))).toBe('NOT_FOUND');
     expect((await read.forTeam(as(OP), B1)).status).toBe('draft');
     const view = await read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [service, extra] });
-    expect(view).toMatchObject({ status: 'draft', version: 1, revision: 0, subtotal: 350_000, issuedAt: null, updatedByProvider: false, earlier: [] });
+    expect(view).toMatchObject({ status: 'draft', version: 1, subtotal: 350_000, issuedAt: null });
     expect(invoices.events).toEqual([]);
   });
 
-  it('Send invoice: revision 1 to the customer; an operator can’t; only once', async () => {
+  it('Submit: the customer sees it; an operator can’t; only once', async () => {
     expect(await codeOf(read.send(as(OP), B1, { version: 0 }))).toBe('FORBIDDEN');
     const view = await read.send(as(ADMIN, 'owner'), B1, { version: 0 });
-    expect(view).toMatchObject({ status: 'issued', version: 1, revision: 1, issuedAt: T1.toISOString(), updatedAt: T1.toISOString(), updatedByProvider: false, earlier: [] });
+    expect(view).toMatchObject({ status: 'issued', version: 1, total: 200_000, issuedAt: T1.toISOString(), updatedAt: T1.toISOString() });
     expect(await read.forCustomer(customer(), B1)).toEqual(view);
-    expect(invoices.events.map((e) => e.payload)).toEqual([{ invoiceId: expect.any(String), bookingId: B1, orgId: ORG, customerId: CUSTOMER, revision: 1, total: 200_000 }]);
+    expect(invoices.events.map((e) => e.payload)).toEqual([{ invoiceId: expect.any(String), bookingId: B1, orgId: ORG, customerId: CUSTOMER, total: 200_000 }]);
     expect(await codeOf(read.send(as(ADMIN, 'owner'), B1, { version: 1 }))).toBe('INVOICE_SENT');
   });
 
-  it('after sending, an edit is a new revision the customer sees, with the earlier one', async () => {
+  it('once submitted it never changes: no edit by anyone, not even the same lines', async () => {
     await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
     now = T2;
-    const view = await read.edit(as(ADMIN, 'admin'), B1, { version: 1, lines: [service, extra] });
-    expect(view).toMatchObject({ version: 2, revision: 2, subtotal: 350_000, total: 350_000, issuedAt: T1.toISOString(), updatedAt: T2.toISOString(), updatedByProvider: true });
-    expect(view.earlier).toEqual([{ revision: 1, issuedAt: T1.toISOString(), lines: [{ ...service, amount: 200_000 }], subtotal: 200_000, total: 200_000 }]);
-    expect(await read.forCustomer(customer(), B1)).toEqual(view);
-    expect(invoices.events.at(-1)!.payload).toMatchObject({ revision: 2, total: 350_000 });
+    for (const role of ['owner', 'admin'] as const) {
+      expect(await codeOf(read.edit(as(ADMIN, role), B1, { version: 1, lines: [service, extra] }))).toBe('INVOICE_LOCKED');
+      expect(await codeOf(read.edit(as(ADMIN, role), B1, { version: 1, lines: [service] }))).toBe('INVOICE_LOCKED');
+    }
+    expect(await read.forCustomer(customer(), B1)).toMatchObject({ version: 1, total: 200_000, updatedAt: T1.toISOString() });
+    expect(invoices.events).toHaveLength(1);
   });
 
   it('the same lines again: no change', async () => {
@@ -159,6 +157,7 @@ describe('InvoicesUseCase', () => {
     const paid = invoices.rows.get(B1)!.snapshot();
     invoices.rows.set(B1, Invoice.restore({ ...paid, status: 'paid' }));
     expect(await codeOf(read.edit(as(ADMIN, 'admin'), B1, { version: 1, lines: [extra] }))).toBe('INVOICE_LOCKED');
+    expect(await codeOf(read.send(as(ADMIN, 'admin'), B1, { version: 1 }))).toBe('INVOICE_SENT');
   });
 
   it('the team: the Owner, Admins and the member on the job read it; other operators and businesses don’t', async () => {

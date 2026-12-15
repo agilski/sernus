@@ -19,27 +19,27 @@ export interface InvoiceProps {
   adminFee: { amount: number; waived: boolean };
   /** One more on every change (draft edits too): what the screen sends back. */
   version: number;
-  /** 0 while a draft; 1 when sent, one more for each edit after that. */
+  /** 0 while a draft, 1 once submitted (the one revision the customer ever sees). */
   revision: number;
   lines: InvoiceLineData[];
-  /** When it was sent (revision 1); null while a draft. */
+  /** When it was submitted; null while a draft. */
   issuedAt: Date | null;
-  /** When it last changed (the draft) or the current revision was sent, and by whom. */
+  /** When the draft last changed or it was submitted, and by whom. */
   updatedAt: Date;
   updatedBy: string;
 }
 
-/** Each sent revision of the final invoice, ids and amounts only (the lines stay in billing). */
-export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; revision: number; total: number }>;
+/** The final invoice was submitted to the customer: ids and the total only (the lines stay in billing). */
+export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number }>;
 
 const MANAGERS: ReadonlySet<ProviderMemberRole> = new Set(['owner', 'admin']);
 
 type Change = { by: string; role: ProviderMemberRole; seenVersion: number; now: Date };
 
 /**
- * The final invoice of a booking (9.1): a draft when the job finishes, which only the team sees;
- * the Owner or an Admin edits it and sends it (revision 1). After that each edit before payment is
- * a new revision, sent at once ("Invoice updated by provider"). Locked once paid (9.3).
+ * The final invoice of a booking (9.1): a draft when the job finishes, which only the team sees and
+ * the Owner or an Admin edits; they submit it once, and from then on it never changes (a wrong
+ * one is reopened only by Sernus support, 13.1). Paid (9.3) once the payment is confirmed.
  */
 export class Invoice extends AggregateRoot {
   private constructor(private props: InvoiceProps) {
@@ -56,7 +56,7 @@ export class Invoice extends AggregateRoot {
     return new Invoice({ ...props, lines: props.lines.map(copy) });
   }
 
-  /** Send invoice: the draft goes to the customer as revision 1. */
+  /** Submit (Send invoice): the draft goes to the customer, locked for good. */
   send({ by, role, seenVersion, now }: Change): void {
     this.check(role, seenVersion);
     if (this.props.status !== 'draft') throw new RuleViolationError('INVOICE_SENT', 'The invoice was already sent');
@@ -64,23 +64,14 @@ export class Invoice extends AggregateRoot {
     this.issued();
   }
 
-  /** Replaces the lines: in place while a draft, else a new revision sent at once. False when they are the same. */
+  /** Replaces the draft's lines; false when they are the same. A submitted (or paid) invoice never changes. */
   edit({ lines, ...change }: Change & { lines: readonly InvoiceLineData[] }): boolean {
     if (!MANAGERS.has(change.role)) throw new ForbiddenError('Only the Owner or an Admin edits the invoice');
-    if (this.props.status === 'paid') throw new RuleViolationError('INVOICE_LOCKED', 'A paid invoice can’t be changed');
+    if (this.props.status !== 'draft') throw new RuleViolationError('INVOICE_LOCKED', 'A submitted invoice can’t be changed');
     this.check(change.role, change.seenVersion);
     if (sameLines(this.props.lines, lines)) return false;
     checkLines(lines);
-    const sent = this.props.status === 'issued';
-    this.props = {
-      ...this.props,
-      lines: lines.map(copy),
-      version: this.props.version + 1,
-      revision: sent ? this.props.revision + 1 : 0,
-      updatedAt: change.now,
-      updatedBy: change.by,
-    };
-    if (sent) this.issued();
+    this.props = { ...this.props, lines: lines.map(copy), version: this.props.version + 1, updatedAt: change.now, updatedBy: change.by };
     return true;
   }
 
@@ -102,7 +93,7 @@ export class Invoice extends AggregateRoot {
     this.raise({
       type: 'InvoiceIssued',
       occurredAt: p.updatedAt,
-      payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, revision: p.revision, total: this.totals().total },
+      payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, total: this.totals().total },
     } satisfies InvoiceIssued);
   }
 }

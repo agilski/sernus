@@ -7,8 +7,8 @@ export const PaymentMethod = z.enum(['bank_transfer', 'qris', 'cash']);
 export type PaymentMethod = z.infer<typeof PaymentMethod>;
 
 /**
- * Draft when the job finishes (the customer doesn't see it); issued when the Owner or an Admin sends
- * it (each edit after that is a new revision); paid locks it (9.3).
+ * Draft when the job finishes (only the team sees it, the Owner or an Admin edits it); issued when
+ * they submit it: from then on it never changes, and the customer pays it; paid (9.3) once confirmed.
  */
 export const InvoiceStatus = z.enum(['draft', 'issued', 'paid']);
 export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
@@ -37,14 +37,11 @@ const Lines = z.array(InvoiceLineInput).min(1).max(INVOICE_LINES_MAX);
 export const FinishJobRequest = z.object({ version: z.number().int().nonnegative(), lines: Lines.optional() });
 export type FinishJobRequest = z.infer<typeof FinishJobRequest>;
 
-/**
- * The Owner or an Admin replaces the lines before payment, sending the `version` they saw: the draft
- * changes in place; a sent invoice gets a new revision, sent at once.
- */
+/** The Owner or an Admin replaces the draft's lines, sending the `version` they saw. A sent invoice can't change. */
 export const EditInvoiceRequest = z.object({ version: z.number().int().nonnegative(), lines: Lines });
 export type EditInvoiceRequest = z.infer<typeof EditInvoiceRequest>;
 
-/** Send invoice: the draft goes to the customer as revision 1. */
+/** Submit (Send invoice): the draft goes to the customer and is locked for good; the app confirms the total first. */
 export const SendInvoiceRequest = z.object({ version: z.number().int().nonnegative() });
 export type SendInvoiceRequest = z.infer<typeof SendInvoiceRequest>;
 
@@ -58,32 +55,25 @@ export const invoiceTotals = (lines: readonly { qty: number; unitPrice: number }
 export const InvoiceLine = z.object({ description: z.string(), qty: z.number().int(), unitPrice: z.number().int(), amount: z.number().int() });
 export type InvoiceLine = z.infer<typeof InvoiceLine>;
 
-export const InvoiceRevision = z.object({ revision: z.number().int(), issuedAt: UtcTimestamp, lines: z.array(InvoiceLine), subtotal: z.number().int(), total: z.number().int() });
-export type InvoiceRevision = z.infer<typeof InvoiceRevision>;
-
 /**
  * The final invoice (C03 5, P01 5): lines, Subtotal, the Sernus admin fee row (struck through and
- * "Free" while `adminFeeWaived`), Total. A draft (revision 0) is seen only by the team.
- * `updatedByProvider` shows "Invoice updated by provider"; `earlier` holds the previous sent
- * revisions, newest first. `version` goes back with the next edit or send.
+ * "Free" while `adminFeeWaived`), Total. A draft is seen only by the team; `version` goes back with
+ * the next draft edit or the Submit.
  */
 export const InvoiceView = z.object({
   bookingId: Id,
   status: InvoiceStatus,
   version: z.number().int(),
-  revision: z.number().int(),
   lines: z.array(InvoiceLine),
   subtotal: z.number().int(),
   adminFee: z.number().int(),
   adminFeeWaived: z.boolean(),
   adminFeeCharged: z.number().int(),
   total: z.number().int(),
-  /** When it was sent to the customer (revision 1); null while a draft. */
+  /** When it was submitted to the customer; null while a draft. */
   issuedAt: UtcTimestamp.nullable(),
-  /** When this revision was sent, or the draft last changed. */
+  /** When the draft last changed, or when it was submitted. */
   updatedAt: UtcTimestamp,
-  updatedByProvider: z.boolean(),
-  earlier: z.array(InvoiceRevision),
 });
 export type InvoiceView = z.infer<typeof InvoiceView>;
 

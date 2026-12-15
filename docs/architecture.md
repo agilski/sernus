@@ -110,7 +110,7 @@ The booking sits at the center. It links a customer, a provider organization, an
 | `saved_terms` | org_id, body | One slot per provider; saving replaces it |
 | `booking_briefs` | booking_id, location, guest_count, budget_min, budget_max, notes, photo_media_id | Service by Quote request |
 | `booking_days` | booking_id, date, start_time, end_time | Schedule for multi-day Service by Quote bookings |
-| `invoices` / `invoice_revisions` / `invoice_lines` | booking_id, org_id, customer_id, status (draft/issued/paid), version, revision, admin_fee, admin_fee_waived, issued_at; per revision subtotal, total, issued_by, issued_at; per revision line position, description, qty, unit_price | A draft (revision 0, the team only) when the job finishes, in the same transaction as Finished; Send invoice makes revision 1; each edit after that before payment a new revision, all kept; every change guarded by `version`; immutable once paid |
+| `invoices` / `invoice_revisions` / `invoice_lines` | booking_id, org_id, customer_id, status (draft/issued/paid), version, revision, admin_fee, admin_fee_waived, issued_at; per revision subtotal, total, issued_by, issued_at; per revision line position, description, qty, unit_price | A draft (revision 0, the team only) when the job finishes, in the same transaction as Finished; Submit (Send invoice) makes revision 1, after which it never changes (Sernus support may reopen it, 13.1); every change guarded by `version` |
 | `payments` | invoice_id, kind (deposit/final), method (bank_transfer/qris/cash), amount, proof_media_id, customer_confirmed_at, provider_confirmed_at, confirmed_by, status (pending/confirmed/rejected/not_received), reject_reason | Cash only for standard bookings, confirmed by the operator who did the job after the customer |
 | `refunds` | booking_id, amount, kind (full/partial/none), requested_by (customer/provider), proof_media_id, paid_by (provider/sernus), recorded_at | The provider uploads transfer proof; a Sernus-paid refund goes onto the provider's next statement |
 | `admin_fee_entries` / `admin_fee_statements` | booking_id, amount (0 when waived); org_id, month, fees_total, sernus_refunds_total, due_on, status (waived/due/proof_sent/paid/overdue), proof_media_id | Issued on the 1st, due the 15th |
@@ -245,9 +245,8 @@ At launch the platform never touches money. Customers pay the provider directly,
 5. On confirmation the invoice locks, the booking moves to Completed, an admin fee entry is written, and the review unlocks.
 
 Rules for the Billing module:
-- Only owners and admins can edit an invoice. The customer can only view it and upload proof.
-- Each edit before payment creates a new invoice revision, so the customer always sees what changed.
-- No edits after payment. A correction, if ever needed, becomes a separate adjustment record.
+- Only owners and admins can edit an invoice, and only while it is a draft. The customer can only view it (once submitted) and upload proof.
+- Submitting locks it: the customer always pays the amount they saw. A wrong one is reopened only by Sernus support (13.1), once and before any payment is submitted.
 - Invoices, payment summaries and quote breakdowns show Subtotal and a "Sernus admin fee" line above Total (Rp 5.000, shown struck through as "Free" while waived). The booking form, summary and confirmation never show the fee line.
 - Service by Quote: an optional deposit (10–50%) is paid to the provider and recorded as a `deposit` payment. The final invoice subtracts it. Refunds are recorded with transfer proof.
 

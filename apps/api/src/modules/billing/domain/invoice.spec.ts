@@ -10,10 +10,10 @@ const OP = '0190a000-0000-7000-8000-0000000000a2';
 const ADMIN = '0190a000-0000-7000-8000-0000000000a1';
 const service = { description: 'AC cleaning', qty: 2, unitPrice: 100_000 };
 const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
-const event = (revision: number, total: number, occurredAt: Date) => ({
+const event = (total: number, occurredAt: Date) => ({
   type: 'InvoiceIssued',
   occurredAt,
-  payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, revision, total },
+  payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, total },
 });
 
 const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, by: OP, now: AT });
@@ -65,7 +65,7 @@ describe('Invoice.send (Send invoice)', () => {
       const invoice = draft();
       invoice.send({ by: ADMIN, role, seenVersion: 0, now: SENT });
       expect(invoice.snapshot()).toMatchObject({ status: 'issued', version: 1, revision: 1, issuedAt: SENT, updatedAt: SENT, updatedBy: ADMIN });
-      expect(invoice.pullEvents()).toEqual([event(1, 200_000, SENT)]);
+      expect(invoice.pullEvents()).toEqual([event(200_000, SENT)]);
     }
   });
 
@@ -84,18 +84,18 @@ describe('Invoice.edit', () => {
     expect(invoice.pullEvents()).toEqual([]);
   });
 
-  it('a sent invoice: the next revision, sent at once', () => {
+  it('a submitted invoice is locked for good: no edit, even with the same lines', () => {
     for (const role of ['owner', 'admin'] as const) {
       const invoice = sent();
-      expect(invoice.edit({ lines: [service, extra], by: ADMIN, role, seenVersion: 1, now: LATER })).toBe(true);
-      expect(invoice.snapshot()).toMatchObject({ status: 'issued', version: 2, revision: 2, lines: [service, extra], issuedAt: SENT, updatedAt: LATER, updatedBy: ADMIN });
-      expect(invoice.pullEvents()).toEqual([event(2, 350_000, LATER)]);
+      expect(code(() => invoice.edit({ lines: [service, extra], by: ADMIN, role, seenVersion: 1, now: LATER }))).toBe('INVOICE_LOCKED');
+      expect(code(() => invoice.edit({ lines: [service], by: ADMIN, role, seenVersion: 1, now: LATER }))).toBe('INVOICE_LOCKED');
+      expect(invoice.snapshot()).toMatchObject({ status: 'issued', version: 1, revision: 1, lines: [service] });
+      expect(invoice.pullEvents()).toEqual([]);
     }
   });
 
   it('an operator can’t edit, even the draft', () => {
     expect(code(() => draft().edit({ lines: [extra], by: OP, role: 'operator', seenVersion: 0, now: LATER }))).toBe('FORBIDDEN');
-    expect(code(() => sent().edit({ lines: [extra], by: OP, role: 'operator', seenVersion: 1, now: LATER }))).toBe('FORBIDDEN');
   });
 
   it('an older version on screen is a conflict', () => {
@@ -105,9 +105,9 @@ describe('Invoice.edit', () => {
   });
 
   it('the same lines again change nothing', () => {
-    const invoice = sent();
-    expect(invoice.edit({ lines: [{ ...service }], by: ADMIN, role: 'admin', seenVersion: 1, now: LATER })).toBe(false);
-    expect(invoice.snapshot()).toMatchObject({ version: 1, revision: 1 });
+    const invoice = draft();
+    expect(invoice.edit({ lines: [{ ...service }], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER })).toBe(false);
+    expect(invoice.snapshot()).toMatchObject({ version: 0, revision: 0 });
     expect(invoice.pullEvents()).toEqual([]);
   });
 
@@ -118,7 +118,7 @@ describe('Invoice.edit', () => {
   });
 
   it('the new lines follow the same limits', () => {
-    expect(code(() => sent().edit({ lines: [{ description: 'Nothing', qty: 1, unitPrice: 0 }], by: ADMIN, role: 'admin', seenVersion: 1, now: LATER }))).toBe('INVOICE_EMPTY');
+    expect(code(() => draft().edit({ lines: [{ description: 'Nothing', qty: 1, unitPrice: 0 }], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('INVOICE_EMPTY');
     expect(code(() => draft().edit({ lines: [], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('INVALID_LINES');
   });
 });

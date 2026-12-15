@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
-import type { InvoiceRepository, StoredRevision } from '../application/ports/billing.ports.js';
+import type { InvoiceRepository } from '../application/ports/billing.ports.js';
 import { Invoice } from '../domain/invoice.js';
 
 /**
  * billing.invoices, invoice_revisions and invoice_lines. Revision 0 holds the draft's lines (rewritten
- * while it changes); each sent revision is added and never changed. Writes join the caller's unit of work.
+ * while it changes); revision 1 is what was submitted, never changed. Writes join the caller's unit of work.
  */
 @Injectable()
 export class PrismaInvoiceRepository implements InvoiceRepository {
@@ -62,7 +62,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     const s = invoice.snapshot();
     return this.tx.run(async () => {
       const moved = await this.tx.client.invoice.updateMany({
-        where: { id: s.id, version: seenVersion, status: { in: ['draft', 'issued'] } },
+        where: { id: s.id, version: seenVersion, status: 'draft' },
         data: { status: s.status, version: s.version, revision: s.revision, issuedAt: s.issuedAt, updatedAt: s.updatedAt, updatedBy: s.updatedBy },
       });
       if (moved.count !== 1) return false;
@@ -71,23 +71,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     });
   }
 
-  async revisions(invoiceId: string): Promise<StoredRevision[]> {
-    const rows = await this.tx.client.invoiceRevision.findMany({
-      where: { invoiceId, revision: { gte: 1 } },
-      orderBy: { revision: 'desc' },
-      include: { lines: { orderBy: { position: 'asc' } } },
-    });
-    return rows.map((r) => ({
-      revision: r.revision,
-      lines: r.lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice })),
-      subtotal: r.subtotal,
-      total: r.total,
-      issuedBy: r.issuedBy,
-      issuedAt: r.issuedAt,
-    }));
-  }
-
-  /** The current lines: the draft's (revision 0, replaced) or a new sent revision; then its InvoiceIssued event, if any. */
+  /** The current lines: the draft's (revision 0, replaced) or the submitted ones (revision 1); then InvoiceIssued, if any. */
   private async writeLines(invoice: Invoice) {
     const s = invoice.snapshot();
     const { subtotal, total } = invoice.totals();

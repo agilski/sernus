@@ -1,12 +1,11 @@
 import type { BookingChange } from '@sernus/contracts';
-import type { BillingJobs, FinishingJob, InvoiceRepository, StoredRevision } from '../../src/modules/billing/application/ports/billing.ports.js';
+import type { BillingJobs, FinishingJob, InvoiceRepository } from '../../src/modules/billing/application/ports/billing.ports.js';
 import { Invoice, type InvoiceIssued } from '../../src/modules/billing/domain/invoice.js';
 import type { MemberContext } from '../../src/shared/application/access/provider-policy.js';
 
-/** Invoices by booking id, every sent revision kept, and the events written. */
+/** Invoices by booking id, and the events written. */
 export class InMemoryInvoices implements InvoiceRepository {
   rows = new Map<string, Invoice>();
-  history = new Map<string, StoredRevision[]>();
   events: InvoiceIssued[] = [];
 
   async create(invoice: Invoice) {
@@ -22,23 +21,13 @@ export class InMemoryInvoices implements InvoiceRepository {
   async save(invoice: Invoice, seenVersion: number) {
     const s = invoice.snapshot();
     const row = this.rows.get(s.bookingId)?.snapshot();
-    if (!row || row.version !== seenVersion || row.status === 'paid') return false;
+    if (!row || row.version !== seenVersion || row.status !== 'draft') return false;
     this.rows.set(s.bookingId, Invoice.restore(s));
     this.record(invoice);
     return true;
   }
-  async revisions(invoiceId: string) {
-    return [...(this.history.get(invoiceId) ?? [])].reverse();
-  }
-
   private record(invoice: Invoice) {
-    const s = invoice.snapshot();
-    const { subtotal, total } = invoice.totals();
-    const events = invoice.pullEvents() as InvoiceIssued[];
-    if (s.status !== 'draft' && events.length > 0) {
-      this.history.set(s.id, [...(this.history.get(s.id) ?? []), { revision: s.revision, lines: s.lines, subtotal, total, issuedBy: s.updatedBy, issuedAt: s.updatedAt }]);
-    }
-    this.events.push(...events);
+    this.events.push(...(invoice.pullEvents() as InvoiceIssued[]));
   }
 }
 

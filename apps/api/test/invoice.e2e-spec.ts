@@ -157,7 +157,6 @@ describe('Finish and the final invoice (e2e, roadmap 9.1)', () => {
       bookingId: booking.id,
       status: 'draft',
       version: 0,
-      revision: 0,
       lines: [{ ...service, amount: 150_000 }],
       subtotal: 150_000,
       adminFee: f.adminFee,
@@ -165,22 +164,21 @@ describe('Finish and the final invoice (e2e, roadmap 9.1)', () => {
       adminFeeCharged: f.charged,
       total: 150_000 + f.charged,
       issuedAt: null,
-      updatedByProvider: false,
-      earlier: [],
     });
     expect(await prisma.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: booking.id }, orderBy: { at: 'desc' } })).toMatchObject({ from: 'on_progress', to: 'finished', actorId: operator.userId });
     // The draft: the team sees it, the customer doesn't, nothing goes out yet.
     expect(InvoiceView.parse((await get(`/provider/bookings/${booking.id}/invoice`, operator.auth).expect(200)).body)).toEqual(done.invoice);
     await get(`/bookings/${booking.id}/invoice`, customer.auth).expect(404);
     expect(await issuedEvents(booking.id)).toEqual([]);
-    // Send invoice: an operator can't; the Admin does; then the customer sees revision 1.
+    // Submit: an operator can't; the Admin does; then the customer sees it, and it never changes.
     await send(operator.auth, booking.id).expect(403);
     const sent = InvoiceView.parse((await send(admin.auth, booking.id).expect(200)).body);
-    expect(sent).toMatchObject({ status: 'issued', version: 1, revision: 1, total: 150_000 + f.charged, updatedByProvider: false });
+    expect(sent).toMatchObject({ status: 'issued', version: 1, total: 150_000 + f.charged });
     expect(sent.issuedAt).not.toBeNull();
     expect(InvoiceView.parse((await get(`/bookings/${booking.id}/invoice`, customer.auth).expect(200)).body)).toEqual(sent);
-    expect((await issuedEvents(booking.id)).map((e) => e.payload)).toEqual([expect.objectContaining({ bookingId: booking.id, revision: 1, total: 150_000 + f.charged, customerId: customer.userId })]);
+    expect((await issuedEvents(booking.id)).map((e) => e.payload)).toEqual([expect.objectContaining({ bookingId: booking.id, total: 150_000 + f.charged, customerId: customer.userId })]);
     expect(errorOf((await send(owner.auth, booking.id, 1).expect(422)).body).code).toBe('INVOICE_SENT');
+    expect(errorOf((await put(`/provider/bookings/${booking.id}/invoice`, admin.auth, { version: 1, lines: [service, extra] }).expect(422)).body).code).toBe('INVOICE_LOCKED');
     // The customer sees the evidence now; it no longer changes.
     expect(JobEvidence.parse((await get(`/bookings/${booking.id}/evidence`, customer.auth).expect(200)).body).editable).toBe(false);
     expect(errorOf((await addPhoto(operator.auth, booking.id, await photo(operator.userId)).expect(422)).body).code).toBe('EVIDENCE_LOCKED');
@@ -210,38 +208,36 @@ describe('Finish and the final invoice (e2e, roadmap 9.1)', () => {
     expect(FinishedJob.parse((await finish(operator.auth, booking.id).expect(200)).body).status).toBe('finished');
   });
 
-  it('LC-11: the Owner or an Admin edits the draft in place, then each edit after sending is a new revision the customer sees; locked once paid', async () => {
+  it('LC-11: the Owner or an Admin edits the draft as often as needed, then submits it once; after that nobody can change it', async () => {
     const s = await withPhoto(await onProgress());
     const { admin, owner, operator, other, customer, booking } = s;
     await finish(operator.auth, booking.id).expect(200);
-    // The draft: extras added in place, still revision 0, nothing sent.
+    // The draft: extras added in place; the customer sees nothing yet.
     const drafted = InvoiceView.parse((await put(`/provider/bookings/${booking.id}/invoice`, admin.auth, { version: 0, lines: [service, extra] }).expect(200)).body);
-    expect(drafted).toMatchObject({ status: 'draft', version: 1, revision: 0, subtotal: 225_000 });
+    expect(drafted).toMatchObject({ status: 'draft', version: 1, subtotal: 225_000 });
+    expect(InvoiceView.parse((await put(`/provider/bookings/${booking.id}/invoice`, owner.auth, { version: 1, lines: [service] }).expect(200)).body)).toMatchObject({ version: 2, subtotal: 150_000 });
+    // The same lines again: no change.
+    expect(InvoiceView.parse((await put(`/provider/bookings/${booking.id}/invoice`, owner.auth, { version: 2, lines: [service] }).expect(200)).body).version).toBe(2);
     await get(`/bookings/${booking.id}/invoice`, customer.auth).expect(404);
-    await send(admin.auth, booking.id, 0).expect(409);
-    expect(InvoiceView.parse((await send(admin.auth, booking.id, 1).expect(200)).body)).toMatchObject({ revision: 1, subtotal: 225_000 });
-    // After sending: a new revision, with the earlier one.
-    const edited = InvoiceView.parse((await put(`/provider/bookings/${booking.id}/invoice`, owner.auth, { version: 2, lines: [service] }).expect(200)).body);
-    expect(edited).toMatchObject({ status: 'issued', version: 3, revision: 2, subtotal: 150_000, updatedByProvider: true });
-    expect(edited.earlier).toEqual([expect.objectContaining({ revision: 1, subtotal: 225_000, lines: [{ ...service, amount: 150_000 }, { ...extra, amount: 75_000 }] })]);
-    expect(InvoiceView.parse((await get(`/bookings/${booking.id}/invoice`, customer.auth).expect(200)).body)).toEqual(edited);
-    expect((await issuedEvents(booking.id)).map((e) => (e.payload as { revision: number }).revision)).toEqual([1, 2]);
-    // The same lines again: no new revision.
-    expect(InvoiceView.parse((await put(`/provider/bookings/${booking.id}/invoice`, owner.auth, { version: 3, lines: [service] }).expect(200)).body).revision).toBe(2);
     // An operator can't edit; an older version is a conflict; other people see nothing.
-    await put(`/provider/bookings/${booking.id}/invoice`, operator.auth, { version: 3, lines: [extra] }).expect(403);
-    await put(`/provider/bookings/${booking.id}/invoice`, admin.auth, { version: 2, lines: [extra] }).expect(409);
+    await put(`/provider/bookings/${booking.id}/invoice`, operator.auth, { version: 2, lines: [extra] }).expect(403);
+    await put(`/provider/bookings/${booking.id}/invoice`, admin.auth, { version: 1, lines: [extra] }).expect(409);
+    await send(admin.auth, booking.id, 1).expect(409);
     await get(`/provider/bookings/${booking.id}/invoice`, other.auth).expect(404);
-    const stranger = await account('customer');
-    await get(`/bookings/${booking.id}/invoice`, stranger.auth).expect(404);
     const elsewhere = await onProgress();
     await get(`/provider/bookings/${booking.id}/invoice`, elsewhere.admin.auth).expect(404);
-    await put(`/provider/bookings/${booking.id}/invoice`, elsewhere.admin.auth, { version: 3, lines: [extra] }).expect(404);
-    await send(elsewhere.admin.auth, booking.id, 3).expect(404);
-    expect(await prisma.invoiceRevision.count({ where: { invoice: { bookingId: booking.id }, revision: { gte: 1 } } })).toBe(2);
-    // Paid (9.3 sets it): no more edits.
-    await prisma.invoice.update({ where: { bookingId: booking.id }, data: { status: 'paid' } });
-    expect(errorOf((await put(`/provider/bookings/${booking.id}/invoice`, admin.auth, { version: 3, lines: [extra] }).expect(422)).body).code).toBe('INVOICE_LOCKED');
+    await put(`/provider/bookings/${booking.id}/invoice`, elsewhere.admin.auth, { version: 2, lines: [extra] }).expect(404);
+    await send(elsewhere.admin.auth, booking.id, 2).expect(404);
+    // Submit: locked for good, for the Owner and Admins alike.
+    const sent = InvoiceView.parse((await send(admin.auth, booking.id, 2).expect(200)).body);
+    expect(sent).toMatchObject({ status: 'issued', version: 3, subtotal: 150_000 });
+    for (const who of [admin, owner]) {
+      expect(errorOf((await put(`/provider/bookings/${booking.id}/invoice`, who.auth, { version: 3, lines: [service, extra] }).expect(422)).body).code).toBe('INVOICE_LOCKED');
+    }
+    expect(InvoiceView.parse((await get(`/bookings/${booking.id}/invoice`, customer.auth).expect(200)).body)).toEqual(sent);
+    const stranger = await account('customer');
+    await get(`/bookings/${booking.id}/invoice`, stranger.auth).expect(404);
+    expect(await issuedEvents(booking.id)).toHaveLength(1);
   });
 
   it('no invoice before Finish', async () => {

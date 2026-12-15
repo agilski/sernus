@@ -317,7 +317,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 9.1 Final invoice
 - [x] Invoice lines, Subtotal, Sernus admin fee line (struck through, "Free" while waived), Total
-- [x] Only Admin/Owner edit; each edit before payment is a new revision ("Invoice updated by provider")
+- [x] Only Admin/Owner edit, and only the draft; Submit locks it for good (decided 2026-12-22, replacing revisions after sending)
 - [x] Immutable once paid; `InvoiceIssued` event
 - [x] On progress → Finished (moved from 8.2): by the member on the job or the Owner/an Admin, with ≥ 1 evidence photo unless the category has photos off; issuing the invoice finishes the job; `finished` line in the activity log
 - [x] Finish drafts the invoice (the team only); the Owner or an Admin sends it to the customer (decided 2026-12-22)
@@ -414,6 +414,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Sernus replies; My reports for customers
 - [ ] Cash-not-received and payment-problem cases with both confirmations, times and chat
 - [ ] Refund requests with amount and pay-by date; Sernus-paid refund when the deadline is missed
+- [ ] Reopen a wrong final invoice: Sernus support, once, before any payment is submitted; back to a draft, the customer is told (decided 2026-12-22)
 - [ ] `ReportOpened`, `ReportResolved` events
 
 ### 13.2 Admin fee statements

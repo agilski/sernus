@@ -1,26 +1,14 @@
 import type { BookingChange, ProviderMemberRole } from '@sernus/contracts';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
-import type { Invoice, InvoiceLineData } from '../../domain/invoice.js';
+import type { Invoice } from '../../domain/invoice.js';
 
-/** A sent revision as saved: what the customer saw at that time. */
-export interface StoredRevision {
-  revision: number;
-  lines: InvoiceLineData[];
-  subtotal: number;
-  total: number;
-  issuedBy: string;
-  issuedAt: Date;
-}
-
-/** Invoices with the draft and every sent revision's lines; each send puts its InvoiceIssued event in the outbox. */
+/** Invoices with their lines (the draft's, then the submitted ones); the submit puts InvoiceIssued in the outbox. */
 export interface InvoiceRepository {
   /** The draft, joining the caller's transaction (the booking's Finish). */
   create(invoice: Invoice): Promise<void>;
   get(bookingId: string): Promise<Invoice | null>;
-  /** The change (draft edit, send, new revision), only if the invoice is still at `seenVersion` and not paid; false otherwise. */
+  /** The change (a draft edit or the submit), only if the invoice is still at `seenVersion` and a draft; false otherwise. */
   save(invoice: Invoice, seenVersion: number): Promise<boolean>;
-  /** Every sent revision, newest first. */
-  revisions(invoiceId: string): Promise<StoredRevision[]>;
 }
 export const INVOICE_REPOSITORY = Symbol('InvoiceRepository');
 

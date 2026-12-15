@@ -7,7 +7,7 @@ import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { Invoice, type InvoiceLineData } from '../domain/invoice.js';
-import { BILLING_JOBS, INVOICE_REPOSITORY, type BillingJobs, type InvoiceRepository, type StoredRevision } from './ports/billing.ports.js';
+import { BILLING_JOBS, INVOICE_REPOSITORY, type BillingJobs, type InvoiceRepository } from './ports/billing.ports.js';
 
 const isManager = (member: MemberContext) => member.role === 'owner' || member.role === 'admin';
 
@@ -32,12 +32,12 @@ export class FinishAndInvoiceUseCase {
         invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });
-      return { ...change, invoice: await viewOf(this.invoices, invoice!) };
+      return { ...change, invoice: viewOf(invoice!) };
     });
   }
 }
 
-/** Reading the invoice (the team; the customer once sent), editing and sending it (the Owner or an Admin, before payment). */
+/** Reading the invoice (the team; the customer once submitted), editing the draft and submitting it (the Owner or an Admin). */
 @Injectable()
 export class InvoicesUseCase {
   constructor(
@@ -51,33 +51,33 @@ export class InvoicesUseCase {
   async forTeam(member: MemberContext, bookingId: string): Promise<InvoiceView> {
     const invoice = await this.ofBusiness(member, bookingId);
     if (!isManager(member) && !(await this.jobs.onTheJob(member, bookingId))) throw notFound();
-    return viewOf(this.invoices, invoice);
+    return viewOf(invoice);
   }
 
-  /** The booking's customer, once it is sent (a draft is the team's). */
+  /** The booking's customer, once it is submitted (a draft is the team's). */
   async forCustomer(user: AuthUser, bookingId: string): Promise<InvoiceView> {
     const invoice = await this.invoices.get(bookingId);
     if (!invoice || invoice.snapshot().customerId !== user.userId || invoice.snapshot().status === 'draft') throw notFound();
-    return viewOf(this.invoices, invoice);
+    return viewOf(invoice);
   }
 
-  /** The draft changes in place; a sent invoice gets a new revision ("Invoice updated by provider"). The same lines change nothing. */
+  /** The draft's lines; the same lines change nothing. A submitted invoice is locked (INVOICE_LOCKED). */
   edit(member: MemberContext, bookingId: string, body: EditInvoiceRequest): Promise<InvoiceView> {
     return this.uow.run(async () => {
       const invoice = await this.ofBusiness(member, bookingId);
       const changed = invoice.edit({ lines: body.lines, by: member.userId, role: member.role, seenVersion: body.version, now: this.clock.now() });
       if (changed) await this.save(invoice, body.version);
-      return viewOf(this.invoices, invoice);
+      return viewOf(invoice);
     });
   }
 
-  /** Send invoice: the draft goes to the customer as revision 1. */
+  /** Submit (Send invoice): the draft goes to the customer, locked for good. */
   send(member: MemberContext, bookingId: string, body: SendInvoiceRequest): Promise<InvoiceView> {
     return this.uow.run(async () => {
       const invoice = await this.ofBusiness(member, bookingId);
       invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now: this.clock.now() });
       await this.save(invoice, body.version);
-      return viewOf(this.invoices, invoice);
+      return viewOf(invoice);
     });
   }
 
@@ -96,15 +96,13 @@ const notFound = () => new NotFoundError('No invoice for this booking');
 
 const linesOf = (lines: readonly InvoiceLineData[]) => lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, amount: l.qty * l.unitPrice }));
 
-const viewOf = async (invoices: InvoiceRepository, invoice: Invoice): Promise<InvoiceView> => {
+const viewOf = (invoice: Invoice): InvoiceView => {
   const s = invoice.snapshot();
   const totals = invoiceTotals(s.lines, s.adminFee);
-  const earlier = (await invoices.revisions(s.id)).filter((r: StoredRevision) => r.revision < s.revision);
   return {
     bookingId: s.bookingId,
     status: s.status,
     version: s.version,
-    revision: s.revision,
     lines: linesOf(s.lines),
     subtotal: totals.subtotal,
     adminFee: s.adminFee.amount,
@@ -113,7 +111,5 @@ const viewOf = async (invoices: InvoiceRepository, invoice: Invoice): Promise<In
     total: totals.total,
     issuedAt: s.issuedAt?.toISOString() ?? null,
     updatedAt: s.updatedAt.toISOString(),
-    updatedByProvider: s.revision > 1,
-    earlier: earlier.map((r) => ({ revision: r.revision, issuedAt: r.issuedAt.toISOString(), lines: linesOf(r.lines), subtotal: r.subtotal, total: r.total })),
   };
 };
