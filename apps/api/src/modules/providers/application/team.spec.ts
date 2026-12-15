@@ -1,4 +1,5 @@
 import type { ProviderMemberRole } from '@sernus/contracts';
+import type { JobStep } from './ports/team.repository.js';
 import { policyFor } from '../../../shared/application/access/provider-policy.js';
 import { ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
@@ -474,14 +475,16 @@ describe('Job lines in the activity log (6.4: OperatorAssigned)', () => {
 });
 
 describe('Job steps in the activity log (8.2: trip started, job started, evidence added)', () => {
-  const step = (s: ReturnType<typeof setup>, kind: 'trip_started' | 'job_started' | 'evidence_added', actorId = s.ids.operator.userId) => ({ orgId: ORG, bookingId: id(700), actorId, kind });
+  const step = (s: ReturnType<typeof setup>, kind: JobStep, actorId = s.ids.operator.userId) => ({ orgId: ORG, bookingId: id(700), actorId, kind });
 
   it('each step goes in the log of the member who did it, as a job line', async () => {
     const s = setup();
     await s.jobSteps.execute(step(s, 'trip_started'), T0);
     await s.jobSteps.execute(step(s, 'job_started'), new Date(T0.getTime() + 60_000));
     await s.jobSteps.execute(step(s, 'evidence_added'), new Date(T0.getTime() + 120_000));
+    await s.jobSteps.execute(step(s, 'finished'), new Date(T0.getTime() + 180_000));
     expect((await s.activity.execute(s.owner, s.ids.operator.id, 'jobs')).map((l) => [l.kind, l.category, l.actorId, l.bookingId])).toEqual([
+      ['finished', 'job', s.ids.operator.userId, id(700)],
       ['evidence_added', 'job', s.ids.operator.userId, id(700)],
       ['job_started', 'job', s.ids.operator.userId, id(700)],
       ['trip_started', 'job', s.ids.operator.userId, id(700)],
@@ -496,9 +499,10 @@ describe('Job steps in the activity log (8.2: trip started, job started, evidenc
     expect(await s.activity.execute(s.owner, s.ids.operator.id, 'all')).toHaveLength(1);
   });
 
-  it('maps a status change to its step: On the way and On progress by a member; anything else is no line', async () => {
+  it('maps a status change to its step: On the way, On progress and Finished by a member; anything else is no line', async () => {
     expect(RecordJobStepUseCase.stepOf({ to: 'on_the_way', actorKind: 'member' })).toBe('trip_started');
     expect(RecordJobStepUseCase.stepOf({ to: 'on_progress', actorKind: 'member' })).toBe('job_started');
+    expect(RecordJobStepUseCase.stepOf({ to: 'finished', actorKind: 'member' })).toBe('finished');
     expect(RecordJobStepUseCase.stepOf({ to: 'booked', actorKind: 'member' })).toBeNull();
     expect(RecordJobStepUseCase.stepOf({ to: 'on_the_way', actorKind: 'system' })).toBeNull();
   });

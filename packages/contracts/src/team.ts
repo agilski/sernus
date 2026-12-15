@@ -120,6 +120,7 @@ export const MemberActivityKind = z.enum([
   'trip_started',
   'job_started',
   'evidence_added',
+  'finished',
 ]);
 export type MemberActivityKind = z.infer<typeof MemberActivityKind>;
 

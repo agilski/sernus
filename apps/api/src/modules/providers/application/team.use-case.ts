@@ -385,7 +385,7 @@ export class RemoveMemberUseCase {
   }
 }
 
-const JOB_KINDS: ReadonlySet<MemberActivity['kind']> = new Set(['job_assigned', 'job_unassigned', 'trip_started', 'job_started', 'evidence_added']);
+const JOB_KINDS: ReadonlySet<MemberActivity['kind']> = new Set(['job_assigned', 'job_unassigned', 'trip_started', 'job_started', 'evidence_added', 'finished']);
 const categoryOf = (kind: MemberActivity['kind']): MemberActivity['category'] => (JOB_KINDS.has(kind) ? 'job' : 'account');
 
 /** TM-14: a member's activity, newest first: account lines, and job lines from 6.4. */
@@ -440,11 +440,12 @@ export class RecordJobActivityUseCase {
 export class RecordJobStepUseCase {
   constructor(@Inject(TEAM_REPOSITORY) private readonly team: TeamRepository) {}
 
-  /** The step a booking status change stands for, or null: only a member starting the trip or the job. */
+  /** The step a booking status change stands for, or null: only a member starting the trip or the job, or finishing it. */
   static stepOf(change: { to: string; actorKind: string }): JobStep | null {
     if (change.actorKind !== 'member') return null;
     if (change.to === 'on_the_way') return 'trip_started';
     if (change.to === 'on_progress') return 'job_started';
+    if (change.to === 'finished') return 'finished';
     return null;
   }
 

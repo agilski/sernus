@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { ConflictError, ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { Invoice } from './invoice.js';
+
+const AT = new Date('2026-12-22T03:00:00Z');
+const SENT = new Date('2026-12-22T03:20:00Z');
+const LATER = new Date('2026-12-22T04:00:00Z');
+const ids = { id: '0190a000-0000-7000-8000-0000000000f1', bookingId: '0190a000-0000-7000-8000-0000000000b1', orgId: '0190a000-0000-7000-8000-0000000000c1', customerId: '0190a000-0000-7000-8000-0000000000d1' };
+const OP = '0190a000-0000-7000-8000-0000000000a2';
+const ADMIN = '0190a000-0000-7000-8000-0000000000a1';
+const service = { description: 'AC cleaning', qty: 2, unitPrice: 100_000 };
+const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
+const event = (revision: number, total: number, occurredAt: Date) => ({
+  type: 'InvoiceIssued',
+  occurredAt,
+  payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, revision, total },
+});
+
+const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, by: OP, now: AT });
+const sent = () => {
+  const invoice = draft();
+  invoice.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT });
+  invoice.pullEvents();
+  return invoice;
+};
+
+const code = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof RuleViolationError) return e.code;
+    if (e instanceof ForbiddenError) return 'FORBIDDEN';
+    if (e instanceof ConflictError) return 'CONFLICT';
+    throw e;
+  }
+  return 'none';
+};
+
+describe('Invoice.draft (the job finished)', () => {
+  it('a draft: revision 0, version 0, never sent, no event; totals from the lines and the fee snapshot', () => {
+    const invoice = draft([service, extra], false);
+    expect(invoice.snapshot()).toMatchObject({ ...ids, status: 'draft', version: 0, revision: 0, lines: [service, extra], adminFee: { amount: 5_000, waived: false }, issuedAt: null, updatedAt: AT, updatedBy: OP });
+    expect(invoice.totals()).toEqual({ subtotal: 350_000, adminFeeCharged: 5_000, total: 355_000 });
+    expect(invoice.pullEvents()).toEqual([]);
+  });
+
+  it('while the fee is waived the total is the subtotal', () => {
+    expect(draft([service], true).totals()).toEqual({ subtotal: 200_000, adminFeeCharged: 0, total: 200_000 });
+  });
+
+  it('refuses no lines, more than 20, a zero subtotal and a subtotal over Rp 1 billion', () => {
+    expect(code(() => draft([]))).toBe('INVALID_LINES');
+    expect(code(() => draft(Array.from({ length: 21 }, () => extra)))).toBe('INVALID_LINES');
+    expect(code(() => draft(Array.from({ length: 20 }, () => extra)))).toBe('none');
+    expect(code(() => draft([{ description: 'Free check-up', qty: 1, unitPrice: 0 }]))).toBe('INVOICE_EMPTY');
+    expect(code(() => draft([{ description: 'x', qty: 1, unitPrice: 1 }]))).toBe('none');
+    expect(code(() => draft([{ description: 'Big', qty: 10, unitPrice: 100_000_000 }]))).toBe('none');
+    expect(code(() => draft([{ description: 'Big', qty: 10, unitPrice: 100_000_000 }, { description: 'One more', qty: 1, unitPrice: 1 }]))).toBe('INVOICE_TOO_LARGE');
+  });
+});
+
+describe('Invoice.send (Send invoice)', () => {
+  it('the Owner or an Admin sends the draft: revision 1, issued now, InvoiceIssued', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      const invoice = draft();
+      invoice.send({ by: ADMIN, role, seenVersion: 0, now: SENT });
+      expect(invoice.snapshot()).toMatchObject({ status: 'issued', version: 1, revision: 1, issuedAt: SENT, updatedAt: SENT, updatedBy: ADMIN });
+      expect(invoice.pullEvents()).toEqual([event(1, 200_000, SENT)]);
+    }
+  });
+
+  it('not an operator; not with an older version; only once', () => {
+    expect(code(() => draft().send({ by: OP, role: 'operator', seenVersion: 0, now: SENT }))).toBe('FORBIDDEN');
+    expect(code(() => draft().send({ by: ADMIN, role: 'admin', seenVersion: 1, now: SENT }))).toBe('CONFLICT');
+    expect(code(() => sent().send({ by: ADMIN, role: 'admin', seenVersion: 1, now: LATER }))).toBe('INVOICE_SENT');
+  });
+});
+
+describe('Invoice.edit', () => {
+  it('a draft changes in place: no revision, no event, the version moves on', () => {
+    const invoice = draft();
+    expect(invoice.edit({ lines: [service, extra], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER })).toBe(true);
+    expect(invoice.snapshot()).toMatchObject({ status: 'draft', version: 1, revision: 0, lines: [service, extra], issuedAt: null, updatedAt: LATER, updatedBy: ADMIN });
+    expect(invoice.pullEvents()).toEqual([]);
+  });
+
+  it('a sent invoice: the next revision, sent at once', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      const invoice = sent();
+      expect(invoice.edit({ lines: [service, extra], by: ADMIN, role, seenVersion: 1, now: LATER })).toBe(true);
+      expect(invoice.snapshot()).toMatchObject({ status: 'issued', version: 2, revision: 2, lines: [service, extra], issuedAt: SENT, updatedAt: LATER, updatedBy: ADMIN });
+      expect(invoice.pullEvents()).toEqual([event(2, 350_000, LATER)]);
+    }
+  });
+
+  it('an operator can’t edit, even the draft', () => {
+    expect(code(() => draft().edit({ lines: [extra], by: OP, role: 'operator', seenVersion: 0, now: LATER }))).toBe('FORBIDDEN');
+    expect(code(() => sent().edit({ lines: [extra], by: OP, role: 'operator', seenVersion: 1, now: LATER }))).toBe('FORBIDDEN');
+  });
+
+  it('an older version on screen is a conflict', () => {
+    const invoice = draft();
+    invoice.edit({ lines: [extra], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER });
+    expect(code(() => invoice.edit({ lines: [service], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('CONFLICT');
+  });
+
+  it('the same lines again change nothing', () => {
+    const invoice = sent();
+    expect(invoice.edit({ lines: [{ ...service }], by: ADMIN, role: 'admin', seenVersion: 1, now: LATER })).toBe(false);
+    expect(invoice.snapshot()).toMatchObject({ version: 1, revision: 1 });
+    expect(invoice.pullEvents()).toEqual([]);
+  });
+
+  it('a paid invoice is locked', () => {
+    const paid = Invoice.restore({ ...sent().snapshot(), status: 'paid' });
+    expect(code(() => paid.edit({ lines: [extra], by: ADMIN, role: 'owner', seenVersion: 1, now: LATER }))).toBe('INVOICE_LOCKED');
+    expect(code(() => paid.send({ by: ADMIN, role: 'owner', seenVersion: 1, now: LATER }))).toBe('INVOICE_SENT');
+  });
+
+  it('the new lines follow the same limits', () => {
+    expect(code(() => sent().edit({ lines: [{ description: 'Nothing', qty: 1, unitPrice: 0 }], by: ADMIN, role: 'admin', seenVersion: 1, now: LATER }))).toBe('INVOICE_EMPTY');
+    expect(code(() => draft().edit({ lines: [], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('INVALID_LINES');
+  });
+});

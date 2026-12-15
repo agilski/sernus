@@ -1,0 +1,177 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ProviderMemberRole } from '@sernus/contracts';
+import { FakeBillingJobs, InMemoryInvoices } from '../../../../test/fakes/billing.fakes.js';
+import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
+import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { Invoice } from '../domain/invoice.js';
+import { FinishAndInvoiceUseCase, InvoicesUseCase } from './invoices.js';
+
+const ORG = '0190a000-0000-7000-8000-0000000000aa';
+const OTHER_ORG = '0190a000-0000-7000-8000-0000000000bb';
+const B1 = '0190a000-0000-7000-8000-0000000000b1';
+const CUSTOMER = '0190a000-0000-7000-8000-000000000c01';
+const OP = '0190a000-0000-7000-8000-000000000e01';
+const ADMIN = '0190a000-0000-7000-8000-000000000e02';
+const OTHER_OP = '0190a000-0000-7000-8000-000000000e03';
+const T0 = new Date('2026-12-22T03:00:00Z');
+const T1 = new Date('2026-12-22T03:30:00Z');
+const as = (userId: string, role: ProviderMemberRole = 'operator', orgId = ORG) => ({ userId, orgId, role });
+const customer = (userId = CUSTOMER) => ({ userId, kind: 'customer' as const, sessionId: 's' });
+const service = { description: 'AC cleaning', qty: 2, unitPrice: 100_000 };
+const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
+
+let invoices: InMemoryInvoices;
+let jobs: FakeBillingJobs;
+let now: Date;
+let finish: FinishAndInvoiceUseCase;
+let read: InvoicesUseCase;
+
+const codeOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof RuleViolationError) return e.code;
+    if (e instanceof ForbiddenError) return 'FORBIDDEN';
+    if (e instanceof NotFoundError) return 'NOT_FOUND';
+    if (e instanceof ConflictError) return 'CONFLICT';
+    throw e;
+  }
+  return 'no error';
+};
+
+beforeEach(() => {
+  invoices = new InMemoryInvoices();
+  jobs = new FakeBillingJobs();
+  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
+  jobs.now = T0;
+  jobs.onJob.set(B1, OP);
+  now = T1;
+  const uow = new FakeUnitOfWork();
+  finish = new FinishAndInvoiceUseCase(jobs, invoices, uow);
+  read = new InvoicesUseCase(jobs, invoices, uow, { now: () => now });
+});
+
+const T2 = new Date('2026-12-22T04:00:00Z');
+
+describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
+  it('left without lines, the draft is the booked service (quantity × unit price) with the fee row; nothing is sent', async () => {
+    const done = await finish.execute(as(OP), B1, { version: 3 });
+    expect(done).toMatchObject({ id: B1, status: 'finished', version: 4 });
+    expect(done.invoice).toEqual({
+      bookingId: B1,
+      status: 'draft',
+      version: 0,
+      revision: 0,
+      lines: [{ ...service, amount: 200_000 }],
+      subtotal: 200_000,
+      adminFee: 5_000,
+      adminFeeWaived: true,
+      adminFeeCharged: 0,
+      total: 200_000,
+      issuedAt: null,
+      updatedAt: T0.toISOString(),
+      updatedByProvider: false,
+      earlier: [],
+    });
+    expect(invoices.events).toEqual([]);
+  });
+
+  it('the Owner or an Admin may write the lines while finishing (extras agreed on site)', async () => {
+    for (const role of ['owner', 'admin'] as const) {
+      invoices = new InMemoryInvoices();
+      finish = new FinishAndInvoiceUseCase(jobs, invoices, new FakeUnitOfWork());
+      const done = await finish.execute(as(ADMIN, role), B1, { version: 3, lines: [service, extra] });
+      expect(done.invoice).toMatchObject({ status: 'draft', subtotal: 350_000, total: 350_000 });
+    }
+  });
+
+  it('an operator can’t write lines: refused before the job is touched', async () => {
+    expect(await codeOf(finish.execute(as(OP), B1, { version: 3, lines: [service, extra] }))).toBe('FORBIDDEN');
+    expect(jobs.finished).toEqual([]);
+  });
+
+  it('lines the invoice refuses stop the Finish (nothing drafted)', async () => {
+    expect(await codeOf(finish.execute(as(ADMIN, 'admin'), B1, { version: 3, lines: [{ description: 'Nothing', qty: 1, unitPrice: 0 }] }))).toBe('INVOICE_EMPTY');
+    expect(invoices.rows.size).toBe(0);
+    expect(jobs.finished).toEqual([]);
+  });
+
+  it('a refused Finish drafts nothing', async () => {
+    jobs.job = new RuleViolationError('EVIDENCE_REQUIRED', 'x');
+    expect(await codeOf(finish.execute(as(OP), B1, { version: 3 }))).toBe('EVIDENCE_REQUIRED');
+    expect(invoices.rows.size).toBe(0);
+  });
+});
+
+describe('InvoicesUseCase', () => {
+  beforeEach(async () => {
+    await finish.execute(as(OP), B1, { version: 3 });
+  });
+
+  it('the draft: the team sees it, the customer doesn’t; the Owner or an Admin edits it in place', async () => {
+    expect(await codeOf(read.forCustomer(customer(), B1))).toBe('NOT_FOUND');
+    expect((await read.forTeam(as(OP), B1)).status).toBe('draft');
+    const view = await read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [service, extra] });
+    expect(view).toMatchObject({ status: 'draft', version: 1, revision: 0, subtotal: 350_000, issuedAt: null, updatedByProvider: false, earlier: [] });
+    expect(invoices.events).toEqual([]);
+  });
+
+  it('Send invoice: revision 1 to the customer; an operator can’t; only once', async () => {
+    expect(await codeOf(read.send(as(OP), B1, { version: 0 }))).toBe('FORBIDDEN');
+    const view = await read.send(as(ADMIN, 'owner'), B1, { version: 0 });
+    expect(view).toMatchObject({ status: 'issued', version: 1, revision: 1, issuedAt: T1.toISOString(), updatedAt: T1.toISOString(), updatedByProvider: false, earlier: [] });
+    expect(await read.forCustomer(customer(), B1)).toEqual(view);
+    expect(invoices.events.map((e) => e.payload)).toEqual([{ invoiceId: expect.any(String), bookingId: B1, orgId: ORG, customerId: CUSTOMER, revision: 1, total: 200_000 }]);
+    expect(await codeOf(read.send(as(ADMIN, 'owner'), B1, { version: 1 }))).toBe('INVOICE_SENT');
+  });
+
+  it('after sending, an edit is a new revision the customer sees, with the earlier one', async () => {
+    await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
+    now = T2;
+    const view = await read.edit(as(ADMIN, 'admin'), B1, { version: 1, lines: [service, extra] });
+    expect(view).toMatchObject({ version: 2, revision: 2, subtotal: 350_000, total: 350_000, issuedAt: T1.toISOString(), updatedAt: T2.toISOString(), updatedByProvider: true });
+    expect(view.earlier).toEqual([{ revision: 1, issuedAt: T1.toISOString(), lines: [{ ...service, amount: 200_000 }], subtotal: 200_000, total: 200_000 }]);
+    expect(await read.forCustomer(customer(), B1)).toEqual(view);
+    expect(invoices.events.at(-1)!.payload).toMatchObject({ revision: 2, total: 350_000 });
+  });
+
+  it('the same lines again: no change', async () => {
+    expect((await read.edit(as(ADMIN, 'owner'), B1, { version: 0, lines: [service] })).version).toBe(0);
+  });
+
+  it('an operator can’t edit; another business sees nothing; an older version is a conflict', async () => {
+    expect(await codeOf(read.edit(as(OP), B1, { version: 0, lines: [extra] }))).toBe('FORBIDDEN');
+    expect(await codeOf(read.edit(as(ADMIN, 'admin', OTHER_ORG), B1, { version: 0, lines: [extra] }))).toBe('NOT_FOUND');
+    expect(await codeOf(read.send(as(ADMIN, 'admin', OTHER_ORG), B1, { version: 0 }))).toBe('NOT_FOUND');
+    await read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [extra] });
+    expect(await codeOf(read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [service] }))).toBe('CONFLICT');
+    expect(await codeOf(read.send(as(ADMIN, 'admin'), B1, { version: 0 }))).toBe('CONFLICT');
+  });
+
+  it('a change lost to a concurrent one is a conflict', async () => {
+    invoices.save = async () => false;
+    expect(await codeOf(read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [extra] }))).toBe('CONFLICT');
+    expect(await codeOf(read.send(as(ADMIN, 'admin'), B1, { version: 0 }))).toBe('CONFLICT');
+  });
+
+  it('a paid invoice is locked', async () => {
+    await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
+    const paid = invoices.rows.get(B1)!.snapshot();
+    invoices.rows.set(B1, Invoice.restore({ ...paid, status: 'paid' }));
+    expect(await codeOf(read.edit(as(ADMIN, 'admin'), B1, { version: 1, lines: [extra] }))).toBe('INVOICE_LOCKED');
+  });
+
+  it('the team: the Owner, Admins and the member on the job read it; other operators and businesses don’t', async () => {
+    expect((await read.forTeam(as(OP), B1)).version).toBe(0);
+    expect((await read.forTeam(as(ADMIN, 'admin'), B1)).version).toBe(0);
+    expect((await read.forTeam(as(ADMIN, 'owner'), B1)).version).toBe(0);
+    expect(await codeOf(read.forTeam(as(OTHER_OP), B1))).toBe('NOT_FOUND');
+    expect(await codeOf(read.forTeam(as(ADMIN, 'admin', OTHER_ORG), B1))).toBe('NOT_FOUND');
+  });
+
+  it('only the booking’s customer reads a sent invoice; no invoice yet is not found', async () => {
+    await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
+    expect(await codeOf(read.forCustomer(customer(OTHER_OP), B1))).toBe('NOT_FOUND');
+    expect(await codeOf(read.forCustomer(customer(), '0190a000-0000-7000-8000-0000000000b2'))).toBe('NOT_FOUND');
+  });
+});

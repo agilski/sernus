@@ -15,7 +15,7 @@ export interface TeamRepository {
    */
   save(member: Member, loadedRole: TeamMemberProps['role'], revoke: InviteRevocation): Promise<boolean>;
   /**
-   * Job lines: job_assigned and job_unassigned from dispatch's OperatorAssigned; trip_started, job_started and
+   * Job lines: job_assigned and job_unassigned from dispatch's OperatorAssigned; trip_started, job_started, finished and
    * evidence_added from booking's steps. Delivered at least
    * once: a line already written (same member, booking, kind and time) is skipped.
    */
@@ -28,7 +28,7 @@ export interface TeamRepository {
 export type ActivityLine = Omit<ActivityRecord, 'kind'> & { id: string; kind: MemberActivityKind; dates: string[] | null; bookingId: string | null };
 
 /** A step a member took on their job (8.2). Finished arrives with 9.1. */
-export type JobStep = 'trip_started' | 'job_started' | 'evidence_added';
+export type JobStep = 'trip_started' | 'job_started' | 'evidence_added' | 'finished';
 
 export interface JobLine {
   orgId: string;

@@ -21,7 +21,7 @@ import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } f
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { StartTripUseCase } from './application/start-trip.use-case.js';
 import { JobMembers } from './application/job-members.js';
-import { JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
+import { FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
 import { EVIDENCE_SOURCES, JOB_EVIDENCE_REPOSITORY } from './application/ports/job-evidence.port.js';
 import { PrismaJobEvidenceRepository } from './infrastructure/prisma-job-evidence.repository.js';
 import { JobsController } from './presentation/jobs.controller.js';
@@ -76,7 +76,9 @@ const MINUTE = 60_000;
  * updates (7.1: status changes to the booking, business and customer rooms; the updates feed to catch up),
  * and the job's work (8.2: On the way → On progress by the member on the job; work evidence photos, up
  * to 10 and none where the category has them off, and a note, changed while On progress under the
- * booking row's lock; the customer sees them from Finished on).
+ * booking row's lock; the customer sees them from Finished on), and Finish (9.1: On progress → Finished
+ * by the member on the job, the Owner or an Admin, with a photo where the category requires them; billing
+ * drafts the invoice in the same transaction).
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
  * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome), JobEvidenceAdded (ids).
@@ -91,7 +93,8 @@ const MINUTE = 60_000;
  * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
  * Exports: BookingLive (who may follow a booking live) for the socket gateway and tracking, StartTripUseCase
- * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch.
+ * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch,
+ * FinishJobUseCase and JobMembers for billing.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -121,6 +124,7 @@ const MINUTE = 60_000;
     JobMembers,
     StartJobUseCase,
     JobEvidenceUseCase,
+    FinishJobUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
     AutoCancelBookingUseCase,
@@ -149,7 +153,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, JobMembers],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

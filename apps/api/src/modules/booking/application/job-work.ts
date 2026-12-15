@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AddEvidencePhotoRequest, BookingChange, EvidenceNoteRequest, JobEvidence, StartJobRequest } from '@sernus/contracts';
+import type { AddEvidencePhotoRequest, BookingChange, EvidenceNoteRequest, JobEvidence, ProviderMemberRole, StartJobRequest } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import type { BookingProps } from '../domain/booking.js';
-import { checkAddPhoto, checkEditable } from '../domain/evidence.js';
+import { checkAddPhoto, checkEditable, finishMissesPhotos } from '../domain/evidence.js';
 import { BookingStore } from './booking-store.js';
 import { JobMembers } from './job-members.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
@@ -32,6 +32,66 @@ export class StartJobUseCase {
       booking.startWork({ actor, now: this.clock.now() });
       await this.store.save(booking);
       const b = booking.snapshot();
+      return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
+    });
+  }
+}
+
+/** What billing needs to draft the final invoice of a job that is finishing (9.1). */
+export interface FinishingJob {
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  serviceTitle: string;
+  quantity: number;
+  unitPrice: number;
+  adminFee: { amount: number; waived: boolean };
+  /** Who finished it, and their role (only the Owner or an Admin may write the lines). */
+  by: string;
+  role: ProviderMemberRole;
+  now: Date;
+}
+
+/**
+ * On progress → Finished (9.1) by the member on the job, the Owner or an Admin, with at least one
+ * evidence photo where the category requires them. The booking row is locked first, so a photo
+ * removed meanwhile can't slip past the check, and evidence edits after this commit see Finished.
+ * `issue` (billing) drafts the final invoice in the same unit of work: no Finished without one.
+ */
+@Injectable()
+export class FinishJobUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(JOB_EVIDENCE_REPOSITORY) private readonly evidence: JobEvidenceRepository,
+    @Inject(EVIDENCE_SOURCES) private readonly sources: EvidenceSources,
+    private readonly jobs: JobMembers,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  execute(member: MemberContext, bookingId: string, body: { version: number }, issue: (job: FinishingJob) => Promise<void>): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const booking = await this.store.forChange(bookingId, member.orgId, body.version);
+      await this.evidence.lock(bookingId);
+      const { actor, operatorMemberId } = await this.jobs.actorOf(member, bookingId);
+      const now = this.clock.now();
+      booking.finish({ actor, now });
+      const b = booking.snapshot();
+      const state = { photosRequired: await this.sources.photosRequired(b.orgId), photoIds: (await this.evidence.photos(bookingId)).map((p) => p.mediaId) };
+      if (finishMissesPhotos(state)) throw new RuleViolationError('EVIDENCE_REQUIRED', 'Add at least one work photo before finishing');
+      await this.store.save(booking);
+      await issue({
+        bookingId: b.id,
+        orgId: b.orgId,
+        customerId: b.customerId,
+        serviceTitle: b.serviceTitle,
+        quantity: b.quantity,
+        unitPrice: b.unitPrice,
+        adminFee: { amount: b.adminFee, waived: b.adminFeeWaived },
+        by: member.userId,
+        role: member.role,
+        now,
+      });
       return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
     });
   }

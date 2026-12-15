@@ -126,7 +126,7 @@ Thin line icon (1.8 px stroke) in a 30 px circle (40 px in the customer list). T
 
 No screen needed: closing or handing over a business (support-only); customer side of a paused provider (hidden from search); address outside the service area (already designed as Provider Profile / Address outside service area).
 
-**Reminder copy.** Customer push after Finished: 1h "Payment due: pay Rp 250.000 to AC Teknik Jaya for your AC cleaning." 2h "Reminder: AC Teknik Jaya is waiting for Rp 250.000. Pay by transfer, QRIS or cash." 3h "Last reminder: please pay Rp 250.000 to AC Teknik Jaya. If something is wrong, chat with them." The booking banner shows "Payment due · reminder N of 3". Provider reminder when proof is waiting (1h, 2h): "Tara sent payment proof for SRN-2611-4821. Confirm or reject it."
+**Reminder copy.** Customer push after the invoice is sent: 1h "Payment due: pay Rp 250.000 to AC Teknik Jaya for your AC cleaning." 2h "Reminder: AC Teknik Jaya is waiting for Rp 250.000. Pay by transfer, QRIS or cash." 3h "Last reminder: please pay Rp 250.000 to AC Teknik Jaya. If something is wrong, chat with them." The booking banner shows "Payment due · reminder N of 3". Provider reminder when proof is waiting (1h, 2h): "Tara sent payment proof for SRN-2611-4821. Confirm or reject it."
 
 **Prototypes.** Both prototypes have an "Edge cases" group in the side panel (22 customer screens, 23 provider screens), with buttons that play each trigger (for example "1 hour after the start, Rudi hasn't left"). Built by `_source/proto_edge.py`.
 

@@ -7,7 +7,7 @@ import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { JobMembers } from './job-members.js';
-import { JobEvidenceUseCase, StartJobUseCase } from './job-work.js';
+import { FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase, type FinishingJob } from './job-work.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
 const OTHER_ORG = '0190a000-0000-7000-8000-0000000000bb';
@@ -31,6 +31,7 @@ let sources: FakeEvidenceSources;
 let now: Date;
 let startJob: StartJobUseCase;
 let work: JobEvidenceUseCase;
+let finishJob: FinishJobUseCase;
 
 const codeOf = async (p: Promise<unknown>) => {
   try {
@@ -71,6 +72,7 @@ beforeEach(() => {
   const jobs = new JobMembers(team, operators);
   startJob = new StartJobUseCase(store, jobs, uow, clock);
   work = new JobEvidenceUseCase(bookings, evidence, sources, jobs, uow, clock);
+  finishJob = new FinishJobUseCase(store, evidence, sources, jobs, uow, clock);
   const b = Booking.create({
     id: B1,
     referenceNo: 'SRN-2612-0001',
@@ -184,5 +186,58 @@ describe('JobEvidenceUseCase', () => {
     setStatus('finished');
     expect(await work.forCustomer(customer, B1)).toMatchObject({ editable: false, photos: [{ id: M(0) }] });
     expect(await codeOf(work.forCustomer({ ...customer, userId: OTHER_OP }, B1))).toBe('NotFoundError');
+  });
+});
+
+describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
+  let issued: FinishingJob[];
+  const issue = async (job: FinishingJob) => {
+    issued.push(job);
+  };
+  const photo = () => evidence.rows.set(B1, [{ mediaId: M(0), addedBy: OP_USER, addedAt: at(10) }]);
+
+  beforeEach(() => {
+    setStatus('on_progress');
+    issued = [];
+    now = at(70);
+  });
+
+  it('the member on the job finishes it with a photo; the invoice is issued from the booking in the same unit of work', async () => {
+    photo();
+    expect(await finishJob.execute(operator, B1, { version: 2 }, issue)).toEqual({ id: B1, status: 'finished', version: 3, operatorMemberId: OP_MEMBER });
+    expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'on_progress', to: 'finished', actorId: OP_USER, actorRole: 'operator' } });
+    expect(issued).toEqual([
+      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
+    ]);
+    expect(evidence.locks).toEqual([B1]);
+  });
+
+  it('the Owner or an Admin finishes it too, without being on the job', async () => {
+    photo();
+    await finishJob.execute(admin, B1, { version: 2 }, issue);
+    expect(issued[0]).toMatchObject({ by: ADMIN_USER, role: 'admin' });
+  });
+
+  it('no photo: refused where the category requires them, allowed where photos are off', async () => {
+    expect(await codeOf(finishJob.execute(operator, B1, { version: 2 }, issue))).toBe('EVIDENCE_REQUIRED');
+    expect(issued).toEqual([]);
+    sources.required.set(ORG, false);
+    expect((await finishJob.execute(operator, B1, { version: 2 }, issue)).status).toBe('finished');
+  });
+
+  it('another operator can’t; not before On progress; an old screen is a conflict; another business sees nothing', async () => {
+    photo();
+    expect(await codeOf(finishJob.execute(as(OTHER_OP), B1, { version: 2 }, issue))).toBe('ForbiddenError');
+    expect(await codeOf(finishJob.execute(operator, B1, { version: 1 }, issue))).toBe('ConflictError');
+    expect(await codeOf(finishJob.execute(as(OP_USER, 'operator', OTHER_ORG), B1, { version: 2 }, issue))).toBe('NotFoundError');
+    expect(issued).toEqual([]);
+    setStatus('finished');
+    expect(await codeOf(finishJob.execute(operator, B1, { version: 3 }, issue))).toBe('INVALID_TRANSITION');
+  });
+
+  it('the evidence locks from Finished', async () => {
+    photo();
+    await finishJob.execute(operator, B1, { version: 2 }, issue);
+    expect(await codeOf(work.addPhoto(operator, B1, { mediaId: M(1) }))).toBe('EVIDENCE_LOCKED');
   });
 });

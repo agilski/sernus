@@ -302,7 +302,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 8.2 On progress and Finished
 - [x] On the way → On progress (ends tracking)
 - [x] Work evidence photos per the category rule (≥ 1, or off for Massage) and a note: up to 10 photos, locked from Finished
-- [ ] On progress → Finished by the operator or Admin/Owner: moved to 9.1 with the final invoice (decided 2026-12-19)
+- [x] On progress → Finished by the operator or Admin/Owner: moved to 9.1 with the final invoice (decided 2026-12-19; done in 9.1)
 
 ### 8.3 No-shows and lateness
 - [x] "Customer not there" unlocks 30 minutes after arrival, needs a photo → Cancelled (no-show)
@@ -316,10 +316,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 9: Billing for standard bookings
 
 ### 9.1 Final invoice
-- [ ] Invoice lines, Subtotal, Sernus admin fee line (struck through, "Free" while waived), Total
-- [ ] Only Admin/Owner edit; each edit before payment is a new revision ("Invoice updated by provider")
-- [ ] Immutable once paid; `InvoiceIssued` event
-- [ ] On progress → Finished (moved from 8.2): by the member on the job or the Owner/an Admin, with ≥ 1 evidence photo unless the category has photos off; issuing the invoice finishes the job; `finished` line in the activity log
+- [x] Invoice lines, Subtotal, Sernus admin fee line (struck through, "Free" while waived), Total
+- [x] Only Admin/Owner edit; each edit before payment is a new revision ("Invoice updated by provider")
+- [x] Immutable once paid; `InvoiceIssued` event
+- [x] On progress → Finished (moved from 8.2): by the member on the job or the Owner/an Admin, with ≥ 1 evidence photo unless the category has photos off; issuing the invoice finishes the job; `finished` line in the activity log
+- [x] Finish drafts the invoice (the team only); the Owner or an Admin sends it to the customer (decided 2026-12-22)
 
 ### 9.2 Payments
 - [ ] `PaymentMethod` port with manual transfer, QRIS and cash implementations
@@ -330,7 +331,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 ### 9.3 Completion and stuck payments
 - [ ] Finished → Completed on confirmation; invoice locks; admin fee entry written (Rp 0 while waived)
-- [ ] Customer reminders at +1h, +2h, +3h after Finished; provider's "Customer didn't pay" at +5h
+- [ ] Customer reminders at +1h, +2h, +3h after the invoice is sent (decided 2026-12-22); provider's "Customer didn't pay" at +5h
 - [ ] Provider reminders at +1h, +2h after proof or cash tap; customer's "Report a payment problem" at +3h
 - [ ] Confirming removes the timers; `PaymentConfirmed` event
 
