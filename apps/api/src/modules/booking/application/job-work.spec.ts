@@ -7,7 +7,7 @@ import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { JobMembers } from './job-members.js';
-import { FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase, type FinishingJob } from './job-work.js';
+import { CompleteJobUseCase, FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase, type FinishingJob } from './job-work.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
 const OTHER_ORG = '0190a000-0000-7000-8000-0000000000bb';
@@ -32,6 +32,7 @@ let now: Date;
 let startJob: StartJobUseCase;
 let work: JobEvidenceUseCase;
 let finishJob: FinishJobUseCase;
+let completeJob: CompleteJobUseCase;
 
 const codeOf = async (p: Promise<unknown>) => {
   try {
@@ -73,6 +74,7 @@ beforeEach(() => {
   startJob = new StartJobUseCase(store, jobs, uow, clock);
   work = new JobEvidenceUseCase(bookings, evidence, sources, jobs, uow, clock);
   finishJob = new FinishJobUseCase(store, evidence, sources, jobs, uow, clock);
+  completeJob = new CompleteJobUseCase(bookings, store, jobs, uow, clock);
   const b = Booking.create({
     id: B1,
     referenceNo: 'SRN-2612-0001',
@@ -207,7 +209,7 @@ describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
     expect(await finishJob.execute(operator, B1, { version: 2 }, issue)).toEqual({ id: B1, status: 'finished', version: 3, operatorMemberId: OP_MEMBER });
     expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'on_progress', to: 'finished', actorId: OP_USER, actorRole: 'operator' } });
     expect(issued).toEqual([
-      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
+      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
     ]);
     expect(evidence.locks).toEqual([B1]);
   });
@@ -239,5 +241,38 @@ describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
     photo();
     await finishJob.execute(operator, B1, { version: 2 }, issue);
     expect(await codeOf(work.addPhoto(operator, B1, { mediaId: M(1) }))).toBe('EVIDENCE_LOCKED');
+  });
+});
+
+describe('CompleteJobUseCase (Finished → Completed once paid, 9.2)', () => {
+  let recorded: number;
+  const record = async () => {
+    recorded++;
+  };
+
+  beforeEach(() => {
+    setStatus('finished');
+    recorded = 0;
+    now = at(120);
+  });
+
+  it('a proof by the Owner or an Admin: Completed, and billing records the payment in the same unit of work', async () => {
+    expect(await completeJob.execute(admin, B1, 'proof', record)).toEqual({ id: B1, status: 'completed', version: 3, operatorMemberId: OP_MEMBER });
+    expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'finished', to: 'completed', actorId: ADMIN_USER, actorRole: 'admin' } });
+    expect(recorded).toBe(1);
+  });
+
+  it('cash by the member who did the job only', async () => {
+    expect(await codeOf(completeJob.execute(admin, B1, 'cash', record))).toBe('ForbiddenError');
+    expect(await codeOf(completeJob.execute(as(OTHER_OP), B1, 'cash', record))).toBe('ForbiddenError');
+    expect((await completeJob.execute(operator, B1, 'cash', record)).status).toBe('completed');
+    expect(recorded).toBe(1);
+  });
+
+  it('not before Finished, never twice; another business sees nothing; nothing is recorded on a refusal', async () => {
+    expect(await codeOf(completeJob.execute(as(ADMIN_USER, 'admin', OTHER_ORG), B1, 'proof', record))).toBe('NotFoundError');
+    await completeJob.execute(admin, B1, 'proof', record);
+    expect(await codeOf(completeJob.execute(admin, B1, 'proof', record))).toBe('INVALID_TRANSITION');
+    expect(recorded).toBe(1);
   });
 });

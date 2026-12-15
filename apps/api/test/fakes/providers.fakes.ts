@@ -186,6 +186,13 @@ export class FakeProviderMedia implements ProviderMedia {
     for (const id of mediaIds) if (this.publicFiles.has(id)) photos.set(id, { id, url: `https://files.test/${id}`, thumbnailUrl: `https://files.test/${id}/thumb` });
     return { photos, expiresAt: photos.size > 0 ? '2026-12-11T04:00:00.000Z' : null };
   }
+
+  /** QRIS images that can be opened. */
+  readonly qrisFiles = new Set<string>();
+
+  async qrisLink(_orgId: string, mediaId: string) {
+    return this.qrisFiles.has(mediaId) ? { url: `https://files.test/${mediaId}`, urlExpiresAt: '2026-12-11T04:00:00.000Z' } : null;
+  }
 }
 
 /** Customers' saved addresses (`userId:addressId`) and saved providers, newest first. */

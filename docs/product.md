@@ -207,6 +207,12 @@ The provider sets the type per service; the profile shows the matching button.
   1. The customer taps **"I paid in cash"** after handing it over.
   2. The **operator who did the job** taps **"Cash received"**. Until step 1 their button is disabled and they can send a reminder. Admins and Owners see both confirmations but can't confirm cash.
   3. If the operator didn't get the cash, or got less, they tap **"Not received"**: a report goes to Sernus, the booking stays open and the customer is told. Sernus sees both confirmations with times and the chat, then asks the customer to pay (a transfer/QRIS payment request), marks it paid if the cash turns up, or closes with no change.
+- **Confirming completes the booking**: Confirm received (a proof) or Cash received marks the invoice paid and moves the booking to Completed at once. It can't be undone.
+- **The customer always pays the invoice total**, one payment at a time: while a payment waits for the provider (or Sernus is looking into cash not received), no new one can be made.
+- **Rejecting a proof**: one reason (Amount does not match, Proof is unreadable, Payment not received, Other) and an optional note for the customer (up to 200 characters).
+- **Cash not received**: one reason (I did not get any cash, I got less than the total, Something else) and an optional note for Sernus.
+- **Remind the customer**: the operator on the job (or an Owner or Admin) can remind the customer to pay while no payment waits, at most once every 15 minutes.
+- Proofs are images or PDFs up to 10 MB, seen by the customer, Sernus, the Owner, Admins and the operator on the job.
 
 ## How Sernus makes money: admin fee
 

@@ -42,7 +42,7 @@ const codeOf = async (p: Promise<unknown>) => {
 beforeEach(() => {
   invoices = new InMemoryInvoices();
   jobs = new FakeBillingJobs();
-  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
+  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
   jobs.now = T0;
   jobs.onJob.set(B1, OP);
   now = T1;

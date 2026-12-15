@@ -21,7 +21,7 @@ import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } f
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { StartTripUseCase } from './application/start-trip.use-case.js';
 import { JobMembers } from './application/job-members.js';
-import { FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
+import { CompleteJobUseCase, FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
 import { EVIDENCE_SOURCES, JOB_EVIDENCE_REPOSITORY } from './application/ports/job-evidence.port.js';
 import { PrismaJobEvidenceRepository } from './infrastructure/prisma-job-evidence.repository.js';
 import { JobsController } from './presentation/jobs.controller.js';
@@ -94,7 +94,7 @@ const MINUTE = 60_000;
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
  * Exports: BookingLive (who may follow a booking live) for the socket gateway and tracking, StartTripUseCase
  * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch,
- * FinishJobUseCase and JobMembers for billing.
+ * FinishJobUseCase, CompleteJobUseCase and JobMembers for billing.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -125,6 +125,7 @@ const MINUTE = 60_000;
     StartJobUseCase,
     JobEvidenceUseCase,
     FinishJobUseCase,
+    CompleteJobUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
     AutoCancelBookingUseCase,
@@ -153,7 +154,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, JobMembers],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

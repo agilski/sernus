@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { BookingChange } from './booking.js';
 import { Id, Rupiah, UtcTimestamp } from './common.js';
+import { MediaStatus } from './media.js';
+import { Bank } from './providers.js';
 
 /** Cash is for standard bookings only; quote deposits and balances are transfer or QRIS. */
 export const PaymentMethod = z.enum(['bank_transfer', 'qris', 'cash']);
@@ -81,8 +83,96 @@ export type InvoiceView = z.infer<typeof InvoiceView>;
 export const FinishedJob = BookingChange.extend({ invoice: InvoiceView });
 export type FinishedJob = z.infer<typeof FinishedJob>;
 
-export const RecordPaymentRequest = z.object({
-  method: PaymentMethod,
-  amount: Rupiah,
-  proofMediaId: Id.optional(),
+/**
+ * A payment of the final invoice (9.2). Transfer and QRIS: the customer uploads proof (pending), the
+ * Owner or an Admin confirms it (Completed) or rejects it with a reason, and the customer pays again.
+ * Cash: the customer taps "I paid in cash" (pending), then only the member who did the job confirms
+ * "Cash received" (Completed) or "Not received" (a report to Sernus; the booking stays Finished).
+ */
+export const PaymentStatus = z.enum(['pending', 'confirmed', 'rejected', 'not_received']);
+export type PaymentStatus = z.infer<typeof PaymentStatus>;
+
+/** P01 5c Reject sheet. */
+export const PaymentRejectReason = z.enum(['amount_mismatch', 'unreadable', 'not_received', 'other']);
+export type PaymentRejectReason = z.infer<typeof PaymentRejectReason>;
+
+/** P02 Not received sheet: no cash at all, less than the total, something else. */
+export const CashNotReceivedReason = z.enum(['none', 'less', 'other']);
+export type CashNotReceivedReason = z.infer<typeof CashNotReceivedReason>;
+
+/** A note to the customer (a rejection) or to Sernus (cash not received): provider-written, not translated. */
+export const PAYMENT_NOTE_MAX = 200;
+
+const Note = z
+  .string()
+  .max(PAYMENT_NOTE_MAX + 200)
+  .nullish()
+  .transform((n) => (n?.trim() ? n.trim() : null))
+  .refine((n) => n === null || n.length <= PAYMENT_NOTE_MAX, { message: `At most ${PAYMENT_NOTE_MAX} characters` });
+
+/**
+ * The customer pays the submitted invoice's total: a transfer or QRIS with the uploaded proof
+ * (`payment_proof`), or cash ("I paid in cash", standard bookings only, no proof).
+ */
+export const SubmitPaymentRequest = z.object({ method: PaymentMethod, proofMediaId: Id.optional() });
+export type SubmitPaymentRequest = z.infer<typeof SubmitPaymentRequest>;
+
+/** The payment the screen showed (a newer one is never confirmed unseen). */
+export const ConfirmPaymentRequest = z.object({ paymentId: Id });
+export type ConfirmPaymentRequest = z.infer<typeof ConfirmPaymentRequest>;
+
+export const RejectPaymentRequest = z.object({ paymentId: Id, reason: PaymentRejectReason, note: Note });
+export type RejectPaymentRequest = z.infer<typeof RejectPaymentRequest>;
+
+export const CashNotReceivedRequest = z.object({ paymentId: Id, reason: CashNotReceivedReason, note: Note });
+export type CashNotReceivedRequest = z.infer<typeof CashNotReceivedRequest>;
+
+/** The uploaded proof: a link while it can be opened (`status` until it is ready). */
+export const PaymentProof = z.object({
+  id: Id,
+  status: MediaStatus,
+  url: z.string().nullable(),
+  thumbnailUrl: z.string().nullable(),
+  urlExpiresAt: UtcTimestamp.nullable(),
 });
+export type PaymentProof = z.infer<typeof PaymentProof>;
+
+export const PaymentView = z.object({
+  id: Id,
+  method: PaymentMethod,
+  /** What the customer says they paid: always the invoice total. */
+  amount: z.number().int(),
+  status: PaymentStatus,
+  proof: PaymentProof.nullable(),
+  submittedAt: UtcTimestamp,
+  /** When it was confirmed, rejected or reported as not received. */
+  decidedAt: UtcTimestamp.nullable(),
+  rejection: z.object({ reason: PaymentRejectReason, note: z.string().nullable() }).nullable(),
+  cashNotReceived: z.object({ reason: CashNotReceivedReason, note: z.string().nullable() }).nullable(),
+});
+export type PaymentView = z.infer<typeof PaymentView>;
+
+/**
+ * One payment screen (C03 Payment, P01 5b, P02 5): the amount, the methods offered (bank transfer
+ * when the business has a main account, QRIS when it has a QR code, cash on standard bookings), where
+ * to pay, whether a new payment can be made now, and the payments so far, newest first.
+ */
+export const PaymentScreen = z.object({
+  bookingId: Id,
+  amount: z.number().int(),
+  methods: z.array(PaymentMethod),
+  bank: z.object({ bank: Bank, accountNumber: z.string(), accountHolder: z.string() }).nullable(),
+  qris: z.object({ url: z.string(), urlExpiresAt: UtcTimestamp.nullable() }).nullable(),
+  canPay: z.boolean(),
+  payments: z.array(PaymentView),
+});
+export type PaymentScreen = z.infer<typeof PaymentScreen>;
+
+/** "Remind Tara" (P02 5): at most once every 15 minutes. */
+export const PAYMENT_REMIND_COOLDOWN_MINUTES = 15;
+export const PaymentReminded = z.object({ remindedAt: UtcTimestamp });
+export type PaymentReminded = z.infer<typeof PaymentReminded>;
+
+/** The booking after a confirmed payment (Completed), with the payment screen as now. */
+export const PaidJob = BookingChange.extend({ payment: PaymentScreen });
+export type PaidJob = z.infer<typeof PaidJob>;

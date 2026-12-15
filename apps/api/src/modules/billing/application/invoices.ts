@@ -29,7 +29,7 @@ export class FinishAndInvoiceUseCase {
       let invoice: Invoice | null = null;
       const change = await this.jobs.finish(member, bookingId, body.version, async (job) => {
         const lines = body.lines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
-        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, by: job.by, now: job.now });
+        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });
       return { ...change, invoice: viewOf(invoice!) };

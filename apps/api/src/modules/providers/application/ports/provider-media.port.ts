@@ -10,6 +10,8 @@ export interface ProviderMedia {
   deleteNow(mediaId: string): Promise<void>;
   /** Links anyone may open to the business's ready photos among these ids (never its QRIS or KTP). */
   publicPhotos(orgId: string, mediaIds: readonly string[]): Promise<{ photos: Map<string, PublicPhoto>; expiresAt: string | null }>;
+  /** A link to the business's ready QRIS image, for a customer paying it (billing checks who); null if it can't be opened. */
+  qrisLink(orgId: string, mediaId: string): Promise<{ url: string; urlExpiresAt: string | null } | null>;
 }
 
 export const PROVIDER_MEDIA = Symbol('ProviderMedia');

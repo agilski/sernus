@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AddEvidencePhotoRequest, BookingChange, EvidenceNoteRequest, JobEvidence, ProviderMemberRole, StartJobRequest } from '@sernus/contracts';
+import type { AddEvidencePhotoRequest, BookingChange, BookingType, EvidenceNoteRequest, JobEvidence, ProviderMemberRole, StartJobRequest } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
@@ -42,6 +42,8 @@ export interface FinishingJob {
   bookingId: string;
   orgId: string;
   customerId: string;
+  /** Cash is offered on standard bookings only. */
+  type: BookingType;
   serviceTitle: string;
   quantity: number;
   unitPrice: number;
@@ -84,6 +86,7 @@ export class FinishJobUseCase {
         bookingId: b.id,
         orgId: b.orgId,
         customerId: b.customerId,
+        type: b.type,
         serviceTitle: b.serviceTitle,
         quantity: b.quantity,
         unitPrice: b.unitPrice,
@@ -92,6 +95,36 @@ export class FinishJobUseCase {
         role: member.role,
         now,
       });
+      return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
+    });
+  }
+}
+
+/**
+ * Finished → Completed once paid (9.2): the Owner or an Admin on a transfer or QRIS proof, the
+ * member who did the job on cash. Billing confirms the payment and marks the invoice paid in
+ * `record`, in the same unit of work, after the booking's checks: no Completed without it.
+ * The payment decides what was seen, so the booking's current version is the one guarded.
+ */
+@Injectable()
+export class CompleteJobUseCase {
+  constructor(
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    private readonly store: BookingStore,
+    private readonly jobs: JobMembers,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  execute(member: MemberContext, bookingId: string, via: 'proof' | 'cash', record: () => Promise<void>): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const current = (await this.bookings.get(bookingId))?.snapshot().version ?? 0;
+      const booking = await this.store.forChange(bookingId, member.orgId, current);
+      const { actor, operatorMemberId } = await this.jobs.actorOf(member, bookingId);
+      booking.complete({ actor, now: this.clock.now(), via });
+      await this.store.save(booking);
+      await record();
+      const b = booking.snapshot();
       return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
     });
   }

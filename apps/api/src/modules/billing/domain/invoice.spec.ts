@@ -16,7 +16,7 @@ const event = (total: number, occurredAt: Date) => ({
   payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, total },
 });
 
-const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, by: OP, now: AT });
+const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, allowsCash: true, by: OP, now: AT });
 const sent = () => {
   const invoice = draft();
   invoice.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT });
@@ -120,5 +120,57 @@ describe('Invoice.edit', () => {
   it('the new lines follow the same limits', () => {
     expect(code(() => draft().edit({ lines: [{ description: 'Nothing', qty: 1, unitPrice: 0 }], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('INVOICE_EMPTY');
     expect(code(() => draft().edit({ lines: [], by: ADMIN, role: 'admin', seenVersion: 0, now: LATER }))).toBe('INVALID_LINES');
+  });
+});
+
+describe('Invoice.markPaid (a payment was confirmed, 9.2)', () => {
+  it('a submitted invoice becomes paid, one version on; nothing changes it after', () => {
+    const invoice = sent();
+    invoice.markPaid();
+    expect(invoice.snapshot()).toMatchObject({ status: 'paid', version: 2 });
+    expect(code(() => invoice.markPaid())).toBe('INVOICE_NOT_DUE');
+    expect(code(() => invoice.edit({ lines: [extra], by: ADMIN, role: 'admin', seenVersion: 2, now: LATER }))).toBe('INVOICE_LOCKED');
+  });
+
+  it('a draft can’t be paid', () => {
+    expect(code(() => draft().markPaid())).toBe('INVOICE_NOT_DUE');
+  });
+});
+
+describe('Invoice.remind ("Remind the customer to pay", 9.2)', () => {
+  const R = new Date('2026-12-22T04:00:00Z');
+  const plus = (min: number) => new Date(R.getTime() + min * 60_000);
+
+  it('a submitted invoice with no payment waiting: remembers when and raises PaymentReminderSent', () => {
+    const invoice = sent();
+    invoice.remind({ by: OP, now: R, paymentOpen: false });
+    expect(invoice.snapshot()).toMatchObject({ remindedAt: R, version: 2 });
+    expect(invoice.pullEvents()).toEqual([
+      { type: 'PaymentReminderSent', occurredAt: R, payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, by: OP } },
+    ]);
+  });
+
+  it('at most once every 15 minutes', () => {
+    const invoice = sent();
+    invoice.remind({ by: OP, now: R, paymentOpen: false });
+    const e = (() => {
+      try {
+        invoice.remind({ by: OP, now: plus(15 - 1 / 60_000), paymentOpen: false });
+      } catch (err) {
+        return err as RuleViolationError;
+      }
+    })();
+    expect(e?.code).toBe('REMINDED_RECENTLY');
+    expect(e?.details).toEqual({ nextAt: plus(15).toISOString() });
+    invoice.remind({ by: OP, now: plus(15), paymentOpen: false });
+    expect(invoice.snapshot().remindedAt).toEqual(plus(15));
+  });
+
+  it('not while a draft or paid, nor while a payment waits for the provider', () => {
+    expect(code(() => draft().remind({ by: OP, now: R, paymentOpen: false }))).toBe('INVOICE_NOT_DUE');
+    const paid = sent();
+    paid.markPaid();
+    expect(code(() => paid.remind({ by: OP, now: R, paymentOpen: false }))).toBe('INVOICE_NOT_DUE');
+    expect(code(() => sent().remind({ by: OP, now: R, paymentOpen: true }))).toBe('PAYMENT_OPEN');
   });
 });

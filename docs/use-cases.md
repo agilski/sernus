@@ -171,6 +171,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | PY-09 | Cash offered on a quote deposit or balance | Negative | Not offered (transfer or QRIS only) | Rule only |
 | PY-10 | Admin fee during launch | Positive | Rp 5.000 struck through, "Free"; total unchanged | C03 5, P01 invoice |
 | PY-11 | Admin fee after launch | Positive | Fee charged on the invoice | C03 5 Finished – Admin fee after launch |
+| PY-12 | Customer pays again while a payment waits (or two submits at once) | Negative | Refused (`PAYMENT_OPEN`); in a race exactly one is taken | Rule only |
+| PY-13 | Customer pays after cash was reported not received | Negative | Refused (`PAYMENT_UNDER_REVIEW`) until Sernus acts | C03 5f |
+| PY-14 | Admin confirms and another Admin rejects the same proof at once | Edge | The first counts; the other is told it changed | Rule only |
+| PY-15 | Operator taps Remind twice within 15 minutes | Negative | Refused with when it is possible again (`REMINDED_RECENTLY`) | P02 5 |
+| PY-16 | Customer submits a proof file that isn't theirs, or none for a transfer | Negative | Refused (`INVALID_PROOF`, `PROOF_REQUIRED`) | C03 Payment |
 
 ## 7. Reviews (C03, C04, P11, S01)
 

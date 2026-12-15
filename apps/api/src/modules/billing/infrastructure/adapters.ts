@@ -1,14 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import type { PaymentProof } from '@sernus/contracts';
+import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
-import { FinishJobUseCase } from '../../booking/application/job-work.js';
+import { DomainError } from '../../../shared/domain/errors.js';
+import { CompleteJobUseCase, FinishJobUseCase } from '../../booking/application/job-work.js';
 import { JobMembers } from '../../booking/application/job-members.js';
-import type { BillingJobs, FinishingJob } from '../application/ports/billing.ports.js';
+import { MediaService } from '../../media/application/media.service.js';
+import { ProviderPaymentDetails } from '../../providers/application/payment-details.js';
+import type { BillingJobs, FinishingJob, PaymentDetails, PaymentProofs } from '../application/ports/billing.ports.js';
+import { PAYMENT_REPOSITORY, type PaymentRepository } from '../application/ports/billing.ports.js';
 
-/** Booking's Finish and who is on the job, for billing. */
+/** Booking's Finish and Complete, and who is on the job, for billing. */
 @Injectable()
 export class BillingJobsAdapter implements BillingJobs {
   constructor(
     private readonly finishJob: FinishJobUseCase,
+    private readonly completeJob: CompleteJobUseCase,
     private readonly members: JobMembers,
   ) {}
 
@@ -16,7 +23,73 @@ export class BillingJobsAdapter implements BillingJobs {
     return this.finishJob.execute(member, bookingId, { version }, issue);
   }
 
+  complete(member: MemberContext, bookingId: string, via: 'proof' | 'cash', record: () => Promise<void>) {
+    return this.completeJob.execute(member, bookingId, via, record);
+  }
+
   async onTheJob(member: MemberContext, bookingId: string) {
     return (await this.members.actorOf(member, bookingId)).actor.assigned;
+  }
+}
+
+/** Providers' main bank account and QRIS link. */
+@Injectable()
+export class PaymentDetailsAdapter implements PaymentDetails {
+  constructor(private readonly details: ProviderPaymentDetails) {}
+
+  detailsOf(orgId: string) {
+    return this.details.detailsOf(orgId);
+  }
+}
+
+/** Media subject type of a payment's proof. */
+export const PAYMENT_PROOF_SUBJECT = 'payment';
+
+/** Media's attach and links for payment proofs. */
+@Injectable()
+export class PaymentProofsAdapter implements PaymentProofs {
+  constructor(private readonly media: MediaService) {}
+
+  async attach(mediaId: string, by: string, paymentId: string) {
+    try {
+      await this.media.attach(mediaId, { by, purposes: ['payment_proof'], subject: { type: PAYMENT_PROOF_SUBJECT, id: paymentId } });
+      return true;
+    } catch (error) {
+      // Not found, not theirs, the wrong purpose, not uploaded, used elsewhere or changed meanwhile.
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+
+  async proofsOf(items: readonly { mediaId: string; paymentId: string }[]): Promise<Map<string, PaymentProof>> {
+    const links = await this.media.attachedPhotos(PAYMENT_PROOF_SUBJECT, items.map((i) => ({ mediaId: i.mediaId, subjectId: i.paymentId })), ['payment_proof']);
+    return new Map([...links].map(([id, l]) => [id, { id: l.id, status: l.status, url: l.url, thumbnailUrl: l.thumbnailUrl, urlExpiresAt: l.urlExpiresAt }]));
+  }
+}
+
+/**
+ * Who opens a payment proof through /media/:id: Sernus admin, the paying customer, and the business's
+ * Owner, Admins and the member on the job (those who see the payment screen).
+ */
+@Injectable()
+export class PaymentProofRule implements OnModuleInit {
+  constructor(
+    private readonly media: MediaService,
+    @Inject(PAYMENT_REPOSITORY) private readonly payments: PaymentRepository,
+    @Inject(MEMBERSHIP_LOOKUP) private readonly memberships: MembershipLookup,
+    private readonly members: JobMembers,
+  ) {}
+
+  onModuleInit() {
+    this.media.rules.allow(PAYMENT_PROOF_SUBJECT, async (viewer, paymentId) => {
+      if (viewer.kind === 'admin') return true;
+      const payment = (await this.payments.get(paymentId))?.snapshot();
+      if (!payment) return false;
+      if (viewer.kind === 'customer') return payment.customerId === viewer.userId;
+      const member = await this.memberships.findActive(viewer.userId);
+      if (member?.orgId !== payment.orgId) return false;
+      if (member.role === 'owner' || member.role === 'admin') return true;
+      return (await this.members.actorOf({ userId: viewer.userId, orgId: member.orgId, role: member.role }, payment.bookingId)).actor.assigned;
+    });
   }
 }

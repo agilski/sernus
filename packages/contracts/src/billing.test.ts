@@ -10,6 +10,15 @@ import {
   InvoiceLineInput,
   InvoiceView,
   invoiceTotals,
+  CashNotReceivedReason,
+  CashNotReceivedRequest,
+  PAYMENT_NOTE_MAX,
+  PaymentRejectReason,
+  PaymentScreen,
+  PaymentStatus,
+  PaymentView,
+  RejectPaymentRequest,
+  SubmitPaymentRequest,
 } from './billing.js';
 import { MemberActivityKind } from './team.js';
 
@@ -83,5 +92,54 @@ describe('final invoice (9.1)', () => {
 
   it('finishing a job is a line in the member’s activity log', () => {
     expect(MemberActivityKind.options).toContain('finished');
+  });
+});
+
+describe('payments (9.2)', () => {
+  it('a proof payment names its method and the uploaded proof; cash has none', () => {
+    expect(SubmitPaymentRequest.parse({ method: 'bank_transfer', proofMediaId: ID })).toEqual({ method: 'bank_transfer', proofMediaId: ID });
+    expect(SubmitPaymentRequest.parse({ method: 'cash' })).toEqual({ method: 'cash' });
+    expect(() => SubmitPaymentRequest.parse({ method: 'card' })).toThrow();
+  });
+
+  it('a rejection needs one of the design reasons; the note is optional, trimmed and at most 200 characters', () => {
+    expect(PaymentRejectReason.options).toEqual(['amount_mismatch', 'unreadable', 'not_received', 'other']);
+    expect(RejectPaymentRequest.parse({ paymentId: ID, reason: 'amount_mismatch', note: '  Only Rp 200.000 came in ' })).toEqual({ paymentId: ID, reason: 'amount_mismatch', note: 'Only Rp 200.000 came in' });
+    expect(RejectPaymentRequest.parse({ paymentId: ID, reason: 'unreadable', note: '   ' })).toEqual({ paymentId: ID, reason: 'unreadable', note: null });
+    expect(RejectPaymentRequest.parse({ paymentId: ID, reason: 'other' })).toEqual({ paymentId: ID, reason: 'other', note: null });
+    expect(() => RejectPaymentRequest.parse({ paymentId: ID })).toThrow();
+    expect(() => RejectPaymentRequest.parse({ paymentId: ID, reason: 'other', note: 'x'.repeat(PAYMENT_NOTE_MAX + 1) })).toThrow();
+  });
+
+  it('cash not received: none, less or something else, with an optional note', () => {
+    expect(CashNotReceivedReason.options).toEqual(['none', 'less', 'other']);
+    expect(CashNotReceivedRequest.parse({ paymentId: ID, reason: 'less', note: 'Got Rp 200.000' })).toEqual({ paymentId: ID, reason: 'less', note: 'Got Rp 200.000' });
+    expect(() => CashNotReceivedRequest.parse({ paymentId: ID, reason: 'amount_mismatch' })).toThrow();
+  });
+
+  it('the payment screen: amount, the methods offered, where to pay and the payments so far', () => {
+    const payment = {
+      id: ID,
+      method: 'bank_transfer',
+      amount: 250_000,
+      status: 'rejected',
+      proof: { id: ID, status: 'ready', url: 'https://x/p.jpg', thumbnailUrl: null, urlExpiresAt: AT },
+      submittedAt: AT,
+      decidedAt: AT,
+      rejection: { reason: 'amount_mismatch', note: 'Only Rp 200.000' },
+      cashNotReceived: null,
+    };
+    expect(PaymentView.parse(payment)).toEqual(payment);
+    const screen = {
+      bookingId: ID,
+      amount: 250_000,
+      methods: ['bank_transfer', 'qris', 'cash'],
+      bank: { bank: 'bca', accountNumber: '1234567890', accountHolder: 'AC Teknik Jaya' },
+      qris: { url: 'https://x/q.png', urlExpiresAt: AT },
+      canPay: true,
+      payments: [payment],
+    };
+    expect(PaymentScreen.parse(screen)).toEqual(screen);
+    expect(PaymentStatus.options).toEqual(['pending', 'confirmed', 'rejected', 'not_received']);
   });
 });

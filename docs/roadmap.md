@@ -323,17 +323,18 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Finish drafts the invoice (the team only); the Owner or an Admin sends it to the customer (decided 2026-12-22)
 
 ### 9.2 Payments
-- [ ] `PaymentMethod` port with manual transfer, QRIS and cash implementations
-- [ ] Payment details from the provider's main account or QR code
-- [ ] Transfer/QRIS: customer uploads proof; Admin/Owner confirms or rejects with a reason; customer can pay again
-- [ ] Cash (standard only): customer "I paid in cash", then only the operator who did the job confirms "Cash received" or "Not received"; reminder button while waiting
-- [ ] "Not received" keeps the booking Finished and opens a case in 13.1
+- [x] Manual transfer, QRIS and cash as rules of the `Payment` aggregate (decided 2026-12-23: the `PaymentMethod` port comes with a gateway)
+- [x] Payment details from the provider's main account or QR code
+- [x] Transfer/QRIS: customer uploads proof; Admin/Owner confirms or rejects with a reason; customer can pay again
+- [x] Cash (standard only): customer "I paid in cash", then only the operator who did the job confirms "Cash received" or "Not received"; reminder button while waiting (at most every 15 minutes)
+- [x] "Not received" keeps the booking Finished and sends `CashNotReceived` for the case in 13.1; no new payment until Sernus acts
+- [x] Finished → Completed on confirmation, invoice `paid`, `PaymentConfirmed` event (moved from 9.3, decided 2026-12-23)
 
 ### 9.3 Completion and stuck payments
-- [ ] Finished → Completed on confirmation; invoice locks; admin fee entry written (Rp 0 while waived)
+- [ ] Admin fee entry written on Completed (Rp 0 while waived)
 - [ ] Customer reminders at +1h, +2h, +3h after the invoice is sent (decided 2026-12-22); provider's "Customer didn't pay" at +5h
 - [ ] Provider reminders at +1h, +2h after proof or cash tap; customer's "Report a payment problem" at +3h
-- [ ] Confirming removes the timers; `PaymentConfirmed` event
+- [ ] Confirming removes the timers
 
 **Done when:** use cases §6 pass: a full standard booking runs from Book Now to Completed through the API.
 

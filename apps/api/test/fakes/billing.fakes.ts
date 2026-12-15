@@ -1,12 +1,15 @@
 import type { BookingChange } from '@sernus/contracts';
-import type { BillingJobs, FinishingJob, InvoiceRepository } from '../../src/modules/billing/application/ports/billing.ports.js';
-import { Invoice, type InvoiceIssued } from '../../src/modules/billing/domain/invoice.js';
+import type { BillingJobs, FinishingJob, InvoiceRepository, PaymentDetails, PaymentProofs, PaymentRepository } from '../../src/modules/billing/application/ports/billing.ports.js';
+import { Invoice } from '../../src/modules/billing/domain/invoice.js';
+import { OPEN_PAYMENT, Payment } from '../../src/modules/billing/domain/payment.js';
+import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
+import { ForbiddenError, RuleViolationError } from '../../src/shared/domain/errors.js';
 import type { MemberContext } from '../../src/shared/application/access/provider-policy.js';
 
 /** Invoices by booking id, and the events written. */
 export class InMemoryInvoices implements InvoiceRepository {
   rows = new Map<string, Invoice>();
-  events: InvoiceIssued[] = [];
+  events: DomainEvent<string, unknown>[] = [];
 
   async create(invoice: Invoice) {
     const s = invoice.snapshot();
@@ -26,8 +29,16 @@ export class InMemoryInvoices implements InvoiceRepository {
     this.record(invoice);
     return true;
   }
+  async update(invoice: Invoice, seenVersion: number) {
+    const s = invoice.snapshot();
+    const row = this.rows.get(s.bookingId)?.snapshot();
+    if (!row || row.version !== seenVersion) return false;
+    this.rows.set(s.bookingId, Invoice.restore(s));
+    this.record(invoice);
+    return true;
+  }
   private record(invoice: Invoice) {
-    this.events.push(...(invoice.pullEvents() as InvoiceIssued[]));
+    this.events.push(...invoice.pullEvents());
   }
 }
 
@@ -48,5 +59,72 @@ export class FakeBillingJobs implements BillingJobs {
   }
   async onTheJob(member: MemberContext, bookingId: string) {
     return this.onJob.get(bookingId) === member.userId;
+  }
+  /** Mirrors booking's rule: a proof by the Owner or an Admin, cash by the member on the job, from Finished only. */
+  completed: string[] = [];
+  async complete(member: MemberContext, bookingId: string, via: 'proof' | 'cash', record: () => Promise<void>): Promise<BookingChange> {
+    if (this.completed.includes(bookingId)) throw new RuleViolationError('INVALID_TRANSITION', 'Already completed', { status: 'completed' });
+    const ok = via === 'proof' ? member.role === 'owner' || member.role === 'admin' : this.onJob.get(bookingId) === member.userId;
+    if (!ok) throw new ForbiddenError('Not allowed to complete');
+    await record();
+    this.completed.push(bookingId);
+    return { id: bookingId, status: 'completed', version: this.version + 1, operatorMemberId: null };
+  }
+}
+
+/** Payments by id, with the one-open-payment rule of the database's unique index. */
+export class InMemoryPayments implements PaymentRepository {
+  rows = new Map<string, Payment>();
+  events: DomainEvent<string, unknown>[] = [];
+  private order: string[] = [];
+
+  async create(payment: Payment) {
+    const s = payment.snapshot();
+    const open = [...this.rows.values()].some((p) => p.snapshot().invoiceId === s.invoiceId && OPEN_PAYMENT.has(p.snapshot().status));
+    if (open) return false;
+    this.rows.set(s.id, Payment.restore(s));
+    this.order.unshift(s.id);
+    this.events.push(...payment.pullEvents());
+    return true;
+  }
+  async get(id: string) {
+    const row = this.rows.get(id);
+    return row ? Payment.restore(row.snapshot()) : null;
+  }
+  async ofInvoice(invoiceId: string) {
+    return this.order.map((id) => Payment.restore(this.rows.get(id)!.snapshot())).filter((p) => p.snapshot().invoiceId === invoiceId);
+  }
+  async save(payment: Payment) {
+    const s = payment.snapshot();
+    if (this.rows.get(s.id)?.snapshot().status !== 'pending') return false;
+    this.rows.set(s.id, Payment.restore(s));
+    this.events.push(...payment.pullEvents());
+    return true;
+  }
+}
+
+/** Where each business is paid. */
+export class FakePaymentDetails implements PaymentDetails {
+  details = new Map<string, Awaited<ReturnType<PaymentDetails['detailsOf']>>>();
+  async detailsOf(orgId: string) {
+    return this.details.get(orgId) ?? { bank: null, qris: null };
+  }
+}
+
+/** Proof uploads: media id → who uploaded it; attached ones map to their payment. */
+export class FakePaymentProofs implements PaymentProofs {
+  uploads = new Map<string, string>();
+  attached = new Map<string, string>();
+  async attach(mediaId: string, by: string, paymentId: string) {
+    if (this.uploads.get(mediaId) !== by || this.attached.has(mediaId)) return false;
+    this.attached.set(mediaId, paymentId);
+    return true;
+  }
+  async proofsOf(items: readonly { mediaId: string; paymentId: string }[]) {
+    return new Map(
+      items
+        .filter((i) => this.attached.get(i.mediaId) === i.paymentId)
+        .map((i) => [i.mediaId, { id: i.mediaId, status: 'ready' as const, url: `https://media.test/${i.mediaId}`, thumbnailUrl: null, urlExpiresAt: null }]),
+    );
   }
 }

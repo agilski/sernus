@@ -1,4 +1,4 @@
-import { INVOICE_LINES_MAX, INVOICE_SUBTOTAL_MAX, invoiceTotals, type InvoiceStatus, type ProviderMemberRole } from '@sernus/contracts';
+import { INVOICE_LINES_MAX, INVOICE_SUBTOTAL_MAX, PAYMENT_REMIND_COOLDOWN_MINUTES, invoiceTotals, type InvoiceStatus, type ProviderMemberRole } from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { ConflictError, ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -27,10 +27,17 @@ export interface InvoiceProps {
   /** When the draft last changed or it was submitted, and by whom. */
   updatedAt: Date;
   updatedBy: string;
+  /** Cash is offered on standard bookings only (quote deposits and balances are transfer or QRIS). */
+  allowsCash: boolean;
+  /** The team's last "Remind the customer to pay" (9.2), at most once every 15 minutes. */
+  remindedAt: Date | null;
 }
 
 /** The final invoice was submitted to the customer: ids and the total only (the lines stay in billing). */
 export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number }>;
+
+/** The team asked the customer to pay (P02 Remind): for notifications to tell the customer. */
+export type PaymentReminderSent = DomainEvent<'PaymentReminderSent', { invoiceId: string; bookingId: string; orgId: string; customerId: string; by: string }>;
 
 const MANAGERS: ReadonlySet<ProviderMemberRole> = new Set(['owner', 'admin']);
 
@@ -39,21 +46,38 @@ type Change = { by: string; role: ProviderMemberRole; seenVersion: number; now: 
 /**
  * The final invoice of a booking (9.1): a draft when the job finishes, which only the team sees and
  * the Owner or an Admin edits; they submit it once, and from then on it never changes (a wrong
- * one is reopened only by Sernus support, 13.1). Paid (9.3) once the payment is confirmed.
+ * one is reopened only by Sernus support, 13.1). Paid once a payment of it is confirmed (9.2).
  */
 export class Invoice extends AggregateRoot {
   private constructor(private props: InvoiceProps) {
     super();
   }
 
-  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines'> & { by: string; now: Date }): Invoice {
+  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash'> & { by: string; now: Date }): Invoice {
     const { by, now, ...rest } = input;
     checkLines(rest.lines);
-    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by });
+    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, remindedAt: null });
   }
 
   static restore(props: InvoiceProps): Invoice {
     return new Invoice({ ...props, lines: props.lines.map(copy) });
+  }
+
+  /** A payment of it was confirmed (9.2): submitted → paid. */
+  markPaid(): void {
+    if (this.props.status !== 'issued') throw notDue();
+    this.props = { ...this.props, status: 'paid', version: this.props.version + 1 };
+  }
+
+  /** "Remind the customer to pay": a submitted invoice with no payment waiting, at most once every 15 minutes. */
+  remind({ by, now, paymentOpen }: { by: string; now: Date; paymentOpen: boolean }): void {
+    const p = this.props;
+    if (p.status !== 'issued') throw notDue();
+    if (paymentOpen) throw new RuleViolationError('PAYMENT_OPEN', 'A payment is already waiting to be checked');
+    const nextAt = p.remindedAt ? new Date(p.remindedAt.getTime() + PAYMENT_REMIND_COOLDOWN_MINUTES * 60_000) : null;
+    if (nextAt && now < nextAt) throw new RuleViolationError('REMINDED_RECENTLY', 'The customer was reminded a moment ago', { nextAt: nextAt.toISOString() });
+    this.props = { ...p, remindedAt: now, version: p.version + 1 };
+    this.raise({ type: 'PaymentReminderSent', occurredAt: now, payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, by } } satisfies PaymentReminderSent);
   }
 
   /** Submit (Send invoice): the draft goes to the customer, locked for good. */
@@ -97,6 +121,8 @@ export class Invoice extends AggregateRoot {
     } satisfies InvoiceIssued);
   }
 }
+
+const notDue = () => new RuleViolationError('INVOICE_NOT_DUE', 'This invoice isn’t waiting for a payment');
 
 const copy = (l: InvoiceLineData): InvoiceLineData => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice });
 

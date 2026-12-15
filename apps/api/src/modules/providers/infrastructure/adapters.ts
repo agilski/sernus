@@ -77,6 +77,13 @@ export class MediaAdapter implements ProviderMedia {
   publicPhotos(orgId: string, mediaIds: readonly string[]) {
     return this.media.publicPhotos({ type: PROVIDER_MEDIA_SUBJECT, id: orgId }, mediaIds, ['provider_photo']);
   }
+
+  /** The `qris_code` file only, attached to this business. */
+  async qrisLink(orgId: string, mediaId: string) {
+    const { photos, expiresAt } = await this.media.publicPhotos({ type: PROVIDER_MEDIA_SUBJECT, id: orgId }, [mediaId], ['qris_code']);
+    const photo = photos.get(mediaId);
+    return photo ? { url: photo.url, urlExpiresAt: expiresAt } : null;
+  }
 }
 
 /** Identity's exported account directory, behind the team's port. */

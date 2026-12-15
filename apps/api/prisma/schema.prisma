@@ -1198,7 +1198,12 @@ model Invoice {
   issuedAt       DateTime?         @map("issued_at") @db.Timestamptz(3)
   updatedAt      DateTime          @map("updated_at") @db.Timestamptz(3)
   updatedBy      String            @map("updated_by") @db.Uuid
+  /// Cash is offered on standard bookings only (snapshotted from the booking at Finish).
+  allowsCash     Boolean           @default(true) @map("allows_cash")
+  /// The team's last "Remind the customer to pay" (at most once every 15 minutes).
+  remindedAt     DateTime?         @map("reminded_at") @db.Timestamptz(3)
   revisions      InvoiceRevision[]
+  payments       Payment[]
 
   @@index([orgId])
   @@index([customerId])
@@ -1235,5 +1240,72 @@ model InvoiceLine {
 
   @@id([invoiceId, revision, position])
   @@map("invoice_lines")
+  @@schema("billing")
+}
+
+enum InvoicePaymentMethod {
+  bank_transfer
+  qris
+  cash
+
+  @@map("payment_method")
+  @@schema("billing")
+}
+
+enum PaymentStatus {
+  pending
+  confirmed
+  rejected
+  not_received
+
+  @@map("payment_status")
+  @@schema("billing")
+}
+
+enum PaymentRejectReason {
+  amount_mismatch
+  unreadable
+  not_received
+  other
+
+  @@map("payment_reject_reason")
+  @@schema("billing")
+}
+
+enum CashNotReceivedReason {
+  none
+  less
+  other
+
+  @@map("cash_not_received_reason")
+  @@schema("billing")
+}
+
+/// A payment of a final invoice (9.2), made straight to the provider: a transfer or QRIS with the
+/// customer's proof, or cash. At most one open payment (pending, or cash not received while Sernus
+/// looks into it) per invoice: a partial unique index on (invoice_id), added by hand in the migration.
+/// `note` goes with the rejection or the not-received report.
+model Payment {
+  id                    String                 @id @db.Uuid
+  invoiceId             String                 @map("invoice_id") @db.Uuid
+  invoice               Invoice                @relation(fields: [invoiceId], references: [id])
+  bookingId             String                 @map("booking_id") @db.Uuid
+  orgId                 String                 @map("org_id") @db.Uuid
+  customerId            String                 @map("customer_id") @db.Uuid
+  method                InvoicePaymentMethod
+  amount                Int
+  proofMediaId          String?                @unique @map("proof_media_id") @db.Uuid
+  status                PaymentStatus
+  submittedAt           DateTime               @map("submitted_at") @db.Timestamptz(3)
+  decidedAt             DateTime?              @map("decided_at") @db.Timestamptz(3)
+  decidedBy             String?                @map("decided_by") @db.Uuid
+  rejectReason          PaymentRejectReason?   @map("reject_reason")
+  cashNotReceivedReason CashNotReceivedReason? @map("cash_not_received_reason")
+  note                  String?                @db.VarChar(200)
+
+  @@index([invoiceId, submittedAt])
+  @@index([orgId])
+  @@index([customerId])
+  @@map("payments")
   @@schema("billing")
 }

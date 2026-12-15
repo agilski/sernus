@@ -6,6 +6,7 @@ import { DAY_OFF_REPOSITORY } from './application/ports/day-off.repository.js';
 import { MEMBER_JOBS } from './application/ports/member-jobs.port.js';
 import { HELD_BOOKINGS } from './application/ports/held-bookings.port.js';
 import { ProviderDirectory } from './application/provider-directory.js';
+import { ProviderPaymentDetails } from './application/payment-details.js';
 import { TeamRoster } from './application/team-roster.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaDayOffRepository } from './infrastructure/prisma-day-off.repository.js';
@@ -237,8 +238,9 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     ScheduleSource,
     { provide: APP_GUARD, useClass: MemberGuard },
     ProviderBookingGate,
+    ProviderPaymentDetails,
   ],
-  exports: [ProviderBookingGate, TeamRoster, ProviderDirectory],
+  exports: [ProviderBookingGate, TeamRoster, ProviderDirectory, ProviderPaymentDetails],
 })
 export class ProvidersModule implements OnModuleInit {
   constructor(
