@@ -11,6 +11,7 @@ Sernus (Service Nusantara) is a services marketplace for Indonesia, launching in
 | `docs/use-cases.md` | Every designed flow as positive, negative and edge cases with IDs (use as acceptance tests), plus the gaps not designed yet |
 | `docs/design.md` | Figma pages (C/P/S), frame naming, status names, components, notification icons, brand and colours |
 | `docs/decisions.md` | Decision log, open decisions, and known mismatches to resolve |
+| `docs/handoff.md` | Open handoffs between the design chat and the development chat |
 | `docs/roadmap.md` | Build order as one checklist (API first, clients later): work top to bottom, one feature at a time, tick boxes as work lands |
 | `README.md` | Setup, first run, scripts |
 
@@ -123,3 +124,10 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - Brand canvas (logo, palette, app icon): https://claude.ai/artifact/2ZQdN8V8H8D64nYLQtnTL5
 
 Keep the docs in sync: record every new decision in `docs/decisions.md` and the doc it affects, then apply the same change to the matching online doc above (Business & Workflow, Architecture, Figma guide). Say which online docs you changed.
+
+## Design ↔ development handoff
+
+The design chat can't message this chat. Changes pass through `docs/handoff.md`:
+- Before UI work, or when the owner says "check design", read `docs/handoff.md` → For development and `git log --oneline -10 -- docs/design.md`. Build what's open, then tick it with the commit.
+- When code or a decision changes what a screen should show, record it in `docs/decisions.md` as usual and add a line to `docs/handoff.md` → For design.
+- The design chat commits only `docs/design.md` and `docs/handoff.md` (`docs(design): …`). Don't edit design.md's screen and colour sections; ask the owner instead.
