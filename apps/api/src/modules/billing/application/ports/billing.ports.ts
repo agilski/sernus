@@ -10,7 +10,7 @@ export interface InvoiceRepository {
   get(bookingId: string): Promise<Invoice | null>;
   /** The change (a draft edit or the submit), only if the invoice is still at `seenVersion` and a draft; false otherwise. */
   save(invoice: Invoice, seenVersion: number): Promise<boolean>;
-  /** A submitted invoice's change (paid, or a reminder sent), only if still at `seenVersion`; false otherwise. Its events go to the outbox. */
+  /** A submitted invoice's change (paid), only if still at `seenVersion`; false otherwise. Its events go to the outbox. */
   update(invoice: Invoice, seenVersion: number): Promise<boolean>;
 }
 export const INVOICE_REPOSITORY = Symbol('InvoiceRepository');

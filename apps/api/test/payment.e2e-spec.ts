@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { ApiError, CustomerBooking, CustomerBookingDetail, InvoiceView, MediaView, PaidJob, PaymentReminded, PaymentScreen, ProviderBusiness } from '@sernus/contracts';
+import { ApiError, CustomerBooking, CustomerBookingDetail, InvoiceView, MediaView, PaidJob, PaymentScreen, ProviderBusiness } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -178,12 +178,8 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
     expect(await statusOf(s)).toBe('finished');
   });
 
-  it('PY-04/05/06: cash — the operator reminds, the customer taps I paid in cash, the Admin can’t confirm, the operator who did the job does', async () => {
+  it('PY-04/05/06: cash — the customer taps I paid in cash, the Admin can’t confirm, the operator who did the job does', async () => {
     const s = await invoiced();
-    expect(PaymentReminded.parse((await post(`/provider/bookings/${s.id}/payment/remind`, s.operator.auth).expect(200)).body).remindedAt).toBeTruthy();
-    expect(errorOf((await post(`/provider/bookings/${s.id}/payment/remind`, s.operator.auth).expect(422)).body)).toMatchObject({ code: 'REMINDED_RECENTLY', details: { nextAt: expect.any(String) } });
-    await post(`/provider/bookings/${s.id}/payment/remind`, s.other.auth).expect(404);
-
     const cash = await pay(s, { method: 'cash' });
     expect(cash.payments[0]).toMatchObject({ method: 'cash', status: 'pending', proof: null });
     const paymentId = cash.payments[0]!.id;

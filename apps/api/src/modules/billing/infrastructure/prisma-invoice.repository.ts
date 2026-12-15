@@ -6,7 +6,7 @@ import { Invoice } from '../domain/invoice.js';
 
 /**
  * billing.invoices, invoice_revisions and invoice_lines. Revision 0 holds the draft's lines (rewritten
- * while it changes); revision 1 is what was submitted, never changed. Paid and reminders change only the
+ * while it changes); revision 1 is what was submitted, never changed. Paid changes only the
  * invoice row. Writes join the caller's unit of work.
  */
 @Injectable()
@@ -34,7 +34,6 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           updatedAt: s.updatedAt,
           updatedBy: s.updatedBy,
           allowsCash: s.allowsCash,
-          remindedAt: s.remindedAt,
         },
       });
       await this.writeLines(invoice);
@@ -59,7 +58,6 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       updatedAt: row.updatedAt,
       updatedBy: row.updatedBy,
       allowsCash: row.allowsCash,
-      remindedAt: row.remindedAt,
     });
   }
 
@@ -76,13 +74,13 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     });
   }
 
-  /** A submitted invoice's change: paid, or a reminder sent. The lines never change from here. */
+  /** A submitted invoice's change: paid. The lines never change from here. */
   async update(invoice: Invoice, seenVersion: number) {
     const s = invoice.snapshot();
     return this.tx.run(async () => {
       const moved = await this.tx.client.invoice.updateMany({
         where: { id: s.id, version: seenVersion, status: { not: 'draft' } },
-        data: { status: s.status, version: s.version, remindedAt: s.remindedAt },
+        data: { status: s.status, version: s.version },
       });
       if (moved.count !== 1) return false;
       await this.outbox.append(this.tx.client, invoice.pullEvents());

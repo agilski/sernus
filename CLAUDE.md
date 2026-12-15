@@ -59,7 +59,7 @@ cd apps/mobile-customer && npx expo install <pkg>   # always use this for mobile
 - Modules never read another module's tables. Each one owns a Postgres schema (`@@schema("booking")` and so on). Modules talk only through exported services and domain events.
 - Events that must not be lost go through the transactional outbox: write the `outbox_events` row in the same transaction as the state change, and the worker publishes it. In-process `@nestjs/event-emitter` is only for reactions that can be rebuilt.
 - The server owns the booking state machine. Clients request transitions, and the server checks the actor's role, the current status and the timing rules. Every transition is guarded by the `version` column (optimistic locking). It also writes a `booking_status_history` row and an outbox event in the same transaction.
-- Put external services behind ports: `PaymentMethod` (manual today, gateway later), `StoragePort` (Railway Buckets, S3-compatible), push, and `TechnicianTracker` on mobile.
+- Put external services behind ports: `PaymentMethod` (added with the payment gateway; manual payment rules live in billing's `Payment` aggregate, decided 2026-12-23), `StoragePort` (Railway Buckets, S3-compatible), push, and `TechnicianTracker` on mobile.
 
 **Code**
 - The API is ESM only. Relative imports end in `.js`. Use `import.meta.dirname`, not `__dirname`. Tests use Vitest (`vi.fn()`).

@@ -25,8 +25,8 @@ import { PaymentsController } from './presentation/payments.controller.js';
  * invoice. A confirmed payment marks the invoice paid and completes the booking (booking's Complete
  * calls back into billing in the same transaction).
  * Later: the admin fee ledger and payment reminders (9.3), monthly statements (12.x).
- * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived,
- * PaymentReminderSent (ids, amounts and reason codes only).
+ * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived
+ * (ids, amounts and reason codes only).
  * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments; no other module reads them).
  * Uses: booking's FinishJobUseCase, CompleteJobUseCase and JobMembers, providers' ProviderPaymentDetails,
  * MediaService (proofs; the media rule for subject `payment`). Billing imports them, never the other way.

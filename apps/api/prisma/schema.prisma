@@ -1200,8 +1200,6 @@ model Invoice {
   updatedBy      String            @map("updated_by") @db.Uuid
   /// Cash is offered on standard bookings only (snapshotted from the booking at Finish).
   allowsCash     Boolean           @default(true) @map("allows_cash")
-  /// The team's last "Remind the customer to pay" (at most once every 15 minutes).
-  remindedAt     DateTime?         @map("reminded_at") @db.Timestamptz(3)
   revisions      InvoiceRevision[]
   payments       Payment[]
 

@@ -1,4 +1,4 @@
-import { INVOICE_LINES_MAX, INVOICE_SUBTOTAL_MAX, PAYMENT_REMIND_COOLDOWN_MINUTES, invoiceTotals, type InvoiceStatus, type ProviderMemberRole } from '@sernus/contracts';
+import { INVOICE_LINES_MAX, INVOICE_SUBTOTAL_MAX, invoiceTotals, type InvoiceStatus, type ProviderMemberRole } from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { ConflictError, ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -29,15 +29,11 @@ export interface InvoiceProps {
   updatedBy: string;
   /** Cash is offered on standard bookings only (quote deposits and balances are transfer or QRIS). */
   allowsCash: boolean;
-  /** The team's last "Remind the customer to pay" (9.2), at most once every 15 minutes. */
-  remindedAt: Date | null;
 }
 
 /** The final invoice was submitted to the customer: ids and the total only (the lines stay in billing). */
 export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number }>;
 
-/** The team asked the customer to pay (P02 Remind): for notifications to tell the customer. */
-export type PaymentReminderSent = DomainEvent<'PaymentReminderSent', { invoiceId: string; bookingId: string; orgId: string; customerId: string; by: string }>;
 
 const MANAGERS: ReadonlySet<ProviderMemberRole> = new Set(['owner', 'admin']);
 
@@ -56,7 +52,7 @@ export class Invoice extends AggregateRoot {
   static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash'> & { by: string; now: Date }): Invoice {
     const { by, now, ...rest } = input;
     checkLines(rest.lines);
-    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, remindedAt: null });
+    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by });
   }
 
   static restore(props: InvoiceProps): Invoice {
@@ -67,17 +63,6 @@ export class Invoice extends AggregateRoot {
   markPaid(): void {
     if (this.props.status !== 'issued') throw notDue();
     this.props = { ...this.props, status: 'paid', version: this.props.version + 1 };
-  }
-
-  /** "Remind the customer to pay": a submitted invoice with no payment waiting, at most once every 15 minutes. */
-  remind({ by, now, paymentOpen }: { by: string; now: Date; paymentOpen: boolean }): void {
-    const p = this.props;
-    if (p.status !== 'issued') throw notDue();
-    if (paymentOpen) throw new RuleViolationError('PAYMENT_OPEN', 'A payment is already waiting to be checked');
-    const nextAt = p.remindedAt ? new Date(p.remindedAt.getTime() + PAYMENT_REMIND_COOLDOWN_MINUTES * 60_000) : null;
-    if (nextAt && now < nextAt) throw new RuleViolationError('REMINDED_RECENTLY', 'The customer was reminded a moment ago', { nextAt: nextAt.toISOString() });
-    this.props = { ...p, remindedAt: now, version: p.version + 1 };
-    this.raise({ type: 'PaymentReminderSent', occurredAt: now, payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, by } } satisfies PaymentReminderSent);
   }
 
   /** Submit (Send invoice): the draft goes to the customer, locked for good. */

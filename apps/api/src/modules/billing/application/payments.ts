@@ -4,7 +4,6 @@ import type {
   ConfirmPaymentRequest,
   PaidJob,
   PaymentMethod,
-  PaymentReminded,
   PaymentScreen,
   RejectPaymentRequest,
   SubmitPaymentRequest,
@@ -113,18 +112,6 @@ export class PaymentsUseCase {
     return this.decide(member, bookingId, body.paymentId, async (payment) =>
       payment.cashNotReceived({ by: member.userId, onTheJob: await this.jobs.onTheJob(member, bookingId), reason: body.reason, note: body.note, now: this.clock.now() }),
     );
-  }
-
-  /** Remind the customer to pay, while no payment waits to be checked. */
-  remind(member: MemberContext, bookingId: string): Promise<PaymentReminded> {
-    return this.uow.run(async () => {
-      const invoice = await this.ofTeam(member, bookingId);
-      const seen = invoice.snapshot().version;
-      const now = this.clock.now();
-      invoice.remind({ by: member.userId, now, paymentOpen: (await this.openOf(invoice.snapshot().id)) !== null });
-      if (!(await this.invoices.update(invoice, seen))) throw changed();
-      return { remindedAt: now.toISOString() };
-    });
   }
 
   private decide(member: MemberContext, bookingId: string, paymentId: string, change: (payment: Payment) => void | Promise<void>): Promise<PaymentScreen> {

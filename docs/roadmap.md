@@ -326,7 +326,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Manual transfer, QRIS and cash as rules of the `Payment` aggregate (decided 2026-12-23: the `PaymentMethod` port comes with a gateway)
 - [x] Payment details from the provider's main account or QR code
 - [x] Transfer/QRIS: customer uploads proof; Admin/Owner confirms or rejects with a reason; customer can pay again
-- [x] Cash (standard only): customer "I paid in cash", then only the operator who did the job confirms "Cash received" or "Not received"; reminder button while waiting (at most every 15 minutes)
+- [x] Cash (standard only): customer "I paid in cash", then only the operator who did the job confirms "Cash received" or "Not received"; no manual reminder button (decided 2026-12-23: the automatic reminders in 9.3 only)
 - [x] "Not received" keeps the booking Finished and sends `CashNotReceived` for the case in 13.1; no new payment until Sernus acts
 - [x] Finished → Completed on confirmation, invoice `paid`, `PaymentConfirmed` event (moved from 9.3, decided 2026-12-23)
 

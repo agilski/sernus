@@ -223,19 +223,3 @@ describe('cash (standard bookings)', () => {
   });
 });
 
-describe('remind (Remind the customer to pay)', () => {
-  it('the member on the job (or the Owner or an Admin), at most once every 15 minutes', async () => {
-    expect(await pay.remind(as(OP), B1)).toEqual({ remindedAt: now.toISOString() });
-    expect(invoices.events.map((e) => e.type)).toEqual(['PaymentReminderSent']);
-    now = minutes(40);
-    expect(await codeOf(pay.remind(as(ADMIN, 'admin'), B1))).toBe('REMINDED_RECENTLY');
-    now = minutes(45);
-    expect(await pay.remind(as(ADMIN, 'admin'), B1)).toEqual({ remindedAt: now.toISOString() });
-  });
-
-  it('not another operator; not while a payment waits to be checked', async () => {
-    expect(await codeOf(pay.remind(as(OTHER_OP), B1))).toBe('NOT_FOUND');
-    await cash();
-    expect(await codeOf(pay.remind(as(OP), B1))).toBe('PAYMENT_OPEN');
-  });
-});

@@ -6,7 +6,6 @@ import {
   ConfirmPaymentRequest,
   Id,
   PaidJob,
-  PaymentReminded,
   PaymentScreen,
   RejectPaymentRequest,
   SubmitPaymentRequest,
@@ -113,18 +112,5 @@ export class PaymentsController {
     @Body({ schema: CashNotReceivedRequest }) body: CashNotReceivedRequest,
   ): Promise<PaymentScreen> {
     return this.payments.cashNotReceived(view(member), id, body);
-  }
-
-  @ApiOperation({ summary: 'Remind the customer to pay (the member on the job, Owner or Admin)', description: 'While no payment waits to be checked; at most once every 15 minutes.' })
-  @Post('provider/bookings/:id/payment/remind')
-  @MemberRoute()
-  @HttpCode(200)
-  @Idempotent()
-  @ApiResponse({ status: 200, description: 'When the reminder went', standardSchema: PaymentReminded })
-  @ApiResponse({ status: 404, description: 'No submitted invoice, or not yours to see' })
-  @ApiResponse({ status: 409, description: 'Changed meanwhile; reload' })
-  @ApiResponse({ status: 422, description: 'INVOICE_NOT_DUE, PAYMENT_OPEN, REMINDED_RECENTLY (details.nextAt)' })
-  remind(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string): Promise<PaymentReminded> {
-    return this.payments.remind(view(member), id);
   }
 }

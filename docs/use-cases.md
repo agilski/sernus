@@ -164,7 +164,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | PY-02 | Pay by QRIS, upload proof | Positive | Same as PY-01 | C03 Payment / QRIS |
 | PY-03 | Provider rejects the proof with a reason | Negative | Payment rejected; customer pays again | P01 5c, C03 5d |
 | PY-04 | Cash: customer taps "I paid in cash", operator confirms "Cash received" | Positive | Completed | C03 Payment / Cash, 5e, P02 |
-| PY-05 | Operator tries to confirm cash before the customer | Negative | Button disabled; can send a reminder | P02 |
+| PY-05 | Operator tries to confirm cash before the customer | Negative | Button disabled until the customer taps I paid in cash; no manual reminder (the automatic ones go out) | P02 |
 | PY-06 | Admin or Owner (not on the job) tries to confirm cash | Negative | Sees both confirmations, can't confirm | P01 5d Cash, waiting |
 | PY-07 | Operator taps "Not received" (or got less) | Negative | Report to Sernus; booking stays Finished; customer told | P02, C03 5f |
 | PY-08 | Sernus resolves cash not received | Edge | Ask customer to pay by transfer/QRIS, mark paid, or close | S01 Report Detail – Cash not received |
@@ -174,7 +174,6 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | PY-12 | Customer pays again while a payment waits (or two submits at once) | Negative | Refused (`PAYMENT_OPEN`); in a race exactly one is taken | Rule only |
 | PY-13 | Customer pays after cash was reported not received | Negative | Refused (`PAYMENT_UNDER_REVIEW`) until Sernus acts | C03 5f |
 | PY-14 | Admin confirms and another Admin rejects the same proof at once | Edge | The first counts; the other is told it changed | Rule only |
-| PY-15 | Operator taps Remind twice within 15 minutes | Negative | Refused with when it is possible again (`REMINDED_RECENTLY`) | P02 5 |
 | PY-16 | Customer submits a proof file that isn't theirs, or none for a transfer | Negative | Refused (`INVALID_PROOF`, `PROOF_REQUIRED`) | C03 Payment |
 
 ## 7. Reviews (C03, C04, P11, S01)

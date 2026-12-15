@@ -168,11 +168,6 @@ export const PaymentScreen = z.object({
 });
 export type PaymentScreen = z.infer<typeof PaymentScreen>;
 
-/** "Remind Tara" (P02 5): at most once every 15 minutes. */
-export const PAYMENT_REMIND_COOLDOWN_MINUTES = 15;
-export const PaymentReminded = z.object({ remindedAt: UtcTimestamp });
-export type PaymentReminded = z.infer<typeof PaymentReminded>;
-
 /** The booking after a confirmed payment (Completed), with the payment screen as now. */
 export const PaidJob = BookingChange.extend({ payment: PaymentScreen });
 export type PaidJob = z.infer<typeof PaidJob>;
