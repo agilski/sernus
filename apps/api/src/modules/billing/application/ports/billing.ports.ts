@@ -2,6 +2,7 @@ import type { Bank, BookingChange, BookingType, PaymentProof, ProviderMemberRole
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
 import type { Invoice } from '../../domain/invoice.js';
 import type { Payment } from '../../domain/payment.js';
+import type { DomainEvent } from '../../../../shared/domain/domain-event.js';
 
 /** Invoices with their lines (the draft's, then the submitted ones); the submit puts InvoiceIssued in the outbox. */
 export interface InvoiceRepository {
@@ -70,3 +71,30 @@ export interface PaymentProofs {
   proofsOf(items: readonly { mediaId: string; paymentId: string }[]): Promise<Map<string, PaymentProof>>;
 }
 export const PAYMENT_PROOFS = Symbol('PaymentProofs');
+
+/**
+ * A stuck-payment reminder job (9.3): the customer's, of the round that started at `from` (the
+ * invoice sent or the last rejection), or the provider's, of a waiting payment. `n`: 1st, 2nd, 3rd.
+ */
+export type PaymentTimerJob =
+  | { kind: 'customer-reminder'; bookingId: string; invoiceId: string; from: string; n: number }
+  | { kind: 'provider-reminder'; paymentId: string; n: number };
+
+/** Delayed jobs (BullMQ in the worker). Adding the same job again changes nothing; removing a missing one is fine. */
+export interface PaymentTimerQueue {
+  add(job: PaymentTimerJob, at: Date): Promise<void>;
+  remove(job: PaymentTimerJob): Promise<void>;
+}
+export const PAYMENT_TIMER_QUEUE = Symbol('PaymentTimerQueue');
+
+/** Events with no state change (a reminder is due): straight to the outbox. */
+export interface BillingEvents {
+  announce(events: readonly DomainEvent<string, unknown>[]): Promise<void>;
+}
+export const BILLING_EVENTS = Symbol('BillingEvents');
+
+/** The admin fee entry of a completed booking (Rp 0 while waived), one per booking; joins the caller's transaction. */
+export interface AdminFeeLedger {
+  record(entry: { bookingId: string; invoiceId: string; orgId: string; amount: number; waived: boolean; completedAt: Date }): Promise<void>;
+}
+export const ADMIN_FEE_LEDGER = Symbol('AdminFeeLedger');

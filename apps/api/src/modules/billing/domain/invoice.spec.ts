@@ -137,3 +137,10 @@ describe('Invoice.markPaid (a payment was confirmed, 9.2)', () => {
   });
 });
 
+
+describe('Invoice.adminFeeEntry (written when the booking completes, 9.3)', () => {
+  it('Rp 0 while the fee is waived, the snapshot amount after launch', () => {
+    expect(draft([service], true).adminFeeEntry()).toEqual({ amount: 0, waived: true });
+    expect(draft([service], false).adminFeeEntry()).toEqual({ amount: 5_000, waived: false });
+  });
+});

@@ -1,12 +1,27 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
+import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { FinishAndInvoiceUseCase, InvoicesUseCase } from './application/invoices.js';
+import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './application/payment-timers.js';
 import { PaymentsUseCase } from './application/payments.js';
-import { BILLING_JOBS, INVOICE_REPOSITORY, PAYMENT_DETAILS, PAYMENT_PROOFS, PAYMENT_REPOSITORY } from './application/ports/billing.ports.js';
+import {
+  ADMIN_FEE_LEDGER,
+  BILLING_EVENTS,
+  BILLING_JOBS,
+  INVOICE_REPOSITORY,
+  PAYMENT_DETAILS,
+  PAYMENT_PROOFS,
+  PAYMENT_REPOSITORY,
+  PAYMENT_TIMER_QUEUE,
+} from './application/ports/billing.ports.js';
+import type { InvoiceIssued } from './domain/invoice.js';
+import type { PaymentConfirmed, PaymentRejected, PaymentSubmitted } from './domain/payment.js';
 import { BillingJobsAdapter, PaymentDetailsAdapter, PaymentProofRule, PaymentProofsAdapter } from './infrastructure/adapters.js';
+import { BullPaymentTimerQueue } from './infrastructure/payment-timers.queue.js';
+import { OutboxBillingEvents, PrismaAdminFeeLedger } from './infrastructure/prisma-billing-ledger.js';
 import { PrismaInvoiceRepository } from './infrastructure/prisma-invoice.repository.js';
 import { PrismaPaymentRepository } from './infrastructure/prisma-payment.repository.js';
 import { InvoicesController } from './presentation/invoices.controller.js';
@@ -24,10 +39,14 @@ import { PaymentsController } from './presentation/payments.controller.js';
  * cash", then the member who did the job confirms or reports it not received). One open payment per
  * invoice. A confirmed payment marks the invoice paid and completes the booking (booking's Complete
  * calls back into billing in the same transaction).
- * Later: the admin fee ledger and payment reminders (9.3), monthly statements (12.x).
- * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived
- * (ids, amounts and reason codes only).
- * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments; no other module reads them).
+ * Completion (9.3): the admin fee entry (Rp 0 while waived) is written with the confirmation; stuck-payment
+ * reminder jobs (customer +1h/+2h/+3h after the send or a rejection, provider +1h/+2h after a submit) raise
+ * PaymentReminderDue and PaymentConfirmReminderDue for notifications (10.x); the payment screen gives the
+ * report unlock times (Customer didn't pay +5h, Report a payment problem +3h). Later: monthly statements (13.2).
+ * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived,
+ * PaymentReminderDue, PaymentConfirmReminderDue (ids, amounts and reason codes only).
+ * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments, admin_fee_entries; no other module reads them).
+ * Timer jobs run in the worker only (BillingWorkerModule).
  * Uses: booking's FinishJobUseCase, CompleteJobUseCase and JobMembers, providers' ProviderPaymentDetails,
  * MediaService (proofs; the media rule for subject `payment`). Billing imports them, never the other way.
  */
@@ -38,6 +57,8 @@ import { PaymentsController } from './presentation/payments.controller.js';
     FinishAndInvoiceUseCase,
     InvoicesUseCase,
     PaymentsUseCase,
+    PaymentTimersUseCase,
+    RunPaymentTimerUseCase,
     PaymentProofRule,
     { provide: CLOCK, useValue: systemClock },
     { provide: INVOICE_REPOSITORY, useClass: PrismaInvoiceRepository },
@@ -45,7 +66,22 @@ import { PaymentsController } from './presentation/payments.controller.js';
     { provide: BILLING_JOBS, useClass: BillingJobsAdapter },
     { provide: PAYMENT_DETAILS, useClass: PaymentDetailsAdapter },
     { provide: PAYMENT_PROOFS, useClass: PaymentProofsAdapter },
+    { provide: PAYMENT_TIMER_QUEUE, useClass: BullPaymentTimerQueue },
+    { provide: BILLING_EVENTS, useClass: OutboxBillingEvents },
+    { provide: ADMIN_FEE_LEDGER, useClass: PrismaAdminFeeLedger },
   ],
-  exports: [],
+  exports: [RunPaymentTimerUseCase],
 })
-export class BillingModule {}
+export class BillingModule implements OnModuleInit {
+  constructor(
+    private readonly handlers: OutboxHandlers,
+    private readonly timers: PaymentTimersUseCase,
+  ) {}
+
+  onModuleInit(): void {
+    this.handlers.on<InvoiceIssued['payload']>('InvoiceIssued', 'billing.pay-reminders', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
+    this.handlers.on<PaymentRejected['payload']>('PaymentRejected', 'billing.pay-reminders-again', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
+    this.handlers.on<PaymentSubmitted['payload']>('PaymentSubmitted', 'billing.confirm-reminders', ({ payload, occurredAt }) => this.timers.paymentSubmitted(payload, new Date(occurredAt)));
+    this.handlers.on<PaymentConfirmed['payload']>('PaymentConfirmed', 'billing.clear-confirm-reminders', ({ payload }) => this.timers.paymentConfirmed(payload));
+  }
+}

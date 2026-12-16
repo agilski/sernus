@@ -1,5 +1,16 @@
 import type { BookingChange } from '@sernus/contracts';
-import type { BillingJobs, FinishingJob, InvoiceRepository, PaymentDetails, PaymentProofs, PaymentRepository } from '../../src/modules/billing/application/ports/billing.ports.js';
+import type {
+  AdminFeeLedger,
+  BillingEvents,
+  BillingJobs,
+  FinishingJob,
+  InvoiceRepository,
+  PaymentDetails,
+  PaymentProofs,
+  PaymentRepository,
+  PaymentTimerJob,
+  PaymentTimerQueue,
+} from '../../src/modules/billing/application/ports/billing.ports.js';
 import { Invoice } from '../../src/modules/billing/domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../../src/modules/billing/domain/payment.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
@@ -126,5 +137,36 @@ export class FakePaymentProofs implements PaymentProofs {
         .filter((i) => this.attached.get(i.mediaId) === i.paymentId)
         .map((i) => [i.mediaId, { id: i.mediaId, status: 'ready' as const, url: `https://media.test/${i.mediaId}`, thumbnailUrl: null, urlExpiresAt: null }]),
     );
+  }
+}
+
+/** Timer jobs by their identity (adding twice keeps one). */
+export class FakePaymentTimers implements PaymentTimerQueue {
+  jobs = new Map<string, { job: PaymentTimerJob; at: Date }>();
+  static key = (job: PaymentTimerJob) => (job.kind === 'customer-reminder' ? `c_${job.invoiceId}_${job.from}_${job.n}` : `p_${job.paymentId}_${job.n}`);
+  async add(job: PaymentTimerJob, at: Date) {
+    this.jobs.set(FakePaymentTimers.key(job), { job, at });
+  }
+  async remove(job: PaymentTimerJob) {
+    this.jobs.delete(FakePaymentTimers.key(job));
+  }
+  list() {
+    return [...this.jobs.values()];
+  }
+}
+
+export class FakeBillingEvents implements BillingEvents {
+  events: DomainEvent<string, unknown>[] = [];
+  async announce(events: readonly DomainEvent<string, unknown>[]) {
+    this.events.push(...events);
+  }
+}
+
+/** Admin fee entries, one per booking. */
+export class InMemoryAdminFees implements AdminFeeLedger {
+  entries: Parameters<AdminFeeLedger['record']>[0][] = [];
+  async record(entry: Parameters<AdminFeeLedger['record']>[0]) {
+    if (this.entries.some((e) => e.bookingId === entry.bookingId)) throw new Error('duplicate fee entry');
+    this.entries.push(entry);
   }
 }

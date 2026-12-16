@@ -331,10 +331,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Finished → Completed on confirmation, invoice `paid`, `PaymentConfirmed` event (moved from 9.3, decided 2026-12-23)
 
 ### 9.3 Completion and stuck payments
-- [ ] Admin fee entry written on Completed (Rp 0 while waived)
-- [ ] Customer reminders at +1h, +2h, +3h after the invoice is sent (decided 2026-12-22); provider's "Customer didn't pay" at +5h
-- [ ] Provider reminders at +1h, +2h after proof or cash tap; customer's "Report a payment problem" at +3h
-- [ ] Confirming removes the timers
+- [x] Admin fee entry written on Completed (Rp 0 while waived), in the confirming transaction
+- [x] Customer reminders at +1h, +2h, +3h after the invoice is sent or a rejection (decided 2026-12-24); provider's "Customer didn't pay" opens at +5h (unlock time on the payment screen; the report itself in 13.1)
+- [x] Provider reminders at +1h, +2h after proof or cash tap (whoever can confirm); customer's "Report a payment problem" opens at +3h (unlock time; the report in 13.1)
+- [x] Confirming removes the timers; reminders are `PaymentReminderDue` / `PaymentConfirmReminderDue` events, sent as push in Phase 10 (decided 2026-12-24)
 
 **Done when:** use cases §6 pass: a full standard booking runs from Book Now to Completed through the API.
 

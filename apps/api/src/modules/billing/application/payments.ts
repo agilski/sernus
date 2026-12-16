@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  CashNotReceivedRequest,
-  ConfirmPaymentRequest,
-  PaidJob,
-  PaymentMethod,
-  PaymentScreen,
-  RejectPaymentRequest,
-  SubmitPaymentRequest,
+import {
+  customerDidntPayOpensAt,
+  paymentProblemOpensAt,
+  type CashNotReceivedRequest,
+  type ConfirmPaymentRequest,
+  type PaidJob,
+  type PaymentMethod,
+  type PaymentScreen,
+  type RejectPaymentRequest,
+  type SubmitPaymentRequest,
 } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
@@ -16,12 +18,15 @@ import { ConflictError, NotFoundError, RuleViolationError } from '../../../share
 import { newId } from '../../../shared/domain/id.js';
 import type { Invoice } from '../domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../domain/payment.js';
+import { payClockStart } from '../domain/payment-timers.js';
 import {
+  ADMIN_FEE_LEDGER,
   BILLING_JOBS,
   INVOICE_REPOSITORY,
   PAYMENT_DETAILS,
   PAYMENT_PROOFS,
   PAYMENT_REPOSITORY,
+  type AdminFeeLedger,
   type BillingJobs,
   type InvoiceRepository,
   type PaymentDetails,
@@ -35,7 +40,8 @@ const isManager = (member: MemberContext) => member.role === 'owner' || member.r
  * Paying the final invoice (9.2), straight to the provider. The customer pays a submitted invoice
  * by transfer or QRIS (with proof) or, on standard bookings, cash; the Owner or an Admin confirms or
  * rejects a proof, and only the member who did the job confirms cash or reports it not received.
- * A confirmed payment marks the invoice paid and completes the booking in one transaction.
+ * A confirmed payment marks the invoice paid, writes the admin fee entry and completes the booking in
+ * one transaction.
  */
 @Injectable()
 export class PaymentsUseCase {
@@ -45,6 +51,7 @@ export class PaymentsUseCase {
     @Inject(PAYMENT_REPOSITORY) private readonly payments: PaymentRepository,
     @Inject(PAYMENT_DETAILS) private readonly details: PaymentDetails,
     @Inject(PAYMENT_PROOFS) private readonly proofs: PaymentProofs,
+    @Inject(ADMIN_FEE_LEDGER) private readonly fees: AdminFeeLedger,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -89,12 +96,15 @@ export class PaymentsUseCase {
     return this.uow.run(async () => {
       const invoice = await this.ofTeam(member, bookingId);
       const payment = await this.paymentOf(invoice, body.paymentId);
-      payment.confirm({ by: member.userId, role: member.role, onTheJob: await this.jobs.onTheJob(member, bookingId), now: this.clock.now() });
+      const now = this.clock.now();
+      payment.confirm({ by: member.userId, role: member.role, onTheJob: await this.jobs.onTheJob(member, bookingId), now });
       const via = payment.snapshot().method === 'cash' ? 'cash' : 'proof';
       const change = await this.jobs.complete(member, bookingId, via, async () => {
         const seen = invoice.snapshot().version;
         invoice.markPaid();
         if (!(await this.payments.save(payment)) || !(await this.invoices.update(invoice, seen))) throw changed();
+        const s = invoice.snapshot();
+        await this.fees.record({ bookingId: s.bookingId, invoiceId: s.id, orgId: s.orgId, ...invoice.adminFeeEntry(), completedAt: now });
       });
       return { ...change, payment: await this.screen(invoice) };
     });
@@ -128,6 +138,8 @@ export class PaymentsUseCase {
     const s = invoice.snapshot();
     const [all, offered, details] = await Promise.all([this.payments.ofInvoice(s.id), this.offered(invoice), this.details.detailsOf(s.orgId)]);
     const list = all.map((p) => p.snapshot());
+    const clock = payClockStart(s, list);
+    const waiting = list.find((p) => p.status === 'pending');
     const links = await this.proofs.proofsOf(list.flatMap((p) => (p.proofMediaId ? [{ mediaId: p.proofMediaId, paymentId: p.id }] : [])));
     return {
       bookingId: s.bookingId,
@@ -136,6 +148,8 @@ export class PaymentsUseCase {
       bank: details.bank,
       qris: details.qris,
       canPay: s.status === 'issued' && !list.some((p) => OPEN_PAYMENT.has(p.status)),
+      customerDidntPayOpensAt: clock ? customerDidntPayOpensAt(clock).toISOString() : null,
+      paymentProblemOpensAt: waiting ? paymentProblemOpensAt(waiting.submittedAt).toISOString() : null,
       payments: list.map((p) => ({
         id: p.id,
         method: p.method,

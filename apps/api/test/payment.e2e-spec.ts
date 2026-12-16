@@ -1,16 +1,21 @@
 import type { INestApplication } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ApiError, CustomerBooking, CustomerBookingDetail, InvoiceView, MediaView, PaidJob, PaymentScreen, ProviderBusiness } from '@sernus/contracts';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from '../src/modules/identity/application/ports/user-account.repository.js';
 import { SessionIssuer } from '../src/modules/identity/application/session-issuer.js';
+import { RunPaymentTimerUseCase } from '../src/modules/billing/application/payment-timers.js';
 import { STORAGE } from '../src/modules/media/application/ports/storage.port.js';
 import { newId } from '../src/shared/domain/id.js';
 import { addDays, localDate } from '../src/shared/domain/zoned-time.js';
+import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
+import { QueueName } from '../src/shared/infrastructure/queues/queue-names.js';
 import { aUser } from './builders/user.builder.js';
 import { FakeStorage } from './fakes/media.fakes.js';
 
@@ -72,6 +77,13 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
     return id;
   };
 
+  /** Runs one outbox handler for this booking's committed events of `type` (what the worker does), twice: delivery is at least once. */
+  const runHandler = async (type: string, handler: string, bookingId: string) => {
+    const fn = app.get(OutboxHandlers).get(type, handler)!;
+    const rows = await prisma.outboxEvent.findMany({ where: { type, payload: { path: ['bookingId'], equals: bookingId } }, orderBy: { id: 'asc' } });
+    for (const row of [...rows, ...rows]) await fn({ eventId: row.id, type: row.type, payload: row.payload, occurredAt: row.occurredAt.toISOString() });
+  };
+
   /**
    * A live AC business with a main bank account and a QR code, an Admin and two Operators, and a booking
    * Finished by `operator` with its invoice submitted (Rp 150.000).
@@ -113,6 +125,8 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
     const point = { clientPointId: 'p0', lat: PIN.lat + 0.01, lng: PIN.lng, accuracy: 10, recordedAt: new Date().toISOString() };
     await post(`/provider/jobs/${id}/start-trip`, operator.auth, { version: 1, point }).expect(200);
     await post(`/provider/jobs/${id}/start`, operator.auth, { version: 2 }).expect(200);
+    // What the worker does when the booking leaves On the way: the trip ends (else it stays open for the running-late sweep).
+    await runHandler('BookingStatusChanged', 'tracking.end-trip', id);
     await post(`/provider/jobs/${id}/evidence/photos`, operator.auth, { mediaId: await file(operator.userId, 'work_evidence') }).expect(200);
     await post(`/provider/jobs/${id}/finish`, operator.auth, { version: 3 }).expect(200);
     const sent = InvoiceView.parse((await post(`/provider/bookings/${id}/invoice/send`, admin.auth, { version: 0 }).expect(200)).body);
@@ -239,5 +253,63 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
     expect([409, 422]).toContain(lost!.status);
     const final = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
     expect(await statusOf(s)).toBe(final.status === 'confirmed' ? 'completed' : 'finished');
+  });
+
+  it('9.3: completing writes the admin fee entry (Rp 0 while waived), once', async () => {
+    const s = await invoiced();
+    const paymentId = (await transfer(s)).payments[0]!.id;
+    await post(`/provider/bookings/${s.id}/payment/confirm`, s.admin.auth, { paymentId }).expect(200);
+    const entries = await prisma.adminFeeEntry.findMany({ where: { bookingId: s.id } });
+    const b = await prisma.booking.findUniqueOrThrow({ where: { id: s.id } });
+    expect(entries).toEqual([expect.objectContaining({ orgId: s.orgId, amount: b.adminFeeWaived ? 0 : b.adminFee, waived: b.adminFeeWaived })]);
+  });
+
+  it('9.3: stuck-payment reminders — scheduled from the send, the submit and a rejection; due ones go to the outbox; confirming clears the provider’s', async () => {
+    const s = await invoiced();
+    const queue = app.get<Queue>(getQueueToken(QueueName.PaymentTimers));
+    const ours = async () => (await queue.getDelayed()).filter((j) => j.data.bookingId === s.id || j.data.paymentId !== undefined);
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { bookingId: s.id } });
+    try {
+      await runHandler('InvoiceIssued', 'billing.pay-reminders', s.id);
+      const customer = (await queue.getDelayed()).filter((j) => j.data.invoiceId === invoice.id).sort((a, b) => a.data.n - b.data.n);
+      expect(customer.map((j) => j.id)).toEqual([1, 2, 3].map((n) => `pay-reminder_${invoice.id}_${invoice.issuedAt!.getTime()}_${n}`));
+      expect(customer.map((j) => j.timestamp + j.opts.delay!)).toEqual(customer.map((j) => expect.closeTo(invoice.issuedAt!.getTime() + j.data.n * HOUR, -4)));
+
+      const screen = PaymentScreen.parse((await get(`/provider/bookings/${s.id}/payment`, s.admin.auth).expect(200)).body);
+      expect(screen.customerDidntPayOpensAt).toBe(new Date(invoice.issuedAt!.getTime() + 5 * HOUR).toISOString());
+
+      // A due reminder of the running round raises PaymentReminderDue; once a payment waits it does nothing.
+      const run = app.get(RunPaymentTimerUseCase);
+      const job = { kind: 'customer-reminder' as const, bookingId: s.id, invoiceId: invoice.id, from: invoice.issuedAt!.toISOString(), n: 1 };
+      expect(await run.execute(job)).toBe(true);
+      const paid = await transfer(s);
+      expect(paid.paymentProblemOpensAt).toBe(new Date(Date.parse(paid.payments[0]!.submittedAt) + 3 * HOUR).toISOString());
+      expect(await run.execute({ ...job, n: 2 })).toBe(false);
+      const due = await prisma.outboxEvent.findMany({ where: { type: 'PaymentReminderDue', payload: { path: ['bookingId'], equals: s.id } } });
+      expect(due.map((e) => e.payload)).toEqual([{ invoiceId: invoice.id, bookingId: s.id, orgId: s.orgId, customerId: s.customer.userId, n: 1 }]);
+
+      // The submit schedules the provider's reminders; a rejection starts a new customer round.
+      const paymentId = paid.payments[0]!.id;
+      await runHandler('PaymentSubmitted', 'billing.confirm-reminders', s.id);
+      expect((await queue.getJob(`confirm-reminder_${paymentId}_1`))?.name).toBe('provider-reminder');
+      expect(await run.execute({ kind: 'provider-reminder', paymentId, n: 1 })).toBe(true);
+      expect((await prisma.outboxEvent.findFirstOrThrow({ where: { type: 'PaymentConfirmReminderDue', payload: { path: ['bookingId'], equals: s.id } } })).payload).toMatchObject({ paymentId, recipients: 'managers', n: 1 });
+      const rejected = PaymentScreen.parse((await post(`/provider/bookings/${s.id}/payment/reject`, s.admin.auth, { paymentId, reason: 'unreadable' }).expect(200)).body);
+      await runHandler('PaymentRejected', 'billing.pay-reminders-again', s.id);
+      const decidedAt = Date.parse(rejected.payments[0]!.decidedAt!);
+      expect(rejected.customerDidntPayOpensAt).toBe(new Date(decidedAt + 5 * HOUR).toISOString());
+      expect(await queue.getJob(`pay-reminder_${invoice.id}_${decidedAt}_1`)).toBeTruthy();
+
+      // Paying again and confirming clears that payment's reminders.
+      const again = (await transfer(s)).payments[0]!.id;
+      await runHandler('PaymentSubmitted', 'billing.confirm-reminders', s.id);
+      expect(await queue.getJob(`confirm-reminder_${again}_2`)).toBeTruthy();
+      await post(`/provider/bookings/${s.id}/payment/confirm`, s.admin.auth, { paymentId: again }).expect(200);
+      await runHandler('PaymentConfirmed', 'billing.clear-confirm-reminders', s.id);
+      expect(await queue.getJob(`confirm-reminder_${again}_1`)).toBeUndefined();
+      expect(await queue.getJob(`confirm-reminder_${again}_2`)).toBeUndefined();
+    } finally {
+      for (const j of await ours()) if (j.data.bookingId === s.id || (await prisma.payment.count({ where: { id: j.data.paymentId, bookingId: s.id } })) > 0) await j.remove();
+    }
   });
 });

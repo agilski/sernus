@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppConfigModule } from './config/config.module.js';
+import { BillingWorkerModule } from './modules/billing/billing-worker.module.js';
 import { BookingWorkerModule } from './modules/booking/booking-worker.module.js';
 import { TrackingWorkerModule } from './modules/tracking/tracking.module.js';
 import { DOMAIN_MODULES } from './modules/index.js';
@@ -42,6 +43,7 @@ import { QueuesModule } from './shared/infrastructure/queues/queues.module.js';
     HousekeepingWorkerModule,
     ...DOMAIN_MODULES,
     BookingWorkerModule,
+    BillingWorkerModule,
     TrackingWorkerModule,
   ],
 })

@@ -1307,3 +1307,20 @@ model Payment {
   @@map("payments")
   @@schema("billing")
 }
+
+/// The admin fee of a completed booking (9.3): Rp 0 while the launch waiver applies, the snapshot
+/// amount after. Written in the transaction that confirms the payment; one per booking. Monthly
+/// statements (13.2) add them up per business.
+model AdminFeeEntry {
+  id          String   @id @db.Uuid
+  bookingId   String   @unique @map("booking_id") @db.Uuid
+  invoiceId   String   @unique @map("invoice_id") @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  amount      Int
+  waived      Boolean
+  completedAt DateTime @map("completed_at") @db.Timestamptz(3)
+
+  @@index([orgId, completedAt])
+  @@map("admin_fee_entries")
+  @@schema("billing")
+}

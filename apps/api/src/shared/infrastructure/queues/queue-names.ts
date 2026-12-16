@@ -2,6 +2,8 @@
 export const QueueName = {
   /** Delayed per-booking jobs: auto-cancel (1h before the start; quotes 6h before; jobId = booking id), reminders. */
   BookingTimers: 'booking-timers',
+  /** Delayed per-payment jobs: the customer's and the provider's stuck-payment reminders (9.3). */
+  PaymentTimers: 'payment-timers',
   /** Push and in-app notification delivery. */
   Notifications: 'notifications',
   /** Publishes rows from outbox_events. */

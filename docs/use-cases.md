@@ -175,6 +175,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | PY-13 | Customer pays after cash was reported not received | Negative | Refused (`PAYMENT_UNDER_REVIEW`) until Sernus acts | C03 5f |
 | PY-14 | Admin confirms and another Admin rejects the same proof at once | Edge | The first counts; the other is told it changed | Rule only |
 | PY-16 | Customer submits a proof file that isn't theirs, or none for a transfer | Negative | Refused (`INVALID_PROOF`, `PROOF_REQUIRED`) | C03 Payment |
+| PY-17 | Provider rejects a proof 2 hours after the invoice was sent | Edge | The customer's reminders start again at +1h, +2h, +3h from the rejection; Customer didn't pay opens 5h after it | Rule only |
+| PY-18 | Customer submits proof; nobody confirms | Edge | Owner and Admins reminded at +1h, +2h (cash: the operator who did the job); Report a payment problem opens at +3h | C03 5g, 5h; P01 5f |
+| PY-19 | Payment confirmed | Positive | Booking Completed, invoice paid and one admin fee entry (Rp 0 while waived), together; the provider's reminders are removed | Rule only |
 
 ## 7. Reviews (C03, C04, P11, S01)
 

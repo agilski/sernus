@@ -84,6 +84,12 @@ export class Invoice extends AggregateRoot {
     return true;
   }
 
+  /** The admin fee entry written when the booking completes (9.3): Rp 0 while waived. */
+  adminFeeEntry(): { amount: number; waived: boolean } {
+    const fee = this.props.adminFee;
+    return { amount: fee.waived ? 0 : fee.amount, waived: fee.waived };
+  }
+
   totals() {
     return invoiceTotals(this.props.lines, this.props.adminFee);
   }

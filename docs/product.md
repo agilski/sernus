@@ -339,6 +339,9 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 **Payments that get stuck**
 - **Provider doesn't confirm a payment**: after the customer uploads proof or taps "I paid in cash", the provider is reminded at **1h and 2h**. After **3h** the customer gets **Report a payment problem** (opens a report to Sernus).
 - **Customer doesn't pay**: once the invoice is sent (Send invoice, decided 2026-12-22), the customer is reminded at **1h, 2h and 3h**. After **5h** the provider gets **Customer didn't pay** (opens a report). The booking stays Finished until Sernus resolves it.
+- A **rejected payment starts a fresh round**: reminders and Customer didn't pay count again from the rejection. While a payment waits, the customer isn't reminded (decided 2026-12-24).
+- Provider reminders go to **whoever can confirm**: the Owner and Admins for a transfer or QRIS proof, the operator who did the job for cash.
+- When a booking reaches Completed, its **admin fee entry** is written with the confirmation (Rp 0 while waived).
 
 **No-shows and lateness**
 - **Customer not there**: after waiting **30 minutes** at the address, the technician taps **Customer not there** and adds a photo → Cancelled (no-show). The technician counts as arrived from their first precise location within 100 m of the pin (as the server receives it), and the 30 minutes never end before 30 minutes after the start time. The photo must be taken after arriving. The customer sees the photo with the cancellation and can dispute it through Report a problem.

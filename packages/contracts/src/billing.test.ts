@@ -19,6 +19,10 @@ import {
   PaymentView,
   RejectPaymentRequest,
   SubmitPaymentRequest,
+  customerDidntPayOpensAt,
+  customerPayReminderTimes,
+  paymentProblemOpensAt,
+  providerConfirmReminderTimes,
 } from './billing.js';
 import { MemberActivityKind } from './team.js';
 
@@ -137,9 +141,26 @@ describe('payments (9.2)', () => {
       bank: { bank: 'bca', accountNumber: '1234567890', accountHolder: 'AC Teknik Jaya' },
       qris: { url: 'https://x/q.png', urlExpiresAt: AT },
       canPay: true,
+      customerDidntPayOpensAt: null,
+      paymentProblemOpensAt: AT,
       payments: [payment],
     };
     expect(PaymentScreen.parse(screen)).toEqual(screen);
     expect(PaymentStatus.options).toEqual(['pending', 'confirmed', 'rejected', 'not_received']);
+  });
+});
+
+describe('stuck payments (9.3)', () => {
+  const T = new Date('2026-12-22T03:00:00.000Z');
+  const h = (n: number) => new Date(T.getTime() + n * 3_600_000);
+
+  it('the customer is reminded 1, 2 and 3 hours after the invoice is sent (or a rejection); Customer didn’t pay opens at 5 hours', () => {
+    expect(customerPayReminderTimes(T)).toEqual([h(1), h(2), h(3)]);
+    expect(customerDidntPayOpensAt(T)).toEqual(h(5));
+  });
+
+  it('the provider is reminded 1 and 2 hours after a payment is submitted; Report a payment problem opens at 3 hours', () => {
+    expect(providerConfirmReminderTimes(T)).toEqual([h(1), h(2)]);
+    expect(paymentProblemOpensAt(T)).toEqual(h(3));
   });
 });

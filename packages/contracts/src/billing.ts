@@ -164,9 +164,31 @@ export const PaymentScreen = z.object({
   bank: z.object({ bank: Bank, accountNumber: z.string(), accountHolder: z.string() }).nullable(),
   qris: z.object({ url: z.string(), urlExpiresAt: UtcTimestamp.nullable() }).nullable(),
   canPay: z.boolean(),
+  /**
+   * When the provider's "Customer didn't pay" report opens: 5 hours after the invoice was sent, or
+   * after the last rejection; null while a payment waits, is with Sernus, or once paid.
+   */
+  customerDidntPayOpensAt: UtcTimestamp.nullable(),
+  /** When the customer's "Report a payment problem" opens: 3 hours after the waiting payment was submitted; null when none waits. */
+  paymentProblemOpensAt: UtcTimestamp.nullable(),
   payments: z.array(PaymentView),
 });
 export type PaymentScreen = z.infer<typeof PaymentScreen>;
+
+const HOUR_MS = 3_600_000;
+const plusHours = (from: Date, hours: number) => new Date(from.getTime() + hours * HOUR_MS);
+
+/** Stuck payments (9.3): the customer is reminded 1, 2 and 3 hours after the invoice is sent, or after a rejection. */
+export const CUSTOMER_PAY_REMINDER_HOURS = [1, 2, 3] as const;
+export const CUSTOMER_DIDNT_PAY_AFTER_HOURS = 5;
+/** The provider is reminded 1 and 2 hours after a payment is submitted (whoever can confirm it). */
+export const PROVIDER_CONFIRM_REMINDER_HOURS = [1, 2] as const;
+export const PAYMENT_PROBLEM_AFTER_HOURS = 3;
+
+export const customerPayReminderTimes = (from: Date): Date[] => CUSTOMER_PAY_REMINDER_HOURS.map((h) => plusHours(from, h));
+export const customerDidntPayOpensAt = (from: Date): Date => plusHours(from, CUSTOMER_DIDNT_PAY_AFTER_HOURS);
+export const providerConfirmReminderTimes = (submittedAt: Date): Date[] => PROVIDER_CONFIRM_REMINDER_HOURS.map((h) => plusHours(submittedAt, h));
+export const paymentProblemOpensAt = (submittedAt: Date): Date => plusHours(submittedAt, PAYMENT_PROBLEM_AFTER_HOURS);
 
 /** The booking after a confirmed payment (Completed), with the payment screen as now. */
 export const PaidJob = BookingChange.extend({ payment: PaymentScreen });

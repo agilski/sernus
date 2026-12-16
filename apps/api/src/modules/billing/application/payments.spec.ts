@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBillingJobs, FakePaymentDetails, FakePaymentProofs, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingJobs, FakePaymentDetails, FakePaymentProofs, InMemoryAdminFees, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Invoice } from '../domain/invoice.js';
@@ -28,6 +28,7 @@ let payments: InMemoryPayments;
 let jobs: FakeBillingJobs;
 let details: FakePaymentDetails;
 let proofs: FakePaymentProofs;
+let fees: InMemoryAdminFees;
 let now: Date;
 let pay: PaymentsUseCase;
 
@@ -77,13 +78,14 @@ beforeEach(() => {
   proofs.uploads.set(P1, CUSTOMER);
   proofs.uploads.set(P2, CUSTOMER);
   now = minutes(30);
-  pay = new PaymentsUseCase(jobs, invoices, payments, details, proofs, new FakeUnitOfWork(), { now: () => now });
+  fees = new InMemoryAdminFees();
+  pay = new PaymentsUseCase(jobs, invoices, payments, details, proofs, fees, new FakeUnitOfWork(), { now: () => now });
   invoice();
 });
 
 describe('the payment screen (C03 Payment)', () => {
   it('the customer sees the total, the methods offered, where to pay, and can pay', async () => {
-    expect(await pay.forCustomer(customer(), B1)).toEqual({ bookingId: B1, amount: 200_000, methods: ['bank_transfer', 'qris', 'cash'], bank, qris, canPay: true, payments: [] });
+    expect(await pay.forCustomer(customer(), B1)).toEqual({ bookingId: B1, amount: 200_000, methods: ['bank_transfer', 'qris', 'cash'], bank, qris, canPay: true, customerDidntPayOpensAt: minutes(300).toISOString(), paymentProblemOpensAt: null, payments: [] });
   });
 
   it('only methods the business has: no main account, no QR code; no cash on a quote', async () => {
@@ -159,6 +161,7 @@ describe('confirm (Confirm received → Completed)', () => {
     expect(invoices.rows.get(B1)!.snapshot().status).toBe('paid');
     expect(payments.events.map((e) => e.type)).toEqual(['PaymentSubmitted', 'PaymentConfirmed']);
     expect(jobs.completed).toEqual([B1]);
+    expect(fees.entries).toEqual([{ bookingId: B1, invoiceId: invoices.rows.get(B1)!.snapshot().id, orgId: ORG, amount: 0, waived: true, completedAt: now }]);
   });
 
   it('an operator can’t confirm a proof; nothing changes', async () => {
@@ -166,6 +169,7 @@ describe('confirm (Confirm received → Completed)', () => {
     expect(await codeOf(pay.confirm(as(OP), B1, { paymentId: id }))).toBe('FORBIDDEN');
     expect(payments.rows.get(id)!.snapshot().status).toBe('pending');
     expect(invoices.rows.get(B1)!.snapshot().status).toBe('issued');
+    expect(fees.entries).toEqual([]);
   });
 
   it('a payment of another booking, or another business, is not found; a decided one stays', async () => {
@@ -223,3 +227,26 @@ describe('cash (standard bookings)', () => {
   });
 });
 
+
+describe('report unlock times on the screen (9.3)', () => {
+  const at = (m: number) => minutes(m).toISOString();
+
+  it('Customer didn’t pay opens 5 hours after the send; none while a payment waits; Report a payment problem 3 hours after it was submitted', async () => {
+    expect(await pay.forTeam(as(ADMIN, 'admin'), B1)).toMatchObject({ customerDidntPayOpensAt: at(300), paymentProblemOpensAt: null });
+    const screen = await transfer();
+    expect(screen).toMatchObject({ customerDidntPayOpensAt: null, paymentProblemOpensAt: at(30 + 180) });
+  });
+
+  it('a rejection starts a fresh round: 5 hours from the rejection', async () => {
+    const id = (await transfer()).payments[0]!.id;
+    now = minutes(100);
+    const screen = await pay.reject(as(ADMIN, 'admin'), B1, { paymentId: id, reason: 'unreadable', note: null });
+    expect(screen).toMatchObject({ customerDidntPayOpensAt: at(400), paymentProblemOpensAt: null });
+  });
+
+  it('neither once paid', async () => {
+    const id = (await transfer()).payments[0]!.id;
+    const done = await pay.confirm(as(ADMIN, 'admin'), B1, { paymentId: id });
+    expect(done.payment).toMatchObject({ customerDidntPayOpensAt: null, paymentProblemOpensAt: null });
+  });
+});
