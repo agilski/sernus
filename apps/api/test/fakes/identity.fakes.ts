@@ -382,6 +382,20 @@ export class InMemoryPushTokens implements PushTokenRepository {
   async removeForSession(sessionId: string) {
     this.rows.delete(sessionId);
   }
+
+  /** Staff accounts and ended sessions, for devicesOf. */
+  readonly staff = new Set<string>();
+  readonly ended = new Set<string>();
+
+  async devicesOf(userIds: readonly string[]) {
+    return [...this.rows.values()]
+      .filter((r) => userIds.includes(r.userId) && !this.ended.has(r.sessionId))
+      .map((r) => ({ userId: r.userId, sessionId: r.sessionId, token: r.token, platform: r.platform, staff: this.staff.has(r.userId) }));
+  }
+
+  async removeTokens(tokens: readonly string[]) {
+    for (const [sessionId, row] of this.rows) if (tokens.includes(row.token)) this.rows.delete(sessionId);
+  }
 }
 
 /** Deletion blockers by user id; none by default. */

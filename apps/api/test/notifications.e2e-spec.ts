@@ -10,6 +10,8 @@ import { SessionIssuer } from '../src/modules/identity/application/session-issue
 import { newId } from '../src/shared/domain/id.js';
 import { addDays, localDate } from '../src/shared/domain/zoned-time.js';
 import { NOTIFICATION_STORE, type NotificationStore } from '../src/modules/notifications/application/ports/notification.ports.js';
+import { PUSH_QUEUE, PUSH_SENDER, type PushQueue } from '../src/modules/notifications/application/ports/push.ports.js';
+import { FakePushSender } from './fakes/notifications.fakes.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { aUser } from './builders/user.builder.js';
@@ -24,6 +26,7 @@ const PIN = { lat: -6.241, lng: 106.992 };
 describe('In-app notifications (e2e, roadmap 10.1)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  const sender = new FakePushSender();
   const http = () => request(app.getHttpServer());
   const day = (n: number) => addDays(localDate(new Date(), ZONE), n);
   const at = (date: string, time: string) => new Date(`${date}T${time}:00+07:00`).toISOString();
@@ -32,6 +35,8 @@ describe('In-app notifications (e2e, roadmap 10.1)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
+      .overrideProvider(PUSH_SENDER)
+      .useValue(sender)
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -224,5 +229,63 @@ describe('In-app notifications (e2e, roadmap 10.1)', () => {
     expect(await store.updates({ userId, orgId, manager: false }, { limit: 10 })).toHaveLength(1);
     expect(await store.updates({ userId, orgId: newId(), manager: true }, { limit: 10 })).toEqual([]);
     expect((await store.counts({ userId, orgId: newId(), manager: false })).unreadUpdates).toBe(0);
+  });
+
+  /** A fixed-offset zone where it is midday now, so quiet hours (19:00–06:00) never get in the way. */
+  const middayZone = () => {
+    const offset = 12 - new Date().getUTCHours();
+    return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+  };
+  const registerPush = (auth: string, token: string) => http().put('/user/push-token').set('authorization', auth).send({ token, platform: 'android' }).expect(204);
+
+  it('10.2: lines push to the readers’ devices (high for a new booking), worded, with ids in the data; a dead token is forgotten', async () => {
+    const s = await booked();
+    await prisma.providerOrg.update({ where: { id: s.orgId }, data: { timeZone: middayZone() } });
+    const tok = (who: string) => `${who}-${s.id}`;
+    await registerPush(s.owner.auth, tok('owner'));
+    await registerPush(s.admin.auth, tok('admin'));
+    await registerPush(s.customer.auth, tok('customer'));
+    sender.outcomes.set(tok('admin'), 'invalid_token');
+    const mine = () => sender.sent.filter((m) => m.data.linkId === s.id || m.token.endsWith(s.id));
+
+    await notify(s.id);
+    expect(mine().map((m) => [m.token, m.title, m.high, m.channel])).toEqual([
+      [tok('owner'), 'New booking to accept', true, 'bookings_quotes'],
+      [tok('admin'), 'New booking to accept', true, 'bookings_quotes'],
+    ]);
+    expect(mine()[0]!.data).toMatchObject({ kind: 'action', category: 'booking', linkType: 'booking', linkId: s.id });
+    expect(await prisma.pushToken.count({ where: { token: tok('admin') } })).toBe(0);
+
+    // The Admin who confirms gets nothing about it; the customer and the operator (no device) are told.
+    await post(`/provider/bookings/${s.id}/confirm`, s.admin.auth, { version: 0, memberId: s.operator.memberId }).expect(200);
+    await notify(s.id);
+    expect(mine().slice(2).map((m) => [m.token, m.title])).toEqual([[tok('customer'), 'Booking confirmed']]);
+
+    // A channel switched off stops its pushes (the in-app line still comes).
+    await http().put('/notifications/preferences').set('authorization', s.customer.auth).send({ channels: { bookings_quotes: false } }).expect(200);
+    await post(`/bookings/${s.id}/cancel`, s.customer.auth, { version: 1, reason: 'other', note: 'Change of plans' }).expect(200);
+    await notify(s.id);
+    expect(mine().slice(3).map((m) => [m.token, m.title])).toEqual([[tok('owner'), expect.stringMatching(/cancel/i)]]);
+  });
+
+  it('10.2 on Postgres: a push per line and event, one waiting per line, and each taken once however many runs ask', async () => {
+    const queue = app.get<PushQueue>(PUSH_QUEUE);
+    const notificationId = newId();
+    const now = new Date();
+    await prisma.notification.create({
+      data: { id: notificationId, recipientKey: `u:${newId()}`, orgId: newId(), kind: 'update', type: 'booking_confirmed', category: 'booking', tone: 'done', linkType: 'booking', linkId: newId(), facts: {}, createdAt: now },
+    });
+    const [e1, e2] = [newId(), newId()];
+    await queue.enqueue([{ id: newId(), notificationId, eventId: e1, dueAt: now }], now);
+    await queue.enqueue([{ id: newId(), notificationId, eventId: e1, dueAt: now }], now);
+    await queue.enqueue([{ id: newId(), notificationId, eventId: e2, dueAt: now }], now);
+    expect(await prisma.notificationPush.count({ where: { notificationId } })).toBe(1);
+
+    const since = new Date(now.getTime() - 60_000);
+    const taken = (await Promise.all([1, 2, 3].map(() => queue.claimDue(new Date(now.getTime() + 1), since, 1000)))).flat().filter((t) => t.notificationId === notificationId);
+    expect(taken).toHaveLength(1);
+    // Once taken, the next event's push can wait again.
+    await queue.enqueue([{ id: newId(), notificationId, eventId: e2, dueAt: now }], now);
+    expect(await prisma.notificationPush.count({ where: { notificationId } })).toBe(2);
   });
 });

@@ -15,6 +15,7 @@ export const en: Catalog = {
     roles: { owner: 'Owner', admin: 'Admin', operator: 'Operator' },
   },
   types: {
+    appointment_soon: (f) => ({ title: 'Your booking starts soon', body: `${f.business} comes at ${f.when} (${f.ref}).` }),
     booking_confirmed: (f) => ({ title: 'Booking confirmed', body: `${f.business} accepted ${f.ref} for ${f.when}.` }),
     booking_declined: (f) => ({ title: 'Booking declined', body: `${f.business} can’t take ${f.ref}. Try another time or provider.` }),
     booking_expired: (f) => ({ title: 'Booking not confirmed', body: `${f.business} didn’t answer ${f.ref} in time, so it was cancelled.` }),
@@ -56,6 +57,7 @@ export const en: Catalog = {
     team_job_finished: (f) => ({ title: `${f.operator} finished ${f.ref}`, body: 'Check the invoice and send it.' }),
     payment_received: (f) => ({ title: 'Payment received', body: `${f.amount} for ${f.ref} is confirmed. The booking is completed.` }),
     member_joined: (f) => ({ title: `${f.name} joined the team`, body: `As ${f.role}.` }),
+    job_soon: (f) => ({ title: 'Job starting soon', body: `${f.service} for ${f.customer} at ${f.when} (${f.ref}). You can start the trip now.` }),
     new_job: (f) => ({ title: 'New job assigned', body: `${f.service} for ${f.customer} on ${f.when} (${f.ref}).` }),
     photos_needed: (f) => ({ title: 'Work photos needed', body: `Add at least one photo to finish ${f.ref}.` }),
     cash_to_confirm: (f) => ({ title: `Confirm cash for ${f.ref}`, body: `${f.customer} says they paid ${f.amount} in cash. Confirm you received it.` }),

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeNotificationFacts, FakeNotificationSignal, InMemoryNotifications } from '../../../../test/fakes/notifications.fakes.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { NotifyUseCase, type IncomingEvent } from './notify.js';
+import type { Pushes } from './pushes.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000c1';
 const BOOKING = '0190a000-0000-7000-8000-0000000000b1';
@@ -21,12 +22,15 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
   let facts: FakeNotificationFacts;
   let signal: FakeNotificationSignal;
   let notify: NotifyUseCase;
+  let queued: { type: string; nudge: boolean; eventId: string }[];
 
   beforeEach(() => {
     store = new InMemoryNotifications();
     facts = new FakeNotificationFacts();
     signal = new FakeNotificationSignal();
-    notify = new NotifyUseCase(store, facts, signal, new FakeClock(NOW));
+    queued = [];
+    const pushes = { queue: async (items: { row: { type: string }; nudge: boolean }[], eventId: string) => void queued.push(...items.map((i) => ({ type: i.row.type, nudge: i.nudge, eventId }))) };
+    notify = new NotifyUseCase(store, facts, signal, pushes as unknown as Pushes, new FakeClock(NOW));
     facts.bookings.set(BOOKING, {
       bookingId: BOOKING,
       orgId: ORG,
@@ -105,6 +109,38 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     facts.bookings.clear();
     await notify.handle(status('pending', 'booked'));
     expect(store.rows).toEqual([]);
+  });
+
+  it('every new line is handed to push with its event (10.2)', async () => {
+    const created = event('BookingCreated', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, type: 'standard' });
+    await notify.handle(created);
+    await notify.handle(created);
+    expect(queued).toEqual([{ type: 'booking_to_accept', nudge: false, eventId: created.eventId }]);
+  });
+
+  it('the appointment reminder reaches the customer and the member on the job (10.2)', async () => {
+    await notify.handle(event('AppointmentReminderDue', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, startsAt: '2026-12-20T03:00:00.000Z' }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type])).toEqual([
+      [`u:${CUSTOMER}`, 'appointment_soon'],
+      [`u:${OPERATOR}`, 'job_soon'],
+    ]);
+    expect(queued.map((q) => q.type)).toEqual(['appointment_soon', 'job_soon']);
+  });
+
+  it('a pending or confirm-payment reminder pushes the open item again, adding no line (10.2)', async () => {
+    await notify.handle(event('BookingCreated', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, type: 'standard' }));
+    queued = [];
+    await notify.handle(event('BookingPendingReminder', { bookingId: BOOKING, orgId: ORG, startsAt: '2026-12-20T03:00:00.000Z', confirmBy: '2026-12-20T02:00:00.000Z' }));
+    expect(store.rows).toHaveLength(1);
+    expect(queued.map((q) => [q.type, q.nudge])).toEqual([['booking_to_accept', true]]);
+
+    queued = [];
+    await notify.handle(event('PaymentConfirmReminderDue', { paymentId: PAYMENT, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, method: 'qris', recipients: 'managers', n: 1 }));
+    expect(queued).toEqual([]);
+    await notify.handle(event('PaymentSubmitted', { paymentId: PAYMENT, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, method: 'qris', amount: 250_000 }));
+    queued = [];
+    await notify.handle(event('PaymentConfirmReminderDue', { paymentId: PAYMENT, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, method: 'qris', recipients: 'managers', n: 1 }));
+    expect(queued.map((q) => [q.type, q.nudge])).toEqual([['proof_to_confirm', true]]);
   });
 
   it('events it doesn’t know are ignored', async () => {

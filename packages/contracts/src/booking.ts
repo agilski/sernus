@@ -69,6 +69,9 @@ export const pendingReminderTimes = (submittedAt: Date, startsAt: Date): Date[] 
   }
   return times;
 };
+/** A Booked standard booking reminds its customer and the member on the job this long before the start (push, 10.2). */
+export const APPOINTMENT_REMINDER_BEFORE_START_MINUTES = 120;
+export const appointmentReminderAt = (startsAt: Date): Date => before(startsAt, APPOINTMENT_REMINDER_BEFORE_START_MINUTES);
 /** When a quote request with no quote sent auto-cancels (`startsAt`: the start of its first requested date). */
 export const quoteDeadline = (startsAt: Date): Date => before(startsAt, QUOTE_CANCEL_BEFORE_START_MINUTES);
 /** When the provider is reminded to send the quote; null if the request came in 12 hours or less before. */

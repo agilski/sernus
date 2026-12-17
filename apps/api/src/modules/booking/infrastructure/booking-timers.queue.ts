@@ -4,7 +4,7 @@ import type { Job, Queue } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { QueueName } from '../../../shared/infrastructure/queues/queue-names.js';
 import { requestIdOfJob, runInJobContext, withJobContext, type WithJobContext } from '../../../shared/infrastructure/queues/job-context.js';
-import { AutoCancelBookingUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
+import { AutoCancelBookingUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
 import { ExpireRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../application/ports/booking-timers.port.js';
 
@@ -13,11 +13,12 @@ type TimerJobData = WithJobContext<{ bookingId: string; ref?: string }>;
 /**
  * Job ids make adding idempotent (an outbox retry adds nothing new): `auto-cancel_<id>` once per
  * booking, `reminder_<id>_<start ms>_<at ms>` per reminder of a start (a new time adds its own),
- * `reschedule-expiry_<request id>` per request. BullMQ refuses `:` in custom ids.
+ * `reschedule-expiry_<request id>` per request, `appointment_<id>_<start ms>` per start. BullMQ refuses `:` in custom ids.
  */
 export const timerJobId = (kind: BookingTimerKind, bookingId: string, at: Date, ref?: string): string => {
   if (kind === 'auto-cancel') return `auto-cancel_${bookingId}`;
   if (kind === 'reschedule-expiry') return `reschedule-expiry_${ref ?? bookingId}`;
+  if (kind === 'appointment') return `appointment_${bookingId}_${Date.parse(ref ?? '')}`;
   return ref ? `reminder_${bookingId}_${Date.parse(ref)}_${at.getTime()}` : `reminder_${bookingId}_${at.getTime()}`;
 };
 
@@ -49,6 +50,7 @@ export class BookingTimersProcessor extends WorkerHost {
     private readonly autoCancel: AutoCancelBookingUseCase,
     private readonly remind: RemindPendingBookingUseCase,
     private readonly expireReschedule: ExpireRescheduleUseCase,
+    private readonly remindAppointment: RemindAppointmentUseCase,
     @InjectPinoLogger(BookingTimersProcessor.name) private readonly logger: PinoLogger,
   ) {
     super();
@@ -71,6 +73,12 @@ export class BookingTimersProcessor extends WorkerHost {
             this.logger.info(
               { bookingId, requestId: ref, event: done ? 'booking.reschedule_expired' : 'booking.reschedule_expiry_skipped' },
               done ? 'Reschedule request expired' : 'Reschedule expiry had nothing to do',
+            );
+          } else if (job.name === 'appointment' && ref) {
+            const sent = await this.remindAppointment.execute(bookingId, ref);
+            this.logger.info(
+              { bookingId, event: sent ? 'booking.appointment_reminder' : 'booking.appointment_reminder_skipped' },
+              sent ? 'Appointment reminder raised' : 'Appointment reminder had nothing to do',
             );
           } else {
             this.logger.warn({ job: job.name, event: 'booking.timer_unknown' }, 'Unknown booking timer job; skipped');

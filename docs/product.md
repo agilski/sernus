@@ -305,6 +305,8 @@ Every provider has exactly one service category, picked in setup and **locked on
 - **Chat** shows as one line per conversation, refreshed with each new message. The Owner and Admins get Updates for every job step: on the way, started, finished.
 - **Language**: lines are worded in the reader's language each time the list loads.
 - **Channel preferences** (bookings and quotes, payments, chat, team, news) switch push off, never the in-app list; Needs action can't be switched off. News starts off until the user opts in.
+- **Push** (decided 2026-12-26): every line also pushes, except the Owner's and Admins' updates on job steps, which stay in-app; nothing pushes to a phone whose app is open. **Quiet hours 19:00–06:00** (the business's time): only a new booking for the Owner and Admins goes out; everything else waits until 06:00, and only if it is still unread or still to do. Reminders about open work (a booking still to accept, a payment still to confirm) push the item again rather than adding a line.
+- **Appointment reminder**: 2 hours before a Booked standard booking, the customer gets "Your booking starts soon" and the member on the job "Job starting soon" (none when confirmed less than 2 hours ahead).
 - Lines are kept **90 days**; open Needs action stays until done.
 - Icons and tones: see `design.md` → Notification icons.
 

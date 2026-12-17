@@ -144,6 +144,8 @@ export type BookingCreated = DomainEvent<
 >;
 /** A still-Pending booking's reminder to the provider to confirm or decline (every 2 hours before the start). */
 export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; startsAt: string; confirmBy: string }>;
+/** A Booked booking's start is near (2 hours, 10.2): the customer and the member on the job are reminded. */
+export type AppointmentReminderDue = DomainEvent<'AppointmentReminderDue', { bookingId: string; orgId: string; customerId: string; startsAt: string }>;
 type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
 /** The booking's time changed: a Pending booking moved, or a Booked one's request accepted. */
 export type BookingRescheduled = DomainEvent<
@@ -322,6 +324,18 @@ export class Booking extends AggregateRoot {
       occurredAt: now,
       payload: { bookingId: p.id, orgId: p.orgId, startsAt: p.startsAt.toISOString(), confirmBy: confirmBy.toISOString() },
     } satisfies BookingPendingReminder);
+    return true;
+  }
+
+  /** The appointment reminder job: only while Booked and before the start; false otherwise. */
+  remindAppointment({ now }: { now: Date }): boolean {
+    const p = this.props;
+    if (p.status !== 'booked' || now >= p.startsAt) return false;
+    this.raise({
+      type: 'AppointmentReminderDue',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, startsAt: p.startsAt.toISOString() },
+    } satisfies AppointmentReminderDue);
     return true;
   }
 

@@ -189,6 +189,22 @@ describe('who gets what (roadmap 10.1)', () => {
     expect(byOperatorOwnJob.add.map((a) => recipientKey(a.recipient))).not.toContain(`u:${ids.operator}`);
   });
 
+  it('2 hours before a Booked start: the customer is reminded and the member on the job gets Job starting soon (10.2)', () => {
+    const p = plan({ type: 'AppointmentReminderDue', booking, operatorUserId: ids.operator });
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'appointment_soon', 'update'],
+      [`u:${ids.operator}`, 'job_soon', 'update'],
+    ]);
+    expect(p.add[0]).toMatchObject({ category: 'booking', tone: 'info', facts: { business: 'AC Teknik Jaya', when: booking.startsAt } });
+    expect(p.add[1]).toMatchObject({ category: 'job', tone: 'action', facts: { customer: 'Tara', when: booking.startsAt } });
+    expect(plan({ type: 'AppointmentReminderDue', booking, operatorUserId: null }).add.map(short)).toEqual([[`u:${ids.customer}`, 'appointment_soon', 'update']]);
+  });
+
+  it('reminders about open work add no line: they push the open item again (10.2)', () => {
+    expect(plan({ type: 'BookingPendingReminder', bookingId: ids.booking })).toEqual({ add: [], resolve: [], nudge: [{ key: `accept:${ids.booking}` }] });
+    expect(plan({ type: 'PaymentConfirmReminderDue', paymentId: ids.payment })).toEqual({ add: [], resolve: [], nudge: [{ key: `payment:${ids.payment}` }] });
+  });
+
   it('recipient keys', () => {
     expect(recipientKey(customer)).toBe(`u:${ids.customer}`);
     expect(recipientKey(managers)).toBe(`m:${ids.org}`);

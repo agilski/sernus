@@ -1351,7 +1351,8 @@ model Notification {
   createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
   resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
 
-  reads NotificationRead[]
+  reads  NotificationRead[]
+  pushes NotificationPush[]
 
   @@index([recipientKey, kind, createdAt(sort: Desc), id(sort: Desc)])
   @@index([key])
@@ -1370,6 +1371,24 @@ model NotificationRead {
   @@id([notificationId, userId])
   @@index([userId])
   @@map("notification_reads")
+  @@schema("notifications")
+}
+
+/// A push to send (roadmap 10.2): one per line and event, at most one waiting per line (partial unique
+/// index in the migration); taken (taken_at) before it is sent, so it goes out at most once.
+model NotificationPush {
+  id             String       @id @db.Uuid
+  notificationId String       @map("notification_id") @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  eventId        String       @map("event_id") @db.Uuid
+  /// Now, or 06:00 on the business's clock when it came in quiet hours.
+  dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
+  createdAt      DateTime     @map("created_at") @db.Timestamptz(3)
+  takenAt        DateTime?    @map("taken_at") @db.Timestamptz(3)
+
+  @@unique([notificationId, eventId])
+  @@index([createdAt])
+  @@map("push_queue")
   @@schema("notifications")
 }
 

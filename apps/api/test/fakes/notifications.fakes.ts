@@ -8,6 +8,7 @@ import type {
   Reader,
   UpdatesPage,
 } from '../../src/modules/notifications/application/ports/notification.ports.js';
+import type { PushAudience, PushDevice, PushJob, PushMessage, PushMetrics, PushOutcome, PushQueue, PushSender } from '../../src/modules/notifications/application/ports/push.ports.js';
 import { recipientKey, type BookingFacts } from '../../src/modules/notifications/domain/notification-rules.js';
 
 const after = (a: { createdAt: Date; id: string }, b: { at: Date; id: string }) => a.createdAt.getTime() < b.at.getTime() || (a.createdAt.getTime() === b.at.getTime() && a.id < b.id);
@@ -124,6 +125,18 @@ export class InMemoryNotifications implements NotificationStore {
     this.prefs.set(userId, { ...this.prefs.get(userId), ...changes });
   }
 
+  async byIds(ids: readonly string[]) {
+    return this.rows.filter((r) => ids.includes(r.id)).map((r) => ({ ...r, readAt: null }));
+  }
+
+  async openByKeys(keys: readonly string[]) {
+    return this.rows.filter((r) => r.kind === 'action' && r.resolvedAt === null && r.key !== null && keys.includes(r.key)).map((r) => ({ ...r, readAt: null }));
+  }
+
+  async readBy(notificationId: string, userIds: readonly string[]) {
+    return new Set(userIds.filter((u) => this.reads.has(`${notificationId}:${u}`)));
+  }
+
   async purge(before: Date) {
     const keep = this.rows.filter((r) => r.createdAt >= before || (r.kind === 'action' && r.resolvedAt === null));
     const gone = this.rows.length - keep.length;
@@ -165,5 +178,80 @@ export class FakeNotificationSignal implements NotificationSignal {
   sent: NotificationRow[] = [];
   created(rows: readonly NotificationRow[]) {
     this.sent.push(...rows);
+  }
+}
+
+/** Same rules as the Prisma queue: once per line and event, one waiting push per line, taken once. */
+export class InMemoryPushQueue implements PushQueue {
+  jobs: (PushJob & { createdAt: Date; takenAt: Date | null })[] = [];
+
+  async enqueue(jobs: readonly PushJob[], at: Date) {
+    for (const job of jobs) {
+      if (this.jobs.some((j) => j.notificationId === job.notificationId && (j.eventId === job.eventId || j.takenAt === null))) continue;
+      this.jobs.push({ ...job, createdAt: at, takenAt: null });
+    }
+  }
+
+  async claimDue(now: Date, since: Date, limit: number) {
+    const due = this.jobs
+      .filter((j) => j.takenAt === null && j.dueAt <= now && j.dueAt >= since)
+      .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
+      .slice(0, limit);
+    for (const j of due) j.takenAt = now;
+    return due.map((j) => ({ id: j.id, notificationId: j.notificationId }));
+  }
+
+  async purge(before: Date) {
+    const keep = this.jobs.filter((j) => j.createdAt >= before);
+    const gone = this.jobs.length - keep.length;
+    this.jobs = keep;
+    return gone;
+  }
+}
+
+/** Devices, teams and presence from fixed maps. */
+export class FakePushAudience implements PushAudience {
+  devices: PushDevice[] = [];
+  forgotten: string[] = [];
+  managers = new Map<string, string[]>();
+  teams = new Map<string, string>();
+  online = new Set<string>();
+  zones = new Map<string, string>();
+
+  async devicesOf(userIds: readonly string[]) {
+    return this.devices.filter((d) => userIds.includes(d.userId));
+  }
+  async forget(tokens: readonly string[]) {
+    this.forgotten.push(...tokens);
+    this.devices = this.devices.filter((d) => !tokens.includes(d.token));
+  }
+  async managersOf(orgId: string) {
+    return this.managers.get(orgId) ?? [];
+  }
+  async teamOf(userId: string) {
+    return this.teams.get(userId) ?? null;
+  }
+  async connected(sessionIds: readonly string[]) {
+    return new Set(sessionIds.filter((s) => this.online.has(s)));
+  }
+  async timeZoneOf(orgId: string) {
+    return this.zones.get(orgId) ?? 'Asia/Jakarta';
+  }
+}
+
+/** Records what it was asked to send; outcomes by token (default sent). */
+export class FakePushSender implements PushSender {
+  sent: PushMessage[] = [];
+  outcomes = new Map<string, PushOutcome>();
+  async send(messages: readonly PushMessage[]) {
+    this.sent.push(...messages);
+    return messages.map((m) => this.outcomes.get(m.token) ?? 'sent');
+  }
+}
+
+export class FakePushMetrics implements PushMetrics {
+  counts = new Map<PushOutcome, number>();
+  record(outcome: PushOutcome, count: number) {
+    this.counts.set(outcome, (this.counts.get(outcome) ?? 0) + count);
   }
 }

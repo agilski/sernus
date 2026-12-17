@@ -130,3 +130,24 @@ export type UpdateNotificationPreferencesRequest = z.infer<typeof UpdateNotifica
 /** `notification.created`, to `user:{id}` or (Owner and Admins) `org:{id}`: the app refreshes the bell and list. */
 export const NotificationSignalPayload = z.object({ id: Id, kind: NotificationKind, category: NotificationCategory });
 export type NotificationSignalPayload = z.infer<typeof NotificationSignalPayload>;
+
+/**
+ * Quiet hours for push (roadmap 10.2, owner decided): from 19:00 to 06:00 on the business's clock
+ * nothing pushes except a new booking for the Owner and Admins; held pushes go out at 06:00 if the
+ * line is still unread or open. The in-app list is never held.
+ */
+export const PUSH_QUIET_FROM_MINUTE = 19 * 60;
+export const PUSH_QUIET_UNTIL_MINUTE = 6 * 60;
+
+/**
+ * The data a push carries for the app to open the right screen (FCM data values are strings). The
+ * words are in the notification itself; data never holds names or amounts.
+ */
+export const PushData = z.object({
+  notificationId: z.uuid(),
+  kind: NotificationKind,
+  category: NotificationCategory,
+  linkType: NotificationLink.shape.type,
+  linkId: z.string(),
+});
+export type PushData = z.infer<typeof PushData>;

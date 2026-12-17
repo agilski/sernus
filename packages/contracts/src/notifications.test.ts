@@ -8,6 +8,9 @@ import {
   NotificationPreferences,
   NotificationSignalPayload,
   NotificationView,
+  PUSH_QUIET_FROM_MINUTE,
+  PUSH_QUIET_UNTIL_MINUTE,
+  PushData,
   UpdateNotificationPreferencesRequest,
 } from './notifications.js';
 
@@ -60,5 +63,16 @@ describe('notification contracts (roadmap 10.1)', () => {
 
   it('the socket signal carries ids and the topic only', () => {
     expect(NotificationSignalPayload.parse({ id, kind: 'update', category: 'chat', title: 'x' })).toEqual({ id, kind: 'update', category: 'chat' });
+  });
+
+  it('quiet hours run from 19:00 to 06:00 on the business’s clock', () => {
+    expect([PUSH_QUIET_FROM_MINUTE, PUSH_QUIET_UNTIL_MINUTE]).toEqual([19 * 60, 6 * 60]);
+  });
+
+  it('a push carries the line’s id, topic and link as strings (FCM data), never its words', () => {
+    const data = { notificationId: id, kind: 'action', category: 'booking', linkType: 'booking', linkId: id };
+    expect(PushData.parse(data)).toEqual(data);
+    expect(() => PushData.parse({ ...data, linkType: 'payment' })).toThrow();
+    expect(PushData.parse({ ...data, title: 'x' })).toEqual(data);
   });
 });

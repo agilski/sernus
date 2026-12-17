@@ -14,6 +14,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from '../src/modules/identity/application/ports/user-account.repository.js';
 import { SessionIssuer } from '../src/modules/identity/application/session-issuer.js';
+import { PRESENCE, type Presence } from '../src/shared/application/presence.port.js';
 import { newId } from '../src/shared/domain/id.js';
 import { addDays, localDate } from '../src/shared/domain/zoned-time.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
@@ -232,6 +233,21 @@ describe('Live updates (e2e, roadmap 7.1)', () => {
     await app.get(RealtimeGateway).sweep();
     expect(await adminGone).toBe('io server disconnect');
     expect(await customerGone).toBe('io server disconnect');
+  });
+
+  it('RT-08: a connected app counts as present (no push to it, 10.2) until its socket closes', async () => {
+    const customer = await account('customer');
+    const sessionId = (await prisma.session.findFirstOrThrow({ where: { userId: customer.userId } })).id;
+    const presence = app.get<Presence>(PRESENCE);
+    expect(await presence.connected([sessionId])).toEqual(new Set());
+    const socket = await connect(customer);
+    expect(await presence.connected([sessionId])).toEqual(new Set([sessionId]));
+    await app.get(RealtimeGateway).sweep();
+    expect(await presence.connected([sessionId])).toEqual(new Set([sessionId]));
+    socket.disconnect();
+    const end = Date.now() + 3000;
+    while ((await presence.connected([sessionId])).size > 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+    expect(await presence.connected([sessionId])).toEqual(new Set());
   });
 
   it('RT-06: after a dropped socket the apps catch up from the last update id they saw', async () => {

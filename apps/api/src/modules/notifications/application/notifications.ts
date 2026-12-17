@@ -22,6 +22,10 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { render } from '../domain/render.js';
 import { NOTIFICATION_FACTS, NOTIFICATION_STORE, type NotificationFacts, type NotificationRow, type NotificationStore, type Reader } from './ports/notification.ports.js';
+import { PUSH_QUEUE, type PushQueue } from './ports/push.ports.js';
+
+/** Pushes are only a delivery record: a week is enough to look into a complaint. */
+export const PUSH_RETENTION_DAYS = 7;
 
 /** The member reading the provider list: their org and role from the membership. */
 export interface ReadingMember {
@@ -126,11 +130,15 @@ export class NotificationsUseCase {
 export class PurgeNotificationsUseCase {
   constructor(
     @Inject(NOTIFICATION_STORE) private readonly store: NotificationStore,
+    @Inject(PUSH_QUEUE) private readonly pushes: PushQueue,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  execute(): Promise<number> {
-    return this.store.purge(new Date(this.clock.now().getTime() - NOTIFICATION_RETENTION_DAYS * DAY));
+  /** How many lines it deleted. Pushes (sent or not) go after PUSH_RETENTION_DAYS. */
+  async execute(): Promise<number> {
+    const now = this.clock.now().getTime();
+    await this.pushes.purge(new Date(now - PUSH_RETENTION_DAYS * DAY));
+    return this.store.purge(new Date(now - NOTIFICATION_RETENTION_DAYS * DAY));
   }
 }
 

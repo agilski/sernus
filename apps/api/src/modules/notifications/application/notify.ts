@@ -4,6 +4,7 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { newId } from '../../../shared/domain/id.js';
 import { plan, type BookingFacts, type NotifyInput } from '../domain/notification-rules.js';
 import { NOTIFICATION_FACTS, NOTIFICATION_SIGNAL, NOTIFICATION_STORE, type NotificationFacts, type NotificationSignal, type NotificationStore } from './ports/notification.ports.js';
+import { Pushes } from './pushes.js';
 
 /** A committed outbox event, as the handler gets it. */
 export interface IncomingEvent {
@@ -35,6 +36,9 @@ export const NOTIFY_EVENTS = [
   'DaysOffSet',
   'DayOffDeclined',
   'DaysOffCancelled',
+  'AppointmentReminderDue',
+  'BookingPendingReminder',
+  'PaymentConfirmReminderDue',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -83,17 +87,22 @@ export class NotifyUseCase {
     @Inject(NOTIFICATION_STORE) private readonly store: NotificationStore,
     @Inject(NOTIFICATION_FACTS) private readonly facts: NotificationFacts,
     @Inject(NOTIFICATION_SIGNAL) private readonly signal: NotificationSignal,
+    private readonly pushes: Pushes,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async handle(event: IncomingEvent): Promise<void> {
     const input = await this.input(event.type, event.payload as Payload);
     if (!input) return;
-    const { add, resolve } = plan(input);
+    const { add, resolve, nudge = [] } = plan(input);
     const at = this.clock.now();
     const stored = await this.store.add(add.map((planned) => ({ id: newId(), eventId: event.eventId, at, planned })));
     if (resolve.length > 0) await this.store.resolve(resolve.map((r) => r.key), at);
     if (stored.length > 0) this.signal.created(stored);
+    // Push (10.2): each new line, and for a reminder the items it is about that are still open.
+    const nudged = nudge.length > 0 ? await this.store.openByKeys(nudge.map((n) => n.key)) : [];
+    const items = [...stored.map((row) => ({ row, nudge: false })), ...nudged.map((row) => ({ row, nudge: true }))];
+    if (items.length > 0) await this.pushes.queue(items, event.eventId);
   }
 
   private async input(type: string, p: Payload): Promise<NotifyInput | null> {
@@ -142,6 +151,12 @@ export class NotifyUseCase {
           const operatorName = userId ? ((await this.facts.names([userId])).get(userId) ?? null) : null;
           return { type, booking, operatorName };
         });
+      case 'AppointmentReminderDue':
+        return this.withBooking(p, async (booking) => ({ type, booking, operatorUserId: (await this.facts.operatorOf(booking.bookingId, booking.orgId))?.userId ?? null }));
+      case 'BookingPendingReminder':
+        return { type, bookingId: p.bookingId };
+      case 'PaymentConfirmReminderDue':
+        return { type, paymentId: p.paymentId };
       case 'InvoiceIssued':
         return this.withBooking(p, (booking) => ({ type, booking, total: p.total }));
       case 'PaymentReminderDue':

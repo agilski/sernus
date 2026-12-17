@@ -174,6 +174,24 @@ export class PrismaNotificationStore implements NotificationStore {
     });
   }
 
+  async byIds(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    const rows = await this.tx.client.notification.findMany({ where: { id: { in: [...ids] } } });
+    return rows.map((r) => toRow({ ...r, reads: [] }));
+  }
+
+  async openByKeys(keys: readonly string[]) {
+    if (keys.length === 0) return [];
+    const rows = await this.tx.client.notification.findMany({ where: { kind: 'action', resolvedAt: null, key: { in: [...keys] } } });
+    return rows.map((r) => toRow({ ...r, reads: [] }));
+  }
+
+  async readBy(notificationId: string, userIds: readonly string[]) {
+    if (userIds.length === 0) return new Set<string>();
+    const reads = await this.tx.client.notificationRead.findMany({ where: { notificationId, userId: { in: [...userIds] } }, select: { userId: true } });
+    return new Set(reads.map((r) => r.userId));
+  }
+
   async purge(before: Date) {
     const { count } = await this.tx.client.notification.deleteMany({ where: { createdAt: { lt: before }, OR: [{ kind: 'update' }, { resolvedAt: { not: null } }] } });
     await this.tx.client.notificationDelivery.deleteMany({ where: { createdAt: { lt: before } } });

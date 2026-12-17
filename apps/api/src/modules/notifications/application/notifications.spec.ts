@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
-import { FakeNotificationFacts, InMemoryNotifications } from '../../../../test/fakes/notifications.fakes.js';
+import { FakeNotificationFacts, InMemoryNotifications, InMemoryPushQueue } from '../../../../test/fakes/notifications.fakes.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import type { Planned } from '../domain/notification-rules.js';
 import { NotificationsUseCase, PurgeNotificationsUseCase } from './notifications.js';
@@ -140,7 +140,16 @@ describe('NotificationsUseCase: lists, bell, dots, read and preferences (roadmap
     await add(line({ recipient: user(CUSTOMER), type: 'booking_confirmed' }), old);
     await add(line({ recipient: managers, type: 'booking_to_accept', kind: 'action', key: 'accept:old' }), old);
     await add(line({ recipient: user(CUSTOMER), type: 'booking_confirmed' }), minutes(1));
-    expect(await new PurgeNotificationsUseCase(store, new FakeClock(T0)).execute()).toBe(1);
+    expect(await new PurgeNotificationsUseCase(store, new InMemoryPushQueue(), new FakeClock(T0)).execute()).toBe(1);
     expect(store.rows.map((r) => r.type)).toEqual(['booking_to_accept', 'booking_confirmed']);
+  });
+
+  it('retention: pushes are kept 7 days (10.2)', async () => {
+    const pushes = new InMemoryPushQueue();
+    const day = 86_400_000;
+    await pushes.enqueue([{ id: 'p-old', notificationId: 'n1', eventId: 'e1', dueAt: T0 }], new Date(T0.getTime() - 8 * day));
+    await pushes.enqueue([{ id: 'p-new', notificationId: 'n2', eventId: 'e2', dueAt: T0 }], new Date(T0.getTime() - 6 * day));
+    await new PurgeNotificationsUseCase(store, pushes, new FakeClock(T0)).execute();
+    expect(pushes.jobs.map((j) => j.id)).toEqual(['p-new']);
   });
 });

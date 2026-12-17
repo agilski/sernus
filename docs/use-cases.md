@@ -275,6 +275,13 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | NT-09 | The customer sends three chat messages | Positive | One "New message from Tara" line, moved to the top and unread again | P09, C05 |
 | NT-10 | A customer switches chat off; news is off by default | Positive | Push only (10.2); the list still shows chat lines | C08 Settings |
 | NT-11 | A line older than 90 days | Edge | Deleted, unless it's an open Needs action item | Rule only |
+| NT-12 | A booking is confirmed while the customer's app is closed | Positive | A push "Booking confirmed" reaches the customer's phone; tapping opens the booking | Rule only |
+| NT-13 | The customer has the app open when a line arrives | Edge | No push to that phone (the bell updates live); their other logged-in phone still gets it | Rule only |
+| NT-14 | A chat message at 20:00, two more at 22:00 (business time) | Edge | No push overnight; one push at 06:00 if still unread, none if read by then | Rule only |
+| NT-15 | A new booking at 23:00 | Edge | The Owner and Admins get the push at once (high priority); its 2-hourly reminders wait until 06:00 | Rule only |
+| NT-16 | 2 hours before a Booked booking | Positive | Customer: "Your booking starts soon"; the member on the job: "Job starting soon"; none if confirmed later than that | P09 Operator |
+| NT-17 | An Admin's phone was reset (dead token) | Edge | FCM refuses the token; it is removed and counted as invalid | Rule only |
+| NT-18 | A job step (on the way, started, finished) | Edge | The Owner and Admins get the Update in-app only, no push | Rule only |
 
 ## 12. Provider onboarding and approval (P07, S01)
 

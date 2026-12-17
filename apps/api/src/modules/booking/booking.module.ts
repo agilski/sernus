@@ -15,7 +15,7 @@ import { BookingReads } from './application/booking-reads.js';
 import { BookingUpdates } from './application/booking-updates.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
-import { AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } from './application/no-show.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
@@ -128,8 +128,10 @@ const MINUTE = 60_000;
     CompleteJobUseCase,
     ClearBookingTimersUseCase,
     ScheduleBookingTimersUseCase,
+    AppointmentTimersUseCase,
     AutoCancelBookingUseCase,
     RemindPendingBookingUseCase,
+    RemindAppointmentUseCase,
     SweepPendingBookingsUseCase,
     RescheduleBookingUseCase,
     WithdrawRescheduleUseCase,
@@ -154,7 +156,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers],
 })
 export class BookingModule implements OnModuleInit {
   constructor(
@@ -168,6 +170,7 @@ export class BookingModule implements OnModuleInit {
     private readonly rescheduleTimers: RescheduleTimersUseCase,
     private readonly sweepReschedules: SweepReschedulesUseCase,
     private readonly live: BookingLive,
+    private readonly appointmentTimers: AppointmentTimersUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -186,6 +189,8 @@ export class BookingModule implements OnModuleInit {
     this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.reschedule-timers', ({ payload, occurredAt }) =>
       this.rescheduleTimers.onRescheduled(payload, new Date(occurredAt)),
     );
+    this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.appointment-timer', ({ payload }) => this.appointmentTimers.onStatusChanged(payload));
+    this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.appointment-timer', ({ payload }) => this.appointmentTimers.onRescheduled(payload));
     this.tasks.every('booking.pending-sweep', 5 * MINUTE, () => this.sweep.execute());
     this.tasks.every('booking.reschedule-sweep', 5 * MINUTE, () => this.sweepReschedules.execute());
   }

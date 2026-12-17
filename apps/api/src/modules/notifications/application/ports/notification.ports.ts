@@ -72,6 +72,13 @@ export interface NotificationStore {
   preferences(userId: string): Promise<Partial<Record<NotificationChannel, boolean>>>;
   setPreferences(userId: string, changes: Partial<Record<NotificationChannel, boolean>>): Promise<void>;
 
+  /** These lines (any reader), for sending their pushes. */
+  byIds(ids: readonly string[]): Promise<NotificationRow[]>;
+  /** The open Needs action items with these keys (a reminder pushes them again). */
+  openByKeys(keys: readonly string[]): Promise<NotificationRow[]>;
+  /** Who of these accounts has read the line. */
+  readBy(notificationId: string, userIds: readonly string[]): Promise<Set<string>>;
+
   /** Deletes updates and resolved items made before `before` (open Needs action stays). */
   purge(before: Date): Promise<number>;
 }

@@ -22,6 +22,11 @@ export class TeamRoster {
     return (await this.team.listActive(orgId)).find((m) => m.userId === userId)?.id ?? null;
   }
 
+  /** The accounts of the team's active Owner and Admins (shared Needs action pushes, 10.2). */
+  async managerUserIds(orgId: string): Promise<string[]> {
+    return (await this.team.listActive(orgId)).filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId);
+  }
+
   /** The account of an active member of this team, else null (chat's operator rooms, roadmap 7.2). */
   async userIdOf(orgId: string, memberId: string): Promise<string | null> {
     return (await this.team.listActive(orgId)).find((m) => m.id === memberId)?.userId ?? null;

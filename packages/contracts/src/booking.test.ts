@@ -10,6 +10,8 @@ import {
   canTransition,
   pendingDeadline,
   pendingReminderTimes,
+  appointmentReminderAt,
+  APPOINTMENT_REMINDER_BEFORE_START_MINUTES,
   rescheduleRequestDeadline,
   rescheduleAnswerDeadline,
   RESCHEDULE_REQUEST_BEFORE_START_MINUTES,
@@ -288,5 +290,11 @@ describe('Reschedule (roadmap 6.6)', () => {
       'SLOT_TAKEN',
       'SLOT_NOT_OFFERED',
     ]);
+  });
+
+  it('the appointment reminder comes 2 hours before the start', () => {
+    const start = new Date('2026-11-21T03:00:00.000Z');
+    expect(APPOINTMENT_REMINDER_BEFORE_START_MINUTES).toBe(120);
+    expect(appointmentReminderAt(start)).toEqual(new Date('2026-11-21T01:00:00.000Z'));
   });
 });

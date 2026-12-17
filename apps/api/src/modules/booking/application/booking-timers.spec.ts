@@ -4,7 +4,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { AutoCancelBookingUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
 
 const start = new Date('2026-12-20T03:00:00Z');
 const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
@@ -144,5 +144,69 @@ describe('SweepPendingBookingsUseCase (safety net)', () => {
     seed(B1);
     const broken = { execute: async () => Promise.reject(new Error('database down')) } as unknown as AutoCancelBookingUseCase;
     await expect(new SweepPendingBookingsUseCase(bookings, broken, clock).execute()).rejects.toThrow('database down');
+  });
+});
+
+const confirm = (id: string) => {
+  const b = bookings.rows.get(id)!;
+  b.confirm({ actor: { kind: 'member', userId: '0190a000-0000-7000-8000-00000000ad01', orgId: ORG, role: 'owner', assigned: false }, now: hoursBefore(30) });
+  b.pullEvents();
+  b.pullHistory();
+};
+const changed = (id: string, from: 'pending' | 'booked', to: 'booked' | 'cancelled', type: 'standard' | 'quote' = 'standard') => ({ bookingId: id, from, to, type });
+
+describe('AppointmentTimersUseCase (10.2)', () => {
+  it('a confirmed standard booking gets its reminder job 2 hours before the start, for that start', async () => {
+    seed(B1);
+    const queue = new FakeBookingTimerQueue();
+    now = hoursBefore(30);
+    await new AppointmentTimersUseCase(queue, bookings, clock).onStatusChanged(changed(B1, 'pending', 'booked'));
+    expect(queue.list()).toEqual([{ kind: 'appointment', bookingId: B1, at: hoursBefore(2), ref: start.toISOString() }]);
+  });
+
+  it('none for other moves, quotes, a booking gone, or one confirmed less than 2 hours before', async () => {
+    seed(B1);
+    const queue = new FakeBookingTimerQueue();
+    const use = new AppointmentTimersUseCase(queue, bookings, clock);
+    now = hoursBefore(30);
+    await use.onStatusChanged(changed(B1, 'pending', 'cancelled'));
+    await use.onStatusChanged(changed(B1, 'pending', 'booked', 'quote'));
+    await use.onStatusChanged(changed(B2, 'pending', 'booked'));
+    now = hoursBefore(1.5);
+    await use.onStatusChanged(changed(B1, 'pending', 'booked'));
+    expect(queue.list()).toEqual([]);
+  });
+
+  it('a Booked booking moved to a new time gets a reminder for the new start (the old job does nothing)', async () => {
+    seed(B1);
+    const queue = new FakeBookingTimerQueue();
+    now = hoursBefore(30);
+    const later = new Date(start.getTime() + 24 * 3_600_000);
+    const use = new AppointmentTimersUseCase(queue, bookings, clock);
+    await use.onRescheduled({ bookingId: B1, status: 'booked', to: { startsAt: later.toISOString() } });
+    await use.onRescheduled({ bookingId: B1, status: 'pending', to: { startsAt: later.toISOString() } });
+    expect(queue.list()).toEqual([{ kind: 'appointment', bookingId: B1, at: new Date(later.getTime() - 2 * 3_600_000), ref: later.toISOString() }]);
+  });
+});
+
+describe('RemindAppointmentUseCase (10.2)', () => {
+  it('announces the reminder for the start it was added for while Booked', async () => {
+    seed(B1);
+    confirm(B1);
+    now = hoursBefore(2);
+    expect(await new RemindAppointmentUseCase(store, bookings, clock).execute(B1, start.toISOString())).toBe(true);
+    expect(bookings.announced).toEqual([{ type: 'AppointmentReminderDue', payload: expect.objectContaining({ bookingId: B1, orgId: ORG, startsAt: start.toISOString() }) }]);
+  });
+
+  it('stays quiet when the time changed, the booking is no longer Booked, or it is gone', async () => {
+    seed(B1);
+    seed(B2);
+    confirm(B1);
+    now = hoursBefore(2);
+    const use = new RemindAppointmentUseCase(store, bookings, clock);
+    expect(await use.execute(B1, hoursBefore(5).toISOString())).toBe(false);
+    expect(await use.execute(B2, start.toISOString())).toBe(false);
+    expect(await use.execute('0190a000-0000-7000-8000-0000000000b9', start.toISOString())).toBe(false);
+    expect(bookings.announced).toEqual([]);
   });
 });

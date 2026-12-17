@@ -14,6 +14,7 @@ export const recipientKey = (r: Recipient): string => (r.kind === 'user' ? `u:${
 export type NotificationType =
   // Customer
   | 'booking_confirmed'
+  | 'appointment_soon'
   | 'booking_declined'
   | 'booking_expired'
   | 'booking_cancelled_by_provider'
@@ -42,6 +43,7 @@ export type NotificationType =
   | 'member_joined'
   // Operator (the member on the job)
   | 'new_job'
+  | 'job_soon'
   | 'photos_needed'
   | 'cash_to_confirm'
   | 'job_unassigned'
@@ -79,6 +81,8 @@ export interface Resolution {
 export interface Plan {
   add: Planned[];
   resolve: Resolution[];
+  /** Reminders about work still open (10.2): push the open items with these keys again, no new line. */
+  nudge?: Resolution[];
 }
 
 /** What every booking line may mention, looked up when the event is handled. */
@@ -134,6 +138,9 @@ export type NotifyInput =
       businessName: string | null;
       customerName: string | null;
     }
+  | { type: 'AppointmentReminderDue'; booking: BookingFacts; operatorUserId: string | null }
+  | { type: 'BookingPendingReminder'; bookingId: string }
+  | { type: 'PaymentConfirmReminderDue'; paymentId: string }
   | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
   | { type: 'DayOffRequested'; orgId: string; requestId: string; memberUserId: string | null; memberName: string | null; dates: readonly string[] }
   | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] };
@@ -195,6 +202,16 @@ export function plan(input: NotifyInput): Plan {
       return { add: [action(input.booking, managers(input.booking.orgId), 'booking_to_accept', 'booking', keys.accept(input.booking.bookingId))], resolve: [] };
     case 'BookingStatusChanged':
       return statusChanged(input);
+    case 'AppointmentReminderDue': {
+      const b = input.booking;
+      const add = [line(b, user(b.customerId), 'appointment_soon', 'booking', 'info')];
+      if (input.operatorUserId) add.push(line(b, user(input.operatorUserId), 'job_soon', 'job', 'action'));
+      return { add, resolve: [] };
+    }
+    case 'BookingPendingReminder':
+      return { add: [], resolve: [], nudge: [{ key: keys.accept(input.bookingId) }] };
+    case 'PaymentConfirmReminderDue':
+      return { add: [], resolve: [], nudge: [{ key: keys.payment(input.paymentId) }] };
     case 'OperatorAssigned': {
       const b = input.booking;
       const add = [action(b, user(input.operatorUserId), 'new_job', 'job', keys.newJob(b.bookingId, input.operatorUserId))];

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import type { PushTokenRegistration, PushTokenRepository } from '../application/ports/push-token.repository.js';
+import type { PushDevice, PushTokenRegistration, PushTokenRepository } from '../application/ports/push-token.repository.js';
 
 @Injectable()
 export class PrismaPushTokenRepository implements PushTokenRepository {
@@ -20,5 +20,18 @@ export class PrismaPushTokenRepository implements PushTokenRepository {
 
   async removeForSession(sessionId: string) {
     await this.prisma.pushToken.deleteMany({ where: { sessionId } });
+  }
+
+  async devicesOf(userIds: readonly string[], now: Date): Promise<PushDevice[]> {
+    const rows = await this.prisma.pushToken.findMany({
+      where: { userId: { in: [...userIds] }, session: { endedAt: null, expiresAt: { gt: now } }, user: { deletedAt: null } },
+      select: { userId: true, sessionId: true, token: true, platform: true, user: { select: { kind: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ userId: r.userId, sessionId: r.sessionId, token: r.token, platform: r.platform, staff: r.user.kind === 'staff' }));
+  }
+
+  async removeTokens(tokens: readonly string[]) {
+    await this.prisma.pushToken.deleteMany({ where: { token: { in: [...tokens] } } });
   }
 }

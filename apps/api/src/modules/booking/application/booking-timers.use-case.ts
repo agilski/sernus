@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { pendingDeadline, pendingReminderTimes, type BookingStatus } from '@sernus/contracts';
+import { appointmentReminderAt, pendingDeadline, pendingReminderTimes, type BookingStatus, type BookingType } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
@@ -83,6 +83,54 @@ export class RemindPendingBookingUseCase {
     const booking = await this.bookings.get(bookingId);
     if (!booking || (forStart !== undefined && booking.snapshot().startsAt.toISOString() !== forStart)) return false;
     if (!booking.remindPending({ now: this.clock.now() })) return false;
+    await this.store.announce(booking);
+    return true;
+  }
+}
+
+/**
+ * The appointment reminder (10.2): a standard booking confirmed, or moved while Booked, gets one job 2
+ * hours before its start, for that start (a later move adds its own; the old one finds the time
+ * changed). None once that time has passed (confirmed less than 2 hours ahead).
+ */
+@Injectable()
+export class AppointmentTimersUseCase {
+  constructor(
+    @Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async onStatusChanged(change: { bookingId: string; type: BookingType; from: BookingStatus | null; to: BookingStatus }): Promise<void> {
+    if (change.type !== 'standard' || change.from !== 'pending' || change.to !== 'booked') return;
+    const booking = await this.bookings.get(change.bookingId);
+    if (booking) await this.add(change.bookingId, booking.snapshot().startsAt);
+  }
+
+  async onRescheduled(payload: { bookingId: string; status: BookingStatus; to: { startsAt: string } }): Promise<void> {
+    if (payload.status === 'booked') await this.add(payload.bookingId, new Date(payload.to.startsAt));
+  }
+
+  private async add(bookingId: string, startsAt: Date): Promise<void> {
+    const at = appointmentReminderAt(startsAt);
+    if (at > this.clock.now()) await this.queue.add('appointment', bookingId, at, startsAt.toISOString());
+  }
+}
+
+/** The appointment reminder job: tells the customer and the member on the job the start is near. */
+@Injectable()
+export class RemindAppointmentUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** False when the booking is gone, its time changed since the job was added, or it isn't Booked any more. */
+  async execute(bookingId: string, forStart: string): Promise<boolean> {
+    const booking = await this.bookings.get(bookingId);
+    if (!booking || booking.snapshot().startsAt.toISOString() !== forStart) return false;
+    if (!booking.remindAppointment({ now: this.clock.now() })) return false;
     await this.store.announce(booking);
     return true;
   }

@@ -349,12 +349,12 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Menu red dots and bell count; mark read (per person)
 - [x] Text rendered in the recipient's `locale` (server-side catalogs in the notifications module, worded when read)
 - [x] Channel preferences (bookings and quotes, payments, chat, team, news; push only, news starts off)
-- Not yet: job starting soon (10.2 timer), quotes due (12.x), review lines (11.x)
+- Not yet: quotes due (12.x), review lines (11.x); job starting soon came with 10.2
 
 ### 10.2 Push and reminders
-- [ ] FCM via `firebase-admin`; high priority for new bookings, assignments and chat; skipped when the user is connected
-- [ ] Reminders before the appointment (customer and operator); still-Pending booking every 2 hours before its start; quote request with no quote 12 hours before its first date (dispatch)
-- [ ] Push failure metric; invalid tokens removed
+- [x] FCM via `firebase-admin` (log-only until `FIREBASE_SERVICE_ACCOUNT_B64` is set); high priority for new bookings, assignments and chat; skipped for a device whose app is connected (presence); every line except the office's job updates; quiet hours 19:00–06:00 hold all but a new booking (decided 2026-12-26)
+- [x] Reminders before the appointment (customer and operator, 2 hours before); still-Pending booking every 2 hours before its start (pushes the open item again); quote request with no quote 12 hours before its first date: with quote requests (12.1)
+- [x] Push failure metric (`sernus.push.sends` by outcome); invalid tokens removed
 
 **Done when:** use cases §11 pass.
 

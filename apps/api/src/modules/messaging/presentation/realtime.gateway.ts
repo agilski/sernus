@@ -1,8 +1,9 @@
 import { Inject, Logger, type OnModuleDestroy } from '@nestjs/common';
-import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer, type OnGatewayConnection, type OnGatewayInit } from '@nestjs/websockets';
+import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer, type OnGatewayConnection, type OnGatewayDisconnect, type OnGatewayInit } from '@nestjs/websockets';
 import { BookingSubscribeRequest, rooms, SocketCommand, type SocketAck } from '@sernus/contracts';
 import type { Server, Socket } from 'socket.io';
 import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
+import { PRESENCE, type Presence } from '../../../shared/application/presence.port.js';
 import { DomainError } from '../../../shared/domain/errors.js';
 import { BookingLive, type Viewer } from '../../booking/application/booking-live.js';
 import { AuthenticateUseCase } from '../../identity/application/authenticate.use-case.js';
@@ -26,11 +27,12 @@ const bookingRooms = (socket: Socket) => [...socket.rooms].filter((r) => r.start
  * request; Sernus admin accounts have no socket. Each socket joins `user:{id}` and `session:{id}`, the
  * Owner and Admins also `org:{id}`, and a booking's room on `booking.subscribe` after an access check.
  * Ending a session drops its sockets at once (identity's session repository); every minute each
- * instance re-checks its sockets against sessions, memberships and jobs.
+ * instance re-checks its sockets against sessions, memberships and jobs, and keeps them marked
+ * connected in presence (no push to a connected app, 10.2).
  */
 // CORS comes from RedisIoAdapter (the HTTP origins).
 @WebSocketGateway()
-export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnModuleDestroy {
+export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   @WebSocketServer() server!: Server;
   readonly #logger = new Logger(RealtimeGateway.name);
   #sweep?: NodeJS.Timeout;
@@ -40,6 +42,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     private readonly sessions: SessionStatus,
     @Inject(MEMBERSHIP_LOOKUP) private readonly memberships: MembershipLookup,
     private readonly bookings: BookingLive,
+    @Inject(PRESENCE) private readonly presence: Presence,
   ) {}
 
   afterInit(server: Server): void {
@@ -60,6 +63,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
   async handleConnection(socket: Socket): Promise<void> {
     const v = viewerOf(socket);
     await socket.join([rooms.user(v.user.userId), rooms.session(v.user.sessionId), ...(v.member && isManager(v) ? [rooms.org(v.member.orgId)] : [])]);
+    // A connected app gets no push (10.2); a failed write only means a push it didn't need.
+    await this.presence.online(v.user.sessionId, socket.id).catch((e: unknown) => this.#logger.warn({ event: 'socket.presence_failed', err: e }));
+  }
+
+  async handleDisconnect(socket: Socket): Promise<void> {
+    const v = socket.data as Viewer | undefined;
+    if (v?.user) await this.presence.offline(v.user.sessionId, socket.id).catch((e: unknown) => this.#logger.warn({ event: 'socket.presence_failed', err: e }));
   }
 
   @SubscribeMessage(SocketCommand.SubscribeBooking)
@@ -87,6 +97,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
   async sweep(): Promise<void> {
     const sockets = await this.server.local.fetchSockets();
     if (sockets.length === 0) return;
+    await this.presence.refresh(sockets.map((s) => ({ sessionId: viewerOf(s as unknown as Socket).user.sessionId, socketId: s.id })));
     const active = await this.sessions.activeOf(sockets.map((s) => viewerOf(s as unknown as Socket).user.sessionId));
     for (const s of sockets) {
       const socket = s as unknown as Socket;

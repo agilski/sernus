@@ -261,6 +261,31 @@ describe('remindPending (system)', () => {
   });
 });
 
+describe('remindAppointment (system, 10.2)', () => {
+  it('raises the appointment reminder while Booked and before the start', () => {
+    const b = at('booked');
+    b.pullEvents();
+    expect(b.remindAppointment({ now: hoursBefore(2) })).toBe(true);
+    expect(b.pullHistory()).toEqual([]);
+    expect(b.pullEvents()).toEqual([
+      { type: 'AppointmentReminderDue', occurredAt: hoursBefore(2), payload: { bookingId: b.snapshot().id, orgId: ORG, customerId: CUSTOMER, startsAt: start.toISOString() } },
+    ]);
+  });
+
+  it('stays quiet when not Booked (still Pending, on the way, cancelled) or once the start came', () => {
+    const p = pending();
+    p.pullEvents();
+    expect(p.remindAppointment({ now: hoursBefore(2) })).toBe(false);
+    const onTheWay = at('on_the_way');
+    onTheWay.pullEvents();
+    expect(onTheWay.remindAppointment({ now: hoursBefore(1) })).toBe(false);
+    const booked = at('booked');
+    booked.pullEvents();
+    expect(booked.remindAppointment({ now: start })).toBe(false);
+    expect([...p.pullEvents(), ...onTheWay.pullEvents(), ...booked.pullEvents()]).toEqual([]);
+  });
+});
+
 describe('the job (Booked → On the way → On progress → Finished)', () => {
   it('the assigned operator starts the trip and the work, and finishes', () => {
     const b = at('booked');

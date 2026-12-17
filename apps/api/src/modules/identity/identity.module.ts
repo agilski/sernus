@@ -6,6 +6,7 @@ import type { Env } from '../../config/env.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
+import { PushDevices } from './application/push-devices.js';
 import { AccountDirectory } from './application/account-directory.js';
 import { CustomerDirectory } from './application/customer-directory.js';
 import { SAVED_PROVIDER_REPOSITORY } from './application/ports/saved-provider.repository.js';
@@ -104,6 +105,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
   controllers: [AuthController, AdminAuthController, ProfileController],
   providers: [
     AccountDirectory,
+    PushDevices,
     CustomerDirectory,
     { provide: SAVED_PROVIDER_REPOSITORY, useClass: PrismaSavedProviderRepository },
     SignUpUseCase,
@@ -164,7 +166,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       useFactory: (meter: Meter) => new MeteredVerificationSender(new LoggingVerificationSender(), meter),
     },
   ],
-  exports: [AccountDirectory, CustomerDirectory, AuthenticateUseCase, SessionStatus],
+  exports: [AccountDirectory, CustomerDirectory, AuthenticateUseCase, SessionStatus, PushDevices],
 })
 export class IdentityModule implements OnModuleInit {
   constructor(
