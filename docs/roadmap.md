@@ -343,12 +343,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 10: Notifications
 
 ### 10.1 In-app notifications
-- [ ] Listeners on domain events decide who gets what
-- [ ] Customer flat list
-- [ ] Provider Needs action (stays until the work is done, resolves itself) and Updates grouped by day
-- [ ] Menu red dots and bell count; mark read
-- [ ] Text rendered in the recipient's `locale` (server-side translation files)
-- [ ] Channel preferences (bookings and quotes, payments, chat, team, news)
+- [x] Listeners on domain events decide who gets what (`notifications.notify` on 20 events; pure rules in `notification-rules`; decided 2026-12-25)
+- [x] Customer flat list
+- [x] Provider Needs action (stays until the work is done, resolves itself; shared by the Owner and Admins) and Updates (newest first; the app groups them by day in the reader's time zone)
+- [x] Menu red dots and bell count; mark read (per person)
+- [x] Text rendered in the recipient's `locale` (server-side catalogs in the notifications module, worded when read)
+- [x] Channel preferences (bookings and quotes, payments, chat, team, news; push only, news starts off)
+- Not yet: job starting soon (10.2 timer), quotes due (12.x), review lines (11.x)
 
 ### 10.2 Push and reminders
 - [ ] FCM via `firebase-admin`; high priority for new bookings, assignments and chat; skipped when the user is connected

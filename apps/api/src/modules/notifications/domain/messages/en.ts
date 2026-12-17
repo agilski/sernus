@@ -1,0 +1,69 @@
+import type { Catalog } from '../render.js';
+
+/**
+ * English notification copy (the design's words where it has them: design.md → Reminder copy and the
+ * handoff lines). Provider-written names (business, service) are shown as they were written.
+ */
+export const en: Catalog = {
+  intlLocale: 'en-GB',
+  words: {
+    aCustomer: 'A customer',
+    theProvider: 'The provider',
+    yourTechnician: 'Your technician',
+    someone: 'Someone',
+    range: (first, last, n) => `${first} to ${last} (${n} days)`,
+    roles: { owner: 'Owner', admin: 'Admin', operator: 'Operator' },
+  },
+  types: {
+    booking_confirmed: (f) => ({ title: 'Booking confirmed', body: `${f.business} accepted ${f.ref} for ${f.when}.` }),
+    booking_declined: (f) => ({ title: 'Booking declined', body: `${f.business} can’t take ${f.ref}. Try another time or provider.` }),
+    booking_expired: (f) => ({ title: 'Booking not confirmed', body: `${f.business} didn’t answer ${f.ref} in time, so it was cancelled.` }),
+    booking_cancelled_by_provider: (f) => ({ title: 'Booking cancelled', body: `${f.business} cancelled ${f.ref}. Open it to see why.` }),
+    booking_no_show: (f) => ({ title: 'Booking cancelled', body: `${f.business} couldn’t find you for ${f.ref}.` }),
+    operator_on_the_way: (f) => ({ title: `${f.operator} is on the way`, body: 'Track their live location.' }),
+    job_started: (f) => ({ title: 'Work started', body: `${f.operator} started your ${f.service}.` }),
+    reschedule_accepted: (f) => ({ title: 'New time confirmed', body: `${f.business} moved ${f.ref} to ${f.when}.` }),
+    reschedule_declined: (f) => ({ title: 'Time change declined', body: `${f.business} kept ${f.ref} at its current time.` }),
+    reschedule_expired: (f) => ({ title: 'Time change expired', body: `${f.business} didn’t answer in time, so ${f.ref} keeps its time.` }),
+    invoice_ready: (f) => ({ title: 'Invoice ready', body: `Pay ${f.amount} to ${f.business}.` }),
+    payment_reminder: (f) =>
+      f.n === '1'
+        ? { title: 'Payment due', body: `Pay ${f.amount} to ${f.business} for your ${f.service}.` }
+        : f.n === '2'
+          ? { title: 'Reminder', body: `${f.business} is waiting for ${f.amount}. Pay by transfer, QRIS or cash.` }
+          : { title: 'Last reminder', body: `Please pay ${f.amount} to ${f.business}. If something is wrong, chat with them.` },
+    payment_rejected: (f) => ({
+      title: 'Payment not confirmed',
+      body:
+        f.reason === 'amount_mismatch'
+          ? 'The amount doesn’t match. Upload a new proof.'
+          : f.reason === 'unreadable'
+            ? 'The proof can’t be read. Upload a new one.'
+            : f.reason === 'not_received'
+              ? `${f.business} hasn’t received it. Check your transfer and upload a new proof.`
+              : `See ${f.business}’s note and upload a new proof.`,
+    }),
+    payment_confirmed: (f) => ({ title: 'Payment confirmed', body: `${f.business} confirmed ${f.amount} for ${f.ref}. Thank you!` }),
+    booking_to_accept: (f) => ({ title: 'New booking to accept', body: `${f.customer} booked ${f.service} for ${f.when}.` }),
+    reschedule_to_answer: (f) => ({ title: 'Time change requested', body: `${f.customer} asks to move ${f.ref} to ${f.when}.` }),
+    proof_to_confirm: (f) => ({ title: 'Payment proof to confirm', body: `${f.customer} sent payment proof for ${f.ref}. Confirm or reject it.` }),
+    running_late: (f) => ({ title: `${f.operator} is running late`, body: `${f.ref} for ${f.customer} hasn’t started yet. Check with them.` }),
+    day_off_to_answer: (f) => ({ title: 'Days off to approve', body: `${f.name} asked for ${f.dates}.` }),
+    booking_cancelled_by_customer: (f) => ({ title: 'Booking cancelled', body: `${f.customer} cancelled ${f.ref} (${f.when}).` }),
+    technician_didnt_come: (f) => ({ title: 'Customer says nobody came', body: `${f.customer} cancelled ${f.ref}: the technician didn’t come.` }),
+    team_job_on_the_way: (f) => ({ title: `${f.operator} is on the way`, body: `${f.ref} · ${f.service} for ${f.customer}.` }),
+    team_job_started: (f) => ({ title: `${f.operator} started work`, body: `${f.ref} · ${f.service} for ${f.customer}.` }),
+    team_job_finished: (f) => ({ title: `${f.operator} finished ${f.ref}`, body: 'Check the invoice and send it.' }),
+    payment_received: (f) => ({ title: 'Payment received', body: `${f.amount} for ${f.ref} is confirmed. The booking is completed.` }),
+    member_joined: (f) => ({ title: `${f.name} joined the team`, body: `As ${f.role}.` }),
+    new_job: (f) => ({ title: 'New job assigned', body: `${f.service} for ${f.customer} on ${f.when} (${f.ref}).` }),
+    photos_needed: (f) => ({ title: 'Work photos needed', body: `Add at least one photo to finish ${f.ref}.` }),
+    cash_to_confirm: (f) => ({ title: `Confirm cash for ${f.ref}`, body: `${f.customer} says they paid ${f.amount} in cash. Confirm you received it.` }),
+    job_unassigned: (f) => ({ title: 'Job moved to someone else', body: `${f.ref} on ${f.when} is no longer yours.` }),
+    job_cancelled: (f) => ({ title: 'Job cancelled', body: `${f.ref} on ${f.when} was cancelled.` }),
+    job_rescheduled: (f) => ({ title: 'Job moved', body: `${f.ref} is now on ${f.when}.` }),
+    days_off_approved: (f) => ({ title: 'Days off approved', body: `${f.dates}.` }),
+    days_off_declined: (f) => ({ title: 'Days off declined', body: `${f.dates}.` }),
+    chat_message: (f) => ({ title: f.from ? `New message from ${f.from}` : 'New message', body: 'Open the chat to reply.' }),
+  },
+};

@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import { plan, recipientKey, type BookingFacts, type Planned } from './notification-rules.js';
+
+const ids = {
+  booking: '01936a7e-0000-7000-8000-00000000b001',
+  org: '01936a7e-0000-7000-8000-00000000c001',
+  customer: '01936a7e-0000-7000-8000-00000000d001',
+  operator: '01936a7e-0000-7000-8000-00000000e001',
+  other: '01936a7e-0000-7000-8000-00000000e002',
+  admin: '01936a7e-0000-7000-8000-00000000f001',
+  payment: '01936a7e-0000-7000-8000-00000000a001',
+  request: '01936a7e-0000-7000-8000-00000000a002',
+  conversation: '01936a7e-0000-7000-8000-00000000a003',
+};
+
+const booking: BookingFacts = {
+  bookingId: ids.booking,
+  orgId: ids.org,
+  customerId: ids.customer,
+  referenceNo: 'SRN-2611-4821',
+  serviceTitle: 'AC cleaning',
+  startsAt: '2026-11-21T03:00:00.000Z',
+  allDay: false,
+  timeZone: 'Asia/Jakarta',
+  businessName: 'AC Teknik Jaya',
+  customerName: 'Tara',
+};
+
+const customer = { kind: 'user', userId: ids.customer } as const;
+const managers = { kind: 'managers', orgId: ids.org } as const;
+const operator = { kind: 'user', userId: ids.operator } as const;
+const short = (p: Planned) => [recipientKey(p.recipient), p.type, p.kind];
+const status = (from: string | null, to: string, more: Record<string, unknown> = {}) =>
+  plan({ type: 'BookingStatusChanged', booking, from, to, actorKind: 'member', actorId: ids.admin, actorName: 'Dewi', cancellation: null, operatorUserId: ids.operator, operatorName: 'Agus', ...more } as never);
+
+describe('who gets what (roadmap 10.1)', () => {
+  it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
+    const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });
+    expect(p.add.map(short)).toEqual([[`m:${ids.org}`, 'booking_to_accept', 'action']]);
+    expect(p.add[0]).toMatchObject({ recipient: managers, category: 'booking', tone: 'action', key: `accept:${ids.booking}`, link: { type: 'booking', id: ids.booking } });
+    expect(p.add[0]!.facts).toMatchObject({ customer: 'Tara', service: 'AC cleaning', when: booking.startsAt, timeZone: 'Asia/Jakarta' });
+    expect(plan({ type: 'BookingCreated', booking, bookingType: 'quote' }).add).toEqual([]);
+    expect(status('pending', 'booked').resolve).toEqual([{ key: `accept:${ids.booking}` }]);
+    expect(status('pending', 'cancelled', { cancellation: 'declined' }).resolve).toContainEqual({ key: `accept:${ids.booking}` });
+  });
+
+  it('confirmed, declined, expired and cancelled by the provider reach the customer', () => {
+    expect(status('pending', 'booked').add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_confirmed', 'update']]);
+    expect(status('pending', 'booked').add[0]).toMatchObject({ tone: 'done', facts: { business: 'AC Teknik Jaya', ref: 'SRN-2611-4821' } });
+    expect(status('pending', 'cancelled', { cancellation: 'declined' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_declined', 'update']]);
+    expect(status('pending', 'cancelled', { actorKind: 'system', actorId: null, cancellation: 'auto_cancelled' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_expired', 'update']]);
+    const byProvider = status('booked', 'cancelled', { cancellation: 'by_provider' });
+    expect(byProvider.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'booking_cancelled_by_provider', 'update'],
+      [`u:${ids.operator}`, 'job_cancelled', 'update'],
+    ]);
+    expect(byProvider.add.every((a) => a.tone === 'problem')).toBe(true);
+  });
+
+  it('a customer cancel goes to the Owner and Admins and the operator; technician didn’t come is its own line', () => {
+    const cancel = status('booked', 'cancelled', { actorKind: 'customer', actorId: ids.customer, actorName: 'Tara', cancellation: 'by_customer' });
+    expect(cancel.add.map(short)).toEqual([
+      [`m:${ids.org}`, 'booking_cancelled_by_customer', 'update'],
+      [`u:${ids.operator}`, 'job_cancelled', 'update'],
+    ]);
+    const noShow = status('booked', 'cancelled', { actorKind: 'customer', actorId: ids.customer, cancellation: 'technician_didnt_come' });
+    expect(noShow.add.map(short)).toEqual([
+      [`m:${ids.org}`, 'technician_didnt_come', 'update'],
+      [`u:${ids.operator}`, 'job_cancelled', 'update'],
+    ]);
+    // Customer not there: the operator did it, so only the customer hears.
+    const notThere = status('on_the_way', 'cancelled', { actorId: ids.operator, actorName: 'Agus', cancellation: 'customer_not_there' });
+    expect(notThere.add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_no_show', 'update']]);
+  });
+
+  it('job steps: the customer sees on the way and started; the Owner and Admins see on the way, started and finished', () => {
+    const trip = status('booked', 'on_the_way', { actorId: ids.operator, actorName: 'Agus' });
+    expect(trip.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'operator_on_the_way', 'update'],
+      [`m:${ids.org}`, 'team_job_on_the_way', 'update'],
+    ]);
+    expect(trip.add[1]).toMatchObject({ actorUserId: ids.operator, facts: { operator: 'Agus' } });
+    expect(trip.resolve).toContainEqual({ key: `newjob:${ids.booking}:${ids.operator}` });
+    const started = status('on_the_way', 'on_progress', { actorId: ids.operator, actorName: 'Agus' });
+    expect(started.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'job_started', 'update'],
+      [`m:${ids.org}`, 'team_job_started', 'update'],
+      [`u:${ids.operator}`, 'photos_needed', 'action'],
+    ]);
+    expect(started.resolve).toEqual([{ key: `late:${ids.booking}` }]);
+    const finished = status('on_progress', 'finished', { actorId: ids.operator, actorName: 'Agus' });
+    expect(finished.add.map(short)).toEqual([[`m:${ids.org}`, 'team_job_finished', 'update']]);
+    expect(finished.resolve).toEqual([{ key: `photos:${ids.booking}` }]);
+    expect(status('finished', 'completed').add).toEqual([]);
+  });
+
+  it('a new job is the operator’s Needs action item; a reassign moves it and tells the one who lost it', () => {
+    const first = plan({ type: 'OperatorAssigned', booking, operatorUserId: ids.operator, previousUserId: null });
+    expect(first.add.map(short)).toEqual([[`u:${ids.operator}`, 'new_job', 'action']]);
+    expect(first.add[0]).toMatchObject({ key: `newjob:${ids.booking}:${ids.operator}`, category: 'job' });
+    const moved = plan({ type: 'OperatorAssigned', booking, operatorUserId: ids.other, previousUserId: ids.operator });
+    expect(moved.add.map(short)).toEqual([
+      [`u:${ids.other}`, 'new_job', 'action'],
+      [`u:${ids.operator}`, 'job_unassigned', 'update'],
+    ]);
+    expect(moved.resolve).toEqual([{ key: `newjob:${ids.booking}:${ids.operator}` }]);
+  });
+
+  it('work photos needed resolves with the first photo', () => {
+    expect(plan({ type: 'JobEvidenceAdded', booking }).resolve).toEqual([{ key: `photos:${ids.booking}` }]);
+  });
+
+  it('reschedule: the request is Needs action; the answer reaches the customer and the operator', () => {
+    const asked = plan({ type: 'RescheduleRequested', booking, requestId: ids.request, startsAt: '2026-11-22T03:00:00.000Z', allDay: false });
+    expect(asked.add.map(short)).toEqual([[`m:${ids.org}`, 'reschedule_to_answer', 'action']]);
+    expect(asked.add[0]).toMatchObject({ key: `reschedule:${ids.request}`, facts: { when: '2026-11-22T03:00:00.000Z' } });
+    const closed = (outcome: string) => plan({ type: 'RescheduleRequestClosed', booking, requestId: ids.request, outcome } as never);
+    expect(closed('declined').add.map(short)).toEqual([[`u:${ids.customer}`, 'reschedule_declined', 'update']]);
+    expect(closed('expired').add.map(short)).toEqual([[`u:${ids.customer}`, 'reschedule_expired', 'update']]);
+    expect(closed('withdrawn').add).toEqual([]);
+    expect(closed('accepted').add).toEqual([]);
+    expect(closed('withdrawn').resolve).toEqual([{ key: `reschedule:${ids.request}` }]);
+    const accepted = plan({ type: 'BookingRescheduled', booking, requestId: ids.request, startsAt: '2026-11-22T03:00:00.000Z', allDay: false, status: 'booked', operatorUserId: ids.operator });
+    expect(accepted.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'reschedule_accepted', 'update'],
+      [`u:${ids.operator}`, 'job_rescheduled', 'update'],
+    ]);
+    expect(plan({ type: 'BookingRescheduled', booking, requestId: null, startsAt: booking.startsAt, allDay: false, status: 'pending', operatorUserId: null }).add).toEqual([]);
+  });
+
+  it('running late is Needs action for the Owner and Admins until the job starts', () => {
+    const late = plan({ type: 'TripRunningLate', booking, operatorName: 'Agus' });
+    expect(late.add.map(short)).toEqual([[`m:${ids.org}`, 'running_late', 'action']]);
+    expect(late.add[0]).toMatchObject({ key: `late:${ids.booking}`, category: 'job', tone: 'action' });
+    expect(status('on_the_way', 'cancelled', { cancellation: 'customer_not_there', actorId: ids.operator }).resolve).toContainEqual({ key: `late:${ids.booking}` });
+  });
+
+  it('payments: invoice and reminders to the customer; a proof to the Owner and Admins, cash to the operator', () => {
+    expect(plan({ type: 'InvoiceIssued', booking, total: 250_000 }).add.map(short)).toEqual([[`u:${ids.customer}`, 'invoice_ready', 'update']]);
+    const reminder = plan({ type: 'PaymentReminderDue', booking, n: 2, total: 250_000 });
+    expect(reminder.add[0]).toMatchObject({ recipient: customer, type: 'payment_reminder', category: 'payment', tone: 'action', facts: { n: 2, amount: 250_000 } });
+    const proof = plan({ type: 'PaymentSubmitted', booking, paymentId: ids.payment, method: 'bank_transfer', amount: 250_000, operatorUserId: ids.operator });
+    expect(proof.add.map(short)).toEqual([[`m:${ids.org}`, 'proof_to_confirm', 'action']]);
+    expect(proof.add[0]!.key).toBe(`payment:${ids.payment}`);
+    const cash = plan({ type: 'PaymentSubmitted', booking, paymentId: ids.payment, method: 'cash', amount: 250_000, operatorUserId: ids.operator });
+    expect(cash.add.map(short)).toEqual([[`u:${ids.operator}`, 'cash_to_confirm', 'action']]);
+    expect(plan({ type: 'PaymentSubmitted', booking, paymentId: ids.payment, method: 'cash', amount: 1, operatorUserId: null }).add).toEqual([]);
+
+    const confirmed = plan({ type: 'PaymentConfirmed', booking, paymentId: ids.payment, amount: 250_000 });
+    expect(confirmed.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'payment_confirmed', 'update'],
+      [`m:${ids.org}`, 'payment_received', 'update'],
+    ]);
+    expect(confirmed.resolve).toEqual([{ key: `payment:${ids.payment}` }]);
+    const rejected = plan({ type: 'PaymentRejected', booking, paymentId: ids.payment, reason: 'amount_mismatch' });
+    expect(rejected.add[0]).toMatchObject({ recipient: customer, type: 'payment_rejected', tone: 'problem', facts: { reason: 'amount_mismatch' } });
+    expect(rejected.resolve).toEqual([{ key: `payment:${ids.payment}` }]);
+    expect(plan({ type: 'CashNotReceived', booking, paymentId: ids.payment })).toEqual({ add: [], resolve: [{ key: `payment:${ids.payment}` }] });
+  });
+
+  it('chat: one refreshed line per conversation on the other side', () => {
+    const fromCustomer = plan({ type: 'MessageSent', conversationId: ids.conversation, orgId: ids.org, customerId: ids.customer, senderId: ids.customer, senderRole: 'customer', businessName: 'AC Teknik Jaya', customerName: 'Tara' });
+    expect(fromCustomer.add.map(short)).toEqual([[`m:${ids.org}`, 'chat_message', 'update']]);
+    expect(fromCustomer.add[0]).toMatchObject({ key: `chat:${ids.conversation}`, collapse: true, link: { type: 'conversation', id: ids.conversation }, facts: { from: 'Tara' } });
+    const fromTeam = plan({ type: 'MessageSent', conversationId: ids.conversation, orgId: ids.org, customerId: ids.customer, senderId: ids.admin, senderRole: 'admin', businessName: 'AC Teknik Jaya', customerName: 'Tara' });
+    expect(fromTeam.add.map(short)).toEqual([[`u:${ids.customer}`, 'chat_message', 'update']]);
+    expect(fromTeam.add[0]).toMatchObject({ actorUserId: ids.admin, facts: { from: 'AC Teknik Jaya' } });
+  });
+
+  it('team: a join reaches the Owner and Admins; days off are Needs action, and the answer reaches the member', () => {
+    const joined = plan({ type: 'MemberJoined', orgId: ids.org, userId: ids.operator, role: 'operator', name: 'Agus' });
+    expect(joined.add.map(short)).toEqual([[`m:${ids.org}`, 'member_joined', 'update']]);
+    expect(joined.add[0]).toMatchObject({ actorUserId: ids.operator, link: { type: 'team', id: ids.org }, facts: { name: 'Agus', role: 'operator' } });
+    expect(plan({ type: 'MemberJoined', orgId: ids.org, userId: ids.operator, role: 'owner', name: 'Budi' }).add).toEqual([]);
+
+    const asked = plan({ type: 'DayOffRequested', orgId: ids.org, requestId: ids.request, memberUserId: ids.operator, memberName: 'Agus', dates: ['2026-12-20', '2026-12-21'] });
+    expect(asked.add.map(short)).toEqual([[`m:${ids.org}`, 'day_off_to_answer', 'action']]);
+    expect(asked.add[0]).toMatchObject({ key: `dayoff:${ids.request}`, category: 'team', actorUserId: ids.operator, link: { type: 'day_off_request', id: ids.request } });
+    const answer = (type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled', by: string) =>
+      plan({ type, orgId: ids.org, requestId: ids.request, memberUserId: ids.operator, byUserId: by, dates: ['2026-12-20'] });
+    expect(answer('DaysOffSet', ids.admin).add.map(short)).toEqual([[`u:${ids.operator}`, 'days_off_approved', 'update']]);
+    expect(answer('DayOffDeclined', ids.admin).add.map(short)).toEqual([[`u:${ids.operator}`, 'days_off_declined', 'update']]);
+    expect(answer('DaysOffSet', ids.operator).add).toEqual([]);
+    expect(answer('DaysOffCancelled', ids.operator)).toEqual({ add: [], resolve: [{ key: `dayoff:${ids.request}` }] });
+  });
+
+  it('nobody hears about their own action (except through the shared Owner and Admin list, filtered at read time)', () => {
+    const byOperatorOwnJob = status('booked', 'cancelled', { actorId: ids.operator, cancellation: 'by_provider' });
+    expect(byOperatorOwnJob.add.map((a) => recipientKey(a.recipient))).not.toContain(`u:${ids.operator}`);
+  });
+
+  it('recipient keys', () => {
+    expect(recipientKey(customer)).toBe(`u:${ids.customer}`);
+    expect(recipientKey(managers)).toBe(`m:${ids.org}`);
+    expect(recipientKey(operator)).toBe(`u:${ids.operator}`);
+  });
+});

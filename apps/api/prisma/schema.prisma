@@ -1324,3 +1324,93 @@ model AdminFeeEntry {
   @@map("admin_fee_entries")
   @@schema("billing")
 }
+
+// ---------------------------------------------------------------------------
+// Notifications (roadmap 10.1): no other module reads these tables.
+// ---------------------------------------------------------------------------
+
+/// One line in a list. `recipient_key`: `u:<user id>` (one person) or `m:<org id>` (the business's
+/// Owner and Admins, shared). Text is never stored: `type` and `facts` are worded when read.
+model Notification {
+  id           String    @id @db.Uuid
+  recipientKey String    @map("recipient_key")
+  /// The business the line is about: a member's own lines show only while they read as part of it.
+  orgId        String    @map("org_id") @db.Uuid
+  /// update | action (Needs action: open until resolved_at)
+  kind         String
+  type         String
+  category     String
+  tone         String
+  linkType     String    @map("link_type")
+  linkId       String    @map("link_id") @db.Uuid
+  facts        Json
+  /// Needs action: the work it stands for; chat: its conversation (one open line per key and recipient).
+  key          String?
+  /// Who caused it: hidden from them in the shared Owner and Admin list.
+  actorUserId  String?   @map("actor_user_id") @db.Uuid
+  createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  reads NotificationRead[]
+
+  @@index([recipientKey, kind, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([key])
+  @@index([createdAt])
+  @@map("notifications")
+  @@schema("notifications")
+}
+
+/// Per person: Owner and Admins share lines but read them each.
+model NotificationRead {
+  notificationId String       @map("notification_id") @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  userId         String       @map("user_id") @db.Uuid
+  readAt         DateTime     @map("read_at") @db.Timestamptz(3)
+
+  @@id([notificationId, userId])
+  @@index([userId])
+  @@map("notification_reads")
+  @@schema("notifications")
+}
+
+/// Each event is handled once per recipient and type (delivery is at least once).
+model NotificationDelivery {
+  dedupeKey String   @id @map("dedupe_key")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("notification_deliveries")
+  @@schema("notifications")
+}
+
+/// Work already done: a Needs action item for it that arrives late never opens.
+model ResolvedNotificationKey {
+  key        String   @id
+  resolvedAt DateTime @map("resolved_at") @db.Timestamptz(3)
+
+  @@index([resolvedAt])
+  @@map("resolved_keys")
+  @@schema("notifications")
+}
+
+/// When the person last opened each menu tab (its red dot).
+model NotificationTabVisit {
+  userId String   @map("user_id") @db.Uuid
+  tab    String
+  seenAt DateTime @map("seen_at") @db.Timestamptz(3)
+
+  @@id([userId, tab])
+  @@map("tab_visits")
+  @@schema("notifications")
+}
+
+/// Push channels the person changed from the default (news starts off, the rest on).
+model NotificationPreference {
+  userId  String  @map("user_id") @db.Uuid
+  channel String
+  enabled Boolean
+
+  @@id([userId, channel])
+  @@map("preferences")
+  @@schema("notifications")
+}

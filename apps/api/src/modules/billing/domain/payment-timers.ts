@@ -10,10 +10,12 @@ export interface ClockInvoice {
   customerId: string;
   status: InvoiceStatus;
   issuedAt: Date | null;
+  /** What the customer pays (the reminder says it). */
+  total: number;
 }
 
 /** Time for the customer to pay (9.3): for notifications (10.x) to tell them. `n`: the 1st, 2nd or 3rd reminder of this round. */
-export type PaymentReminderDue = DomainEvent<'PaymentReminderDue', { invoiceId: string; bookingId: string; orgId: string; customerId: string; n: number }>;
+export type PaymentReminderDue = DomainEvent<'PaymentReminderDue', { invoiceId: string; bookingId: string; orgId: string; customerId: string; amount: number; n: number }>;
 
 /**
  * A payment still waits for the provider (9.3): `recipients` is who can confirm it, the Owner and
@@ -41,7 +43,7 @@ export const customerReminderDue = (input: { invoice: ClockInvoice; payments: re
   const start = payClockStart(input.invoice, input.payments);
   if (!start || start.getTime() !== input.from.getTime()) return null;
   const i = input.invoice;
-  return { type: 'PaymentReminderDue', occurredAt: input.now, payload: { invoiceId: i.id, bookingId: i.bookingId, orgId: i.orgId, customerId: i.customerId, n: input.n } };
+  return { type: 'PaymentReminderDue', occurredAt: input.now, payload: { invoiceId: i.id, bookingId: i.bookingId, orgId: i.orgId, customerId: i.customerId, amount: i.total, n: input.n } };
 };
 
 /** A provider reminder job of a payment: still due only while it waits. */

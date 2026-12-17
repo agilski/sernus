@@ -1,0 +1,408 @@
+import type { BookingStatus, NotificationCategory, NotificationKind, NotificationLink, NotificationTone, PaymentMethod, PaymentRejectReason, ProviderMemberRole, RescheduleRequestStatus } from '@sernus/contracts';
+
+/**
+ * Who gets what (roadmap 10.1): each domain event becomes lines to add and Needs action items to
+ * resolve. Plain functions, no lookups: the application gathers the facts (names, the operator's
+ * account) first. Text is never stored: `facts` are worded in the reader's language when read.
+ */
+
+/** One person, or the Owner and Admins of a business as one shared list (resolved for everyone). */
+export type Recipient = { kind: 'user'; userId: string } | { kind: 'managers'; orgId: string };
+
+export const recipientKey = (r: Recipient): string => (r.kind === 'user' ? `u:${r.userId}` : `m:${r.orgId}`);
+
+export type NotificationType =
+  // Customer
+  | 'booking_confirmed'
+  | 'booking_declined'
+  | 'booking_expired'
+  | 'booking_cancelled_by_provider'
+  | 'booking_no_show'
+  | 'operator_on_the_way'
+  | 'job_started'
+  | 'reschedule_accepted'
+  | 'reschedule_declined'
+  | 'reschedule_expired'
+  | 'invoice_ready'
+  | 'payment_reminder'
+  | 'payment_rejected'
+  | 'payment_confirmed'
+  // Owner and Admins
+  | 'booking_to_accept'
+  | 'reschedule_to_answer'
+  | 'proof_to_confirm'
+  | 'running_late'
+  | 'day_off_to_answer'
+  | 'booking_cancelled_by_customer'
+  | 'technician_didnt_come'
+  | 'team_job_on_the_way'
+  | 'team_job_started'
+  | 'team_job_finished'
+  | 'payment_received'
+  | 'member_joined'
+  // Operator (the member on the job)
+  | 'new_job'
+  | 'photos_needed'
+  | 'cash_to_confirm'
+  | 'job_unassigned'
+  | 'job_cancelled'
+  | 'job_rescheduled'
+  | 'days_off_approved'
+  | 'days_off_declined'
+  // Both sides
+  | 'chat_message';
+
+export type Facts = Record<string, string | number | boolean | null | readonly string[]>;
+
+export interface Planned {
+  recipient: Recipient;
+  /** The business the line is about. A member's own lines show only while they read as part of it. */
+  orgId: string;
+  kind: NotificationKind;
+  type: NotificationType;
+  category: NotificationCategory;
+  tone: NotificationTone;
+  link: NotificationLink;
+  facts: Facts;
+  /** Needs action: the work it stands for (resolved by key). Chat: the one line per conversation. */
+  key: string | null;
+  /** Refresh the open line with this key instead of adding one (chat). */
+  collapse?: boolean;
+  /** Who caused it: the shared Owner and Admin list hides it from them. */
+  actorUserId?: string | null;
+}
+
+export interface Resolution {
+  key: string;
+}
+
+export interface Plan {
+  add: Planned[];
+  resolve: Resolution[];
+}
+
+/** What every booking line may mention, looked up when the event is handled. */
+export interface BookingFacts {
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  referenceNo: string;
+  serviceTitle: string;
+  startsAt: string;
+  allDay: boolean;
+  timeZone: string;
+  businessName: string | null;
+  customerName: string | null;
+}
+
+type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come';
+
+export type NotifyInput =
+  | { type: 'BookingCreated'; booking: BookingFacts; bookingType: 'standard' | 'quote' }
+  | {
+      type: 'BookingStatusChanged';
+      booking: BookingFacts;
+      from: BookingStatus | null;
+      to: BookingStatus;
+      actorKind: 'customer' | 'member' | 'system';
+      actorId: string | null;
+      actorName: string | null;
+      cancellation: Cancellation | null;
+      /** The member on the job (active, or the one that ended with the booking), as an account. */
+      operatorUserId: string | null;
+      operatorName: string | null;
+    }
+  | { type: 'OperatorAssigned'; booking: BookingFacts; operatorUserId: string; previousUserId: string | null }
+  | { type: 'JobEvidenceAdded'; booking: BookingFacts }
+  | { type: 'RescheduleRequested'; booking: BookingFacts; requestId: string; startsAt: string; allDay: boolean }
+  | { type: 'RescheduleRequestClosed'; booking: BookingFacts; requestId: string; outcome: Exclude<RescheduleRequestStatus, 'pending'> }
+  | { type: 'BookingRescheduled'; booking: BookingFacts; requestId: string | null; startsAt: string; allDay: boolean; status: BookingStatus; operatorUserId: string | null }
+  | { type: 'TripRunningLate'; booking: BookingFacts; operatorName: string | null }
+  | { type: 'InvoiceIssued'; booking: BookingFacts; total: number }
+  | { type: 'PaymentReminderDue'; booking: BookingFacts; n: number; total: number }
+  | { type: 'PaymentSubmitted'; booking: BookingFacts; paymentId: string; method: PaymentMethod; amount: number; operatorUserId: string | null }
+  | { type: 'PaymentConfirmed'; booking: BookingFacts; paymentId: string; amount: number }
+  | { type: 'PaymentRejected'; booking: BookingFacts; paymentId: string; reason: PaymentRejectReason }
+  | { type: 'CashNotReceived'; booking: BookingFacts; paymentId: string }
+  | {
+      type: 'MessageSent';
+      conversationId: string;
+      orgId: string;
+      customerId: string;
+      senderId: string;
+      senderRole: 'customer' | ProviderMemberRole;
+      businessName: string | null;
+      customerName: string | null;
+    }
+  | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
+  | { type: 'DayOffRequested'; orgId: string; requestId: string; memberUserId: string | null; memberName: string | null; dates: readonly string[] }
+  | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] };
+
+export const keys = {
+  accept: (bookingId: string) => `accept:${bookingId}`,
+  newJob: (bookingId: string, userId: string) => `newjob:${bookingId}:${userId}`,
+  photos: (bookingId: string) => `photos:${bookingId}`,
+  late: (bookingId: string) => `late:${bookingId}`,
+  payment: (paymentId: string) => `payment:${paymentId}`,
+  reschedule: (requestId: string) => `reschedule:${requestId}`,
+  dayOff: (requestId: string) => `dayoff:${requestId}`,
+  chat: (conversationId: string) => `chat:${conversationId}`,
+};
+
+const user = (userId: string): Recipient => ({ kind: 'user', userId });
+const managers = (orgId: string): Recipient => ({ kind: 'managers', orgId });
+
+/** The facts every booking line carries. */
+const about = (b: BookingFacts): Facts => ({
+  ref: b.referenceNo,
+  service: b.serviceTitle,
+  business: b.businessName,
+  customer: b.customerName,
+  when: b.startsAt,
+  allDay: b.allDay,
+  timeZone: b.timeZone,
+});
+
+const line = (
+  b: BookingFacts,
+  recipient: Recipient,
+  type: NotificationType,
+  category: NotificationCategory,
+  tone: NotificationTone,
+  more: Partial<Pick<Planned, 'kind' | 'key' | 'actorUserId'>> & { facts?: Facts } = {},
+): Planned => ({
+  recipient,
+  orgId: b.orgId,
+  kind: more.kind ?? 'update',
+  type,
+  category,
+  tone,
+  link: { type: 'booking', id: b.bookingId },
+  facts: { ...about(b), ...more.facts },
+  key: more.key ?? null,
+  actorUserId: more.actorUserId ?? null,
+});
+
+const action = (b: BookingFacts, recipient: Recipient, type: NotificationType, category: NotificationCategory, key: string, more: { facts?: Facts; actorUserId?: string | null } = {}) =>
+  line(b, recipient, type, category, 'action', { ...more, kind: 'action', key });
+
+const nothing = (): Plan => ({ add: [], resolve: [] });
+
+export function plan(input: NotifyInput): Plan {
+  switch (input.type) {
+    case 'BookingCreated':
+      if (input.bookingType !== 'standard') return nothing();
+      return { add: [action(input.booking, managers(input.booking.orgId), 'booking_to_accept', 'booking', keys.accept(input.booking.bookingId))], resolve: [] };
+    case 'BookingStatusChanged':
+      return statusChanged(input);
+    case 'OperatorAssigned': {
+      const b = input.booking;
+      const add = [action(b, user(input.operatorUserId), 'new_job', 'job', keys.newJob(b.bookingId, input.operatorUserId))];
+      if (!input.previousUserId || input.previousUserId === input.operatorUserId) return { add, resolve: [] };
+      add.push(line(b, user(input.previousUserId), 'job_unassigned', 'team', 'info'));
+      return { add, resolve: [{ key: keys.newJob(b.bookingId, input.previousUserId) }] };
+    }
+    case 'JobEvidenceAdded':
+      return { add: [], resolve: [{ key: keys.photos(input.booking.bookingId) }] };
+    case 'RescheduleRequested': {
+      const b = input.booking;
+      const facts = { when: input.startsAt, allDay: input.allDay };
+      return { add: [action(b, managers(b.orgId), 'reschedule_to_answer', 'booking', keys.reschedule(input.requestId), { facts })], resolve: [] };
+    }
+    case 'RescheduleRequestClosed': {
+      const b = input.booking;
+      const resolve = [{ key: keys.reschedule(input.requestId) }];
+      if (input.outcome === 'declined') return { add: [line(b, user(b.customerId), 'reschedule_declined', 'booking', 'problem')], resolve };
+      if (input.outcome === 'expired') return { add: [line(b, user(b.customerId), 'reschedule_expired', 'booking', 'problem')], resolve };
+      // Accepted: BookingRescheduled carries the new time. Withdrawn or closed: nothing to tell.
+      return { add: [], resolve };
+    }
+    case 'BookingRescheduled': {
+      if (!input.requestId) return nothing();
+      const b = input.booking;
+      const facts = { when: input.startsAt, allDay: input.allDay };
+      const add = [line(b, user(b.customerId), 'reschedule_accepted', 'booking', 'done', { facts })];
+      if (input.operatorUserId) add.push(line(b, user(input.operatorUserId), 'job_rescheduled', 'job', 'info', { facts }));
+      return { add, resolve: [] };
+    }
+    case 'TripRunningLate': {
+      const b = input.booking;
+      return { add: [action(b, managers(b.orgId), 'running_late', 'job', keys.late(b.bookingId), { facts: { operator: input.operatorName } })], resolve: [] };
+    }
+    case 'InvoiceIssued':
+      return { add: [line(input.booking, user(input.booking.customerId), 'invoice_ready', 'payment', 'action', { facts: { amount: input.total } })], resolve: [] };
+    case 'PaymentReminderDue':
+      return { add: [line(input.booking, user(input.booking.customerId), 'payment_reminder', 'payment', 'action', { facts: { amount: input.total, n: input.n } })], resolve: [] };
+    case 'PaymentSubmitted': {
+      const b = input.booking;
+      const key = keys.payment(input.paymentId);
+      const facts = { amount: input.amount, method: input.method };
+      if (input.method !== 'cash') return { add: [action(b, managers(b.orgId), 'proof_to_confirm', 'payment', key, { facts })], resolve: [] };
+      // Only the member who did the job confirms cash.
+      if (!input.operatorUserId) return nothing();
+      return { add: [action(b, user(input.operatorUserId), 'cash_to_confirm', 'payment', key, { facts })], resolve: [] };
+    }
+    case 'PaymentConfirmed': {
+      const b = input.booking;
+      const facts = { amount: input.amount };
+      return {
+        add: [line(b, user(b.customerId), 'payment_confirmed', 'payment', 'done', { facts }), line(b, managers(b.orgId), 'payment_received', 'payment', 'done', { facts })],
+        resolve: [{ key: keys.payment(input.paymentId) }],
+      };
+    }
+    case 'PaymentRejected':
+      return {
+        add: [line(input.booking, user(input.booking.customerId), 'payment_rejected', 'payment', 'problem', { facts: { reason: input.reason } })],
+        resolve: [{ key: keys.payment(input.paymentId) }],
+      };
+    case 'CashNotReceived':
+      // The case goes to Sernus (13.1); the operator's item is done.
+      return { add: [], resolve: [{ key: keys.payment(input.paymentId) }] };
+    case 'MessageSent': {
+      const fromCustomer = input.senderRole === 'customer';
+      const recipient = fromCustomer ? managers(input.orgId) : user(input.customerId);
+      const chat: Planned = {
+        recipient,
+        orgId: input.orgId,
+        kind: 'update',
+        type: 'chat_message',
+        category: 'chat',
+        tone: 'info',
+        link: { type: 'conversation', id: input.conversationId },
+        facts: { from: fromCustomer ? input.customerName : input.businessName },
+        key: keys.chat(input.conversationId),
+        collapse: true,
+        actorUserId: input.senderId,
+      };
+      return { add: [chat], resolve: [] };
+    }
+    case 'MemberJoined':
+      if (input.role === 'owner') return nothing();
+      return {
+        add: [
+          {
+            recipient: managers(input.orgId),
+            orgId: input.orgId,
+            kind: 'update',
+            type: 'member_joined',
+            category: 'team',
+            tone: 'info',
+            link: { type: 'team', id: input.orgId },
+            facts: { name: input.name, role: input.role },
+            key: null,
+            actorUserId: input.userId,
+          },
+        ],
+        resolve: [],
+      };
+    case 'DayOffRequested':
+      return {
+        add: [
+          {
+            recipient: managers(input.orgId),
+            orgId: input.orgId,
+            kind: 'action',
+            type: 'day_off_to_answer',
+            category: 'team',
+            tone: 'action',
+            link: { type: 'day_off_request', id: input.requestId },
+            facts: { name: input.memberName, dates: input.dates },
+            key: keys.dayOff(input.requestId),
+            actorUserId: input.memberUserId,
+          },
+        ],
+        resolve: [],
+      };
+    case 'DaysOffSet':
+    case 'DayOffDeclined':
+    case 'DaysOffCancelled': {
+      const resolve = [{ key: keys.dayOff(input.requestId) }];
+      // Their own change (a withdrawal, or days they set themselves) needs no line.
+      if (input.type === 'DaysOffCancelled' || !input.memberUserId || input.memberUserId === input.byUserId) return { add: [], resolve };
+      const type = input.type === 'DaysOffSet' ? 'days_off_approved' : 'days_off_declined';
+      return {
+        add: [
+          {
+            recipient: user(input.memberUserId),
+            orgId: input.orgId,
+            kind: 'update',
+            type,
+            category: 'team',
+            tone: input.type === 'DaysOffSet' ? 'done' : 'problem',
+            link: { type: 'day_off_request', id: input.requestId },
+            facts: { dates: input.dates },
+            key: null,
+            actorUserId: input.byUserId,
+          },
+        ],
+        resolve,
+      };
+    }
+  }
+}
+
+function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged' }>): Plan {
+  const b = input.booking;
+  const add: Planned[] = [];
+  const resolve: Resolution[] = [];
+  const actor = { actorUserId: input.actorId };
+  const opFacts = { operator: input.operatorName ?? input.actorName };
+  /** The member on the job, unless they caused it themselves. */
+  const toOperator = (p: (u: string) => Planned) => {
+    if (input.operatorUserId && input.operatorUserId !== input.actorId) add.push(p(input.operatorUserId));
+  };
+
+  if (input.from === 'pending') resolve.push({ key: keys.accept(b.bookingId) });
+  if (input.from === 'booked' && input.operatorUserId) resolve.push({ key: keys.newJob(b.bookingId, input.operatorUserId) });
+  if (input.from === 'on_the_way') resolve.push({ key: keys.late(b.bookingId) });
+  if (input.from === 'on_progress') resolve.push({ key: keys.photos(b.bookingId) });
+
+  switch (input.to) {
+    case 'booked':
+      if (input.from === 'pending') add.push(line(b, user(b.customerId), 'booking_confirmed', 'booking', 'done', actor));
+      break;
+    case 'on_the_way':
+      add.push(line(b, user(b.customerId), 'operator_on_the_way', 'job', 'info', { ...actor, facts: opFacts }));
+      add.push(line(b, managers(b.orgId), 'team_job_on_the_way', 'job', 'info', { ...actor, facts: opFacts }));
+      break;
+    case 'on_progress':
+      add.push(line(b, user(b.customerId), 'job_started', 'job', 'info', { ...actor, facts: opFacts }));
+      add.push(line(b, managers(b.orgId), 'team_job_started', 'job', 'info', { ...actor, facts: opFacts }));
+      if (input.operatorUserId) add.push(action(b, user(input.operatorUserId), 'photos_needed', 'photos', keys.photos(b.bookingId)));
+      break;
+    case 'finished':
+      add.push(line(b, managers(b.orgId), 'team_job_finished', 'job', 'done', { ...actor, facts: opFacts }));
+      break;
+    case 'cancelled':
+      switch (input.cancellation) {
+        case 'declined':
+          add.push(line(b, user(b.customerId), 'booking_declined', 'booking', 'problem', actor));
+          break;
+        case 'auto_cancelled':
+          add.push(line(b, user(b.customerId), 'booking_expired', 'booking', 'problem'));
+          break;
+        case 'by_provider':
+          add.push(line(b, user(b.customerId), 'booking_cancelled_by_provider', 'booking', 'problem', actor));
+          toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
+          break;
+        case 'customer_not_there':
+          add.push(line(b, user(b.customerId), 'booking_no_show', 'booking', 'problem', actor));
+          toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
+          break;
+        case 'by_customer':
+          add.push(line(b, managers(b.orgId), 'booking_cancelled_by_customer', 'booking', 'problem', actor));
+          toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
+          break;
+        case 'technician_didnt_come':
+          add.push(line(b, managers(b.orgId), 'technician_didnt_come', 'booking', 'problem', actor));
+          toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
+          break;
+        default:
+          break;
+      }
+      break;
+    default:
+      break;
+  }
+  return { add, resolve };
+}

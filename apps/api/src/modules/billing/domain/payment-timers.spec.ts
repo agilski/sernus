@@ -5,7 +5,7 @@ import { customerReminderDue, payClockStart, providerReminderDue, type ClockInvo
 const SENT = new Date('2026-12-22T03:00:00Z');
 const h = (n: number) => new Date(SENT.getTime() + n * 3_600_000);
 const ids = { invoiceId: '0190a000-0000-7000-8000-0000000000f1', bookingId: '0190a000-0000-7000-8000-0000000000b1', orgId: '0190a000-0000-7000-8000-0000000000c1', customerId: '0190a000-0000-7000-8000-0000000000d1' };
-const invoice: ClockInvoice = { id: ids.invoiceId, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, status: 'issued', issuedAt: SENT };
+const invoice: ClockInvoice = { id: ids.invoiceId, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, status: 'issued', issuedAt: SENT, total: 250_000 };
 
 const payment = (over: Partial<PaymentProps>): PaymentProps => ({
   id: '0190a000-0000-7000-8000-0000000000e1',
@@ -45,7 +45,7 @@ describe('payClockStart (what the customer’s reminders and Customer didn’t p
 
 describe('customerReminderDue (a customer reminder job runs)', () => {
   it('due while the clock still runs from the same start: PaymentReminderDue with its number', () => {
-    expect(customerReminderDue({ invoice, payments: [], from: SENT, n: 2, now: h(2) })).toEqual({ type: 'PaymentReminderDue', occurredAt: h(2), payload: { ...ids, n: 2 } });
+    expect(customerReminderDue({ invoice, payments: [], from: SENT, n: 2, now: h(2) })).toEqual({ type: 'PaymentReminderDue', occurredAt: h(2), payload: { ...ids, amount: 250_000, n: 2 } });
   });
 
   it('nothing once a payment waits, or the clock restarted (a rejection), or it was paid', () => {

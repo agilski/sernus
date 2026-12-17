@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { render } from './render.js';
+import type { NotificationType } from './notification-rules.js';
+
+const booking = {
+  ref: 'SRN-2611-4821',
+  service: 'AC cleaning',
+  business: 'AC Teknik Jaya',
+  customer: 'Tara',
+  when: '2026-11-21T03:00:00.000Z',
+  allDay: false,
+  timeZone: 'Asia/Jakarta',
+};
+
+describe('wording a notification in the reader’s language (roadmap 10.1)', () => {
+  it('uses the design’s copy, money with formatRupiah and times on the business’s clock', () => {
+    expect(render('booking_confirmed', booking, 'en')).toEqual({ title: 'Booking confirmed', body: 'AC Teknik Jaya accepted SRN-2611-4821 for Sat 21 Nov, 10:00.' });
+    expect(render('invoice_ready', { ...booking, amount: 250_000 }, 'en')).toEqual({ title: 'Invoice ready', body: 'Pay Rp250.000 to AC Teknik Jaya.' });
+    expect(render('proof_to_confirm', { ...booking, amount: 250_000 }, 'en').body).toBe('Tara sent payment proof for SRN-2611-4821. Confirm or reject it.');
+    expect(render('booking_to_accept', booking, 'en').body).toBe('Tara booked AC cleaning for Sat 21 Nov, 10:00.');
+  });
+
+  it('the three payment reminders read as the design wrote them', () => {
+    const f = { ...booking, amount: 250_000 };
+    expect(render('payment_reminder', { ...f, n: 1 }, 'en')).toEqual({ title: 'Payment due', body: 'Pay Rp250.000 to AC Teknik Jaya for your AC cleaning.' });
+    expect(render('payment_reminder', { ...f, n: 2 }, 'en').body).toBe('AC Teknik Jaya is waiting for Rp250.000. Pay by transfer, QRIS or cash.');
+    expect(render('payment_reminder', { ...f, n: 3 }, 'en')).toEqual({ title: 'Last reminder', body: 'Please pay Rp250.000 to AC Teknik Jaya. If something is wrong, chat with them.' });
+  });
+
+  it('a full-day job shows the date only; days off list their dates', () => {
+    expect(render('new_job', { ...booking, allDay: true }, 'en').body).toBe('AC cleaning for Tara on Sat 21 Nov (SRN-2611-4821).');
+    expect(render('day_off_to_answer', { name: 'Agus', dates: ['2026-12-20', '2026-12-21', '2026-12-22'] }, 'en').body).toBe('Agus asked for Sun 20 Dec to Tue 22 Dec (3 days).');
+    expect(render('days_off_approved', { dates: ['2026-12-20'] }, 'en').body).toBe('Sun 20 Dec.');
+  });
+
+  it('missing names fall back to neutral words', () => {
+    expect(render('chat_message', { from: null }, 'en').title).toBe('New message');
+    expect(render('booking_to_accept', { ...booking, customer: null }, 'en').body).toBe('A customer booked AC cleaning for Sat 21 Nov, 10:00.');
+  });
+
+  it('every type has words for every reason it can carry', () => {
+    for (const reason of ['amount_mismatch', 'unreadable', 'not_received', 'other']) {
+      expect(render('payment_rejected', { ...booking, reason }, 'en').body.length).toBeGreaterThan(10);
+    }
+    const types: NotificationType[] = [
+      'booking_confirmed', 'booking_declined', 'booking_expired', 'booking_cancelled_by_provider', 'booking_no_show', 'operator_on_the_way', 'job_started',
+      'reschedule_accepted', 'reschedule_declined', 'reschedule_expired', 'invoice_ready', 'payment_reminder', 'payment_rejected', 'payment_confirmed',
+      'booking_to_accept', 'reschedule_to_answer', 'proof_to_confirm', 'running_late', 'day_off_to_answer', 'booking_cancelled_by_customer',
+      'technician_didnt_come', 'team_job_on_the_way', 'team_job_started', 'team_job_finished', 'payment_received', 'member_joined', 'new_job',
+      'photos_needed', 'cash_to_confirm', 'job_unassigned', 'job_cancelled', 'job_rescheduled', 'days_off_approved', 'days_off_declined', 'chat_message',
+    ];
+    for (const type of types) {
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara' }, 'en');
+      expect(words.title, type).not.toMatch(/undefined|null|\{/);
+      expect(words.body, type).not.toMatch(/undefined|null|\{/);
+    }
+  });
+});

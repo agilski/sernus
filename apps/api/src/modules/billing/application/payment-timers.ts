@@ -62,8 +62,9 @@ export class RunPaymentTimerUseCase {
   }
 
   private async customer(job: Extract<PaymentTimerJob, { kind: 'customer-reminder' }>) {
-    const invoice = (await this.invoices.get(job.bookingId))?.snapshot();
-    if (!invoice || invoice.id !== job.invoiceId) return null;
+    const found = await this.invoices.get(job.bookingId);
+    if (!found || found.snapshot().id !== job.invoiceId) return null;
+    const invoice = { ...found.snapshot(), total: found.totals().total };
     const payments = (await this.payments.ofInvoice(invoice.id)).map((p) => p.snapshot());
     return customerReminderDue({ invoice, payments, from: new Date(job.from), n: job.n, now: this.clock.now() });
   }

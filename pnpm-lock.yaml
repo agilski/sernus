@@ -271,6 +271,9 @@ importers:
       '@sernus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sernus/ui-tokens':
+        specifier: workspace:*
+        version: link:../../packages/ui-tokens
       '@socket.io/redis-adapter':
         specifier: ^8.3.0
         version: 8.3.0(socket.io-adapter@2.5.9(supports-color@10.2.2))(supports-color@10.2.2)

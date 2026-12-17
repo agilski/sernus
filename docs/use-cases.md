@@ -269,6 +269,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | NT-03 | All work done | Edge | "All caught up" | P09 All caught up |
 | NT-04 | Operator view | Positive | Job soon, photos needed, new jobs | P09 Operator |
 | NT-05 | Red dots on menu and bell | Positive | Clear when the tab opens | P09 Menu dots |
+| NT-06 | Two Admins; one confirms a booking | Positive | The booking's Needs action item disappears for the Owner and both Admins; read state stays per person | P09 |
+| NT-07 | An Admin on the job starts the trip | Edge | The other Admins and the Owner get "Dewi is on the way"; Dewi doesn't | Rule only |
+| NT-08 | The payment is confirmed before the proof's line was written (events out of order) | Edge | The Payment proof to confirm item never opens | Rule only |
+| NT-09 | The customer sends three chat messages | Positive | One "New message from Tara" line, moved to the top and unread again | P09, C05 |
+| NT-10 | A customer switches chat off; news is off by default | Positive | Push only (10.2); the list still shows chat lines | C08 Settings |
+| NT-11 | A line older than 90 days | Edge | Deleted, unless it's an open Needs action item | Rule only |
 
 ## 12. Provider onboarding and approval (P07, S01)
 

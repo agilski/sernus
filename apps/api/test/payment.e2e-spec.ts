@@ -286,7 +286,7 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
       expect(paid.paymentProblemOpensAt).toBe(new Date(Date.parse(paid.payments[0]!.submittedAt) + 3 * HOUR).toISOString());
       expect(await run.execute({ ...job, n: 2 })).toBe(false);
       const due = await prisma.outboxEvent.findMany({ where: { type: 'PaymentReminderDue', payload: { path: ['bookingId'], equals: s.id } } });
-      expect(due.map((e) => e.payload)).toEqual([{ invoiceId: invoice.id, bookingId: s.id, orgId: s.orgId, customerId: s.customer.userId, n: 1 }]);
+      expect(due.map((e) => e.payload)).toEqual([{ invoiceId: invoice.id, bookingId: s.id, orgId: s.orgId, customerId: s.customer.userId, n: 1, amount: s.total }]);
 
       // The submit schedules the provider's reminders; a rejection starts a new customer round.
       const paymentId = paid.payments[0]!.id;

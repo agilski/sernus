@@ -75,7 +75,7 @@ describe('RunPaymentTimerUseCase (a job runs)', () => {
 
   it('a customer reminder of the running round: PaymentReminderDue goes out', async () => {
     expect(await run.execute(customerJob(1))).toBe(true);
-    expect(events.events).toEqual([{ type: 'PaymentReminderDue', occurredAt: now, payload: { invoiceId: INV, bookingId: B1, orgId: ORG, customerId: CUSTOMER, n: 1 } }]);
+    expect(events.events).toEqual([{ type: 'PaymentReminderDue', occurredAt: now, payload: { invoiceId: INV, bookingId: B1, orgId: ORG, customerId: CUSTOMER, amount: 200_000, n: 1 } }]);
   });
 
   it('nothing once a payment waits, or the invoice is gone', async () => {

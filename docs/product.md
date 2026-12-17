@@ -300,6 +300,12 @@ Every provider has exactly one service category, picked in setup and **locked on
   - **Needs action** first, linking to the work. Admin/Owner: bookings to accept, quotes due, payment or deposit proof to confirm, bookings without an operator, days-off requests. Operator: a job starting soon, work photos needed, new jobs assigned. Items stay until the work is done; empty = "All caught up".
   - **Updates** below, grouped by day (messages, job progress, reviews, team changes). Unread highlighted until opened or marked read.
   - **Red dots** on menu items and the bell; a menu dot clears when that tab opens.
+- **Shared with the office** (decided 2026-12-25): the Owner's and Admins' Needs action items are one list; when anyone does the work it disappears for all. Each person reads lines on their own. Nobody gets a line about something they did themselves.
+- **Bell** = open Needs action + unread Updates (customers: unread). **Menu dots by topic**: provider Bookings (bookings, payments), Jobs (jobs, photos), Quotes, Chat, Team; customer Bookings and Chat. A dot shows when something arrived since the tab was last opened.
+- **Chat** shows as one line per conversation, refreshed with each new message. The Owner and Admins get Updates for every job step: on the way, started, finished.
+- **Language**: lines are worded in the reader's language each time the list loads.
+- **Channel preferences** (bookings and quotes, payments, chat, team, news) switch push off, never the in-app list; Needs action can't be switched off. News starts off until the user opts in.
+- Lines are kept **90 days**; open Needs action stays until done.
 - Icons and tones: see `design.md` → Notification icons.
 
 ## Reviews
