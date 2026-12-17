@@ -225,7 +225,10 @@ describe('Book Now (e2e, roadmap 6.2)', () => {
     const booking = CustomerBooking.parse((await book(ana.auth, { serviceId, start: at(day(11), '10:00'), address: typed() }).expect(201)).body);
     // As if the auto-cancel job was lost and the start is now 30 minutes away.
     await prisma.booking.update({ where: { id: booking.id }, data: { scheduledAt: new Date(Date.now() + 30 * 60_000), endsAt: new Date(Date.now() + 90 * 60_000) } });
-    expect(await app.get(SweepPendingBookingsUseCase).execute()).toBeGreaterThanOrEqual(1);
+    // One run takes the 100 most overdue; a local database keeps earlier runs' bookings, so run until none are left.
+    let swept = 0;
+    for (let run = await app.get(SweepPendingBookingsUseCase).execute(); run > 0; run = await app.get(SweepPendingBookingsUseCase).execute()) swept += run;
+    expect(swept).toBeGreaterThanOrEqual(1);
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).status).toBe('cancelled');
     expect(await prisma.bookingStatusHistory.findFirst({ where: { bookingId: booking.id, to: 'cancelled' } })).toMatchObject({ actorKind: 'system', actorId: null });
     expect(await prisma.slotHold.count({ where: { bookingId: booking.id, releasedAt: null } })).toBe(0);

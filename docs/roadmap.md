@@ -336,7 +336,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Provider reminders at +1h, +2h after proof or cash tap (whoever can confirm); customer's "Report a payment problem" opens at +3h (unlock time; the report in 13.1)
 - [x] Confirming removes the timers; reminders are `PaymentReminderDue` / `PaymentConfirmReminderDue` events, sent as push in Phase 10 (decided 2026-12-24)
 
-**Done when:** use cases §6 pass: a full standard booking runs from Book Now to Completed through the API.
+**Done when:** use cases §6 pass: a full standard booking runs from Book Now to Completed through the API. Done 2026-12-17: `apps/api/test/standard-journey.e2e-spec.ts` runs sign-up, setup, approval, invites, Book Now, confirm, trip, job, evidence, invoice, payment and Completed through the HTTP API only.
 
 ---
 
