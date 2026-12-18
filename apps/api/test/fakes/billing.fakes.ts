@@ -3,6 +3,7 @@ import type {
   AdminFeeLedger,
   BillingEvents,
   BillingJobs,
+  BillingWarranties,
   FinishingJob,
   InvoiceRepository,
   PaymentDetails,
@@ -11,7 +12,7 @@ import type {
   PaymentTimerJob,
   PaymentTimerQueue,
 } from '../../src/modules/billing/application/ports/billing.ports.js';
-import { Invoice } from '../../src/modules/billing/domain/invoice.js';
+import { Invoice, type WarrantyTermsData } from '../../src/modules/billing/domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../../src/modules/billing/domain/payment.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import { ForbiddenError, RuleViolationError } from '../../src/shared/domain/errors.js';
@@ -80,6 +81,14 @@ export class FakeBillingJobs implements BillingJobs {
     await record();
     this.completed.push(bookingId);
     return { id: bookingId, status: 'completed', version: this.version + 1, operatorMemberId: null };
+  }
+}
+
+/** The catalog's warranties by `orgId|listingId`. */
+export class FakeBillingWarranties implements BillingWarranties {
+  readonly terms = new Map<string, WarrantyTermsData[]>();
+  async forService(orgId: string, listingId: string) {
+    return this.terms.get(`${orgId}|${listingId}`) ?? [];
   }
 }
 

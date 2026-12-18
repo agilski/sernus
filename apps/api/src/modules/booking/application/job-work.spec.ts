@@ -209,7 +209,7 @@ describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
     expect(await finishJob.execute(operator, B1, { version: 2 }, issue)).toEqual({ id: B1, status: 'finished', version: 3, operatorMemberId: OP_MEMBER });
     expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'on_progress', to: 'finished', actorId: OP_USER, actorRole: 'operator' } });
     expect(issued).toEqual([
-      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
+      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: '0190a000-0000-7000-8000-0000000000d1', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
     ]);
     expect(evidence.locks).toEqual([B1]);
   });

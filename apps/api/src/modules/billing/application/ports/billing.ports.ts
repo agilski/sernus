@@ -1,6 +1,6 @@
 import type { Bank, BookingChange, BookingType, PaymentProof, ProviderMemberRole } from '@sernus/contracts';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
-import type { Invoice } from '../../domain/invoice.js';
+import type { Invoice, WarrantyTermsData } from '../../domain/invoice.js';
 import type { Payment } from '../../domain/payment.js';
 import type { DomainEvent } from '../../../../shared/domain/domain-event.js';
 
@@ -22,6 +22,7 @@ export interface FinishingJob {
   orgId: string;
   customerId: string;
   type: BookingType;
+  listingId: string;
   serviceTitle: string;
   quantity: number;
   unitPrice: number;
@@ -41,6 +42,18 @@ export interface BillingJobs {
   complete(member: MemberContext, bookingId: string, via: 'proof' | 'cash', record: () => Promise<void>): Promise<BookingChange>;
 }
 export const BILLING_JOBS = Symbol('BillingJobs');
+
+/** The catalog's warranties (11.2): a business's warranties covering a service, oldest first. */
+export interface BillingWarranties {
+  forService(orgId: string, listingId: string): Promise<WarrantyTermsData[]>;
+}
+export const BILLING_WARRANTIES = Symbol('BillingWarranties');
+
+/** A business's time zone (providers), for the day a job finished on its calendar. */
+export interface ProviderTimeZones {
+  timeZoneOf(orgId: string): Promise<string>;
+}
+export const PROVIDER_TIME_ZONES = Symbol('ProviderTimeZones');
 
 /** Payments of invoices; their events go to the outbox with each write. */
 export interface PaymentRepository {

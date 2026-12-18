@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBillingJobs, InMemoryInvoices } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingJobs, FakeBillingWarranties, InMemoryInvoices } from '../../../../test/fakes/billing.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Invoice } from '../domain/invoice.js';
@@ -22,6 +22,10 @@ const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
 
 let invoices: InMemoryInvoices;
 let jobs: FakeBillingJobs;
+let warranties: FakeBillingWarranties;
+const LISTING = '0190a000-0000-7000-8000-0000000000d1';
+const zones = { timeZoneOf: async (orgId: string) => (orgId === ORG ? 'Asia/Jayapura' : 'Asia/Jakarta') };
+const freon = { title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' as const } };
 let now: Date;
 let finish: FinishAndInvoiceUseCase;
 let read: InvoicesUseCase;
@@ -42,13 +46,14 @@ const codeOf = async (p: Promise<unknown>) => {
 beforeEach(() => {
   invoices = new InMemoryInvoices();
   jobs = new FakeBillingJobs();
-  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
+  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: LISTING, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
   jobs.now = T0;
   jobs.onJob.set(B1, OP);
   now = T1;
+  warranties = new FakeBillingWarranties();
   const uow = new FakeUnitOfWork();
-  finish = new FinishAndInvoiceUseCase(jobs, invoices, uow);
-  read = new InvoicesUseCase(jobs, invoices, uow, { now: () => now });
+  finish = new FinishAndInvoiceUseCase(jobs, invoices, zones, uow);
+  read = new InvoicesUseCase(jobs, invoices, warranties, uow, { now: () => now });
 });
 
 const T2 = new Date('2026-12-22T04:00:00Z');
@@ -69,14 +74,21 @@ describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
       total: 200_000,
       issuedAt: null,
       updatedAt: T0.toISOString(),
+      warranties: [],
     });
     expect(invoices.events).toEqual([]);
+  });
+
+  it('the draft keeps the booked service and the day it finished on the provider’s calendar (warranties run from it)', async () => {
+    jobs.now = new Date('2026-12-22T16:30:00Z'); // 01:30 on 23 Dec in Jayapura
+    await finish.execute(as(OP), B1, { version: 3 });
+    expect(invoices.rows.get(B1)!.snapshot().service).toEqual({ listingId: LISTING, title: 'AC cleaning', finishedOn: '2026-12-23' });
   });
 
   it('the Owner or an Admin may write the lines while finishing (extras agreed on site)', async () => {
     for (const role of ['owner', 'admin'] as const) {
       invoices = new InMemoryInvoices();
-      finish = new FinishAndInvoiceUseCase(jobs, invoices, new FakeUnitOfWork());
+      finish = new FinishAndInvoiceUseCase(jobs, invoices, zones, new FakeUnitOfWork());
       const done = await finish.execute(as(ADMIN, role), B1, { version: 3, lines: [service, extra] });
       expect(done.invoice).toMatchObject({ status: 'draft', subtotal: 350_000, total: 350_000 });
     }
@@ -131,6 +143,16 @@ describe('InvoicesUseCase', () => {
     }
     expect(await read.forCustomer(customer(), B1)).toMatchObject({ version: 1, total: 200_000, updatedAt: T1.toISOString() });
     expect(invoices.events).toHaveLength(1);
+  });
+
+  it('sending keeps a copy of the warranties covering the booked service, with end dates; later changes don’t touch it', async () => {
+    warranties.terms.set(`${ORG}|${LISTING}`, [freon]);
+    expect((await read.forTeam(as(ADMIN, 'admin'), B1)).warranties).toEqual([]);
+    const view = await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
+    const kept = [{ ...freon, serviceTitle: 'AC cleaning', endsOn: '2027-12-22' }];
+    expect(view.warranties).toEqual(kept);
+    warranties.terms.set(`${ORG}|${LISTING}`, []);
+    expect((await read.forCustomer(customer(), B1)).warranties).toEqual(kept);
   });
 
   it('the same lines again: no change', async () => {

@@ -86,9 +86,10 @@ describe('final invoice (9.1)', () => {
       total: 200_000,
       issuedAt: AT,
       updatedAt: AT,
+      warranties: [{ title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' }, serviceTitle: 'AC cleaning', endsOn: '2027-12-14' }],
     };
     expect(InvoiceView.parse(invoice)).toEqual(invoice);
-    const draft = { ...invoice, status: 'draft', version: 0, issuedAt: null };
+    const draft = { ...invoice, status: 'draft', version: 0, issuedAt: null, warranties: [] };
     expect(InvoiceView.parse(draft)).toEqual(draft);
     expect(() => InvoiceView.parse({ ...invoice, status: 'sent' })).toThrow();
     expect(FinishedJob.parse({ id: ID, status: 'finished', version: 5, operatorMemberId: ID, invoice: draft })).toMatchObject({ status: 'finished' });

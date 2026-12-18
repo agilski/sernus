@@ -4,8 +4,11 @@ import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma
 import type { InvoiceRepository } from '../application/ports/billing.ports.js';
 import { Invoice } from '../domain/invoice.js';
 
+/** A DATE column as YYYY-MM-DD (Prisma reads it as midnight UTC). */
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
 /**
- * billing.invoices, invoice_revisions and invoice_lines. Revision 0 holds the draft's lines (rewritten
+ * billing.invoices, invoice_revisions, invoice_lines and invoice_warranties. Revision 0 holds the draft's lines (rewritten
  * while it changes); revision 1 is what was submitted, never changed. Paid changes only the
  * invoice row. Writes join the caller's unit of work.
  */
@@ -34,6 +37,9 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           updatedAt: s.updatedAt,
           updatedBy: s.updatedBy,
           allowsCash: s.allowsCash,
+          listingId: s.service?.listingId ?? null,
+          serviceTitle: s.service?.title ?? null,
+          finishedOn: s.service ? new Date(`${s.service.finishedOn}T00:00:00Z`) : null,
         },
       });
       await this.writeLines(invoice);
@@ -41,7 +47,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
   }
 
   async get(bookingId: string) {
-    const row = await this.tx.client.invoice.findUnique({ where: { bookingId } });
+    const row = await this.tx.client.invoice.findUnique({ where: { bookingId }, include: { warranties: { orderBy: { position: 'asc' } } } });
     if (!row) return null;
     const lines = await this.tx.client.invoiceLine.findMany({ where: { invoiceId: row.id, revision: row.revision }, orderBy: { position: 'asc' } });
     return Invoice.restore({
@@ -58,6 +64,14 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       updatedAt: row.updatedAt,
       updatedBy: row.updatedBy,
       allowsCash: row.allowsCash,
+      service: row.listingId && row.serviceTitle && row.finishedOn ? { listingId: row.listingId, title: row.serviceTitle, finishedOn: day(row.finishedOn) } : null,
+      warranties: row.warranties.map((w) => ({
+        title: w.title,
+        covered: w.covered,
+        length: { value: w.lengthValue, unit: w.lengthUnit },
+        serviceTitle: w.serviceTitle,
+        endsOn: day(w.endsOn),
+      })),
     });
   }
 
@@ -70,6 +84,21 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       });
       if (moved.count !== 1) return false;
       await this.writeLines(invoice);
+      // Sent: the warranty copy, written once (only a draft gets here, and sending happens once).
+      if (s.status === 'issued' && s.warranties.length > 0) {
+        await this.tx.client.invoiceWarranty.createMany({
+          data: s.warranties.map((w, position) => ({
+            invoiceId: s.id,
+            position,
+            title: w.title,
+            covered: w.covered,
+            lengthValue: w.length.value,
+            lengthUnit: w.length.unit,
+            serviceTitle: w.serviceTitle,
+            endsOn: new Date(`${w.endsOn}T00:00:00Z`),
+          })),
+        });
+      }
       return true;
     });
   }

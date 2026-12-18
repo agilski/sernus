@@ -1,4 +1,13 @@
-import { INVOICE_LINES_MAX, INVOICE_SUBTOTAL_MAX, invoiceTotals, type InvoiceStatus, type ProviderMemberRole } from '@sernus/contracts';
+import {
+  INVOICE_LINES_MAX,
+  INVOICE_SUBTOTAL_MAX,
+  invoiceTotals,
+  warrantyEndsOn,
+  type InvoiceStatus,
+  type InvoiceWarranty,
+  type ProviderMemberRole,
+  type WarrantyLength,
+} from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { ConflictError, ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -29,6 +38,24 @@ export interface InvoiceProps {
   updatedBy: string;
   /** Cash is offered on standard bookings only (quote deposits and balances are transfer or QRIS). */
   allowsCash: boolean;
+  /** The booked service and the day the job was marked Finished (provider's calendar); null on invoices drafted before 11.2. */
+  service: InvoiceService | null;
+  /** The warranties covering the service as they were when it was sent (11.2); empty on a draft. */
+  warranties: InvoiceWarranty[];
+}
+
+export interface InvoiceService {
+  listingId: string;
+  title: string;
+  /** YYYY-MM-DD in the provider's time zone: warranties run from it. */
+  finishedOn: string;
+}
+
+/** A warranty of the business covering the booked service, as the catalog has it at sending. */
+export interface WarrantyTermsData {
+  title: string;
+  covered: string;
+  length: WarrantyLength;
 }
 
 /** The final invoice was submitted to the customer: ids and the total only (the lines stay in billing). */
@@ -49,14 +76,18 @@ export class Invoice extends AggregateRoot {
     super();
   }
 
-  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash'> & { by: string; now: Date }): Invoice {
+  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'service'> & { by: string; now: Date }): Invoice {
     const { by, now, ...rest } = input;
     checkLines(rest.lines);
-    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by });
+    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [] });
   }
 
   static restore(props: InvoiceProps): Invoice {
-    return new Invoice({ ...props, lines: props.lines.map(copy) });
+    return Invoice.copyOf(props);
+  }
+
+  private static copyOf(props: InvoiceProps): Invoice {
+    return new Invoice(structuredClone(props));
   }
 
   /** A payment of it was confirmed (9.2): submitted → paid. */
@@ -65,11 +96,18 @@ export class Invoice extends AggregateRoot {
     this.props = { ...this.props, status: 'paid', version: this.props.version + 1 };
   }
 
-  /** Submit (Send invoice): the draft goes to the customer, locked for good. */
-  send({ by, role, seenVersion, now }: Change): void {
+  /**
+   * Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the
+   * warranties covering the booked service (later edits or deletes don't change it).
+   */
+  send({ by, role, seenVersion, now, warranties }: Change & { warranties: readonly WarrantyTermsData[] }): void {
     this.check(role, seenVersion);
     if (this.props.status !== 'draft') throw new RuleViolationError('INVOICE_SENT', 'The invoice was already sent');
-    this.props = { ...this.props, status: 'issued', version: this.props.version + 1, revision: 1, issuedAt: now, updatedAt: now, updatedBy: by };
+    const service = this.props.service;
+    const kept = service
+      ? warranties.map((w) => ({ title: w.title, covered: w.covered, length: { ...w.length }, serviceTitle: service.title, endsOn: warrantyEndsOn(service.finishedOn, w.length) }))
+      : [];
+    this.props = { ...this.props, status: 'issued', version: this.props.version + 1, revision: 1, issuedAt: now, updatedAt: now, updatedBy: by, warranties: kept };
     this.issued();
   }
 
@@ -95,7 +133,7 @@ export class Invoice extends AggregateRoot {
   }
 
   snapshot(): InvoiceProps {
-    return { ...this.props, adminFee: { ...this.props.adminFee }, lines: this.props.lines.map(copy) };
+    return structuredClone(this.props);
   }
 
   private check(role: ProviderMemberRole, seenVersion: number): void {

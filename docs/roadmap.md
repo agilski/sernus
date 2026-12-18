@@ -372,6 +372,13 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 **Done when:** use cases §7 pass.
 
+### 11.2 Provider warranties (designed 2026-12-18)
+- [x] Settings → Warranty: title, what's covered, length (days, months or years, up to 10 years), the services it covers; at most 20; Owner and Admins change them, Operators read (decided 2026-12-28)
+- [x] Profile: Warranty row with each warranty's active services
+- [x] Final invoice: a copy of the warranties covering the booked service, kept when it's sent, each ending the length after the day the job was marked Finished
+
+**Done when:** use cases WR-01 to WR-06 pass.
+
 ---
 
 ## Phase 12: Service by Quote

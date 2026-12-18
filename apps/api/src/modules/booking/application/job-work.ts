@@ -44,6 +44,8 @@ export interface FinishingJob {
   customerId: string;
   /** Cash is offered on standard bookings only. */
   type: BookingType;
+  /** The booked service (its warranties go on the invoice once it is sent). */
+  listingId: string;
   serviceTitle: string;
   quantity: number;
   unitPrice: number;
@@ -87,6 +89,7 @@ export class FinishJobUseCase {
         orgId: b.orgId,
         customerId: b.customerId,
         type: b.type,
+        listingId: b.listingId,
         serviceTitle: b.serviceTitle,
         quantity: b.quantity,
         unitPrice: b.unitPrice,

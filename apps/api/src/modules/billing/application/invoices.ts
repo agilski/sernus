@@ -6,30 +6,45 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
+import { localDate } from '../../../shared/domain/zoned-time.js';
 import { Invoice, type InvoiceLineData } from '../domain/invoice.js';
-import { BILLING_JOBS, INVOICE_REPOSITORY, type BillingJobs, type InvoiceRepository } from './ports/billing.ports.js';
+import {
+  BILLING_JOBS,
+  BILLING_WARRANTIES,
+  INVOICE_REPOSITORY,
+  PROVIDER_TIME_ZONES,
+  type BillingJobs,
+  type BillingWarranties,
+  type InvoiceRepository,
+  type ProviderTimeZones,
+} from './ports/billing.ports.js';
 
 const isManager = (member: MemberContext) => member.role === 'owner' || member.role === 'admin';
 
 /**
  * Finish (9.1): On progress → Finished and the draft final invoice, in one transaction. The lines
- * are the booked service unless the Owner or an Admin writes them (extras agreed on site).
+ * are the booked service unless the Owner or an Admin writes them (extras agreed on site). The
+ * draft keeps the booked service and the day it finished on the business's calendar: warranties
+ * run from that day (11.2).
  */
 @Injectable()
 export class FinishAndInvoiceUseCase {
   constructor(
     @Inject(BILLING_JOBS) private readonly jobs: BillingJobs,
     @Inject(INVOICE_REPOSITORY) private readonly invoices: InvoiceRepository,
+    @Inject(PROVIDER_TIME_ZONES) private readonly zones: ProviderTimeZones,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
   ) {}
 
   async execute(member: MemberContext, bookingId: string, body: FinishJobRequest): Promise<FinishedJob> {
     if (body.lines && !isManager(member)) throw new ForbiddenError('Only the Owner or an Admin writes the invoice lines');
+    const timeZone = await this.zones.timeZoneOf(member.orgId);
     return this.uow.run(async () => {
       let invoice: Invoice | null = null;
       const change = await this.jobs.finish(member, bookingId, body.version, async (job) => {
         const lines = body.lines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
-        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', by: job.by, now: job.now });
+        const service = { listingId: job.listingId, title: job.serviceTitle, finishedOn: localDate(job.now, timeZone) };
+        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', service, by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });
       return { ...change, invoice: viewOf(invoice!) };
@@ -43,6 +58,7 @@ export class InvoicesUseCase {
   constructor(
     @Inject(BILLING_JOBS) private readonly jobs: BillingJobs,
     @Inject(INVOICE_REPOSITORY) private readonly invoices: InvoiceRepository,
+    @Inject(BILLING_WARRANTIES) private readonly warranties: BillingWarranties,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -71,11 +87,13 @@ export class InvoicesUseCase {
     });
   }
 
-  /** Submit (Send invoice): the draft goes to the customer, locked for good. */
+  /** Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the warranties covering the booked service. */
   send(member: MemberContext, bookingId: string, body: SendInvoiceRequest): Promise<InvoiceView> {
     return this.uow.run(async () => {
       const invoice = await this.ofBusiness(member, bookingId);
-      invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now: this.clock.now() });
+      const service = invoice.snapshot().service;
+      const warranties = service ? await this.warranties.forService(member.orgId, service.listingId) : [];
+      invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now: this.clock.now(), warranties });
       await this.save(invoice, body.version);
       return viewOf(invoice);
     });
@@ -111,5 +129,6 @@ const viewOf = (invoice: Invoice): InvoiceView => {
     total: totals.total,
     issuedAt: s.issuedAt?.toISOString() ?? null,
     updatedAt: s.updatedAt.toISOString(),
+    warranties: s.warranties,
   };
 };

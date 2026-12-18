@@ -1,6 +1,8 @@
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { ListingRepository } from '../../src/modules/catalog/application/ports/listing.repository.js';
 import { Listing } from '../../src/modules/catalog/domain/listing.js';
+import type { WarrantyRepository } from '../../src/modules/catalog/application/ports/warranty.repository.js';
+import { Warranty } from '../../src/modules/catalog/domain/warranty.js';
 
 /** Services in memory, with the events their saves would put in the outbox. */
 export class InMemoryListings implements ListingRepository {
@@ -82,3 +84,40 @@ const snapshot = (l: Listing) => ({
   version: l.version,
 });
 const copy = (l: Listing) => Listing.restore(snapshot(l));
+
+export class InMemoryWarranties implements WarrantyRepository {
+  readonly rows = new Map<string, Warranty>();
+  /** The next `save` loses to "someone else" (the row moved on after it was read). */
+  staleNextSave = false;
+
+  async listForOrg(orgId: string) {
+    return [...this.rows.values()].filter((w) => w.snapshot().orgId === orgId).map((w) => Warranty.restore(w.snapshot()));
+  }
+
+  async get(orgId: string, id: string) {
+    const row = this.rows.get(id);
+    return row && row.snapshot().orgId === orgId ? Warranty.restore(row.snapshot()) : null;
+  }
+
+  async create(warranty: Warranty, max: number) {
+    if ((await this.listForOrg(warranty.snapshot().orgId)).length >= max) return 'too_many' as const;
+    this.rows.set(warranty.id, Warranty.restore(warranty.snapshot()));
+    return 'saved' as const;
+  }
+
+  async save(warranty: Warranty, seenVersion: number) {
+    const row = this.rows.get(warranty.id);
+    if (this.staleNextSave || !row || row.snapshot().version !== seenVersion) {
+      this.staleNextSave = false;
+      return false;
+    }
+    this.rows.set(warranty.id, Warranty.restore(warranty.snapshot()));
+    return true;
+  }
+
+  async remove(orgId: string, id: string) {
+    const row = this.rows.get(id);
+    if (!row || row.snapshot().orgId !== orgId) return false;
+    return this.rows.delete(id);
+  }
+}

@@ -108,6 +108,7 @@ describe('Provider card and profile', () => {
       services: [
         { id, serviceType: 'standard', title: 'AC cleaning', description: null, price: 150_000, duration: { kind: 'hours', hours: 1 }, maxQuantity: 5 },
       ],
+      warranties: [{ id, title: '90-day installation warranty', covered: 'Leaks from the install', length: { value: 90, unit: 'days' }, services: [{ id, title: 'AC cleaning' }] }],
       rating: { average: null, count: 0 },
       distanceMeters: 1200,
       servesAddress: false,

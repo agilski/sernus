@@ -55,10 +55,11 @@ const invoice = (bookingId = B1, { draft = false, allowsCash = true } = {}) => {
     lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }],
     adminFee: { amount: 5_000, waived: true },
     allowsCash,
+    service: null,
     by: ADMIN,
     now: T0,
   });
-  if (!draft) i.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: T0 });
+  if (!draft) i.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: T0, warranties: [] });
   i.pullEvents();
   invoices.rows.set(bookingId, i);
 };

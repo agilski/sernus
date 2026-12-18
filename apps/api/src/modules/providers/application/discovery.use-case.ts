@@ -178,7 +178,7 @@ export class GetPublicProfileUseCase {
     const address = await pickedAddress(this.customers, viewer, query.addressId);
     const userId = customerOf(viewer);
     const { coverMediaId, profileMediaId, galleryMediaIds } = org.photos;
-    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoingBookingId, ratings] = await Promise.all([
+    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoingBookingId, ratings, warranties] = await Promise.all([
       address ? this.search.find([org.id], address) : Promise.resolve([]),
       this.catalog.publicListingsOf([org.id]),
       this.media.publicPhotos(org.id, [coverMediaId, profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
@@ -187,6 +187,7 @@ export class GetPublicProfileUseCase {
       this.availability.summaries([org.id], {}),
       userId ? this.bookings.ongoingWith(userId, org.id) : Promise.resolve(null),
       this.reviews.ratingsOf([org.id]),
+      this.catalog.publicWarrantiesOf(org.id),
     ]);
     const summary = availability.get(org.id);
     const services = listings.get(org.id) ?? [];
@@ -206,6 +207,7 @@ export class GetPublicProfileUseCase {
       photoUrlsExpireAt: expiresAt,
       links: org.publicLinks(),
       services,
+      warranties,
       rating: ratings.get(org.id) ?? NO_RATING,
       distanceMeters: listed[0]?.distanceMeters ?? null,
       servesAddress: address ? addressArea !== null && org.areaIds.includes(addressArea) : null,

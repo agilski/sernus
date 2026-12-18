@@ -1,4 +1,4 @@
-import type { ClosedDate, MediaPurpose, ProviderListing, ProviderMemberRole, ProviderOrgStatus, PublicListing, PublicPhoto, SetupStepKey } from '@sernus/contracts';
+import type { ClosedDate, MediaPurpose, ProviderListing, ProviderMemberRole, ProviderOrgStatus, PublicListing, PublicPhoto, PublicWarranty, SetupStepKey } from '@sernus/contracts';
 import type { AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { MembershipLookup } from '../../src/shared/application/access/membership-lookup.port.js';
@@ -130,11 +130,16 @@ export class FakeCatalog implements CatalogPort {
   readonly categoryNames = new Map<string, string>();
   /** Active services customers see, by business. */
   readonly publicListings = new Map<string, PublicListing[]>();
+  readonly publicWarranties = new Map<string, PublicWarranty[]>();
   /** City boundaries, as tests on a point. */
   readonly boundaries: { areaId: string; contains: (lat: number, lng: number) => boolean }[] = [];
 
   async areaAt(lat: number, lng: number) {
     return this.boundaries.find((b) => b.contains(lat, lng))?.areaId ?? null;
+  }
+
+  async publicWarrantiesOf(orgId: string) {
+    return this.publicWarranties.get(orgId) ?? [];
   }
 
   async publicListingsOf(orgIds: readonly string[]) {

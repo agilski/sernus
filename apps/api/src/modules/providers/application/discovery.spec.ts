@@ -345,6 +345,7 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       photoUrlsExpireAt: '2026-12-11T04:00:00.000Z',
       links: { website: 'https://cool.id', instagram: null, facebook: null, googleMaps: null },
       services: [service],
+      warranties: [],
       rating: { average: null, count: 0 },
       distanceMeters: null,
       servesAddress: null,
@@ -355,6 +356,14 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       openNow: true,
       nextFreeSlot: wib('2026-12-11', '12:00'),
     });
+  });
+
+  it('shows the provider’s warranties (11.2)', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    const warranty = { id: id(901), title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' as const }, services: [{ id: id(902), title: 'AC cleaning' }] };
+    s.catalog.publicWarranties.set(org, [warranty]);
+    expect((await s.profile.execute(null, org, {})).warranties).toEqual([warranty]);
   });
 
   it('is not found unless live, even by direct link (draft, in review, suspended …)', async () => {

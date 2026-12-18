@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { MediaPurpose } from '@sernus/contracts';
 import { CatalogLookup } from '../../catalog/application/catalog-lookup.js';
+import { WarrantiesUseCase } from '../../catalog/application/warranties.js';
 import { AccountDirectory } from '../../identity/application/account-directory.js';
 import { CustomerDirectory } from '../../identity/application/customer-directory.js';
 import { MediaService } from '../../media/application/media.service.js';
@@ -12,7 +13,14 @@ import { PROVIDER_MEDIA_SUBJECT, type ProviderMedia } from '../application/ports
 /** The catalog module's exported lookup, behind setup's port. */
 @Injectable()
 export class CatalogAdapter implements CatalogPort {
-  constructor(private readonly lookup: CatalogLookup) {}
+  constructor(
+    private readonly lookup: CatalogLookup,
+    private readonly warranties: WarrantiesUseCase,
+  ) {}
+
+  publicWarrantiesOf(orgId: string) {
+    return this.warranties.publicOf(orgId);
+  }
 
   category(id: string) {
     return this.lookup.category(id);

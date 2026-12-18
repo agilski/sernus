@@ -2,6 +2,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { BookingModule } from '../booking/booking.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { FinishAndInvoiceUseCase, InvoicesUseCase } from './application/invoices.js';
@@ -11,15 +12,24 @@ import {
   ADMIN_FEE_LEDGER,
   BILLING_EVENTS,
   BILLING_JOBS,
+  BILLING_WARRANTIES,
   INVOICE_REPOSITORY,
   PAYMENT_DETAILS,
   PAYMENT_PROOFS,
   PAYMENT_REPOSITORY,
   PAYMENT_TIMER_QUEUE,
+  PROVIDER_TIME_ZONES,
 } from './application/ports/billing.ports.js';
 import type { InvoiceIssued } from './domain/invoice.js';
 import type { PaymentConfirmed, PaymentRejected, PaymentSubmitted } from './domain/payment.js';
-import { BillingJobsAdapter, PaymentDetailsAdapter, PaymentProofRule, PaymentProofsAdapter } from './infrastructure/adapters.js';
+import {
+  BillingJobsAdapter,
+  BillingWarrantiesAdapter,
+  PaymentDetailsAdapter,
+  PaymentProofRule,
+  PaymentProofsAdapter,
+  ProviderTimeZonesAdapter,
+} from './infrastructure/adapters.js';
 import { BullPaymentTimerQueue } from './infrastructure/payment-timers.queue.js';
 import { OutboxBillingEvents, PrismaAdminFeeLedger } from './infrastructure/prisma-billing-ledger.js';
 import { PrismaInvoiceRepository } from './infrastructure/prisma-invoice.repository.js';
@@ -33,7 +43,8 @@ import { PaymentsController } from './presentation/payments.controller.js';
  * calls back into billing in the same transaction, so there is no Finished booking without one),
  * from the booked service or the Owner's or an Admin's lines; the team sees the draft, the Owner or
  * an Admin edits it and submits it to the customer once, after which it never changes (a wrong one
- * is reopened only by Sernus support, 13.1).
+ * is reopened only by Sernus support, 13.1). Sending it keeps a copy of the catalog's warranties
+ * covering the booked service, each ending the length after the day the job finished (11.2).
  * Payments of it (9.2), straight to the provider: transfer or QRIS with the customer's proof (the
  * Owner or an Admin confirms or rejects it), or cash on standard bookings (the customer's "I paid in
  * cash", then the member who did the job confirms or reports it not received). One open payment per
@@ -51,7 +62,7 @@ import { PaymentsController } from './presentation/payments.controller.js';
  * MediaService (proofs; the media rule for subject `payment`). Billing imports them, never the other way.
  */
 @Module({
-  imports: [BookingModule, ProvidersModule, MediaModule],
+  imports: [BookingModule, ProvidersModule, CatalogModule, MediaModule],
   controllers: [InvoicesController, PaymentsController],
   providers: [
     FinishAndInvoiceUseCase,
@@ -65,6 +76,8 @@ import { PaymentsController } from './presentation/payments.controller.js';
     { provide: PAYMENT_REPOSITORY, useClass: PrismaPaymentRepository },
     { provide: BILLING_JOBS, useClass: BillingJobsAdapter },
     { provide: PAYMENT_DETAILS, useClass: PaymentDetailsAdapter },
+    { provide: BILLING_WARRANTIES, useClass: BillingWarrantiesAdapter },
+    { provide: PROVIDER_TIME_ZONES, useClass: ProviderTimeZonesAdapter },
     { provide: PAYMENT_PROOFS, useClass: PaymentProofsAdapter },
     { provide: PAYMENT_TIMER_QUEUE, useClass: BullPaymentTimerQueue },
     { provide: BILLING_EVENTS, useClass: OutboxBillingEvents },

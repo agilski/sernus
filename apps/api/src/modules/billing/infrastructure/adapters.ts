@@ -6,8 +6,10 @@ import { DomainError } from '../../../shared/domain/errors.js';
 import { CompleteJobUseCase, FinishJobUseCase } from '../../booking/application/job-work.js';
 import { JobMembers } from '../../booking/application/job-members.js';
 import { MediaService } from '../../media/application/media.service.js';
+import { WarrantiesUseCase } from '../../catalog/application/warranties.js';
+import { ProviderDirectory } from '../../providers/application/provider-directory.js';
 import { ProviderPaymentDetails } from '../../providers/application/payment-details.js';
-import type { BillingJobs, FinishingJob, PaymentDetails, PaymentProofs } from '../application/ports/billing.ports.js';
+import type { BillingJobs, BillingWarranties, FinishingJob, PaymentDetails, PaymentProofs, ProviderTimeZones } from '../application/ports/billing.ports.js';
 import { PAYMENT_REPOSITORY, type PaymentRepository } from '../application/ports/billing.ports.js';
 
 /** Booking's Finish and Complete, and who is on the job, for billing. */
@@ -29,6 +31,26 @@ export class BillingJobsAdapter implements BillingJobs {
 
   async onTheJob(member: MemberContext, bookingId: string) {
     return (await this.members.actorOf(member, bookingId)).actor.assigned;
+  }
+}
+
+/** The catalog's warranties covering a service (copied onto the invoice when it is sent). */
+@Injectable()
+export class BillingWarrantiesAdapter implements BillingWarranties {
+  constructor(private readonly warranties: WarrantiesUseCase) {}
+
+  forService(orgId: string, listingId: string) {
+    return this.warranties.forService(orgId, listingId);
+  }
+}
+
+/** A business's time zone from the providers module (Asia/Jakarta if it has none). */
+@Injectable()
+export class ProviderTimeZonesAdapter implements ProviderTimeZones {
+  constructor(private readonly directory: ProviderDirectory) {}
+
+  async timeZoneOf(orgId: string) {
+    return (await this.directory.summariesOf([orgId])).get(orgId)?.timeZone ?? 'Asia/Jakarta';
   }
 }
 

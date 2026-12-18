@@ -1,4 +1,4 @@
-import type { ProviderListing, PublicListing } from '@sernus/contracts';
+import type { ProviderListing, PublicListing, PublicWarranty } from '@sernus/contracts';
 
 /** What setup and discovery need from the catalog module (its exported CatalogLookup). */
 export interface CatalogPort {
@@ -13,6 +13,8 @@ export interface CatalogPort {
   areaAt(lat: number, lng: number): Promise<string | null>;
   /** Each business's active services (paused and deleted ones hidden). */
   publicListingsOf(orgIds: readonly string[]): Promise<Map<string, PublicListing[]>>;
+  /** The business's warranties with the active services they cover (one covering none left out). */
+  publicWarrantiesOf(orgId: string): Promise<PublicWarranty[]>;
   /** Active services whose title contains the text (any case), at most `limit`. */
   servicesMatching(text: string, limit: number): Promise<{ orgId: string; title: string }[]>;
   /** Categories whose name contains the text, any case. */

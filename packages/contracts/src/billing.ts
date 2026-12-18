@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { InvoiceWarranty } from './warranty.js';
 import { BookingChange } from './booking.js';
 import { Id, Rupiah, UtcTimestamp } from './common.js';
 import { MediaStatus } from './media.js';
@@ -76,6 +77,8 @@ export const InvoiceView = z.object({
   issuedAt: UtcTimestamp.nullable(),
   /** When the draft last changed, or when it was submitted. */
   updatedAt: UtcTimestamp,
+  /** The warranties covering the booked service, as they were when it was sent; empty on a draft. */
+  warranties: z.array(InvoiceWarranty),
 });
 export type InvoiceView = z.infer<typeof InvoiceView>;
 

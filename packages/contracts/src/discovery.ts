@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PublicWarranty } from './warranty.js';
 import { ServiceType } from './catalog.js';
 import { Id, UtcTimestamp } from './common.js';
 import { QuoteListing, StandardListing } from './listings.js';
@@ -139,6 +140,8 @@ export const PublicProviderProfile = z.object({
   /** Only the links the provider turned on. */
   links: z.object({ website: z.string().nullable(), instagram: z.string().nullable(), facebook: z.string().nullable(), googleMaps: z.string().nullable() }),
   services: z.array(PublicListing),
+  /** The Warranty row under Provider details; empty hides it. */
+  warranties: z.array(PublicWarranty),
   rating: RatingSummary,
   distanceMeters: z.number().int().nonnegative().nullable(),
   /**

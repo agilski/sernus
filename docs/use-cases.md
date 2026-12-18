@@ -197,6 +197,18 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | RV-12 | Provider flags again | Negative | Refused while a flag waits (`FLAG_WAITING`) and after Sernus kept it (`REVIEW_KEPT`) unless the customer edited it since | P11 Flag |
 | RV-13 | Review notifications | Positive | Completed: a Leave a review line for the customer, no push; reply: line and push for the customer; new review and an edit after a reply: lines for the Owner and Admins | C05, P09 |
 
+
+### Provider warranties (C02, C03, P05, decided 2026-12-28)
+
+| ID | Case | Type | Expected result | Design |
+| --- | --- | --- | --- | --- |
+| WR-01 | Owner or Admin adds, edits or deletes a warranty | Positive | Saved; the list shows its services; an edit from an old screen gets `CONFLICT` | P05 Warranty / Add, / Edit |
+| WR-02 | Operator opens Settings → Warranty | Negative | Sees the list only; changes refused (403) | P05 Warranty / View only – Operator |
+| WR-03 | A 21st warranty, or one covering another business's or a deleted service | Negative | `TOO_MANY_WARRANTIES`; `WARRANTY_SERVICE_UNKNOWN` | Rule only |
+| WR-04 | Customer opens the provider profile | Positive | Warranty row lists each warranty with its active services; one covering only paused or deleted services is left out; none hides the row | C02 Provider Profile / Warranty expanded |
+| WR-05 | Invoice sent for a booked service with warranties | Positive | Only the warranties covering that service, each "until" the finished day plus its length; never on the draft | C03 5 Finished – Warranty expanded, P01/P04 |
+| WR-06 | Provider edits or deletes a warranty after an invoice was sent | Edge | The sent invoice keeps its copy unchanged | Rule only |
+
 ## 8. My Bookings (C04)
 
 | ID | Case | Type | Expected result | Design |
