@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   Id,
   pendingDeadline,
+  reviewOpenUntil,
+  type BookingCardReview,
   type BookingCancellation,
   type BookingStatus,
   type CustomerBookingCard,
@@ -20,6 +22,7 @@ import {
 } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { BOOKING_OPERATORS, type BookingOperators } from '../../../shared/application/access/booking-operators.port.js';
+import { REVIEW_FACTS, type ReviewFacts } from '../../../shared/application/access/review-facts.port.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -29,6 +32,7 @@ import { cancellationOf, timelineOf, type StepActorRef } from '../domain/timelin
 import { BOOKING_REPOSITORY, type BookingListQuery, type BookingRepository } from './ports/booking.repository.js';
 import { BOOKING_PROVIDERS, BOOKING_TEAM, type BookingProviders, type BookingTeam } from './ports/booking-sources.port.js';
 import { BOOKING_ACCOUNT_NAMES, type AccountNames } from './ports/booking-support.port.js';
+import { completionTimes } from './reviewable-bookings.js';
 
 type Match = BookingListQuery['match'];
 const only = (...statuses: BookingStatus[]): Match => statuses.map((status) => ({ status }));
@@ -113,21 +117,22 @@ export class BookingReads {
     @Inject(BOOKING_TEAM) private readonly team: BookingTeam,
     @Inject(BOOKING_OPERATORS) private readonly operators: BookingOperators,
     @Inject(BOOKING_ACCOUNT_NAMES) private readonly names: AccountNames,
+    @Inject(REVIEW_FACTS) private readonly reviews: ReviewFacts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async customerList(user: AuthUser, q: CustomerBookingsQuery): Promise<CustomerBookingPage> {
     const { rows, nextCursor } = await this.page({ customerId: user.userId, ...customerTab(q) }, q.limit, q.cursor);
-    const [businesses, endings] = await Promise.all([this.providers.summariesOf([...new Set(rows.map((b) => b.orgId))]), this.endingsOf(rows)]);
-    return { items: rows.map((b) => this.customerCard(b, businesses.get(b.orgId)?.name ?? null, endings.get(b.id) ?? null)), nextCursor };
+    const [businesses, endings, reviews] = await Promise.all([this.providers.summariesOf([...new Set(rows.map((b) => b.orgId))]), this.endingsOf(rows), this.reviewsOf(rows)]);
+    return { items: rows.map((b) => this.customerCard(b, businesses.get(b.orgId)?.name ?? null, endings.get(b.id) ?? null, reviews.get(b.id) ?? null)), nextCursor };
   }
 
   async customerDetail(user: AuthUser, bookingId: string): Promise<CustomerBookingDetail> {
     const b = await this.load(bookingId, (p) => p.customerId === user.userId);
-    const [businesses, detail, operator] = await Promise.all([this.providers.summariesOf([b.orgId]), this.detailOf(b), this.operatorsOf(b.orgId, [b.id])]);
+    const [businesses, detail, operator, reviews] = await Promise.all([this.providers.summariesOf([b.orgId]), this.detailOf(b), this.operatorsOf(b.orgId, [b.id]), this.reviewsOf([b])]);
     const shown = BEFORE_BOOKED.includes(b.status) ? null : (operator.get(b.id) ?? null);
     return {
-      ...this.customerCard(b, businesses.get(b.orgId)?.name ?? null, detail.cancellation?.kind ?? null),
+      ...this.customerCard(b, businesses.get(b.orgId)?.name ?? null, detail.cancellation?.kind ?? null, reviews.get(b.id) ?? null),
       ...detail.fields,
       operator: shown ? { name: shown.name } : null,
     };
@@ -212,6 +217,23 @@ export class BookingReads {
     return out;
   }
 
+  /** The review line of each Completed booking (11.1): the stars given, or until when it can be reviewed. */
+  private async reviewsOf(rows: readonly BookingProps[]): Promise<Map<string, BookingCardReview>> {
+    const done = rows.filter((b) => b.status === 'completed').map((b) => b.id);
+    if (done.length === 0) return new Map();
+    const [histories, ratings] = await Promise.all([this.bookings.histories(done), this.reviews.bookingRatings(done)]);
+    const completed = completionTimes(histories);
+    const now = this.clock.now();
+    return new Map(
+      done.map((id) => {
+        const rating = ratings.get(id) ?? null;
+        const at = completed.get(id);
+        const until = rating === null && at ? reviewOpenUntil(at) : null;
+        return [id, { rating, openUntil: until && now <= until ? until.toISOString() : null }] as const;
+      }),
+    );
+  }
+
   private async operatorsOf(orgId: string, bookingIds: string[]) {
     const out = new Map<string, { memberId: string; name: string | null }>();
     if (bookingIds.length === 0) return out;
@@ -266,8 +288,8 @@ export class BookingReads {
     };
   }
 
-  private customerCard(b: BookingProps, providerName: string | null, ending: CustomerBookingCard['cancellation']): CustomerBookingCard {
-    return { ...this.card(b, ending), provider: { orgId: b.orgId, name: providerName } };
+  private customerCard(b: BookingProps, providerName: string | null, ending: CustomerBookingCard['cancellation'], review: BookingCardReview | null): CustomerBookingCard {
+    return { ...this.card(b, ending), provider: { orgId: b.orgId, name: providerName }, review };
   }
 
   private providerCard(b: BookingProps, customerName: string | null, operator: { memberId: string; name: string | null } | null, ending: ProviderBookingCard['cancellation']): ProviderBookingCard {

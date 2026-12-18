@@ -189,6 +189,13 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | RV-04 | Provider posts one public reply | Positive | Reply shows under the review | P11 Reply |
 | RV-05 | Provider flags a review | Edge | Stays visible, marked waiting for Sernus | P11 Flag |
 | RV-06 | Sernus hides, keeps or asks the customer | Edge | Hidden reviews stop counting; both sides told | S01 Reviews |
+| RV-07 | Review more than 30 days after completion | Negative | Not offered; `REVIEW_WINDOW_CLOSED` (decided 2026-12-27) | Rule only |
+| RV-08 | Customer edits or deletes within 1 day of posting | Positive | Edit shows "Edited", the reply stays and the provider is told; delete removes it and its reply, and Leave a review comes back while the 30 days last | C03 Leave a review |
+| RV-09 | Customer edits or deletes after 1 day | Negative | Refused, `REVIEW_LOCKED` | Rule only |
+| RV-10 | Provider edits or deletes its reply | Edge | Within 1 day of writing it; after a delete a new reply can be written | P11 Reply |
+| RV-11 | Operator tries to reply or flag | Negative | Reads the reviews only; 403 | P11 |
+| RV-12 | Provider flags again | Negative | Refused while a flag waits (`FLAG_WAITING`) and after Sernus kept it (`REVIEW_KEPT`) unless the customer edited it since | P11 Flag |
+| RV-13 | Review notifications | Positive | Completed: a Leave a review line for the customer, no push; reply: line and push for the customer; new review and an edit after a reply: lines for the Owner and Admins | C05, P09 |
 
 ## 8. My Bookings (C04)
 

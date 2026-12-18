@@ -33,6 +33,7 @@ describe('Booking reads (roadmap 6.7)', () => {
     type: 'standard',
     status: 'booked',
     provider: { orgId: org, name: 'Dingin AC' },
+    review: null,
     service: { id, title: 'AC cleaning' },
     quantity: 2,
     startsAt: t,
@@ -47,6 +48,8 @@ describe('Booking reads (roadmap 6.7)', () => {
   it('a My Bookings card: no admin fee, no reference; what the status line needs', () => {
     expect(CustomerBookingCard.parse(customerCard)).toEqual(customerCard);
     expect(CustomerBookingPage.parse({ items: [customerCard], nextCursor: null })).toEqual({ items: [customerCard], nextCursor: null });
+    expect(CustomerBookingCard.parse({ ...customerCard, status: 'completed', review: { rating: 5, openUntil: null } }).review).toEqual({ rating: 5, openUntil: null });
+    expect(CustomerBookingCard.safeParse({ ...customerCard, review: { rating: 6, openUntil: null } }).success).toBe(false);
     expect(CustomerBookingCard.parse({ ...customerCard, status: 'cancelled', reschedule: null, cancellation: 'declined' }).cancellation).toBe('declined');
   });
 
@@ -75,6 +78,8 @@ describe('Booking reads (roadmap 6.7)', () => {
       status: 'booked',
       version: 2,
       provider: { orgId: org, name: 'Dingin AC' },
+      review: null,
+    review: null,
       service: { id, title: 'AC cleaning' },
       quantity: 2,
       unitPrice: 150_000,

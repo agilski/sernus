@@ -1,3 +1,4 @@
+import { FakeReviewFacts } from '../../../../test/fakes/reviews.fakes.js';
 import type { ProviderOrgStatus, PublicListing } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { NotFoundError } from '../../../shared/domain/errors.js';
@@ -84,6 +85,7 @@ const setup = () => {
   };
 
   const ongoing = new Map<string, string>();
+  const reviews = new FakeReviewFacts();
   const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false, awaitingAnswer: async () => [] };
 
   return {
@@ -92,14 +94,15 @@ const setup = () => {
     media,
     customers,
     ongoing,
+    reviews,
     business,
     schedules,
-    search: new SearchProvidersUseCase(search, catalog, media, customers, availability),
-    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability, bookingFacts),
+    search: new SearchProvidersUseCase(search, catalog, media, customers, availability, reviews),
+    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability, bookingFacts, reviews),
     availability: new GetAvailabilityUseCase(orgs, availability),
     suggest: new SuggestProvidersUseCase(search, catalog),
     save: new SaveProviderUseCase(orgs, customers),
-    saved: new ListSavedProvidersUseCase(search, catalog, media, customers, availability),
+    saved: new ListSavedProvidersUseCase(search, catalog, media, customers, availability, reviews),
     clock,
   };
 };
@@ -194,6 +197,17 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
     });
     expect((await s.search.execute(budi, { areaIds: [], page: 1 })).items[0]?.saved).toBe(false);
     expect((await s.search.execute(null, { areaIds: [], page: 1 })).items[0]?.saved).toBe(false);
+  });
+
+  it('cards show the rating from visible reviews once there is one (11.1)', async () => {
+    const s = setup();
+    const rated = s.business('Rated AC');
+    s.business('New AC');
+    s.reviews.ratings.set(rated, { average: 4.5, count: 2 });
+    const items = (await s.search.execute(null, { areaIds: [], page: 1 })).items;
+    expect(Object.fromEntries(items.map((c) => [c.name, c.rating]))).toEqual({ 'New AC': { average: null, count: 0 }, 'Rated AC': { average: 4.5, count: 2 } });
+    await s.customers.saveProvider(ana.userId, rated);
+    expect((await s.saved.execute(ana, {}))[0]?.rating).toEqual({ average: 4.5, count: 2 });
   });
 });
 
@@ -291,6 +305,13 @@ describe('Availability on the profile and for the booking form (roadmap 5.1)', (
 });
 
 describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
+  it('shows the rating from visible reviews (11.1)', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    s.reviews.ratings.set(org, { average: 4.8, count: 12 });
+    expect((await s.profile.execute(null, org, {})).rating).toEqual({ average: 4.8, count: 12 });
+  });
+
   it('shows a live provider: active services, photos, turned-on links, no rating yet', async () => {
     const s = setup();
     const org = s.business('Cool AC');

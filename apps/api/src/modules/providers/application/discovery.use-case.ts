@@ -1,4 +1,5 @@
 import { BOOKING_FACTS, type BookingFacts } from '../../../shared/application/access/booking-facts.port.js';
+import { REVIEW_FACTS, type ReviewFacts } from '../../../shared/application/access/review-facts.port.js';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   MAX_RANKED_PROVIDERS,
@@ -14,6 +15,7 @@ import {
   type ProviderWhen,
   type PublicListing,
   type PublicPhoto,
+  type RatingSummary,
   type PublicProviderProfile,
   type SavedProvidersQuery,
   type ServiceType,
@@ -30,7 +32,7 @@ import { PROVIDER_SEARCH, type ListedProvider, type MapPoint, type ProviderSearc
 
 /** Service titles a text search looks through; past this many matches the rest are left out. */
 export const MAX_SERVICE_MATCHES = 1000;
-/** Reviews arrive in Phase 10. */
+/** A provider before its first visible review. */
 const NO_RATING = { average: null, count: 0 };
 
 const notFound = () => new NotFoundError('No such provider');
@@ -64,14 +66,15 @@ const cardAvailability = (bookable: boolean, summary: AvailabilitySummary | unde
 const cardsFor = async (
   providers: readonly ListedProvider[],
   viewer: AuthUser | null,
-  deps: { catalog: CatalogPort; media: ProviderMedia; customers: Customers },
+  deps: { catalog: CatalogPort; media: ProviderMedia; customers: Customers; reviews: ReviewFacts },
   known: { listings: Map<string, PublicListing[]>; availability: Map<string, AvailabilitySummary> },
 ): Promise<ProviderCard[]> => {
   const ids = providers.map((p) => p.id);
   const userId = customerOf(viewer);
-  const [saved, photos] = await Promise.all([
+  const [saved, photos, ratings] = await Promise.all([
     userId ? deps.customers.savedAmong(userId, ids) : Promise.resolve(new Set<string>()),
     Promise.all(providers.map((p) => deps.media.publicPhotos(p.id, [p.coverMediaId, p.profileMediaId].filter((m): m is string => m !== null)))),
+    ids.length > 0 ? deps.reviews.ratingsOf(ids) : Promise.resolve(new Map<string, RatingSummary>()),
   ]);
   return providers.map((p, i) => {
     const { photos: links, expiresAt } = photos[i]!;
@@ -87,7 +90,7 @@ const cardsFor = async (
       photoUrlsExpireAt: expiresAt,
       serviceTypes: (['standard', 'quote'] as const).filter((t: ServiceType) => types.has(t)),
       distanceMeters: p.distanceMeters,
-      rating: NO_RATING,
+      rating: ratings.get(p.id) ?? NO_RATING,
       saved: saved.has(p.id),
       ...cardAvailability(takesBookings(listings), known.availability.get(p.id)),
     };
@@ -110,6 +113,7 @@ export class SearchProvidersUseCase {
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
     @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
+    @Inject(REVIEW_FACTS) private readonly reviews: ReviewFacts,
   ) {}
 
   async execute(viewer: AuthUser | null, query: ProviderSearchQuery): Promise<ProviderSearchResult> {
@@ -144,7 +148,7 @@ export class SearchProvidersUseCase {
     const offset = (query.page - 1) * PROVIDER_PAGE_SIZE;
     const page = ranked.slice(offset, offset + PROVIDER_PAGE_SIZE).map((r) => r.p);
     return {
-      items: await cardsFor(page, viewer, { catalog: this.catalog, media: this.media, customers: this.customers }, { listings, availability }),
+      items: await cardsFor(page, viewer, { catalog: this.catalog, media: this.media, customers: this.customers, reviews: this.reviews }, { listings, availability }),
       page: query.page,
       hasMore: ranked.length > offset + PROVIDER_PAGE_SIZE,
     };
@@ -165,6 +169,7 @@ export class GetPublicProfileUseCase {
     @Inject(CUSTOMERS) private readonly customers: Customers,
     @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
     @Inject(BOOKING_FACTS) private readonly bookings: BookingFacts,
+    @Inject(REVIEW_FACTS) private readonly reviews: ReviewFacts,
   ) {}
 
   async execute(viewer: AuthUser | null, orgId: string, query: ProviderProfileQuery): Promise<PublicProviderProfile> {
@@ -173,7 +178,7 @@ export class GetPublicProfileUseCase {
     const address = await pickedAddress(this.customers, viewer, query.addressId);
     const userId = customerOf(viewer);
     const { coverMediaId, profileMediaId, galleryMediaIds } = org.photos;
-    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoingBookingId] = await Promise.all([
+    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoingBookingId, ratings] = await Promise.all([
       address ? this.search.find([org.id], address) : Promise.resolve([]),
       this.catalog.publicListingsOf([org.id]),
       this.media.publicPhotos(org.id, [coverMediaId, profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
@@ -181,6 +186,7 @@ export class GetPublicProfileUseCase {
       userId ? this.customers.savedAmong(userId, [org.id]) : Promise.resolve(new Set<string>()),
       this.availability.summaries([org.id], {}),
       userId ? this.bookings.ongoingWith(userId, org.id) : Promise.resolve(null),
+      this.reviews.ratingsOf([org.id]),
     ]);
     const summary = availability.get(org.id);
     const services = listings.get(org.id) ?? [];
@@ -200,7 +206,7 @@ export class GetPublicProfileUseCase {
       photoUrlsExpireAt: expiresAt,
       links: org.publicLinks(),
       services,
-      rating: NO_RATING,
+      rating: ratings.get(org.id) ?? NO_RATING,
       distanceMeters: listed[0]?.distanceMeters ?? null,
       servesAddress: address ? addressArea !== null && org.areaIds.includes(addressArea) : null,
       saved: saved.has(org.id),
@@ -281,6 +287,7 @@ export class ListSavedProvidersUseCase {
     @Inject(PROVIDER_MEDIA) private readonly media: ProviderMedia,
     @Inject(CUSTOMERS) private readonly customers: Customers,
     @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
+    @Inject(REVIEW_FACTS) private readonly reviews: ReviewFacts,
   ) {}
 
   async execute(viewer: AuthUser, query: SavedProvidersQuery): Promise<ProviderCard[]> {
@@ -291,6 +298,6 @@ export class ListSavedProvidersUseCase {
     const live = ids.map((id) => byId.get(id)).filter((p): p is ListedProvider => p !== undefined);
     const liveIds = live.map((p) => p.id);
     const [listings, availability] = await Promise.all([this.catalog.publicListingsOf(liveIds), this.availability.summaries(liveIds, {})]);
-    return cardsFor(live, viewer, { catalog: this.catalog, media: this.media, customers: this.customers }, { listings, availability });
+    return cardsFor(live, viewer, { catalog: this.catalog, media: this.media, customers: this.customers, reviews: this.reviews }, { listings, availability });
   }
 }

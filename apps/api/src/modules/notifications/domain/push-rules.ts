@@ -7,8 +7,11 @@ import type { NotificationType } from './notification-rules.js';
  * whether the app is open are checked when the push is sent.
  */
 
-/** The Owner's and Admins' updates on jobs they aren't on would buzz the office all day: in-app only. */
-const IN_APP_ONLY: ReadonlySet<NotificationType> = new Set(['team_job_on_the_way', 'team_job_started', 'team_job_finished']);
+/**
+ * The Owner's and Admins' updates on jobs they aren't on would buzz the office all day, and the
+ * customer's review request is a quiet nudge (11.1): in-app only.
+ */
+const IN_APP_ONLY: ReadonlySet<NotificationType> = new Set(['team_job_on_the_way', 'team_job_started', 'team_job_finished', 'review_request']);
 export const pushes = (type: NotificationType): boolean => !IN_APP_ONLY.has(type);
 
 const HIGH: ReadonlySet<NotificationType> = new Set(['booking_to_accept', 'new_job', 'chat_message']);

@@ -39,6 +39,9 @@ export const NOTIFY_EVENTS = [
   'AppointmentReminderDue',
   'BookingPendingReminder',
   'PaymentConfirmReminderDue',
+  'ReviewPosted',
+  'ReviewEdited',
+  'ReviewReplied',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -74,6 +77,9 @@ type Payload = {
   role: ProviderMemberRole;
   dates: string[];
   by: string;
+  reviewId: string;
+  rating: number;
+  replied: boolean;
 };
 
 /**
@@ -153,6 +159,12 @@ export class NotifyUseCase {
         });
       case 'AppointmentReminderDue':
         return this.withBooking(p, async (booking) => ({ type, booking, operatorUserId: (await this.facts.operatorOf(booking.bookingId, booking.orgId))?.userId ?? null }));
+      case 'ReviewPosted':
+        return this.withBooking(p, (booking) => ({ type, booking, reviewId: p.reviewId, rating: p.rating }));
+      case 'ReviewEdited':
+        return this.withBooking(p, (booking) => ({ type, booking, reviewId: p.reviewId, rating: p.rating, replied: p.replied }));
+      case 'ReviewReplied':
+        return this.withBooking(p, (booking) => ({ type, booking, by: p.by }));
       case 'BookingPendingReminder':
         return { type, bookingId: p.bookingId };
       case 'PaymentConfirmReminderDue':

@@ -91,7 +91,7 @@ describe('who gets what (roadmap 10.1)', () => {
     const finished = status('on_progress', 'finished', { actorId: ids.operator, actorName: 'Agus' });
     expect(finished.add.map(short)).toEqual([[`m:${ids.org}`, 'team_job_finished', 'update']]);
     expect(finished.resolve).toEqual([{ key: `photos:${ids.booking}` }]);
-    expect(status('finished', 'completed').add).toEqual([]);
+    expect(status('finished', 'completed').add.map(short)).toEqual([[`u:${ids.customer}`, 'review_request', 'update']]);
   });
 
   it('a new job is the operator’s Needs action item; a reassign moves it and tells the one who lost it', () => {
@@ -203,6 +203,29 @@ describe('who gets what (roadmap 10.1)', () => {
   it('reminders about open work add no line: they push the open item again (10.2)', () => {
     expect(plan({ type: 'BookingPendingReminder', bookingId: ids.booking })).toEqual({ add: [], resolve: [], nudge: [{ key: `accept:${ids.booking}` }] });
     expect(plan({ type: 'PaymentConfirmReminderDue', paymentId: ids.payment })).toEqual({ add: [], resolve: [], nudge: [{ key: `payment:${ids.payment}` }] });
+  });
+
+  it('Completed asks the customer for a review: a line with no push (11.1)', () => {
+    const p = status('finished', 'completed');
+    expect(p.add.map(short)).toContainEqual([`u:${ids.customer}`, 'review_request', 'update']);
+    expect(p.add.find((a) => a.type === 'review_request')).toMatchObject({ category: 'review', tone: 'action', link: { type: 'booking', id: ids.booking }, facts: { business: 'AC Teknik Jaya' } });
+  });
+
+  it('a new review reaches the Owner and Admins; an edit only when they already replied (11.1)', () => {
+    const review = '01936a7e-0000-7000-8000-00000000a009';
+    const posted = plan({ type: 'ReviewPosted', booking, reviewId: review, rating: 4 });
+    expect(posted.add.map(short)).toEqual([[`m:${ids.org}`, 'new_review', 'update']]);
+    expect(posted.add[0]).toMatchObject({ category: 'review', tone: 'info', link: { type: 'review', id: review }, facts: { customer: 'Tara', rating: 4, service: 'AC cleaning' }, actorUserId: ids.customer });
+    expect(plan({ type: 'ReviewEdited', booking, reviewId: review, rating: 2, replied: false }).add).toEqual([]);
+    const edited = plan({ type: 'ReviewEdited', booking, reviewId: review, rating: 2, replied: true });
+    expect(edited.add.map(short)).toEqual([[`m:${ids.org}`, 'review_edited', 'update']]);
+    expect(edited.add[0]).toMatchObject({ tone: 'action', link: { type: 'review', id: review }, facts: { rating: 2 } });
+  });
+
+  it('the provider’s reply reaches the customer (11.1)', () => {
+    const replied = plan({ type: 'ReviewReplied', booking, by: ids.admin });
+    expect(replied.add.map(short)).toEqual([[`u:${ids.customer}`, 'review_replied', 'update']]);
+    expect(replied.add[0]).toMatchObject({ category: 'review', tone: 'info', link: { type: 'booking', id: ids.booking }, facts: { business: 'AC Teknik Jaya' }, actorUserId: ids.admin });
   });
 
   it('recipient keys', () => {

@@ -80,7 +80,7 @@ export type SuggestionsQuery = z.infer<typeof SuggestionsQuery>;
 export const PublicPhoto = z.object({ id: Id, url: z.url(), thumbnailUrl: z.url().nullable() });
 export type PublicPhoto = z.infer<typeof PublicPhoto>;
 
-/** Reviews arrive in Phase 10; until then every provider has none. */
+/** The rating from visible reviews (11.1): average to one decimal, null until the first review. */
 export const RatingSummary = z.object({ average: z.number().min(1).max(5).nullable(), count: z.number().int().nonnegative() });
 export type RatingSummary = z.infer<typeof RatingSummary>;
 

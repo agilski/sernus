@@ -28,6 +28,8 @@ export type NotificationType =
   | 'payment_reminder'
   | 'payment_rejected'
   | 'payment_confirmed'
+  | 'review_request'
+  | 'review_replied'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -41,6 +43,8 @@ export type NotificationType =
   | 'team_job_finished'
   | 'payment_received'
   | 'member_joined'
+  | 'new_review'
+  | 'review_edited'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -139,6 +143,9 @@ export type NotifyInput =
       customerName: string | null;
     }
   | { type: 'AppointmentReminderDue'; booking: BookingFacts; operatorUserId: string | null }
+  | { type: 'ReviewPosted'; booking: BookingFacts; reviewId: string; rating: number }
+  | { type: 'ReviewEdited'; booking: BookingFacts; reviewId: string; rating: number; replied: boolean }
+  | { type: 'ReviewReplied'; booking: BookingFacts; by: string }
   | { type: 'BookingPendingReminder'; bookingId: string }
   | { type: 'PaymentConfirmReminderDue'; paymentId: string }
   | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
@@ -208,6 +215,17 @@ export function plan(input: NotifyInput): Plan {
       if (input.operatorUserId) add.push(line(b, user(input.operatorUserId), 'job_soon', 'job', 'action'));
       return { add, resolve: [] };
     }
+    case 'ReviewPosted':
+    case 'ReviewEdited': {
+      const b = input.booking;
+      // An edit matters to the provider only once they replied: they check the reply still fits.
+      if (input.type === 'ReviewEdited' && !input.replied) return nothing();
+      const posted = input.type === 'ReviewPosted';
+      const planned = line(b, managers(b.orgId), posted ? 'new_review' : 'review_edited', 'review', posted ? 'info' : 'action', { actorUserId: b.customerId, facts: { rating: input.rating } });
+      return { add: [{ ...planned, link: { type: 'review', id: input.reviewId } }], resolve: [] };
+    }
+    case 'ReviewReplied':
+      return { add: [line(input.booking, user(input.booking.customerId), 'review_replied', 'review', 'info', { actorUserId: input.by })], resolve: [] };
     case 'BookingPendingReminder':
       return { add: [], resolve: [], nudge: [{ key: keys.accept(input.bookingId) }] };
     case 'PaymentConfirmReminderDue':
@@ -389,6 +407,10 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
       break;
     case 'finished':
       add.push(line(b, managers(b.orgId), 'team_job_finished', 'job', 'done', { ...actor, facts: opFacts }));
+      break;
+    case 'completed':
+      // Leave a review opens (11.1): a quiet line, no push.
+      add.push(line(b, user(b.customerId), 'review_request', 'review', 'action'));
       break;
     case 'cancelled':
       switch (input.cancellation) {

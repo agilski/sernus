@@ -1433,3 +1433,69 @@ model NotificationPreference {
   @@map("preferences")
   @@schema("notifications")
 }
+
+// ─── Reviews (roadmap 11.1) ─────────────────────────────────────────────────
+
+enum ReviewFlagReason {
+  rude_or_threatening
+  not_a_real_booking
+  personal_details
+  other
+
+  @@map("review_flag_reason")
+  @@schema("reviews")
+}
+
+enum ReviewFlagDecision {
+  kept
+  hidden
+
+  @@map("review_flag_decision")
+  @@schema("reviews")
+}
+
+/// A customer's review of a Completed booking, one per booking (deleting it frees the booking to be
+/// reviewed again within its 30 days). The provider's one reply lives on the row.
+model Review {
+  id            String       @id @db.Uuid
+  bookingId     String       @unique @map("booking_id") @db.Uuid
+  orgId         String       @map("org_id") @db.Uuid
+  customerId    String       @map("customer_id") @db.Uuid
+  /// As booked: a deleted service keeps its name.
+  serviceTitle  String       @map("service_title")
+  rating        Int          @db.SmallInt
+  comment       String?
+  postedAt      DateTime     @map("posted_at") @db.Timestamptz(3)
+  editedAt      DateTime?    @map("edited_at") @db.Timestamptz(3)
+  reply         String?
+  replyBy       String?      @map("reply_by") @db.Uuid
+  repliedAt     DateTime?    @map("replied_at") @db.Timestamptz(3)
+  replyEditedAt DateTime?    @map("reply_edited_at") @db.Timestamptz(3)
+  /// Hidden by Sernus (13.3): off the profile and out of the rating.
+  hiddenAt      DateTime?    @map("hidden_at") @db.Timestamptz(3)
+  version       Int
+  flags         ReviewFlag[]
+
+  @@index([orgId, postedAt(sort: Desc), id(sort: Desc)])
+  @@map("reviews")
+  @@schema("reviews")
+}
+
+/// Flags of a review by the Owner or an Admin, newest last; Sernus decides them in 13.3.
+model ReviewFlag {
+  id        String              @id @db.Uuid
+  reviewId  String              @map("review_id") @db.Uuid
+  review    Review              @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  orgId     String              @map("org_id") @db.Uuid
+  reason    ReviewFlagReason
+  note      String?
+  flaggedBy String              @map("flagged_by") @db.Uuid
+  createdAt DateTime            @map("created_at") @db.Timestamptz(3)
+  decision  ReviewFlagDecision?
+  decidedAt DateTime?           @map("decided_at") @db.Timestamptz(3)
+
+  @@index([reviewId, createdAt])
+  @@index([decision, createdAt])
+  @@map("review_flags")
+  @@schema("reviews")
+}

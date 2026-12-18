@@ -312,9 +312,10 @@ Every provider has exactly one service category, picked in setup and **locked on
 
 ## Reviews
 
-- One review per booking, only after payment: stars + optional comment.
+- One review per booking, only after payment: stars + optional comment (up to 1,000 characters), within **30 days** of the booking completing. The author shows as first name and last initial ("Tara W."). A provider's rating (average to one decimal and the count) shows **from the first review**.
+- At Completed the customer gets a **Leave a review** line in notifications (no push). Past cards show Leave a review until the 30 days end, or the stars given.
 - "See all reviews": rating breakdown, star filters (All, 5, 4, 3 and below), Newest first. "See all photos": gallery grid and full-screen viewer.
-- Providers can post **one public reply** per review and **flag** a review (rude or threatening, not about a real booking, shares personal details, other). A flagged review stays visible until Sernus decides: hide it (it no longer counts toward the rating), keep it, or ask the customer. Both sides are told the outcome.
+- Providers (the **Owner or an Admin**; Operators only read) can post **one public reply** per review (edit or delete within 1 day of writing it; after a delete a new reply can be written; the customer is told of a reply) and **flag** a review (rude or threatening, not about a real booking, shares personal details, other; optional note). A flagged review stays visible until Sernus decides: hide it (it no longer counts toward the rating), keep it, or ask the customer. The customer sees nothing while it waits. Both sides are told the outcome. Once Sernus keeps a review it can be flagged again only after the customer edits it.
 
 ## Reports and help
 
@@ -368,7 +369,7 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 - **Service by Quote**: the brief is editable while Quote requested (after that, chat and a new revision); accepting an older revision is refused with "A newer quote is available"; an Admin or Owner can change the **PIC at any time**, mid-job included (customer told).
 
 **Reviews**
-- The customer can edit or delete a review within **1 day** of posting; it shows "Edited" and the provider's reply stays.
+- The customer can edit or delete a review within **1 day** of posting; it shows "Edited" and the provider's reply stays (the Owner and Admins are told, to check the reply still fits). A deleted review (with its reply) can be written again while the 30 days last.
 
 **Providers**
 - **Overdue admin fee statement**: a warning banner from the day after the due date; **7 days** after it, bookings pause (hidden from search, no new bookings or quote requests; confirmed bookings continue) with an orange "Bookings paused: statement overdue" banner until paid.

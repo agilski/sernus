@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { BookingStatus, ProviderMemberRole } from '@sernus/contracts';
 import { FakeBookingOperators, FakeBookingProviders, FakeBookingTeam, InMemoryBookings } from '../../../../test/fakes/booking.fakes.js';
 import { FakeAccountNames } from '../../../../test/fakes/team.fakes.js';
+import { FakeReviewFacts } from '../../../../test/fakes/reviews.fakes.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 import { BookingReads } from './booking-reads.js';
@@ -23,6 +24,7 @@ let providers: FakeBookingProviders;
 let team: FakeBookingTeam;
 let operators: FakeBookingOperators;
 let names: FakeAccountNames;
+let reviews: FakeReviewFacts;
 let reads: BookingReads;
 
 const put = (n: number, status: BookingStatus, startsAt: Date, o: { orgId?: string; customerId?: string; reschedule?: RescheduleRequest } = {}) => {
@@ -78,7 +80,8 @@ beforeEach(() => {
   names.names.set(CUSTOMER, 'Sari');
   names.names.set(ADMIN_USER, 'Rina');
   names.names.set(OP_USER, 'Budi');
-  reads = new BookingReads(bookings, providers, team, operators, names, { now: () => now });
+  reviews = new FakeReviewFacts();
+  reads = new BookingReads(bookings, providers, team, operators, names, reviews, { now: () => now });
 });
 
 describe('My Bookings (customer)', () => {
@@ -195,6 +198,33 @@ describe('booking detail (customer)', () => {
   });
 });
 
+describe('reviews on customer cards (roadmap 11.1)', () => {
+  it('a Completed card has the stars given, or until when Leave a review shows (30 days)', async () => {
+    const open = put(1, 'completed', at(-48));
+    change(open, 'finished', 'completed', at(-10));
+    const rated = put(2, 'completed', at(-72));
+    change(rated, 'finished', 'completed', at(-60));
+    reviews.bookings.set(rated, 4);
+    const closed = put(3, 'completed', at(-40 * 24));
+    change(closed, 'finished', 'completed', at(-30 * 24 - 1));
+    const cancelled = put(4, 'cancelled', at(-24));
+    const page = await reads.customerList(asCustomer(), { tab: 'past', filter: 'all', limit: 20 });
+    const review = new Map(page.items.map((c) => [c.id, c.review]));
+    expect(review.get(open)).toEqual({ rating: null, openUntil: new Date(at(-10).getTime() + 30 * DAY).toISOString() });
+    expect(review.get(rated)).toEqual({ rating: 4, openUntil: null });
+    expect(review.get(closed)).toEqual({ rating: null, openUntil: null });
+    expect(review.get(cancelled)).toBeNull();
+  });
+
+  it('the detail says the same; other statuses have none', async () => {
+    const done = put(1, 'completed', at(-48));
+    change(done, 'finished', 'completed', at(-10));
+    expect((await reads.customerDetail(asCustomer(), done)).review).toEqual({ rating: null, openUntil: new Date(at(-10).getTime() + 30 * DAY).toISOString() });
+    const due = put(2, 'finished', at(-24));
+    expect((await reads.customerDetail(asCustomer(), due)).review).toBeNull();
+  });
+});
+
 describe('booking inbox (provider)', () => {
   it('New holds Pending and Booked with a request waiting; Scheduled the other Booked', async () => {
     const pending = put(1, 'pending', at(30));
@@ -253,7 +283,7 @@ describe('My jobs (operator)', () => {
     const early = new Date('2026-12-19T18:00:00Z'); // 01:00 WIB, 20 Dec; still 19 Dec in UTC
     const morning = put(1, 'booked', new Date('2026-12-20T02:00:00Z')); // 09:00 WIB, 20 Dec
     mine(morning);
-    const atNight = new BookingReads(bookings, providers, team, operators, names, { now: () => early });
+    const atNight = new BookingReads(bookings, providers, team, operators, names, reviews, { now: () => early });
     expect((await atNight.operatorJobs(me, { tab: 'today' })).map((j) => j.id)).toEqual([morning]);
     expect(await atNight.operatorJobs(me, { tab: 'upcoming' })).toEqual([]);
   });

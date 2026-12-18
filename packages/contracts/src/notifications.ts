@@ -25,7 +25,7 @@ export type NotificationTone = z.infer<typeof NotificationTone>;
 
 /** Where tapping it leads. */
 export const NotificationLink = z.object({
-  type: z.enum(['booking', 'conversation', 'day_off_request', 'team']),
+  type: z.enum(['booking', 'conversation', 'day_off_request', 'team', 'review']),
   id: Id,
 });
 export type NotificationLink = z.infer<typeof NotificationLink>;

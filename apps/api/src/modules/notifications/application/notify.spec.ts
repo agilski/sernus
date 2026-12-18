@@ -52,6 +52,21 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
   const status = (from: string | null, to: string, more: Record<string, unknown> = {}) =>
     event('BookingStatusChanged', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, referenceNo: 'SRN-2612-0001', type: 'standard', from, to, actorKind: 'member', actorId: ADMIN, actorRole: 'admin', cancellation: null, ...more });
 
+  it('review events become the provider’s and the customer’s lines (11.1)', async () => {
+    const REVIEW = '0190a000-0000-7000-8000-0000000000a9';
+    const ids = { reviewId: REVIEW, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
+    await notify.handle(event('ReviewPosted', { ...ids, rating: 5 }));
+    await notify.handle(event('ReviewEdited', { ...ids, rating: 4, replied: false }));
+    await notify.handle(event('ReviewReplied', { ...ids, by: ADMIN }));
+    await notify.handle(event('ReviewEdited', { ...ids, rating: 3, replied: true }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type])).toEqual([
+      [`m:${ORG}`, 'new_review', 'review'],
+      [`u:${CUSTOMER}`, 'review_replied', 'booking'],
+      [`m:${ORG}`, 'review_edited', 'review'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ rating: 5, customer: 'Tara' });
+  });
+
   it('looks up the booking, names and operator, stores the lines and tells open apps', async () => {
     await notify.handle(event('BookingCreated', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, type: 'standard' }));
     expect(store.rows.map((r) => [r.recipientKey, r.type, r.kind])).toEqual([[`m:${ORG}`, 'booking_to_accept', 'action']]);

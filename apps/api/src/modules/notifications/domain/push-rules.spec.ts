@@ -7,6 +7,9 @@ const wib = (hhmm: string, day = '2026-11-21') => new Date(`${day}T${hhmm}:00+07
 describe('push rules (roadmap 10.2, owner decided)', () => {
   it('every line pushes except the office’s updates on jobs they aren’t on', () => {
     for (const type of ['team_job_on_the_way', 'team_job_started', 'team_job_finished'] as const) expect(pushes(type)).toBe(false);
+    // The review request is a quiet line (owner decided, 11.1); replies and new reviews push.
+    expect(pushes('review_request')).toBe(false);
+    for (const type of ['review_replied', 'new_review', 'review_edited'] as const) expect(pushes(type)).toBe(true);
     for (const type of ['booking_to_accept', 'booking_confirmed', 'chat_message', 'new_job', 'payment_reminder', 'running_late', 'job_soon'] as const) expect(pushes(type)).toBe(true);
   });
 

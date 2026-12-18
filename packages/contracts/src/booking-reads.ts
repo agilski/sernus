@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelReason, RescheduleRequestStatus, RescheduleRequestView } from './booking.js';
 import { BookingReference, Id, UtcTimestamp } from './common.js';
+import { BookingCardReview } from './review.js';
 import { ProviderMemberRole } from './roles.js';
 
 /** Page sizes for booking lists. */
@@ -68,7 +69,12 @@ export const CustomerBookingsQuery = z.strictObject({
 export type CustomerBookingsQuery = z.infer<typeof CustomerBookingsQuery>;
 
 /** A My Bookings card (option B): no type tag and no reference; the app writes the status line from these. */
-export const CustomerBookingCard = z.object({ ...card, provider: z.object({ orgId: Id, name: z.string().nullable() }) });
+export const CustomerBookingCard = z.object({
+  ...card,
+  provider: z.object({ orgId: Id, name: z.string().nullable() }),
+  /** Completed only (else null): the stars given, or until when Leave a review shows (11.1). */
+  review: BookingCardReview.nullable(),
+});
 export type CustomerBookingCard = z.infer<typeof CustomerBookingCard>;
 
 export const CustomerBookingPage = z.object({ items: z.array(CustomerBookingCard), nextCursor: z.string().nullable() });

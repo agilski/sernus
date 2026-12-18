@@ -349,7 +349,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Menu red dots and bell count; mark read (per person)
 - [x] Text rendered in the recipient's `locale` (server-side catalogs in the notifications module, worded when read)
 - [x] Channel preferences (bookings and quotes, payments, chat, team, news; push only, news starts off)
-- Not yet: quotes due (12.x), review lines (11.x); job starting soon came with 10.2
+- Not yet: quotes due (12.x); job starting soon came with 10.2, review lines with 11.1
 
 ### 10.2 Push and reminders
 - [x] FCM via `firebase-admin` (log-only until `FIREBASE_SERVICE_ACCOUNT_B64` is set); high priority for new bookings, assignments and chat; skipped for a device whose app is connected (presence); every line except the office's job updates; quiet hours 19:00–06:00 hold all but a new booking (decided 2026-12-26)
@@ -363,12 +363,12 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 11: Reviews
 
 ### 11.1 Reviews
-- [ ] One review per booking after payment: stars and optional comment
-- [ ] Edit or delete within 1 day ("Edited"); provider reply stays
-- [ ] One public provider reply
-- [ ] Flags with reasons; flagged review stays visible until Sernus decides (13.3)
-- [ ] Rating summary and breakdown excluding hidden reviews; See all reviews with star filters
-- [ ] `ReviewPosted`, `ReviewFlagged` events
+- [x] One review per booking after payment: stars and optional comment, within 30 days of completion (decided 2026-12-27)
+- [x] Edit or delete within 1 day ("Edited"); provider reply stays (the provider gets a line); a deleted review can be written again
+- [x] One public provider reply (Owner or Admin; edit or delete within 1 day, then a new one can be written)
+- [x] Flags with reasons; flagged review stays visible until Sernus decides (13.3); a kept review is flagged again only after the customer edits it
+- [x] Rating summary and breakdown excluding hidden reviews; See all reviews with star filters; ratings on search, profile and the customer's booking cards
+- [x] `ReviewPosted`, `ReviewEdited`, `ReviewDeleted`, `ReviewReplied`, `ReviewFlagged` events; notification lines (Leave a review at Completed with no push, reply to the customer, new and edited reviews to the Owner and Admins)
 
 **Done when:** use cases §7 pass.
 
