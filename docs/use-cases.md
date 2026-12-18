@@ -253,6 +253,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-22 | Quote without a deposit, cancel within 2h of the first day | Negative | Locked | Rule only |
 | QT-23 | Request something the provider doesn't list | Positive | Request a custom quote from the profile; the provider sees the project name labelled Custom request | C02 Profile, C06 Form – Custom request, P03 1 Requested – Custom request |
 | QT-24 | Ask for a start date sooner than the minimum notice | Negative | Earlier dates can't be picked for that quote service (7 days for New building AC setup) | Rule only |
+| QT-25 | Customer edits the brief while Quote requested | Positive | Everything can change (a custom request's name too); new dates restart the auto-cancel and reminder; the provider gets a line. Locked once a quote is sent or the request ends | C06 Form – Edit brief |
+| QT-26 | Customer withdraws a request or a sent quote | Positive | Cancelled with a reason from the cancel sheet; the provider is told. The provider declines instead of cancelling | C06 |
+| QT-27 | First date more than 180 days ahead | Negative | Not selectable | Rule only |
+| QT-28 | More than 5 reference files, or a file that isn't theirs | Negative | Refused (`FILE_INVALID`) | C06 Form |
+| QT-29 | Second request, or a Book Now, to a provider with an open request | Negative | Refused: one ongoing service per provider from Quote requested | Rule only |
 
 ## 10. Chat (C07, P08)
 

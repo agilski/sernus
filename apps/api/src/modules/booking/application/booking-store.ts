@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
-import { Booking, type NewBooking } from '../domain/booking.js';
+import { Booking, type NewBooking, type NewQuoteRequest } from '../domain/booking.js';
 import { bookingReference, referenceMonth } from '../domain/booking-reference.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import {
@@ -32,6 +32,16 @@ export class BookingStore {
     return this.uow.run(async () => {
       const month = referenceMonth(input.now);
       const booking = Booking.create({ ...input, adminFee: this.adminFee.current(), referenceNo: bookingReference(month, await this.counter.next(month)) });
+      await this.bookings.create(booking);
+      return booking;
+    });
+  }
+
+  /** A new quote request (12.1), numbered and fee-snapshotted like a booking. */
+  requestQuote(input: Omit<NewQuoteRequest, 'referenceNo' | 'adminFee'>): Promise<Booking> {
+    return this.uow.run(async () => {
+      const month = referenceMonth(input.now);
+      const booking = Booking.requestQuote({ ...input, adminFee: this.adminFee.current(), referenceNo: bookingReference(month, await this.counter.next(month)) });
       await this.bookings.create(booking);
       return booking;
     });

@@ -1,6 +1,7 @@
 import {
   canTransition,
   pendingDeadline,
+  quoteDeadline,
   rescheduleAnswerDeadline,
   rescheduleRequestDeadline,
   customerNotThereOpensAt,
@@ -66,13 +67,27 @@ export interface RescheduleRequest extends BookingTime {
   reason: string | null;
 }
 
+/** A quote request's brief (12.1): what the customer asked for, beyond the time, address and notes. */
+export interface QuoteBrief {
+  /** No service: the provider sees the customer's project name, labelled Custom request. */
+  custom: boolean;
+  projectName: string | null;
+  /** The first requested date (provider's calendar) and how many days in a row. */
+  startDate: string;
+  days: number;
+  budget: { min: number | null; max: number | null } | null;
+  answers: Record<string, number | string>;
+  fileIds: string[];
+}
+
 export interface BookingProps {
   id: string;
   referenceNo: string;
   type: BookingType;
   customerId: string;
   orgId: string;
-  listingId: string;
+  /** The booked service; null for a custom quote request. */
+  listingId: string | null;
   /** Snapshots of the service at Submit: later edits don't change the booking. */
   serviceTitle: string;
   quantity: number;
@@ -91,6 +106,8 @@ export interface BookingProps {
   submittedAt: Date;
   /** The reschedule request waiting for an answer, if any. */
   reschedule: RescheduleRequest | null;
+  /** A quote's brief; null for Book Now. */
+  brief: QuoteBrief | null;
   /** The version loaded; the repository saves only if it is still this, then adds one. */
   version: number;
 }
@@ -111,6 +128,25 @@ export interface NewBooking {
   address: { address: string; details?: string | null; lat: number; lng: number };
   notes?: string | null;
   photoMediaId?: string | null;
+  now: Date;
+}
+
+/** A customer's quote request (12.1): whole days from the first date's 00:00 to the last's end, on the provider's calendar. */
+export interface NewQuoteRequest {
+  id: string;
+  referenceNo: string;
+  customerId: string;
+  orgId: string;
+  /** Null for a custom request. */
+  listingId: string | null;
+  /** The quote service's title, or a custom request's project name. */
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  address: { address: string; details?: string | null; lat: number; lng: number };
+  notes?: string | null;
+  brief: QuoteBrief;
+  adminFee: { amount: number; waived: boolean };
   now: Date;
 }
 
@@ -140,10 +176,12 @@ export type CancelCode = CustomerCancelReason | NoShowCode;
 
 export type BookingCreated = DomainEvent<
   'BookingCreated',
-  { bookingId: string; referenceNo: string; type: BookingType; orgId: string; customerId: string; listingId: string; startsAt: string; endsAt: string; allDay: boolean }
+  { bookingId: string; referenceNo: string; type: BookingType; orgId: string; customerId: string; listingId: string | null; startsAt: string; endsAt: string; allDay: boolean }
 >;
-/** A still-Pending booking's reminder to the provider to confirm or decline (every 2 hours before the start). */
-export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; startsAt: string; confirmBy: string }>;
+/** A still-Pending booking's reminder to the provider to confirm or decline (every 2 hours before the start); a quote request's to send the quote (12 hours before). */
+export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; type: BookingType; startsAt: string; confirmBy: string }>;
+/** The customer changed a quote request's brief while Quote requested (12.1); `datesChanged` moves its timers. */
+export type QuoteBriefEdited = DomainEvent<'QuoteBriefEdited', { bookingId: string; orgId: string; customerId: string; startsAt: string; datesChanged: boolean }>;
 /** A Booked booking's start is near (2 hours, 10.2): the customer and the member on the job are reminded. */
 export type AppointmentReminderDue = DomainEvent<'AppointmentReminderDue', { bookingId: string; orgId: string; customerId: string; startsAt: string }>;
 type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
@@ -193,11 +231,18 @@ export type BookingStatusChanged = DomainEvent<
 >;
 
 const invalid = (message: string) => new RuleViolationError('INVALID_BOOKING', message);
+const dateNotOffered = () => new RuleViolationError('QUOTE_DATE_NOT_OFFERED', 'A quote request must come in more than 6 hours before its first date starts');
+/** When the provider must answer by: Pending's auto-cancel (1 hour before), a quote request's (6 hours before the first date); null once answered. */
+export const confirmByOf = (b: Pick<BookingProps, 'type' | 'status' | 'startsAt'>): Date | null =>
+  b.status === 'pending' ? pendingDeadline(b.startsAt) : b.status === 'quote_requested' ? quoteDeadline(b.startsAt) : null;
+
+const copyBrief = (b: QuoteBrief): QuoteBrief => ({ ...b, budget: b.budget ? { ...b.budget } : null, answers: { ...b.answers }, fileIds: [...b.fileIds] });
 const isMoney = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 export class Booking extends AggregateRoot {
   #history: StatusChange[] = [];
   #rescheduleWrites: RescheduleRequest[] = [];
+  #briefChanged = false;
 
   private constructor(private props: BookingProps) {
     super();
@@ -223,6 +268,7 @@ export class Booking extends AggregateRoot {
       adminFeeWaived: adminFee.waived,
       submittedAt: now,
       reschedule: null,
+      brief: null,
       version: 0,
     });
     const p = booking.props;
@@ -235,12 +281,95 @@ export class Booking extends AggregateRoot {
     return booking;
   }
 
+  /** A customer's Request a Quote (12.1): Quote requested until the provider sends a quote, declines it or it auto-cancels. */
+  static requestQuote(input: NewQuoteRequest): Booking {
+    const { now, adminFee, address, notes, brief, title, ...rest } = input;
+    if (brief.custom !== (rest.listingId === null)) throw invalid('A custom request has no service; a named one has');
+    if (!Number.isInteger(brief.days) || brief.days < 1) throw invalid('A request covers at least one day');
+    if (rest.endsAt <= rest.startsAt) throw invalid('A request must end after it starts');
+    if (!isMoney(adminFee.amount)) throw invalid('Prices are whole Rupiah, not negative');
+    if (!address.address.trim()) throw invalid('A request needs an address');
+    if (now >= quoteDeadline(rest.startsAt)) throw dateNotOffered();
+    const booking = new Booking({
+      ...rest,
+      serviceTitle: title.trim(),
+      quantity: 1,
+      unitPrice: 0,
+      total: 0,
+      allDay: true,
+      address: { address: address.address.trim(), details: blankToNull(address.details), lat: address.lat, lng: address.lng },
+      notes: blankToNull(notes),
+      photoMediaId: null,
+      type: 'quote',
+      status: 'quote_requested',
+      adminFee: adminFee.amount,
+      adminFeeWaived: adminFee.waived,
+      submittedAt: now,
+      reschedule: null,
+      brief: copyBrief(brief),
+      version: 0,
+    });
+    const p = booking.props;
+    booking.raise({
+      type: 'BookingCreated',
+      occurredAt: now,
+      payload: { bookingId: p.id, referenceNo: p.referenceNo, type: p.type, orgId: p.orgId, customerId: p.customerId, listingId: p.listingId, startsAt: p.startsAt.toISOString(), endsAt: p.endsAt.toISOString(), allDay: p.allDay },
+    } satisfies BookingCreated);
+    booking.record(null, 'quote_requested', { kind: 'customer', userId: p.customerId }, now, null, null);
+    return booking;
+  }
+
   static restore(props: BookingProps): Booking {
-    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null });
+    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null, brief: props.brief ? copyBrief(props.brief) : null });
   }
 
   snapshot(): BookingProps {
-    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule() };
+    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null };
+  }
+
+  /** True once after the brief (with the time, address, notes and title) changed in this unit of work: the repository writes it. */
+  pullBriefWrite(): boolean {
+    const changed = this.#briefChanged;
+    this.#briefChanged = false;
+    return changed;
+  }
+
+  /**
+   * The customer replaces the whole brief while Quote requested (12.1): dates, address, budget,
+   * notes, answers, files, and a custom request's name. New dates must still be more than 6 hours
+   * away, and move the auto-cancel time with them.
+   */
+  editBrief({ actor, now, brief, time, address, notes, title }: { actor: BookingActor; now: Date; brief: QuoteBrief; time: { startsAt: Date; endsAt: Date }; address: NewBooking['address']; notes: string | null; title: string }): void {
+    if (actor.kind !== 'customer' || actor.userId !== this.props.customerId) throw new ForbiddenError('Only the customer edits their request');
+    if (this.props.status !== 'quote_requested' || !this.props.brief) throw new RuleViolationError('BRIEF_LOCKED', 'Only a request still waiting for its quote can be edited');
+    if (time.endsAt <= time.startsAt) throw invalid('A request must end after it starts');
+    if (now >= quoteDeadline(time.startsAt)) throw dateNotOffered();
+    const p = this.props;
+    const datesChanged = p.startsAt.getTime() !== time.startsAt.getTime() || p.endsAt.getTime() !== time.endsAt.getTime();
+    Object.assign(p, {
+      startsAt: time.startsAt,
+      endsAt: time.endsAt,
+      address: { address: address.address.trim(), details: blankToNull(address.details), lat: address.lat, lng: address.lng },
+      notes: blankToNull(notes),
+      serviceTitle: title.trim(),
+      brief: copyBrief({ ...brief, custom: p.brief!.custom, projectName: p.brief!.custom ? brief.projectName : null }),
+    });
+    this.#briefChanged = true;
+    this.raise({
+      type: 'QuoteBriefEdited',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, startsAt: p.startsAt.toISOString(), datesChanged },
+    } satisfies QuoteBriefEdited);
+  }
+
+  /** When an unanswered booking auto-cancels: a Pending booking 1 hour before its start, a quote request 6 hours before its first date. */
+  private answerBy(): Date {
+    return this.props.type === 'quote' ? quoteDeadline(this.props.startsAt) : pendingDeadline(this.props.startsAt);
+  }
+
+  /** Waiting for the provider's first answer: Pending, or a quote request. */
+  private awaitingAnswer(): boolean {
+    return this.props.status === 'pending' || this.props.status === 'quote_requested';
   }
 
   /** The request waiting for an answer, if any. */
@@ -270,9 +399,9 @@ export class Booking extends AggregateRoot {
     this.move('booked', actor, now, null, null);
   }
 
-  /** Pending → Cancelled by the Owner or an Admin, with a reason the customer sees. */
+  /** Pending (or a quote request) → Cancelled by the Owner or an Admin, with a reason the customer sees. */
   decline({ actor, now, reason }: { actor: BookingActor; now: Date; reason: string }): void {
-    if (this.props.status !== 'pending') throw this.transitionError('cancelled');
+    if (!this.awaitingAnswer()) throw this.transitionError('cancelled');
     this.requireManager(actor);
     this.move('cancelled', actor, now, required(reason), 'declined');
   }
@@ -284,7 +413,9 @@ export class Booking extends AggregateRoot {
    */
   cancel({ actor, now, reason }: { actor: BookingActor; now: Date; reason: CancelReason }): void {
     const { status } = this.props;
-    if (status !== 'pending' && status !== 'booked') throw this.transitionError('cancelled');
+    // A quote request or a sent quote: the customer withdraws it (12.1); the provider declines a request.
+    const quoteOpen = status === 'quote_requested' || status === 'quote_sent';
+    if (status !== 'pending' && status !== 'booked' && !quoteOpen) throw this.transitionError('cancelled');
     let cancellation: Cancellation;
     let text: string | null;
     let reasonCode: CustomerCancelReason | null = null;
@@ -294,7 +425,8 @@ export class Booking extends AggregateRoot {
       reasonCode = reason.code;
       text = reason.note?.trim() ? required(reason.note) : null;
     } else if (this.isManager(actor)) {
-      if (status === 'pending') throw new RuleViolationError('USE_DECLINE', 'Decline a Pending booking instead');
+      if (status === 'pending' || status === 'quote_requested') throw new RuleViolationError('USE_DECLINE', 'Decline a Pending booking instead');
+      if (status === 'quote_sent') throw this.transitionError('cancelled');
       if (!('text' in reason)) throw reasonRequired();
       cancellation = 'by_provider';
       text = required(reason.text);
@@ -309,20 +441,20 @@ export class Booking extends AggregateRoot {
 
   /** The auto-cancel job: cancels a still-Pending booking once due; false (and nothing changes) otherwise. */
   autoCancel({ now }: { now: Date }): boolean {
-    if (this.props.status !== 'pending' || now < pendingDeadline(this.props.startsAt)) return false;
+    if (!this.awaitingAnswer() || now < this.answerBy()) return false;
     this.move('cancelled', { kind: 'system' }, now, null, 'auto_cancelled');
     return true;
   }
 
   /** A reminder job: asks the provider to answer while still Pending and before the auto-cancel time; false otherwise. */
   remindPending({ now }: { now: Date }): boolean {
-    const confirmBy = pendingDeadline(this.props.startsAt);
-    if (this.props.status !== 'pending' || now >= confirmBy) return false;
+    const confirmBy = this.answerBy();
+    if (!this.awaitingAnswer() || now >= confirmBy) return false;
     const p = this.props;
     this.raise({
       type: 'BookingPendingReminder',
       occurredAt: now,
-      payload: { bookingId: p.id, orgId: p.orgId, startsAt: p.startsAt.toISOString(), confirmBy: confirmBy.toISOString() },
+      payload: { bookingId: p.id, orgId: p.orgId, type: p.type, startsAt: p.startsAt.toISOString(), confirmBy: confirmBy.toISOString() },
     } satisfies BookingPendingReminder);
     return true;
   }

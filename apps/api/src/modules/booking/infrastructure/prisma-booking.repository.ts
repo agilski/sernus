@@ -1,16 +1,41 @@
 import { Injectable } from '@nestjs/common';
-import { PENDING_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
+import { PENDING_CANCEL_BEFORE_START_MINUTES, QUOTE_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
 import { Prisma as PrismaNamespace, type Prisma } from '../../../generated/prisma/client.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { BookingChangesQuery, BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
-import { Booking, type CancelCode, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
+import { Booking, type CancelCode, type QuoteBrief, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
-const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 } } as const;
+const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 }, brief: true } as const;
 type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
 type RequestRow = Prisma.RescheduleRequestGetPayload<object>;
+type BriefRow = Prisma.QuoteBriefGetPayload<object>;
+
+const toDay = (date: string) => new Date(`${date}T00:00:00Z`);
+const fromDay = (d: Date) => d.toISOString().slice(0, 10);
+
+const toBrief = (b: BriefRow): QuoteBrief => ({
+  custom: b.custom,
+  projectName: b.projectName,
+  startDate: fromDay(b.startDate),
+  days: b.days,
+  budget: b.budgetMin === null && b.budgetMax === null ? null : { min: b.budgetMin, max: b.budgetMax },
+  answers: b.answers as QuoteBrief['answers'],
+  fileIds: b.fileIds,
+});
+
+const briefData = (b: QuoteBrief) => ({
+  custom: b.custom,
+  projectName: b.projectName,
+  startDate: toDay(b.startDate),
+  days: b.days,
+  budgetMin: b.budget?.min ?? null,
+  budgetMax: b.budget?.max ?? null,
+  answers: b.answers,
+  fileIds: b.fileIds,
+});
 
 /** Statuses that count as a service still going (the partial index bookings_one_ongoing_key). */
 const ONGOING = ['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished'] as const satisfies readonly BookingStatus[];
@@ -20,13 +45,14 @@ const isUniqueViolation = (error: unknown, index: string) =>
 
 const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, ...r }: Row) =>
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, ...r }: Row) =>
   Booking.restore({
     ...r,
     startsAt: scheduledAt,
     total: Number(total),
     address: { address: addressText, details: addressDetails, lat: addressLat, lng: addressLng },
     reschedule: reschedules[0] ? toRequest(reschedules[0]) : null,
+    brief: brief ? toBrief(brief) : null,
   });
 
 /**
@@ -42,7 +68,8 @@ export class PrismaBookingRepository implements BookingRepository {
   ) {}
 
   create(booking: Booking) {
-    const { startsAt, total, address, reschedule: _reschedule, ...b } = booking.snapshot();
+    booking.pullBriefWrite();
+    const { startsAt, total, address, reschedule: _reschedule, brief, ...b } = booking.snapshot();
     const data = {
       ...b,
       scheduledAt: startsAt,
@@ -52,6 +79,7 @@ export class PrismaBookingRepository implements BookingRepository {
       addressLat: address.lat,
       addressLng: address.lng,
       updatedAt: b.submittedAt,
+      ...(brief && { brief: { create: briefData(brief) } }),
     };
     return this.tx.run(async () => {
       try {
@@ -70,13 +98,17 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   save(booking: Booking) {
-    const { id, version, status, startsAt, endsAt, allDay } = booking.snapshot();
+    const { id, version, status, startsAt, endsAt, allDay, address, notes, serviceTitle, brief } = booking.snapshot();
+    // 12.1 an edited brief also rewrites the address, notes and title (a custom request's project name).
+    const briefWritten = booking.pullBriefWrite() && brief !== null;
+    const edited = briefWritten ? { addressText: address.address, addressDetails: address.details, addressLat: address.lat, addressLng: address.lng, notes, serviceTitle } : {};
     return this.tx.run(async () => {
       const { count } = await this.tx.client.booking.updateMany({
         where: { id, version },
-        data: { status, scheduledAt: startsAt, endsAt, allDay, version: { increment: 1 }, updatedAt: new Date() },
+        data: { status, scheduledAt: startsAt, endsAt, allDay, ...edited, version: { increment: 1 }, updatedAt: new Date() },
       });
       if (count === 0) return false;
+      if (briefWritten) await this.tx.client.quoteBrief.update({ where: { bookingId: id }, data: briefData(brief) });
       await this.writeChange(booking);
       return true;
     });
@@ -194,9 +226,9 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   async awaitingAnswer(serviceId: string, limit: number) {
-    // Pending bookings, and Booked ones with a reschedule request waiting (6.6).
+    // Pending bookings, quote requests with no quote yet (12.1), and Booked ones with a reschedule request waiting (6.6).
     const rows = await this.tx.client.booking.findMany({
-      where: { listingId: serviceId, OR: [{ status: 'pending' }, { status: 'booked', reschedules: { some: { status: 'pending' } } }] },
+      where: { listingId: serviceId, OR: [{ status: 'pending' }, { status: 'quote_requested' }, { status: 'booked', reschedules: { some: { status: 'pending' } } }] },
       orderBy: { submittedAt: 'asc' },
       take: limit,
       select: { id: true },
@@ -215,9 +247,15 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   async pendingPastDeadline(now: Date, limit: number) {
-    // Auto-cancel is 1 hour before the start (pendingDeadline).
+    // Auto-cancel is 1 hour before the start (pendingDeadline); a quote request's 6 hours before its first date (quoteDeadline).
+    const within = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
     const rows = await this.tx.client.booking.findMany({
-      where: { status: 'pending', scheduledAt: { lte: new Date(now.getTime() + PENDING_CANCEL_BEFORE_START_MINUTES * 60_000) } },
+      where: {
+        OR: [
+          { status: 'pending', scheduledAt: { lte: within(PENDING_CANCEL_BEFORE_START_MINUTES) } },
+          { status: 'quote_requested', scheduledAt: { lte: within(QUOTE_CANCEL_BEFORE_START_MINUTES) } },
+        ],
+      },
       orderBy: { scheduledAt: 'asc' },
       take: limit,
       select: { id: true },

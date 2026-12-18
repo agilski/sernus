@@ -925,7 +925,8 @@ model Booking {
   type           BookingType
   customerId     String                 @map("customer_id") @db.Uuid
   orgId          String                 @map("org_id") @db.Uuid
-  listingId      String                 @map("listing_id") @db.Uuid
+  /// Null for a custom quote request (12.1): service_title then holds the customer's project name.
+  listingId      String?                @map("listing_id") @db.Uuid
   serviceTitle   String                 @map("service_title")
   quantity       Int
   unitPrice      Int                    @map("unit_price")
@@ -950,11 +951,31 @@ model Booking {
   updatedAt      DateTime               @map("updated_at") @db.Timestamptz(3)
   history        BookingStatusHistory[]
   reschedules    RescheduleRequest[]
+  brief          QuoteBrief?
 
   @@index([orgId, status, scheduledAt])
   @@index([customerId, status])
   @@index([customerId, scheduledAt, id])
   @@map("bookings")
+  @@schema("booking")
+}
+
+/// 12.1 A quote request's brief, one per quote booking: the first date and days in a row (the
+/// booking's scheduled_at/ends_at hold the same whole days on the provider's calendar), the optional
+/// budget, the category's answers by key and up to 5 reference files (media ids, `brief_file`).
+model QuoteBrief {
+  bookingId   String   @id @map("booking_id") @db.Uuid
+  custom      Boolean
+  projectName String?  @map("project_name")
+  startDate   DateTime @map("start_date") @db.Date
+  days        Int      @db.SmallInt
+  budgetMin   Int?     @map("budget_min")
+  budgetMax   Int?     @map("budget_max")
+  answers     Json     @default("{}")
+  fileIds     String[] @default([]) @map("file_ids") @db.Uuid
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("quote_briefs")
   @@schema("booking")
 }
 

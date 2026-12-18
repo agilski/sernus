@@ -1,4 +1,4 @@
-import type { ServiceType, SlotReleaseReason } from '@sernus/contracts';
+import type { BriefFieldDefinition, ServiceType, SlotReleaseReason } from '@sernus/contracts';
 
 /** A service as Book Now needs it (catalog's exported lookup); null when deleted or unknown. */
 export interface BookableService {
@@ -11,16 +11,20 @@ export interface BookableService {
   durationKind: 'hours' | 'full_day';
   durationHours: number | null;
   maxQuantity: number;
+  /** Quote services: days of notice before the first date (12.1). */
+  minimumNoticeDays: number | null;
   active: boolean;
 }
 export interface BookingServices {
   forBooking(serviceId: string): Promise<BookableService | null>;
+  /** The category's quote brief questions (12.1); none for an unknown category. */
+  briefFieldsOf(categoryId: string | null): Promise<BriefFieldDefinition[]>;
 }
 export const BOOKING_SERVICES = Symbol('BookingServices');
 
-/** The business (providers' exported gate): null unless live; whether it serves a map point. */
+/** The business (providers' exported gate): null unless live; whether it serves a map point, its category and time zone. */
 export interface BookingProviders {
-  forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean } | null>;
+  forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean; categoryId: string | null; timeZone: string } | null>;
   /** Businesses' names and time zones, any status (the lists); unknown ones left out. */
   summariesOf(orgIds: readonly string[]): Promise<Map<string, { name: string | null; timeZone: string }>>;
 }
@@ -66,3 +70,12 @@ export interface BookingPhotos {
   attach(mediaId: string, by: string, bookingId: string): Promise<boolean>;
 }
 export const BOOKING_PHOTOS = Symbol('BookingPhotos');
+
+/** A quote request's reference files (media's exported service, purpose `brief_file`), on the booking. */
+export interface BookingBriefFiles {
+  /** Attaches them all in the caller's unit of work; false when one isn't the customer's own uploaded brief file, free to use (or already on this booking). */
+  attach(mediaIds: readonly string[], by: string, bookingId: string): Promise<boolean>;
+  /** Deletes files taken out of the brief (after the change committed). */
+  remove(mediaIds: readonly string[]): Promise<void>;
+}
+export const BOOKING_BRIEF_FILES = Symbol('BookingBriefFiles');

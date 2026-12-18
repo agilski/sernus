@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { appointmentReminderAt, pendingDeadline, pendingReminderTimes, type BookingStatus, type BookingType } from '@sernus/contracts';
+import { appointmentReminderAt, pendingDeadline, pendingReminderTimes, quoteDeadline, quoteReminderAt, type BookingStatus, type BookingType } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
@@ -17,16 +17,24 @@ const lostRace = (error: unknown): false => {
 /** Most bookings one sweep run cancels; the next run takes the rest. */
 const SWEEP_LIMIT = 100;
 
+/** A quote request's jobs (12.1): one reminder 12 hours before the first date (none when asked later) and the auto-cancel 6 hours before. */
+const addQuoteTimers = async (queue: BookingTimerQueue, bookingId: string, startsAt: Date, submittedAt: Date) => {
+  const reminder = quoteReminderAt(submittedAt, startsAt);
+  if (reminder) await queue.add('reminder', bookingId, reminder, startsAt.toISOString());
+  await queue.add('auto-cancel', bookingId, quoteDeadline(startsAt));
+};
+
 /**
  * On BookingCreated: the auto-cancel job at 1 hour before the start and a reminder every 2 hours
- * before it. Each job re-checks the booking when it runs, so jobs left behind by a confirm or a
- * cancel do nothing.
+ * before it (a quote request's: see `addQuoteTimers`). Each job re-checks the booking when it runs,
+ * so jobs left behind by a confirm, a quote or a cancel do nothing.
  */
 @Injectable()
 export class ScheduleBookingTimersUseCase {
   constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
 
-  async execute(input: { bookingId: string; startsAt: Date; submittedAt: Date }): Promise<void> {
+  async execute(input: { bookingId: string; type: BookingType; startsAt: Date; submittedAt: Date }): Promise<void> {
+    if (input.type === 'quote') return addQuoteTimers(this.queue, input.bookingId, input.startsAt, input.submittedAt);
     const forStart = input.startsAt.toISOString();
     for (const at of pendingReminderTimes(input.submittedAt, input.startsAt)) await this.queue.add('reminder', input.bookingId, at, forStart);
     await this.queue.add('auto-cancel', input.bookingId, pendingDeadline(input.startsAt));
@@ -34,15 +42,31 @@ export class ScheduleBookingTimersUseCase {
 }
 
 /**
- * On BookingStatusChanged: a booking that left Pending (confirmed, declined, cancelled) drops its
- * auto-cancel job. Reminders are left to run and find it no longer Pending (they do nothing).
+ * On QuoteBriefEdited (12.1): new dates move the auto-cancel and add a reminder for the new first date
+ * (the old reminder finds the start changed and does nothing). The same dates change nothing.
+ */
+@Injectable()
+export class QuoteBriefTimersUseCase {
+  constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
+
+  async onEdited(payload: { bookingId: string; startsAt: string; datesChanged: boolean }, at: Date): Promise<void> {
+    if (!payload.datesChanged) return;
+    await this.queue.remove('auto-cancel', payload.bookingId);
+    await addQuoteTimers(this.queue, payload.bookingId, new Date(payload.startsAt), at);
+  }
+}
+
+/**
+ * On BookingStatusChanged: a booking that left Pending (confirmed, declined, cancelled), or a quote
+ * request that left Quote requested (quote sent, declined, withdrawn), drops its auto-cancel job. Reminders are left to run and find it no longer Pending (they do nothing).
  */
 @Injectable()
 export class ClearBookingTimersUseCase {
   constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
 
   async execute(change: { bookingId: string; from: BookingStatus | null; to: BookingStatus }): Promise<void> {
-    if (change.from === 'pending' && change.to !== 'pending') await this.queue.remove('auto-cancel', change.bookingId);
+    const waited = change.from === 'pending' || change.from === 'quote_requested';
+    if (waited && change.to !== change.from) await this.queue.remove('auto-cancel', change.bookingId);
   }
 }
 

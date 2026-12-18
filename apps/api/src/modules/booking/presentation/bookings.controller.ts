@@ -56,7 +56,7 @@ export class BookingsController {
 
   @ApiOperation({
     summary: 'Cancel my booking with a reason (customers)',
-    description: 'Pending or Booked, until 2 hours before the start. Pick a reason from the cancel sheet; a note is optional. The slot reopens; no charge.',
+    description: 'Pending or Booked, until 2 hours before the start; a quote request until its quote is accepted (12.1). Pick a reason from the cancel sheet; a note is optional. The slot reopens; no charge.',
   })
   @Post(':id/cancel')
   @AccountKind('customer')

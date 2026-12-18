@@ -48,6 +48,7 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'booking_to_accept', 'reschedule_to_answer', 'proof_to_confirm', 'running_late', 'day_off_to_answer', 'booking_cancelled_by_customer',
       'technician_didnt_come', 'team_job_on_the_way', 'team_job_started', 'team_job_finished', 'payment_received', 'member_joined', 'new_job',
       'photos_needed', 'cash_to_confirm', 'job_unassigned', 'job_cancelled', 'job_rescheduled', 'days_off_approved', 'days_off_declined', 'chat_message',
+      'quote_request_declined', 'quote_request_expired', 'quote_to_send', 'quote_request_withdrawn', 'quote_brief_edited',
     ];
     for (const type of types) {
       const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara' }, 'en');

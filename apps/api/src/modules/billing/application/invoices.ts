@@ -43,7 +43,7 @@ export class FinishAndInvoiceUseCase {
       let invoice: Invoice | null = null;
       const change = await this.jobs.finish(member, bookingId, body.version, async (job) => {
         const lines = body.lines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
-        const service = { listingId: job.listingId, title: job.serviceTitle, finishedOn: localDate(job.now, timeZone) };
+        const service = job.listingId ? { listingId: job.listingId, title: job.serviceTitle, finishedOn: localDate(job.now, timeZone) } : null;
         invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', service, by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });

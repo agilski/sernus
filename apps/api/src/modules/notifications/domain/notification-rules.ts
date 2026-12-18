@@ -30,6 +30,8 @@ export type NotificationType =
   | 'payment_confirmed'
   | 'review_request'
   | 'review_replied'
+  | 'quote_request_declined'
+  | 'quote_request_expired'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -45,6 +47,9 @@ export type NotificationType =
   | 'member_joined'
   | 'new_review'
   | 'review_edited'
+  | 'quote_to_send'
+  | 'quote_request_withdrawn'
+  | 'quote_brief_edited'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -110,6 +115,8 @@ export type NotifyInput =
   | {
       type: 'BookingStatusChanged';
       booking: BookingFacts;
+      /** Standard when left out. */
+      bookingType?: 'standard' | 'quote';
       from: BookingStatus | null;
       to: BookingStatus;
       actorKind: 'customer' | 'member' | 'system';
@@ -120,6 +127,7 @@ export type NotifyInput =
       operatorUserId: string | null;
       operatorName: string | null;
     }
+  | { type: 'QuoteBriefEdited'; booking: BookingFacts; datesChanged: boolean }
   | { type: 'OperatorAssigned'; booking: BookingFacts; operatorUserId: string; previousUserId: string | null }
   | { type: 'JobEvidenceAdded'; booking: BookingFacts }
   | { type: 'RescheduleRequested'; booking: BookingFacts; requestId: string; startsAt: string; allDay: boolean }
@@ -204,9 +212,15 @@ const nothing = (): Plan => ({ add: [], resolve: [] });
 
 export function plan(input: NotifyInput): Plan {
   switch (input.type) {
-    case 'BookingCreated':
-      if (input.bookingType !== 'standard') return nothing();
-      return { add: [action(input.booking, managers(input.booking.orgId), 'booking_to_accept', 'booking', keys.accept(input.booking.bookingId))], resolve: [] };
+    case 'BookingCreated': {
+      // A quote request (12.1) waits in Quotes under the same key: the reminder nudges it, leaving Quote requested resolves it.
+      const quote = input.bookingType === 'quote';
+      return { add: [action(input.booking, managers(input.booking.orgId), quote ? 'quote_to_send' : 'booking_to_accept', quote ? 'quote' : 'booking', keys.accept(input.booking.bookingId))], resolve: [] };
+    }
+    case 'QuoteBriefEdited': {
+      const b = input.booking;
+      return { add: [line(b, managers(b.orgId), 'quote_brief_edited', 'quote', 'info', { actorUserId: b.customerId, facts: { datesChanged: input.datesChanged } })], resolve: [] };
+    }
     case 'BookingStatusChanged':
       return statusChanged(input);
     case 'AppointmentReminderDue': {
@@ -387,7 +401,14 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
     if (input.operatorUserId && input.operatorUserId !== input.actorId) add.push(p(input.operatorUserId));
   };
 
-  if (input.from === 'pending') resolve.push({ key: keys.accept(b.bookingId) });
+  if (input.from === 'pending' || input.from === 'quote_requested') resolve.push({ key: keys.accept(b.bookingId) });
+  // A quote request ending before a quote was accepted (12.1): its own words, under Quotes.
+  if (input.bookingType === 'quote' && input.to === 'cancelled' && (input.from === 'quote_requested' || input.from === 'quote_sent')) {
+    if (input.cancellation === 'declined') add.push(line(b, user(b.customerId), 'quote_request_declined', 'quote', 'problem', actor));
+    if (input.cancellation === 'auto_cancelled') add.push(line(b, user(b.customerId), 'quote_request_expired', 'quote', 'problem'));
+    if (input.cancellation === 'by_customer') add.push(line(b, managers(b.orgId), 'quote_request_withdrawn', 'quote', 'problem', actor));
+    return { add, resolve };
+  }
   if (input.from === 'booked' && input.operatorUserId) resolve.push({ key: keys.newJob(b.bookingId, input.operatorUserId) });
   if (input.from === 'on_the_way') resolve.push({ key: keys.late(b.bookingId) });
   if (input.from === 'on_progress') resolve.push({ key: keys.photos(b.bookingId) });

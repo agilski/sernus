@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ProviderListing, PublicListing, ServiceType } from '@sernus/contracts';
+import type { BriefFieldDefinition, ProviderListing, PublicListing, ServiceType } from '@sernus/contracts';
 import { AREA_REPOSITORY, CATEGORY_REPOSITORY, type AreaRepository, type CategoryRepository } from './ports/catalog.repository.js';
 import { listingView } from './listings.use-case.js';
 import { LISTING_REPOSITORY, type ListingRepository } from './ports/listing.repository.js';
@@ -13,6 +13,8 @@ export interface ServiceForBooking {
   durationKind: 'hours' | 'full_day';
   durationHours: number | null;
   maxQuantity: number;
+  /** Quote services: days of notice before the first date a customer can ask for (12.1). */
+  minimumNoticeDays: number | null;
   active: boolean;
 }
 
@@ -28,6 +30,12 @@ export class CatalogLookup {
   async category(id: string): Promise<{ id: string; slug: string } | null> {
     const found = (await this.categories.list()).find((c) => c.id === id);
     return found ? { id: found.id, slug: found.slug } : null;
+  }
+
+  /** A quote request's extra questions for this category (12.1); none for an unknown category. */
+  async briefFieldsOf(categoryId: string | null): Promise<BriefFieldDefinition[]> {
+    const found = (await this.categories.list()).find((c) => c.id === categoryId);
+    return found?.rules.briefFields ?? [];
   }
 
   /** Whether finishing a job of this category needs work evidence photos (off for Massage); an unknown category uses the AC rules. */
@@ -85,6 +93,7 @@ export class CatalogLookup {
       durationKind: d.duration.kind,
       durationHours: d.duration.kind === 'hours' ? d.duration.hours : null,
       maxQuantity: d.serviceType === 'standard' ? d.maxQuantity : 1,
+      minimumNoticeDays: d.serviceType === 'quote' ? d.minimumNoticeDays : null,
       active: listing.status === 'active',
     };
   }

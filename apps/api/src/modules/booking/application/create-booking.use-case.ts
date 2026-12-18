@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { pendingDeadline, type CreateBookingRequest, type CustomerBooking } from '@sernus/contracts';
+import type { BookingAddressInput, CreateBookingRequest, CustomerBooking, QuoteBriefView } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
-import type { Booking } from '../domain/booking.js';
+import { confirmByOf, type Booking, type QuoteBrief } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import {
@@ -27,6 +27,9 @@ const HOUR_MS = 3_600_000;
 const refuse = (code: string, message: string, details?: Record<string, unknown>) => new RuleViolationError(code, message, details);
 const unavailable = () => refuse('SERVICE_UNAVAILABLE', 'This service can’t be booked now');
 
+/** A quote request's brief as both sides see it (12.1). */
+export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, answers: { ...b.answers }, fileIds: [...b.fileIds] });
+
 /** A booking as its customer sees it (the confirmation screen); never the admin fee (BK-09). */
 export const customerView = (booking: Booking, addressSaved: boolean | null = null): CustomerBooking => {
   const b = booking.snapshot();
@@ -47,7 +50,8 @@ export const customerView = (booking: Booking, addressSaved: boolean | null = nu
     notes: b.notes,
     photoMediaId: b.photoMediaId,
     submittedAt: b.submittedAt.toISOString(),
-    confirmBy: b.status === 'pending' ? pendingDeadline(b.startsAt).toISOString() : null,
+    confirmBy: confirmByOf(b)?.toISOString() ?? null,
+    brief: b.brief ? briefView(b.brief) : null,
     addressSaved,
   };
 };
@@ -120,14 +124,8 @@ export class CreateBookingUseCase {
     return customerView(booking, addressSaved);
   }
 
-  private async addressOf(user: AuthUser, body: CreateBookingRequest) {
-    if ('savedAddressId' in body.address) {
-      const saved = await this.customers.savedAddress(user.userId, body.address.savedAddressId);
-      if (!saved) throw new NotFoundError('No such saved address');
-      return saved;
-    }
-    const { address, lat, lng } = body.address;
-    return { address, lat, lng };
+  private addressOf(user: AuthUser, body: CreateBookingRequest) {
+    return addressFrom(this.customers, user.userId, body.address);
   }
 
   private async timeOf(service: BookableService, body: CreateBookingRequest): Promise<{ time: HoldTime; startsAt: Date; endsAt: Date }> {
@@ -143,6 +141,17 @@ export class CreateBookingUseCase {
     return { time: { start, hours }, startsAt: start, endsAt: new Date(start.getTime() + hours * HOUR_MS) };
   }
 }
+
+/** The form's address: one of the customer's saved addresses, or the one typed in. */
+export const addressFrom = async (customers: BookingCustomers, userId: string, input: BookingAddressInput): Promise<{ address: string; lat: number; lng: number }> => {
+  if ('savedAddressId' in input) {
+    const saved = await customers.savedAddress(userId, input.savedAddressId);
+    if (!saved) throw new NotFoundError('No such saved address');
+    return saved;
+  }
+  const { address, lat, lng } = input;
+  return { address, lat, lng };
+};
 
 export const ongoingService = (bookingId: string) =>
   new RuleViolationError('ONGOING_SERVICE', 'You already have a service going with this provider', { bookingId });

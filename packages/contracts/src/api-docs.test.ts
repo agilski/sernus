@@ -7,8 +7,8 @@ import * as contracts from './index.js';
  * can't be put in JSON Schema: one response shape with a transform breaks the whole document. So
  * transforms belong in requests only (names ending in Request or Query) and in input-only values.
  */
-// PhoneNumber normalises what people type; StandardListing and QuoteListing are the two halves of ListingRequest.
-const INPUT_ONLY = new Set(['PhoneNumber', 'StandardListing', 'QuoteListing']);
+// PhoneNumber normalises what people type; StandardListing and QuoteListing are the two halves of ListingRequest; QuoteBudget is part of a quote request's brief.
+const INPUT_ONLY = new Set(['PhoneNumber', 'StandardListing', 'QuoteListing', 'QuoteBudget']);
 
 describe('Shapes the API docs can describe', () => {
   it('every response shape converts to JSON Schema in its output form', () => {

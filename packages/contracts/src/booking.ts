@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ServiceType } from './catalog.js';
 import { BookingReference, Id, UtcTimestamp } from './common.js';
 import { LocalDate } from './providers.js';
+import { QuoteBriefView } from './quote-brief.js';
 
 /**
  * Statuses of both booking types, named as in Figma. Standard (Book Now) uses
@@ -213,7 +214,8 @@ export const CustomerBooking = z.object({
   type: BookingType,
   status: BookingStatus,
   providerOrgId: Id,
-  service: z.object({ id: Id, title: z.string() }),
+  /** `id` null for a custom quote request (its title is the customer's project name). */
+  service: z.object({ id: Id.nullable(), title: z.string() }),
   quantity: z.number().int(),
   unitPrice: z.number().int(),
   /** Never includes the admin fee: the form, summary and confirmation don't show it (BK-09). */
@@ -225,10 +227,12 @@ export const CustomerBooking = z.object({
   notes: z.string().nullable(),
   photoMediaId: Id.nullable(),
   submittedAt: UtcTimestamp,
-  /** When Pending auto-cancels if the provider hasn't confirmed (1 hour before the start). */
+  /** When Pending auto-cancels if the provider hasn't confirmed (1 hour before the start); a quote request, if no quote is sent (6 hours before its first date). */
   confirmBy: UtcTimestamp.nullable(),
   /** With `saveAs`: false when the address couldn't be saved (10 already); the booking is made anyway. */
   addressSaved: z.boolean().nullable(),
+  /** A quote request's brief (12.1); null for Book Now. */
+  brief: QuoteBriefView.nullable(),
 });
 export type CustomerBooking = z.infer<typeof CustomerBooking>;
 

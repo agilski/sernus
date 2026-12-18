@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   Id,
-  pendingDeadline,
   reviewOpenUntil,
   type BookingCardReview,
   type BookingCancellation,
@@ -27,7 +26,8 @@ import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { localDate } from '../../../shared/domain/zoned-time.js';
-import type { Booking, BookingProps, RescheduleRequest, StatusChange } from '../domain/booking.js';
+import { confirmByOf, type Booking, type BookingProps, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
+import { briefView } from './create-booking.use-case.js';
 import { cancellationOf, timelineOf, type StepActorRef } from '../domain/timeline.js';
 import { BOOKING_REPOSITORY, type BookingListQuery, type BookingRepository } from './ports/booking.repository.js';
 import { BOOKING_PROVIDERS, BOOKING_TEAM, type BookingProviders, type BookingTeam } from './ports/booking-sources.port.js';
@@ -265,6 +265,7 @@ export class BookingReads {
         step,
         timeline: steps.map((s) => ({ status: s.status, at: s.at?.toISOString() ?? null, by: s.actor ? actor(s.actor) : null })),
         reschedule: requestView(latest),
+        brief: b.brief ? briefView(b.brief) : null,
         cancellation: cancellation ? { kind: cancellation.kind, at: cancellation.at.toISOString(), by: actor(cancellation.actor), reasonCode: cancellation.reasonCode, reason: cancellation.reason, photoMediaId: cancellation.photoMediaId } : null,
       },
     };
@@ -281,7 +282,7 @@ export class BookingReads {
       endsAt: b.endsAt.toISOString(),
       allDay: b.allDay,
       total: b.total,
-      confirmBy: b.status === 'pending' ? pendingDeadline(b.startsAt).toISOString() : null,
+      confirmBy: confirmByOf(b)?.toISOString() ?? null,
       reschedule: waitingView(b.reschedule),
       /** Only cancelled bookings have an ending. */
       cancellation: ending,

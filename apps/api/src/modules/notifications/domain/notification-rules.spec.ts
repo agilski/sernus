@@ -33,13 +33,38 @@ const short = (p: Planned) => [recipientKey(p.recipient), p.type, p.kind];
 const status = (from: string | null, to: string, more: Record<string, unknown> = {}) =>
   plan({ type: 'BookingStatusChanged', booking, from, to, actorKind: 'member', actorId: ids.admin, actorName: 'Dewi', cancellation: null, operatorUserId: ids.operator, operatorName: 'Agus', ...more } as never);
 
+describe('quote requests (12.1)', () => {
+  const quote = (from: string | null, to: string, more: Record<string, unknown> = {}) => status(from, to, { bookingType: 'quote', operatorUserId: null, operatorName: null, ...more });
+
+  it('a new quote request is a Needs action item (Quotes) for the Owner and Admins until it leaves Quote requested', () => {
+    const p = plan({ type: 'BookingCreated', booking, bookingType: 'quote' });
+    expect(p.add.map(short)).toEqual([[`m:${ids.org}`, 'quote_to_send', 'action']]);
+    expect(p.add[0]).toMatchObject({ category: 'quote', tone: 'action', key: `accept:${ids.booking}`, link: { type: 'booking', id: ids.booking } });
+    expect(quote('quote_requested', 'quote_sent').resolve).toEqual([{ key: `accept:${ids.booking}` }]);
+    expect(quote('quote_requested', 'cancelled', { cancellation: 'declined' }).resolve).toEqual([{ key: `accept:${ids.booking}` }]);
+  });
+
+  it('declined and expired reach the customer; a withdrawn request reaches the Owner and Admins', () => {
+    expect(quote('quote_requested', 'cancelled', { cancellation: 'declined' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'quote_request_declined', 'update']]);
+    expect(quote('quote_requested', 'cancelled', { actorKind: 'system', actorId: null, cancellation: 'auto_cancelled' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'quote_request_expired', 'update']]);
+    const withdrawn = quote('quote_sent', 'cancelled', { actorKind: 'customer', actorId: ids.customer, cancellation: 'by_customer' });
+    expect(withdrawn.add.map(short)).toEqual([[`m:${ids.org}`, 'quote_request_withdrawn', 'update']]);
+    expect(withdrawn.add[0]).toMatchObject({ category: 'quote', tone: 'problem', actorUserId: ids.customer });
+  });
+
+  it('an edited brief is a line for the Owner and Admins, saying when the dates changed', () => {
+    const p = plan({ type: 'QuoteBriefEdited', booking, datesChanged: true });
+    expect(p.add.map(short)).toEqual([[`m:${ids.org}`, 'quote_brief_edited', 'update']]);
+    expect(p.add[0]).toMatchObject({ category: 'quote', tone: 'info', actorUserId: ids.customer, facts: { datesChanged: true } });
+  });
+});
+
 describe('who gets what (roadmap 10.1)', () => {
   it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
     const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });
     expect(p.add.map(short)).toEqual([[`m:${ids.org}`, 'booking_to_accept', 'action']]);
     expect(p.add[0]).toMatchObject({ recipient: managers, category: 'booking', tone: 'action', key: `accept:${ids.booking}`, link: { type: 'booking', id: ids.booking } });
     expect(p.add[0]!.facts).toMatchObject({ customer: 'Tara', service: 'AC cleaning', when: booking.startsAt, timeZone: 'Asia/Jakarta' });
-    expect(plan({ type: 'BookingCreated', booking, bookingType: 'quote' }).add).toEqual([]);
     expect(status('pending', 'booked').resolve).toEqual([{ key: `accept:${ids.booking}` }]);
     expect(status('pending', 'cancelled', { cancellation: 'declined' }).resolve).toContainEqual({ key: `accept:${ids.booking}` });
   });

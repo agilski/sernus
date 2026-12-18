@@ -1,6 +1,8 @@
+import type { BriefFieldDefinition } from '@sernus/contracts';
 import type { BookingChangesQuery, BookingListQuery, BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
 import type { AdminFeePolicy, ReferenceCounter } from '../../src/modules/booking/application/ports/booking-support.port.js';
 import type {
+  BookingBriefFiles,
   BookableService,
   BookingCustomers,
   BookingPhotos,
@@ -174,6 +176,7 @@ export const aService = (o: Partial<BookableService> = {}): BookableService => (
   durationKind: 'hours',
   durationHours: 1,
   maxQuantity: 10,
+  minimumNoticeDays: null,
   active: true,
   ...o,
 });
@@ -183,13 +186,19 @@ export class FakeBookingServices implements BookingServices {
   async forBooking(id: string) {
     return this.services.get(id) ?? null;
   }
+  briefFields = new Map<string, BriefFieldDefinition[]>();
+  async briefFieldsOf(categoryId: string | null) {
+    return (categoryId && this.briefFields.get(categoryId)) || [];
+  }
 }
 
 export class FakeBookingProviders implements BookingProviders {
   live = true;
   serves = true;
+  categoryId: string | null = '0190a000-0000-7000-8000-0000000000c1';
+  timeZone = 'Asia/Jakarta';
   async forBooking() {
-    return this.live ? { servesPoint: this.serves } : null;
+    return this.live ? { servesPoint: this.serves, categoryId: this.categoryId, timeZone: this.timeZone } : null;
   }
   summaries = new Map<string, { name: string | null; timeZone: string }>();
   async summariesOf(orgIds: readonly string[]) {
@@ -213,6 +222,21 @@ export class FakeBookingCustomers implements BookingCustomers {
   }
   async isBanned(userId: string) {
     return this.banned.has(userId);
+  }
+}
+
+/** Brief files: the customer's own uploaded ones are listed in `ok`; attached and removed are recorded. */
+export class FakeBookingBriefFiles implements BookingBriefFiles {
+  ok = new Set<string>();
+  attached: { mediaId: string; by: string; bookingId: string }[] = [];
+  removed: string[] = [];
+  async attach(mediaIds: readonly string[], by: string, bookingId: string) {
+    if (mediaIds.some((id) => !this.ok.has(id))) return false;
+    for (const mediaId of mediaIds) if (!this.attached.some((a) => a.mediaId === mediaId)) this.attached.push({ mediaId, by, bookingId });
+    return true;
+  }
+  async remove(mediaIds: readonly string[]) {
+    this.removed.push(...mediaIds);
   }
 }
 

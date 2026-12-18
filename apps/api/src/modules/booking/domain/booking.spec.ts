@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
-import { Booking, type BookingActor, type NewBooking } from './booking.js';
+import { Booking, confirmByOf, type BookingActor, type NewBooking, type NewQuoteRequest, type QuoteBrief } from './booking.js';
 import { bookingReference, referenceMonth } from './booking-reference.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -247,7 +247,7 @@ describe('remindPending (system)', () => {
     expect(b.snapshot().status).toBe('pending');
     expect(b.pullHistory()).toEqual([]);
     expect(b.pullEvents()).toEqual([
-      { type: 'BookingPendingReminder', occurredAt: hoursBefore(2), payload: { bookingId: b.snapshot().id, orgId: ORG, startsAt: start.toISOString(), confirmBy: hoursBefore(1).toISOString() } },
+      { type: 'BookingPendingReminder', occurredAt: hoursBefore(2), payload: { bookingId: b.snapshot().id, orgId: ORG, type: 'standard', startsAt: start.toISOString(), confirmBy: hoursBefore(1).toISOString() } },
     ]);
   });
 
@@ -581,5 +581,149 @@ describe('no-shows (8.3)', () => {
     for (const status of ['on_the_way', 'on_progress'] as const) expect(code(() => at(status).technicianDidntCome({ actor: customer, now }))).toBe('INVALID_TRANSITION');
     const quote = Booking.restore({ ...at('booked').snapshot(), type: 'quote' });
     expect(code(() => quote.technicianDidntCome({ actor: customer, now }))).toBe('INVALID_TRANSITION');
+  });
+});
+
+describe('quote requests (12.1)', () => {
+  it('confirmByOf: the answer deadline while waiting for the first answer, else null', () => {
+    const startsAt = new Date('2027-01-10T17:00:00Z');
+    expect(confirmByOf({ type: 'standard', status: 'pending', startsAt })).toEqual(new Date('2027-01-10T16:00:00Z'));
+    expect(confirmByOf({ type: 'quote', status: 'quote_requested', startsAt })).toEqual(new Date('2027-01-10T11:00:00Z'));
+    expect(confirmByOf({ type: 'quote', status: 'quote_sent', startsAt })).toBeNull();
+    expect(confirmByOf({ type: 'standard', status: 'booked', startsAt })).toBeNull();
+  });
+
+  // The first date, 9 Jan 2027, starts at 00:00 WIB = 8 Jan 17:00 UTC; three days run to 12 Jan 00:00 WIB.
+  const firstDay = new Date('2027-01-08T17:00:00Z');
+  const lastEnd = new Date('2027-01-11T17:00:00Z');
+  const beforeFirst = (h: number) => new Date(firstDay.getTime() - h * 3_600_000);
+  const brief = (o: Partial<QuoteBrief> = {}): QuoteBrief => ({
+    custom: false,
+    projectName: null,
+    startDate: '2027-01-09',
+    days: 3,
+    budget: { min: null, max: 10_000_000 },
+    answers: { units: 12 },
+    fileIds: [],
+    ...o,
+  });
+  const request = (o: Partial<NewQuoteRequest> = {}): NewQuoteRequest => ({
+    id: '0190a000-0000-7000-8000-0000000000b9',
+    referenceNo: 'SRN-2612-4822',
+    customerId: CUSTOMER,
+    orgId: ORG,
+    listingId: '0190a000-0000-7000-8000-0000000000d9',
+    title: 'New building AC setup',
+    startsAt: firstDay,
+    endsAt: lastEnd,
+    address: { address: 'Jl. Melati 12, Bekasi', details: null, lat: -6.24, lng: 106.99 },
+    notes: 'Twelve units on three floors',
+    brief: brief(),
+    adminFee: { amount: 5_000, waived: true },
+    now: beforeFirst(48),
+    ...o,
+  });
+  const requested = (o: Partial<NewQuoteRequest> = {}) => {
+    const b = Booking.requestQuote(request(o));
+    b.pullEvents();
+    b.pullHistory();
+    return b;
+  };
+
+  it('a request is Quote requested, whole days, no price yet; BookingCreated and the first history row', () => {
+    const b = Booking.requestQuote(request());
+    expect(b.snapshot()).toMatchObject({
+      type: 'quote',
+      status: 'quote_requested',
+      serviceTitle: 'New building AC setup',
+      quantity: 1,
+      unitPrice: 0,
+      total: 0,
+      startsAt: firstDay,
+      endsAt: lastEnd,
+      allDay: true,
+      notes: 'Twelve units on three floors',
+      photoMediaId: null,
+      brief: brief(),
+      version: 0,
+    });
+    expect(b.pullEvents()[0]).toMatchObject({ type: 'BookingCreated', payload: { type: 'quote', listingId: '0190a000-0000-7000-8000-0000000000d9', startsAt: firstDay.toISOString() } });
+    expect(b.pullHistory()).toMatchObject([{ from: null, to: 'quote_requested', actorKind: 'customer', actorId: CUSTOMER }]);
+  });
+
+  it('a custom request has no service and goes by its project name', () => {
+    const b = Booking.requestQuote(request({ listingId: null, title: 'Office AC overhaul', brief: brief({ custom: true, projectName: 'Office AC overhaul' }) }));
+    expect(b.snapshot()).toMatchObject({ listingId: null, serviceTitle: 'Office AC overhaul' });
+    expect(() => Booking.requestQuote(request({ listingId: null }))).toThrow(expect.objectContaining({ code: 'INVALID_BOOKING' }));
+  });
+
+  it('must come in more than 6 hours before the first date starts', () => {
+    expect(() => Booking.requestQuote(request({ now: beforeFirst(6) }))).toThrow(expect.objectContaining({ code: 'QUOTE_DATE_NOT_OFFERED' }));
+    expect(Booking.requestQuote(request({ now: ms(beforeFirst(6), -1) })).snapshot().status).toBe('quote_requested');
+  });
+
+  it('the provider declines it with a reason; the customer withdraws it with one of theirs', () => {
+    const declined = requested();
+    declined.decline({ actor: admin, now: beforeFirst(24), reason: 'Fully booked that week' });
+    expect(declined.pullHistory()).toMatchObject([{ from: 'quote_requested', to: 'cancelled', reason: 'Fully booked that week' }]);
+    const withdrawn = requested();
+    withdrawn.cancel({ actor: customer, now: beforeFirst(24), reason: { code: 'other', note: 'Found someone' } });
+    expect(withdrawn.pullEvents()).toMatchObject([{ type: 'BookingStatusChanged', payload: { from: 'quote_requested', to: 'cancelled', cancellation: 'by_customer' } }]);
+  });
+
+  it('the provider declines rather than cancels a request; operators and other businesses can’t', () => {
+    expect(() => requested().cancel({ actor: owner, now: beforeFirst(24), reason: { text: 'No' } })).toThrow(expect.objectContaining({ code: 'USE_DECLINE' }));
+    expect(() => requested().decline({ actor: operator, now: beforeFirst(24), reason: 'No' })).toThrow(ForbiddenError);
+    expect(() => requested().decline({ actor: member('admin', { orgId: OTHER_ORG }), now: beforeFirst(24), reason: 'No' })).toThrow(ForbiddenError);
+    expect(() => requested().cancel({ actor: otherCustomer, now: beforeFirst(24), reason: { code: 'other' } })).toThrow(ForbiddenError);
+  });
+
+  it('auto-cancels 6 hours before the first date if no quote was sent; the reminder says when', () => {
+    const b = requested();
+    expect(b.autoCancel({ now: ms(beforeFirst(6), -1) })).toBe(false);
+    expect(b.remindPending({ now: beforeFirst(12) })).toBe(true);
+    expect(b.pullEvents()).toEqual([
+      { type: 'BookingPendingReminder', occurredAt: beforeFirst(12), payload: { bookingId: b.snapshot().id, orgId: ORG, type: 'quote', startsAt: firstDay.toISOString(), confirmBy: beforeFirst(6).toISOString() } },
+    ]);
+    expect(b.autoCancel({ now: beforeFirst(6) })).toBe(true);
+    expect(b.pullEvents()).toMatchObject([{ payload: { from: 'quote_requested', to: 'cancelled', cancellation: 'auto_cancelled', actorKind: 'system' } }]);
+    expect(b.remindPending({ now: beforeFirst(5) })).toBe(false);
+  });
+
+  it('the customer edits the whole brief while Quote requested; new dates move the deadline', () => {
+    const b = requested();
+    const later = { startsAt: new Date('2027-01-15T17:00:00Z'), endsAt: new Date('2027-01-16T17:00:00Z') };
+    b.editBrief({ actor: customer, now: beforeFirst(24), brief: brief({ startDate: '2027-01-16', days: 1, answers: { units: 8 } }), time: later, address: { address: 'Jl. Kenanga 3, Bekasi', details: 'Gate B', lat: -6.25, lng: 106.98 }, notes: null, title: 'New building AC setup' });
+    expect(b.snapshot()).toMatchObject({ startsAt: later.startsAt, endsAt: later.endsAt, notes: null, address: { address: 'Jl. Kenanga 3, Bekasi' }, brief: { days: 1, answers: { units: 8 } } });
+    expect(b.pullEvents()).toEqual([
+      { type: 'QuoteBriefEdited', occurredAt: beforeFirst(24), payload: { bookingId: b.snapshot().id, orgId: ORG, customerId: CUSTOMER, startsAt: later.startsAt.toISOString(), datesChanged: true } },
+    ]);
+    expect(b.pullHistory()).toEqual([]);
+    expect(b.pullBriefWrite()).toBe(true);
+    expect(b.pullBriefWrite()).toBe(false);
+  });
+
+  it('an edit keeping the dates says so; new dates must still be more than 6 hours away', () => {
+    const b = requested();
+    b.editBrief({ actor: customer, now: beforeFirst(24), brief: brief({ answers: { units: 13 } }), time: { startsAt: firstDay, endsAt: lastEnd }, address: request().address, notes: 'x', title: 'New building AC setup' });
+    expect(b.pullEvents()).toMatchObject([{ payload: { datesChanged: false } }]);
+    const soon = { startsAt: new Date('2027-01-07T17:00:00Z'), endsAt: new Date('2027-01-08T17:00:00Z') };
+    expect(() =>
+      requested().editBrief({ actor: customer, now: new Date('2027-01-07T12:00:00Z'), brief: brief({ startDate: '2027-01-08', days: 1 }), time: soon, address: request().address, notes: null, title: 'x' }),
+    ).toThrow(expect.objectContaining({ code: 'QUOTE_DATE_NOT_OFFERED' }));
+  });
+
+  it('only the customer edits, and only while Quote requested', () => {
+    const edit = (b: Booking, actor: BookingActor) => b.editBrief({ actor, now: beforeFirst(24), brief: brief(), time: { startsAt: firstDay, endsAt: lastEnd }, address: request().address, notes: null, title: 'x' });
+    expect(() => edit(requested(), admin)).toThrow(ForbiddenError);
+    expect(() => edit(requested(), otherCustomer)).toThrow(ForbiddenError);
+    const cancelled = requested();
+    cancelled.cancel({ actor: customer, now: beforeFirst(30), reason: { code: 'other' } });
+    expect(() => edit(cancelled, customer)).toThrow(expect.objectContaining({ code: 'BRIEF_LOCKED' }));
+    expect(() => edit(pending(), customer)).toThrow(expect.objectContaining({ code: 'BRIEF_LOCKED' }));
+  });
+
+  it('a Book Now booking can’t be declined as a quote: the old rules hold', () => {
+    expect(pending().snapshot().brief).toBeNull();
   });
 });

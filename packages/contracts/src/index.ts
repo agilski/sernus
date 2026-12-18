@@ -21,3 +21,4 @@ export * from './booking-reads.js';
 export * from './chat.js';
 export * from './notifications.js';
 export * from './warranty.js';
+export * from './quote.js';

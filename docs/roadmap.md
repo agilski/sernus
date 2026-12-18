@@ -384,10 +384,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 12: Service by Quote
 
 ### 12.1 Quote request
-- [ ] Brief: one or several days, location, budget range, notes, answers to the category's brief fields (checked against their definitions; stored by key), optional files
-- [ ] Custom request (no service) under the customer's project name; minimum notice for named quote services
-- [ ] → Quote requested; auto-cancel 6 hours before the first date (reminder 12 hours before; requests at least 6 hours ahead); editable while Quote requested; provider declines with a reason
-- [ ] Pausing or deleting a service waits until its pending quote requests are answered (from 6.3)
+- [x] Brief: one or several days, location, budget range, notes, answers to the category's brief fields (checked against their definitions; stored by key), optional files (owner decided: start date + 1–14 days in a row, within 180 days; budget min and/or max; up to 5 `brief_file`s; `POST /quote-requests`, `booking.quote_briefs`)
+- [x] Custom request (no service) under the customer's project name; minimum notice for named quote services
+- [x] → Quote requested; auto-cancel 6 hours before the first date (reminder 12 hours before; requests at least 6 hours ahead); editable while Quote requested (`PUT /bookings/:id/brief`; new dates restart both jobs through `QuoteBriefEdited`); provider declines with a reason; the customer withdraws until a quote is accepted (`POST /bookings/:id/cancel`); the safety sweep covers requests too
+- [x] Pausing or deleting a service waits until its pending quote requests are answered (from 6.3)
 
 ### 12.2 Quotes and terms
 - [ ] Quote lines, total including the admin fee once, schedule (`booking_days`), expiry

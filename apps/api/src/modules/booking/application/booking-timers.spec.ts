@@ -4,7 +4,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, QuoteBriefTimersUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
 
 const start = new Date('2026-12-20T03:00:00Z');
 const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
@@ -53,7 +53,7 @@ beforeEach(() => {
 describe('ScheduleBookingTimersUseCase (on BookingCreated)', () => {
   it('adds the auto-cancel at 1 hour before the start and a reminder every 2 hours before it (each for that start)', async () => {
     const queue = new FakeBookingTimerQueue();
-    await new ScheduleBookingTimersUseCase(queue).execute({ bookingId: B1, startsAt: start, submittedAt: hoursBefore(7) });
+    await new ScheduleBookingTimersUseCase(queue).execute({ bookingId: B1, type: 'standard', startsAt: start, submittedAt: hoursBefore(7) });
     expect(queue.list()).toEqual([
       { kind: 'reminder', bookingId: B1, at: hoursBefore(6), ref: start.toISOString() },
       { kind: 'reminder', bookingId: B1, at: hoursBefore(4), ref: start.toISOString() },
@@ -65,9 +65,50 @@ describe('ScheduleBookingTimersUseCase (on BookingCreated)', () => {
   it('is safe to run twice for the same event', async () => {
     const queue = new FakeBookingTimerQueue();
     const use = new ScheduleBookingTimersUseCase(queue);
-    await use.execute({ bookingId: B1, startsAt: start, submittedAt: hoursBefore(3) });
-    await use.execute({ bookingId: B1, startsAt: start, submittedAt: hoursBefore(3) });
+    await use.execute({ bookingId: B1, type: 'standard', startsAt: start, submittedAt: hoursBefore(3) });
+    await use.execute({ bookingId: B1, type: 'standard', startsAt: start, submittedAt: hoursBefore(3) });
     expect(queue.list().map((j) => j.kind)).toEqual(['reminder', 'auto-cancel']);
+  });
+});
+
+describe('quote request timers (12.1)', () => {
+  it('a quote request gets one reminder 12 hours before its first date and the auto-cancel 6 hours before', async () => {
+    const queue = new FakeBookingTimerQueue();
+    await new ScheduleBookingTimersUseCase(queue).execute({ bookingId: B1, type: 'quote', startsAt: start, submittedAt: hoursBefore(72) });
+    expect(queue.list()).toEqual([
+      { kind: 'reminder', bookingId: B1, at: hoursBefore(12), ref: start.toISOString() },
+      { kind: 'auto-cancel', bookingId: B1, at: hoursBefore(6) },
+    ]);
+  });
+
+  it('no reminder for a request made 12 hours or less before', async () => {
+    const queue = new FakeBookingTimerQueue();
+    await new ScheduleBookingTimersUseCase(queue).execute({ bookingId: B1, type: 'quote', startsAt: start, submittedAt: hoursBefore(12) });
+    expect(queue.list()).toEqual([{ kind: 'auto-cancel', bookingId: B1, at: hoursBefore(6) }]);
+  });
+
+  it('leaving Quote requested drops the auto-cancel; Pending too; other moves keep it', async () => {
+    const queue = new FakeBookingTimerQueue();
+    const clear = new ClearBookingTimersUseCase(queue);
+    for (const id of [B1, B2]) await queue.add('auto-cancel', id, hoursBefore(6));
+    await clear.execute({ bookingId: B1, from: 'quote_requested', to: 'cancelled' });
+    expect(queue.list().map((j) => j.bookingId)).toEqual([B2]);
+    await clear.execute({ bookingId: B2, from: 'booked', to: 'cancelled' });
+    expect(queue.list().map((j) => j.bookingId)).toEqual([B2]);
+  });
+
+  it('new dates in an edited brief move the auto-cancel and add a reminder for the new start; same dates change nothing', async () => {
+    const queue = new FakeBookingTimerQueue();
+    const timers = new QuoteBriefTimersUseCase(queue);
+    await queue.add('auto-cancel', B1, hoursBefore(6));
+    const later = new Date(start.getTime() + 48 * 3_600_000);
+    await timers.onEdited({ bookingId: B1, startsAt: start.toISOString(), datesChanged: false }, hoursBefore(30));
+    expect(queue.list()).toEqual([{ kind: 'auto-cancel', bookingId: B1, at: hoursBefore(6) }]);
+    await timers.onEdited({ bookingId: B1, startsAt: later.toISOString(), datesChanged: true }, hoursBefore(30));
+    expect(queue.list()).toEqual([
+      { kind: 'reminder', bookingId: B1, at: new Date(later.getTime() - 12 * 3_600_000), ref: later.toISOString() },
+      { kind: 'auto-cancel', bookingId: B1, at: new Date(later.getTime() - 6 * 3_600_000) },
+    ]);
   });
 });
 

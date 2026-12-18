@@ -45,7 +45,7 @@ export interface FinishingJob {
   /** Cash is offered on standard bookings only. */
   type: BookingType;
   /** The booked service (its warranties go on the invoice once it is sent). */
-  listingId: string;
+  listingId: string | null;
   serviceTitle: string;
   quantity: number;
   unitPrice: number;

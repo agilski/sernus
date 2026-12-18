@@ -18,6 +18,7 @@ export interface IncomingEvent {
 export const NOTIFY_EVENTS = [
   'BookingCreated',
   'BookingStatusChanged',
+  'QuoteBriefEdited',
   'OperatorAssigned',
   'JobEvidenceAdded',
   'RescheduleRequested',
@@ -80,6 +81,7 @@ type Payload = {
   reviewId: string;
   rating: number;
   replied: boolean;
+  datesChanged: boolean;
 };
 
 /**
@@ -122,6 +124,7 @@ export class NotifyUseCase {
           return {
             type,
             booking,
+            bookingType: p.type,
             from: p.from,
             to: p.to as BookingStatus,
             actorKind: p.actorKind,
@@ -132,6 +135,8 @@ export class NotifyUseCase {
             operatorName: operator?.name ?? null,
           };
         });
+      case 'QuoteBriefEdited':
+        return this.withBooking(p, (booking) => ({ type, booking, datesChanged: p.datesChanged }));
       case 'OperatorAssigned':
         return this.withBooking(p, async (booking) => {
           const operatorUserId = await this.facts.memberUserId(p.orgId, p.memberId);

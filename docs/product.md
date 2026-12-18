@@ -367,7 +367,8 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 - A **reschedule request closes** with the booking if it is cancelled, and expires if the job starts first.
 - **Cancelled by provider**: when an Admin or Owner cancels a Booked booking with a reason, the customer sees a Cancelled by provider screen with the reason, Find another provider and Book again.
 - **Two staff act at once**: the second sees "This booking was just updated by <name>" and the screen refreshes.
-- **Service by Quote**: the brief is editable while Quote requested (after that, chat and a new revision); accepting an older revision is refused with "A newer quote is available"; an Admin or Owner can change the **PIC at any time**, mid-job included (customer told).
+- **Quote request** (decided 2026-12-18): a start date plus 1–14 days in a row on the provider's calendar, more than 6 hours away and at most 180 days ahead (and no sooner than a named service's minimum notice); an optional budget (a minimum, a maximum or both); notes; the category's questions; up to 5 reference files (photos or PDFs). The customer can withdraw it with a reason until they accept a quote. It counts as the one ongoing service with that provider and holds no time in the provider's calendar until Booked.
+- **Service by Quote**: the whole brief is editable while Quote requested (new dates restart the auto-cancel and reminder; the provider is told; after that, chat and a new revision); accepting an older revision is refused with "A newer quote is available"; an Admin or Owner can change the **PIC at any time**, mid-job included (customer told).
 
 **Reviews**
 - The customer can edit or delete a review within **1 day** of posting; it shows "Edited" and the provider's reply stays (the Owner and Admins are told, to check the reply still fits). A deleted review (with its reply) can be written again while the 30 days last.

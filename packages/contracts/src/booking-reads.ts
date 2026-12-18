@@ -3,6 +3,7 @@ import { BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelR
 import { BookingReference, Id, UtcTimestamp } from './common.js';
 import { BookingCardReview } from './review.js';
 import { ProviderMemberRole } from './roles.js';
+import { QuoteBriefView } from './quote-brief.js';
 
 /** Page sizes for booking lists. */
 export const BOOKING_PAGE_DEFAULT = 20;
@@ -43,14 +44,15 @@ const card = {
   id: Id,
   type: BookingType,
   status: BookingStatus,
-  service: z.object({ id: Id, title: z.string() }),
+  /** `id` null for a custom quote request (its title is the customer's project name). */
+  service: z.object({ id: Id.nullable(), title: z.string() }),
   quantity: z.number().int(),
   startsAt: UtcTimestamp,
   endsAt: UtcTimestamp,
   allDay: z.boolean(),
-  /** Never includes the admin fee. */
+  /** Never includes the admin fee. 0 while a quote request waits for its quote (the app shows "Price on quote"). */
   total: z.number().int(),
-  /** Pending: when it auto-cancels if not answered. */
+  /** Pending, or a quote request: when it auto-cancels if not answered. */
   confirmBy: UtcTimestamp.nullable(),
   reschedule: WaitingReschedule.nullable(),
   cancellation: BookingCancellation.nullable(),
@@ -94,6 +96,8 @@ const detail = {
   /** The latest request: waiting, or the last answer (declined, expired …) for its banner. */
   reschedule: RescheduleRequestView.nullable(),
   cancellation: CancellationView.nullable(),
+  /** A quote's brief (12.1); null for Book Now. */
+  brief: QuoteBriefView.nullable(),
 };
 
 /** The customer's booking detail (C03): every action happens here; never the admin fee. */
@@ -153,7 +157,7 @@ export const OperatorJobCard = z.object({
   referenceNo: BookingReference,
   status: BookingStatus,
   customer: z.object({ name: z.string().nullable() }),
-  service: z.object({ id: Id, title: z.string() }),
+  service: z.object({ id: Id.nullable(), title: z.string() }),
   quantity: z.number().int(),
   startsAt: UtcTimestamp,
   endsAt: UtcTimestamp,

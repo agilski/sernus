@@ -22,7 +22,8 @@ export interface FinishingJob {
   orgId: string;
   customerId: string;
   type: BookingType;
-  listingId: string;
+  /** Null for a custom quote request (12.1): no service, so no warranties. */
+  listingId: string | null;
   serviceTitle: string;
   quantity: number;
   unitPrice: number;

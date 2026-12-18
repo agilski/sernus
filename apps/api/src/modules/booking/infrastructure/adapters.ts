@@ -16,7 +16,7 @@ import { AvailabilityService } from '../../scheduling/application/availability.s
 import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
 import type { EvidenceSources } from '../application/ports/job-evidence.port.js';
-import type { BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
+import type { BookingBriefFiles, BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
 import type { NoShowPhotos } from '../application/no-show.use-case.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
@@ -65,6 +65,10 @@ export class BookingServicesAdapter implements BookingServices {
 
   forBooking(serviceId: string) {
     return this.catalog.serviceForBooking(serviceId);
+  }
+
+  briefFieldsOf(categoryId: string | null) {
+    return this.catalog.briefFieldsOf(categoryId);
   }
 }
 
@@ -150,6 +154,27 @@ export class BookingSlotsAdapter implements BookingSlots {
 
   openingOn(orgId: string, date: string) {
     return this.availability.openingOn(orgId, date);
+  }
+}
+
+/** Media's attach (12.1): the customer's own uploaded `brief_file`s, not used elsewhere; remove deletes them. */
+@Injectable()
+export class BookingBriefFilesAdapter implements BookingBriefFiles {
+  constructor(private readonly media: MediaService) {}
+
+  async attach(mediaIds: readonly string[], by: string, bookingId: string) {
+    try {
+      for (const id of mediaIds) await this.media.attach(id, { by, purposes: ['brief_file'], subject: { type: BOOKING_MEDIA_SUBJECT, id: bookingId } });
+      return true;
+    } catch (error) {
+      // Not found, not theirs, the wrong purpose, not uploaded, used elsewhere or changed meanwhile.
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+
+  async remove(mediaIds: readonly string[]) {
+    for (const id of mediaIds) await this.media.remove(id);
   }
 }
 
