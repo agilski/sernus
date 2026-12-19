@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
-import { Booking, confirmByOf, type BookingActor, type NewBooking, type NewQuoteRequest, type QuoteBrief } from './booking.js';
+import { Booking, confirmByOf, type BookingActor, type NewBooking, type NewQuoteRequest, type QuoteBrief, type QuoteInput } from './booking.js';
 import { bookingReference, referenceMonth } from './booking-reference.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -726,4 +726,95 @@ describe('quote requests (12.1)', () => {
   it('a Book Now booking can’t be declined as a quote: the old rules hold', () => {
     expect(pending().snapshot().brief).toBeNull();
   });
+
+  describe('quotes (12.2)', () => {
+    // The quote's days: 9 and 10 Jan 2027, 08:00–17:00 WIB.
+    const dayStart = new Date('2027-01-09T01:00:00Z');
+    const dayEnd = new Date('2027-01-10T10:00:00Z');
+    const latest = beforeFirst(6); // 6 hours before 9 Jan 00:00 WIB
+    const quote = (o: Partial<QuoteInput> = {}): QuoteInput => ({
+      lines: [{ description: 'Install 12 split units', qty: 12, unitPrice: 750_000 }],
+      schedule: [
+        { date: '2027-01-09', start: '08:00', end: '17:00' },
+        { date: '2027-01-10', start: '08:00', end: '17:00' },
+      ],
+      deposit: { percent: 30 },
+      terms: { template: 'standard', body: 'Full refund until 7 days before.' },
+      expiresAt: beforeFirst(24),
+      ...o,
+    });
+    const send = (b: Booking, o: { actor?: BookingActor; now?: Date; quote?: Partial<QuoteInput>; latestExpiry?: Date } = {}) =>
+      b.sendQuote({ actor: o.actor ?? admin, now: o.now ?? beforeFirst(30), quote: quote(o.quote), time: { startsAt: dayStart, endsAt: dayEnd }, latestExpiry: o.latestExpiry ?? latest });
+    const sent = () => {
+      const b = requested();
+      send(b);
+      b.pullEvents();
+      b.pullHistory();
+      b.pullQuoteWrite();
+      return b;
+    };
+
+    it('the Owner or an Admin sends a quote: Quote sent, revision 1, its days become the booking’s time and its total the price', () => {
+      const b = requested();
+      send(b);
+      expect(b.snapshot()).toMatchObject({ status: 'quote_sent', startsAt: dayStart, endsAt: dayEnd, allDay: false, quantity: 1, unitPrice: 9_000_000, total: 9_000_000 });
+      expect(b.snapshot().quote).toMatchObject({ revision: 1, sentAt: beforeFirst(30), sentBy: admin.kind === 'member' ? admin.userId : '', expiresAt: beforeFirst(24), deposit: { percent: 30 } });
+      expect(b.pullHistory()).toMatchObject([{ from: 'quote_requested', to: 'quote_sent', actorKind: 'member' }]);
+      expect(b.pullEvents().map((e) => e.type)).toEqual(['BookingStatusChanged', 'QuoteSent']);
+      expect(b.pullQuoteWrite()).toBe(true);
+      expect(b.pullQuoteWrite()).toBe(false);
+    });
+
+    it('the total counts the admin fee once unless waived', () => {
+      const b = requested({ adminFee: { amount: 5_000, waived: false } });
+      send(b);
+      expect(b.snapshot().total).toBe(9_005_000);
+    });
+
+    it('a revision replaces it while Quote sent: next revision, its own expiry, no status change', () => {
+      const b = sent();
+      send(b, { now: beforeFirst(28), quote: { lines: [{ description: 'Install 10 split units', qty: 10, unitPrice: 750_000 }], deposit: null, expiresAt: beforeFirst(10) } });
+      expect(b.snapshot()).toMatchObject({ status: 'quote_sent', total: 7_500_000, quote: { revision: 2, deposit: null, expiresAt: beforeFirst(10) } });
+      expect(b.pullHistory()).toEqual([]);
+      expect(b.pullEvents()).toMatchObject([{ type: 'QuoteSent', payload: { revision: 2, expiresAt: beforeFirst(10).toISOString(), total: 7_500_000 } }]);
+    });
+
+    it('only the business’s Owner or Admins; only while Quote requested or Quote sent', () => {
+      expect(() => send(requested(), { actor: operator })).toThrow(ForbiddenError);
+      expect(() => send(requested(), { actor: customer })).toThrow(ForbiddenError);
+      expect(() => send(requested(), { actor: member('admin', { orgId: OTHER_ORG }) })).toThrow(ForbiddenError);
+      const gone = requested();
+      gone.cancel({ actor: customer, now: beforeFirst(40), reason: { code: 'changed_plans' } });
+      expect(() => send(gone)).toThrow(expect.objectContaining({ code: 'INVALID_TRANSITION' }));
+    });
+
+    it('a request gets its first quote only until its cutoff (6 hours before the first requested date)', () => {
+      expect(() => send(requested(), { now: beforeFirst(6) })).toThrow(expect.objectContaining({ code: 'QUOTE_TOO_LATE' }));
+      expect(() => send(requested(), { now: ms(beforeFirst(6), -1), quote: { expiresAt: ms(beforeFirst(6), 0) } })).not.toThrow();
+    });
+
+    it('the expiry: after now and no later than 6 hours before the first day', () => {
+      expect(() => send(requested(), { quote: { expiresAt: ms(latest, 1) } })).toThrow(expect.objectContaining({ code: 'QUOTE_EXPIRY_INVALID', details: { latest: latest.toISOString() } }));
+      expect(() => send(requested(), { quote: { expiresAt: latest } })).not.toThrow();
+      expect(() => send(requested(), { quote: { expiresAt: beforeFirst(30) } })).toThrow(expect.objectContaining({ code: 'QUOTE_EXPIRY_INVALID' }));
+      expect(() => send(sent(), { now: beforeFirst(5), latestExpiry: beforeFirst(6), quote: { expiresAt: beforeFirst(4) } })).toThrow(expect.objectContaining({ code: 'QUOTE_SCHEDULE_INVALID' }));
+    });
+
+    it('something to pay, at most Rp 1.000.000.000', () => {
+      expect(() => send(requested(), { quote: { lines: [{ description: 'Free survey', qty: 1, unitPrice: 0 }] } })).toThrow(expect.objectContaining({ code: 'QUOTE_EMPTY' }));
+      const big = [1, 2].map((i) => ({ description: `Part ${i}`, qty: 999, unitPrice: 1_000_000 }));
+      expect(() => send(requested(), { quote: { lines: big } })).toThrow(expect.objectContaining({ code: 'QUOTE_TOO_LARGE' }));
+    });
+
+    it('an unanswered quote expires at its expiry (system), not before; a newer revision moves it', () => {
+      const b = sent();
+      expect(b.expireQuote({ now: ms(beforeFirst(24), -1) })).toBe(false);
+      expect(b.expireQuote({ now: beforeFirst(24) })).toBe(true);
+      expect(b.snapshot().status).toBe('expired');
+      expect(b.pullHistory()).toMatchObject([{ from: 'quote_sent', to: 'expired', actorKind: 'system' }]);
+      expect(b.expireQuote({ now: beforeFirst(23) })).toBe(false);
+      expect(requested().expireQuote({ now: beforeFirst(1) })).toBe(false);
+    });
+  });
+
 });

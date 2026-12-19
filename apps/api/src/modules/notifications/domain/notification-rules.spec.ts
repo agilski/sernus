@@ -59,6 +59,27 @@ describe('quote requests (12.1)', () => {
   });
 });
 
+describe('quotes (12.2)', () => {
+  const quote = (from: string | null, to: string, more: Record<string, unknown> = {}) => status(from, to, { bookingType: 'quote', operatorUserId: null, operatorName: null, ...more });
+  const sent = (revision: number) => plan({ type: 'QuoteSent', booking, revision, total: 1_500_000, expiresAt: '2026-12-22T10:00:00.000Z' } as never);
+
+  it('a sent quote reaches the customer with its total and expiry; a revision has its own words', () => {
+    expect(sent(1).add.map(short)).toEqual([[`u:${ids.customer}`, 'quote_received', 'update']]);
+    expect(sent(1).add[0]).toMatchObject({ category: 'quote', tone: 'action', link: { type: 'booking', id: ids.booking }, facts: { amount: 1_500_000, until: '2026-12-22T10:00:00.000Z' } });
+    expect(sent(2).add.map(short)).toEqual([[`u:${ids.customer}`, 'quote_revised', 'update']]);
+    expect(sent(2).resolve).toEqual([]);
+  });
+
+  it('an expired quote reaches the customer and the Owner and Admins', () => {
+    const p = quote('quote_sent', 'expired', { actorKind: 'system', actorId: null });
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'quote_expired', 'update'],
+      [`m:${ids.org}`, 'team_quote_expired', 'update'],
+    ]);
+    expect(p.add.every((l) => l.category === 'quote' && l.tone === 'problem')).toBe(true);
+  });
+});
+
 describe('who gets what (roadmap 10.1)', () => {
   it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
     const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });

@@ -1,10 +1,12 @@
 import { z } from 'zod';
-import { BookingAddressInput, SeenVersion } from './booking.js';
+import { BookingAddressInput, BookingChange, SeenVersion } from './booking.js';
 import type { BriefFieldDefinition } from './catalog.js';
-import { Id, Rupiah } from './common.js';
+import { Id, Rupiah, UtcTimestamp } from './common.js';
 import { LocalDate } from './providers.js';
 
-export { QuoteBriefView } from './quote-brief.js';
+export { QuoteBriefView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
+import { QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
+import { InvoiceLineInput, INVOICE_LINES_MAX } from './billing.js';
 
 /**
  * Service by Quote, the request (roadmap 12.1, decided 2026-12-29). One provider per request: a
@@ -122,3 +124,74 @@ export const cleanBriefAnswers = (fields: readonly BriefFieldDefinition[], answe
   }
   return out;
 };
+
+/**
+ * Quotes and terms (roadmap 12.2, decided 2026-12-30). The provider sends lines (the invoice's
+ * limits), their own working days with times (1–14, may differ from the request), an optional
+ * deposit, the terms and an expiry; each change is a new revision with its own expiry, and the
+ * customer sees only the latest.
+ */
+export const QUOTE_DEPOSIT_PERCENTS = [10, 20, 30, 40, 50] as const;
+export const QUOTE_TERMS_MAX = 2000;
+/** The builder's expiry starts this many days after sending (never past the cutoff before the first day). */
+export const QUOTE_EXPIRY_DEFAULT_DAYS = 3;
+
+/** The deposit: `percent` of the total (the admin fee included once), rounded up to Rp 1.000, never above the total. */
+export const depositAmount = (total: number, percent: number): number => Math.min(total, Math.ceil((total * percent) / 100 / 1000) * 1000);
+
+const termsBody = z.string().trim().min(1).max(QUOTE_TERMS_MAX);
+
+/**
+ * P03 Build quote / Revise: the whole quote each time, with the `version` the screen showed. The days
+ * come back in date order; `saveTerms` also puts this text in the provider's one saved slot.
+ */
+export const SendQuoteRequest = z.strictObject({
+  version: SeenVersion,
+  lines: z.array(InvoiceLineInput).min(1).max(INVOICE_LINES_MAX),
+  schedule: z
+    .array(QuoteScheduleDay)
+    .min(1)
+    .max(QUOTE_MAX_DAYS)
+    .transform((days) => [...days].sort((a, b) => a.date.localeCompare(b.date)))
+    .refine((days) => new Set(days.map((d) => d.date)).size === days.length, { message: 'Each day once' }),
+  deposit: z
+    .strictObject({ percent: z.union(QUOTE_DEPOSIT_PERCENTS.map((p) => z.literal(p))) })
+    .nullish()
+    .transform((d) => d ?? null),
+  terms: z.strictObject({ template: QuoteTermsTemplate, body: termsBody }),
+  expiresAt: UtcTimestamp,
+  saveTerms: z.boolean().default(false),
+});
+export type SendQuoteRequest = z.infer<typeof SendQuoteRequest>;
+
+/**
+ * After Send or Revise: the booking (Quote sent), the quote, and the days nobody who takes jobs is
+ * free (a warning: it was still sent; accepting needs someone free).
+ */
+export const SentQuote = BookingChange.extend({ quote: QuoteView, busyDates: z.array(LocalDate) });
+export type SentQuote = z.infer<typeof SentQuote>;
+
+/** Why a quote was refused (422, `error.code`). */
+export const QuoteErrorCode = z.enum([
+  /** Sent after the request's cutoff (6 hours before its first requested date). */
+  'QUOTE_TOO_LATE',
+  /** A day before today, past 180 days, or starting so soon that no expiry fits before the cutoff. */
+  'QUOTE_SCHEDULE_INVALID',
+  /** The expiry is past, or later than 6 hours before the first day (`details.latest`). */
+  'QUOTE_EXPIRY_INVALID',
+  /** Nothing to pay, or over Rp 1.000.000.000. */
+  'QUOTE_EMPTY',
+  'QUOTE_TOO_LARGE',
+]);
+export type QuoteErrorCode = z.infer<typeof QuoteErrorCode>;
+
+/** The Owner's or an Admin's one saved terms text ("My saved terms"); saving replaces it. */
+export const SaveQuoteTermsRequest = z.strictObject({ body: termsBody });
+export type SaveQuoteTermsRequest = z.infer<typeof SaveQuoteTermsRequest>;
+
+/** P03 terms picker: the Sernus templates and the saved slot (null until something is saved). */
+export const QuoteTermsOptions = z.object({
+  templates: z.array(z.object({ template: z.enum(['flexible', 'standard', 'strict']), body: z.string() })),
+  saved: z.object({ body: z.string(), updatedAt: UtcTimestamp }).nullable(),
+});
+export type QuoteTermsOptions = z.infer<typeof QuoteTermsOptions>;

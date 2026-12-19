@@ -19,6 +19,7 @@ export const NOTIFY_EVENTS = [
   'BookingCreated',
   'BookingStatusChanged',
   'QuoteBriefEdited',
+  'QuoteSent',
   'OperatorAssigned',
   'JobEvidenceAdded',
   'RescheduleRequested',
@@ -82,6 +83,8 @@ type Payload = {
   rating: number;
   replied: boolean;
   datesChanged: boolean;
+  revision: number;
+  expiresAt: string;
 };
 
 /**
@@ -137,6 +140,8 @@ export class NotifyUseCase {
         });
       case 'QuoteBriefEdited':
         return this.withBooking(p, (booking) => ({ type, booking, datesChanged: p.datesChanged }));
+      case 'QuoteSent':
+        return this.withBooking(p, (booking) => ({ type, booking, revision: p.revision, total: p.total, expiresAt: p.expiresAt }));
       case 'OperatorAssigned':
         return this.withBooking(p, async (booking) => {
           const operatorUserId = await this.facts.memberUserId(p.orgId, p.memberId);

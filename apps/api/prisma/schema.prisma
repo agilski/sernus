@@ -952,6 +952,7 @@ model Booking {
   history        BookingStatusHistory[]
   reschedules    RescheduleRequest[]
   brief          QuoteBrief?
+  quotes         Quote[]
 
   @@index([orgId, status, scheduledAt])
   @@index([customerId, status])
@@ -976,6 +977,49 @@ model QuoteBrief {
   booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@map("quote_briefs")
+  @@schema("booking")
+}
+
+/// 12.2 Every quote revision sent for a quote booking; the highest revision is the one shown and
+/// accepted. Lines and days are kept as sent (jsonb); money is worked out from the lines and the
+/// booking's admin fee snapshot. The booking's time and price follow the latest revision.
+model Quote {
+  bookingId      String             @map("booking_id") @db.Uuid
+  revision       Int                @db.SmallInt
+  lines          Json
+  schedule       Json
+  depositPercent Int?               @map("deposit_percent") @db.SmallInt
+  termsTemplate  QuoteTermsTemplate @map("terms_template")
+  termsBody      String             @map("terms_body")
+  expiresAt      DateTime           @map("expires_at") @db.Timestamptz(3)
+  sentAt         DateTime           @map("sent_at") @db.Timestamptz(3)
+  sentBy         String             @map("sent_by") @db.Uuid
+  booking        Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@id([bookingId, revision])
+  @@map("quotes")
+  @@schema("booking")
+}
+
+enum QuoteTermsTemplate {
+  flexible
+  standard
+  strict
+  saved
+  custom
+
+  @@map("quote_terms_template")
+  @@schema("booking")
+}
+
+/// 12.2 Each business's one saved terms text ("My saved terms"); saving replaces it.
+model SavedTerms {
+  orgId     String   @id @map("org_id") @db.Uuid
+  body      String
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  updatedBy String   @map("updated_by") @db.Uuid
+
+  @@map("saved_terms")
   @@schema("booking")
 }
 

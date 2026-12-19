@@ -142,6 +142,14 @@ export class InMemoryBookings implements BookingRepository {
       .map((b) => ({ bookingId: b.id, requestId: b.reschedule!.id }));
   }
 
+  async quotesPastExpiry(now: Date, limit: number) {
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.status === 'quote_sent' && b.quote !== null && b.quote.expiresAt <= now)
+      .slice(0, limit)
+      .map((b) => b.id);
+  }
+
   async pendingPastDeadline(now: Date, limit: number) {
     return [...this.rows.values()]
       .map((r) => r.snapshot())

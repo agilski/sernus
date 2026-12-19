@@ -258,6 +258,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-27 | First date more than 180 days ahead | Negative | Not selectable | Rule only |
 | QT-28 | More than 5 reference files, or a file that isn't theirs | Negative | Refused (`FILE_INVALID`) | C06 Form |
 | QT-29 | Second request, or a Book Now, to a provider with an open request | Negative | Refused: one ongoing service per provider from Quote requested | Rule only |
+| QT-30 | Provider picks an expiry later than 6 hours before the first day, or schedule days past 180 days | Negative | Refused (`QUOTE_EXPIRY_INVALID` with the latest allowed time; `QUOTE_SCHEDULE_INVALID`) | P03 – Errors |
+| QT-31 | Provider sends a quote for days the whole team is busy | Edge | Sent, with a warning listing those days; accepting checks again | P03 1 Requested – Build quote |
+| QT-32 | A revision is sent; the first revision's expiry passes | Edge | Nothing happens; the latest revision's own expiry counts | Rule only |
 
 ## 10. Chat (C07, P08)
 

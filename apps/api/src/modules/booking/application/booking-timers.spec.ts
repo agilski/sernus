@@ -4,7 +4,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, QuoteBriefTimersUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, ExpireQuoteUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
 
 const start = new Date('2026-12-20T03:00:00Z');
 const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
@@ -109,6 +109,57 @@ describe('quote request timers (12.1)', () => {
       { kind: 'reminder', bookingId: B1, at: new Date(later.getTime() - 12 * 3_600_000), ref: later.toISOString() },
       { kind: 'auto-cancel', bookingId: B1, at: new Date(later.getTime() - 6 * 3_600_000) },
     ]);
+  });
+});
+
+describe('quote expiry (12.2)', () => {
+  const quoted = (id: string, expiresAt: Date) => {
+    const b = Booking.requestQuote({
+      id,
+      referenceNo: 'SRN-2612-0002',
+      customerId: `0190a000-0000-7000-8000-${id.slice(-12)}`,
+      orgId: ORG,
+      listingId: null,
+      title: 'Warehouse cooling',
+      startsAt: start,
+      endsAt: new Date(start.getTime() + 24 * 3_600_000),
+      address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
+      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, answers: {}, fileIds: [] },
+      adminFee: { amount: 5_000, waived: true },
+      now: hoursBefore(72),
+    });
+    b.sendQuote({
+      actor: { kind: 'member', userId: '0190a000-0000-7000-8000-000000000002', orgId: ORG, role: 'admin', assigned: false },
+      now: hoursBefore(48),
+      quote: { lines: [{ description: 'Ducting', qty: 1, unitPrice: 1_000_000 }], schedule: [{ date: '2026-12-20', start: '10:00', end: '15:00' }], deposit: null, terms: { template: 'custom', body: 'No refunds.' }, expiresAt },
+      time: { startsAt: start, endsAt: hoursBefore(-5) },
+      latestExpiry: hoursBefore(10),
+    });
+    bookings.rows.set(id, Booking.restore(b.snapshot()));
+  };
+
+  it('a sent quote or revision gets an expiry job at its expiry, for that revision', async () => {
+    const queue = new FakeBookingTimerQueue();
+    await new QuoteTimersUseCase(queue).onSent({ bookingId: B1, revision: 2, expiresAt: hoursBefore(12).toISOString() });
+    expect(queue.list()).toEqual([{ kind: 'quote-expiry', bookingId: B1, at: hoursBefore(12), ref: '2' }]);
+  });
+
+  it('the job expires the quote it was added for; a newer revision makes it do nothing', async () => {
+    quoted(B1, hoursBefore(12));
+    now = hoursBefore(12);
+    const expire = new ExpireQuoteUseCase(store, bookings, clock);
+    expect(await expire.execute(B1, '2')).toBe(false);
+    expect(statusOf(B1)).toBe('quote_sent');
+    expect(await expire.execute(B1, '1')).toBe(true);
+    expect(statusOf(B1)).toBe('expired');
+  });
+
+  it('the sweep expires quotes whose job was lost', async () => {
+    quoted(B1, hoursBefore(12));
+    quoted(B2, hoursBefore(11));
+    now = hoursBefore(12);
+    expect(await new SweepExpiredQuotesUseCase(bookings, new ExpireQuoteUseCase(store, bookings, clock), clock).execute()).toBe(1);
+    expect([statusOf(B1), statusOf(B2)]).toEqual(['expired', 'quote_sent']);
   });
 });
 

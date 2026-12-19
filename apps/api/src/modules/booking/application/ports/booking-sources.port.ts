@@ -79,3 +79,16 @@ export interface BookingBriefFiles {
   remove(mediaIds: readonly string[]): Promise<void>;
 }
 export const BOOKING_BRIEF_FILES = Symbol('BookingBriefFiles');
+
+/** Scheduling's exported availability (12.2): the days nobody who takes jobs is free for these times (a warning when sending a quote). */
+export interface BookingTeamTime {
+  busyDates(orgId: string, days: readonly { date: string; start: Date; end: Date }[]): Promise<string[]>;
+}
+export const BOOKING_TEAM_TIME = Symbol('BookingTeamTime');
+
+/** Each business's one saved quote terms text (12.2); saving replaces it. Joins the caller's unit of work. */
+export interface SavedTermsStore {
+  get(orgId: string): Promise<{ body: string; updatedAt: Date; updatedBy: string } | null>;
+  save(orgId: string, body: string, by: string, at: Date): Promise<void>;
+}
+export const SAVED_TERMS = Symbol('SavedTermsStore');

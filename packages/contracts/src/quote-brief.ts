@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id } from './common.js';
-import { LocalDate } from './providers.js';
+import { LocalDate, TimeOfDay } from './providers.js';
 
 /** The brief as both sides see it in the booking detail. Provider-written and customer-written text isn't translated. */
 export const QuoteBriefView = z.object({
@@ -15,3 +15,34 @@ export const QuoteBriefView = z.object({
   fileIds: z.array(Id),
 });
 export type QuoteBriefView = z.infer<typeof QuoteBriefView>;
+
+/** Where a quote's terms text started: a Sernus template, the provider's saved terms, or their own words. */
+export const QuoteTermsTemplate = z.enum(['flexible', 'standard', 'strict', 'saved', 'custom']);
+export type QuoteTermsTemplate = z.infer<typeof QuoteTermsTemplate>;
+
+/** One working day of a quote: a date on the provider's calendar, from `start` to `end` (half hours). */
+export const QuoteScheduleDay = z
+  .strictObject({ date: LocalDate, start: TimeOfDay, end: TimeOfDay })
+  .refine((d) => d.end > d.start, { message: 'A day ends after it starts', path: ['end'] });
+export type QuoteScheduleDay = z.infer<typeof QuoteScheduleDay>;
+
+/**
+ * A sent quote as both sides see it: the latest revision only (decided 2026-12-30). Lines, Subtotal,
+ * the admin fee once (struck through while waived), Total, the deposit (null when off), the days,
+ * the terms the customer agrees to, and until when it can be accepted. Provider-written text isn't translated.
+ */
+export const QuoteView = z.object({
+  revision: z.number().int(),
+  lines: z.array(z.object({ description: z.string(), qty: z.number().int(), unitPrice: z.number().int(), amount: z.number().int() })),
+  subtotal: z.number().int(),
+  adminFee: z.number().int(),
+  adminFeeWaived: z.boolean(),
+  adminFeeCharged: z.number().int(),
+  total: z.number().int(),
+  deposit: z.object({ percent: z.number().int(), amount: z.number().int() }).nullable(),
+  schedule: z.array(z.object({ date: LocalDate, start: z.string(), end: z.string() })),
+  terms: z.object({ template: QuoteTermsTemplate, body: z.string() }),
+  expiresAt: z.string(),
+  sentAt: z.string(),
+});
+export type QuoteView = z.infer<typeof QuoteView>;

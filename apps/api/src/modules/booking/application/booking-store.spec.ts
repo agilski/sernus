@@ -52,6 +52,9 @@ class FakeBookings implements BookingRepository {
   async pendingPastDeadline() {
     return [];
   }
+  async quotesPastExpiry() {
+    return [];
+  }
   async awaitingAnswer() {
     return [];
   }

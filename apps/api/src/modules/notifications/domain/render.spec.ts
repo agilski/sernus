@@ -20,6 +20,12 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('booking_to_accept', booking, 'en').body).toBe('Tara booked AC cleaning for Sat 21 Nov, 10:00.');
   });
 
+  it('a quote shows its total and when it expires on the business’s clock (12.2)', () => {
+    const f = { ...booking, amount: 1_500_000, until: '2026-11-19T10:00:00.000Z' };
+    expect(render('quote_received', f, 'en')).toEqual({ title: 'Quote received', body: 'AC Teknik Jaya quoted Rp1.500.000 for SRN-2611-4821. Reply by Thu 19 Nov, 17:00.' });
+    expect(render('quote_revised', f, 'en')).toEqual({ title: 'Quote updated', body: 'AC Teknik Jaya sent a new quote for SRN-2611-4821: Rp1.500.000. Reply by Thu 19 Nov, 17:00.' });
+  });
+
   it('the three payment reminders read as the design wrote them', () => {
     const f = { ...booking, amount: 250_000 };
     expect(render('payment_reminder', { ...f, n: 1 }, 'en')).toEqual({ title: 'Payment due', body: 'Pay Rp250.000 to AC Teknik Jaya for your AC cleaning.' });
@@ -49,9 +55,10 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'technician_didnt_come', 'team_job_on_the_way', 'team_job_started', 'team_job_finished', 'payment_received', 'member_joined', 'new_job',
       'photos_needed', 'cash_to_confirm', 'job_unassigned', 'job_cancelled', 'job_rescheduled', 'days_off_approved', 'days_off_declined', 'chat_message',
       'quote_request_declined', 'quote_request_expired', 'quote_to_send', 'quote_request_withdrawn', 'quote_brief_edited',
+      'quote_received', 'quote_revised', 'quote_expired', 'team_quote_expired',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara' }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }

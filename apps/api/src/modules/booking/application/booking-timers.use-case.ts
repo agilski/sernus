@@ -178,3 +178,51 @@ export class SweepPendingBookingsUseCase {
     return cancelled;
   }
 }
+
+/** On QuoteSent (12.2): one expiry job per revision at its expiry. */
+@Injectable()
+export class QuoteTimersUseCase {
+  constructor(@Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue) {}
+
+  async onSent(payload: { bookingId: string; revision: number; expiresAt: string }): Promise<void> {
+    await this.queue.add('quote-expiry', payload.bookingId, new Date(payload.expiresAt), String(payload.revision));
+  }
+}
+
+/** The expiry job: the quote it was added for (`revision`), still not accepted at its expiry, becomes Expired. */
+@Injectable()
+export class ExpireQuoteUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** False when there was nothing to do (gone, accepted, revised since, or not due). A lost race throws (409). */
+  async execute(bookingId: string, revision?: string): Promise<boolean> {
+    const booking = await this.bookings.get(bookingId);
+    if (!booking) return false;
+    if (revision !== undefined && String(booking.snapshot().quote?.revision) !== revision) return false;
+    if (!booking.expireQuote({ now: this.clock.now() })) return false;
+    await this.store.save(booking);
+    return true;
+  }
+}
+
+/** Safety net (housekeeping): expires sent quotes whose expiry job was lost. */
+@Injectable()
+export class SweepExpiredQuotesUseCase {
+  constructor(
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    private readonly expire: ExpireQuoteUseCase,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(): Promise<number> {
+    let expired = 0;
+    for (const id of await this.bookings.quotesPastExpiry(this.clock.now(), SWEEP_LIMIT)) {
+      if (await this.expire.execute(id).catch(lostRace)) expired += 1;
+    }
+    return expired;
+  }
+}

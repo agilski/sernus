@@ -16,12 +16,14 @@ import { BookingReads } from './application/booking-reads.js';
 import { BookingUpdates } from './application/booking-updates.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, QuoteBriefTimersUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, ExpireQuoteUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } from './application/no-show.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
 import { EditQuoteBriefUseCase, RequestQuoteUseCase } from './application/request-quote.use-case.js';
+import { QuoteTermsUseCase, SendQuoteUseCase } from './application/quotes.use-case.js';
 import { QuoteRequestsController } from './presentation/quote-requests.controller.js';
+import { ProviderQuotesController } from './presentation/provider-quotes.controller.js';
 import { StartTripUseCase } from './application/start-trip.use-case.js';
 import { JobMembers } from './application/job-members.js';
 import { CompleteJobUseCase, FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase } from './application/job-work.js';
@@ -38,10 +40,10 @@ import {
   WithdrawRescheduleUseCase,
 } from './application/reschedule-booking.use-case.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './application/ports/booking.repository.js';
-import { BOOKING_BRIEF_FILES, BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS, BOOKING_TEAM } from './application/ports/booking-sources.port.js';
+import { BOOKING_BRIEF_FILES, BOOKING_CUSTOMERS, BOOKING_PHOTOS, BOOKING_PROVIDERS, BOOKING_SERVICES, BOOKING_SLOTS, BOOKING_TEAM, BOOKING_TEAM_TIME, SAVED_TERMS } from './application/ports/booking-sources.port.js';
 import { ADMIN_FEE_POLICY, BOOKING_ACCOUNT_NAMES, REFERENCE_COUNTER } from './application/ports/booking-support.port.js';
 import { BOOKING_TIMER_QUEUE } from './application/ports/booking-timers.port.js';
-import type { BookingCreated, BookingRescheduled, BookingStatusChanged, QuoteBriefEdited, RescheduleRequested } from './domain/booking.js';
+import type { BookingCreated, BookingRescheduled, BookingStatusChanged, QuoteBriefEdited, QuoteSent, RescheduleRequested } from './domain/booking.js';
 import {
   BookingAccountNamesAdapter,
   BookingCustomersAdapter,
@@ -51,6 +53,8 @@ import {
   BookingServicesAdapter,
   BookingSlotsAdapter,
   BookingTeamAdapter,
+  BookingTeamTimeAdapter,
+  PrismaSavedTerms,
   ConfiguredAdminFee,
   EvidenceSourcesAdapter,
   NoShowPhotosAdapter,
@@ -86,15 +90,18 @@ const MINUTE = 60_000;
  * Publishes: BookingCreated, BookingStatusChanged (one event for every status change; ids and
  * codes only, reasons stay in the history), BookingPendingReminder (for notifications),
  * BookingRescheduled, RescheduleRequested and RescheduleRequestClosed (with its outcome), JobEvidenceAdded (ids),
- * QuoteBriefEdited (12.1: a quote request's brief changed; `datesChanged`).
+ * QuoteBriefEdited (12.1: a quote request's brief changed; `datesChanged`), QuoteSent (12.2: a quote or a
+ * revision sent; revision, expiry, total).
  * Reacts to: BookingCreated ('booking.schedule-timers': adds the timer jobs), BookingStatusChanged
  * ('booking.clear-timers': drops the auto-cancel job once a booking leaves Pending or Quote requested; 'booking.live-status':
  * sends it to the apps' sockets), RescheduleRequested
  * ('booking.reschedule-expiry-timer'), BookingRescheduled ('booking.reschedule-timers': a Pending
  * booking's auto-cancel and reminders follow its new time), QuoteBriefEdited ('booking.brief-timers': new
- * dates move a quote request's auto-cancel and add its reminder).
+ * dates move a quote request's auto-cancel and add its reminder), QuoteSent ('booking.quote-expiry-timer': the
+ * quote's expiry job; a 5-minute sweep catches any missed).
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
- * reschedule_requests, reference_counters, job_evidence_photos, job_notes; no other module reads them).
+ * reschedule_requests, reference_counters, job_evidence_photos, job_notes, quotes (every revision) and
+ * saved_terms (one per business); no other module reads them).
  * Uses: CatalogLookup, ProviderBookingGate, ProviderDirectory and TeamRoster, SlotHolds and
  * AvailabilityService, MediaService, CustomerDirectory and AccountDirectory (identity), and
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
@@ -110,7 +117,7 @@ const MINUTE = 60_000;
  */
 @Module({
   imports: [IdentityModule, CatalogModule, ProvidersModule, SchedulingModule, MediaModule],
-  controllers: [BookingsController, QuoteRequestsController, ProviderBookingsController, JobsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
+  controllers: [BookingsController, QuoteRequestsController, ProviderQuotesController, ProviderBookingsController, JobsController, CustomerBookingReadsController, ProviderBookingReadsController, MyJobsController],
   providers: [
     BookingCards,
     ReviewableBookings,
@@ -122,6 +129,11 @@ const MINUTE = 60_000;
     CreateBookingUseCase,
     RequestQuoteUseCase,
     EditQuoteBriefUseCase,
+    SendQuoteUseCase,
+    QuoteTermsUseCase,
+    QuoteTimersUseCase,
+    ExpireQuoteUseCase,
+    SweepExpiredQuotesUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
     CustomerCancelBookingUseCase,
@@ -163,11 +175,13 @@ const MINUTE = 60_000;
     { provide: BOOKING_PHOTOS, useClass: BookingPhotosAdapter },
     { provide: BOOKING_BRIEF_FILES, useClass: BookingBriefFilesAdapter },
     { provide: BOOKING_TEAM, useClass: BookingTeamAdapter },
+    { provide: BOOKING_TEAM_TIME, useClass: BookingTeamTimeAdapter },
+    { provide: SAVED_TERMS, useClass: PrismaSavedTerms },
     { provide: JOB_EVIDENCE_REPOSITORY, useClass: PrismaJobEvidenceRepository },
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, ExpireRescheduleUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, ExpireRescheduleUseCase, ExpireQuoteUseCase, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings],
 })
 export class BookingModule implements OnModuleInit {
   constructor(
@@ -183,6 +197,8 @@ export class BookingModule implements OnModuleInit {
     private readonly sweepReschedules: SweepReschedulesUseCase,
     private readonly live: BookingLive,
     private readonly appointmentTimers: AppointmentTimersUseCase,
+    private readonly quoteTimers: QuoteTimersUseCase,
+    private readonly sweepQuotes: SweepExpiredQuotesUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -206,5 +222,7 @@ export class BookingModule implements OnModuleInit {
     this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.appointment-timer', ({ payload }) => this.appointmentTimers.onRescheduled(payload));
     this.tasks.every('booking.pending-sweep', 5 * MINUTE, () => this.sweep.execute());
     this.tasks.every('booking.reschedule-sweep', 5 * MINUTE, () => this.sweepReschedules.execute());
+    this.handlers.on<QuoteSent['payload']>('QuoteSent', 'booking.quote-expiry-timer', ({ payload }) => this.quoteTimers.onSent(payload));
+    this.tasks.every('booking.quote-sweep', 5 * MINUTE, () => this.sweepQuotes.execute());
   }
 }

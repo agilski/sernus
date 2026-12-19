@@ -68,6 +68,8 @@ export interface BookingRepository {
   awaitingAnswer(serviceId: string, limit: number): Promise<string[]>;
   /** Pending bookings and quote requests whose auto-cancel time has passed (the safety sweep), oldest start first. */
   pendingPastDeadline(now: Date, limit: number): Promise<string[]>;
+  /** Quote sent bookings whose latest quote is past its expiry (the safety sweep, 12.2). */
+  quotesPastExpiry(now: Date, limit: number): Promise<string[]>;
   /** Reschedule requests still waiting past their answer time (the safety sweep), oldest first. */
   reschedulesPastAnswer(now: Date, limit: number): Promise<{ bookingId: string; requestId: string }[]>;
 }

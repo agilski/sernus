@@ -32,6 +32,9 @@ export type NotificationType =
   | 'review_replied'
   | 'quote_request_declined'
   | 'quote_request_expired'
+  | 'quote_received'
+  | 'quote_revised'
+  | 'quote_expired'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -50,6 +53,7 @@ export type NotificationType =
   | 'quote_to_send'
   | 'quote_request_withdrawn'
   | 'quote_brief_edited'
+  | 'team_quote_expired'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -128,6 +132,7 @@ export type NotifyInput =
       operatorName: string | null;
     }
   | { type: 'QuoteBriefEdited'; booking: BookingFacts; datesChanged: boolean }
+  | { type: 'QuoteSent'; booking: BookingFacts; revision: number; total: number; expiresAt: string }
   | { type: 'OperatorAssigned'; booking: BookingFacts; operatorUserId: string; previousUserId: string | null }
   | { type: 'JobEvidenceAdded'; booking: BookingFacts }
   | { type: 'RescheduleRequested'; booking: BookingFacts; requestId: string; startsAt: string; allDay: boolean }
@@ -220,6 +225,12 @@ export function plan(input: NotifyInput): Plan {
     case 'QuoteBriefEdited': {
       const b = input.booking;
       return { add: [line(b, managers(b.orgId), 'quote_brief_edited', 'quote', 'info', { actorUserId: b.customerId, facts: { datesChanged: input.datesChanged } })], resolve: [] };
+    }
+    case 'QuoteSent': {
+      // 12.2: the customer sees only the latest revision; each one is its own line.
+      const b = input.booking;
+      const type = input.revision > 1 ? 'quote_revised' : 'quote_received';
+      return { add: [line(b, user(b.customerId), type, 'quote', 'action', { facts: { amount: input.total, until: input.expiresAt } })], resolve: [] };
     }
     case 'BookingStatusChanged':
       return statusChanged(input);
@@ -407,6 +418,12 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
     if (input.cancellation === 'declined') add.push(line(b, user(b.customerId), 'quote_request_declined', 'quote', 'problem', actor));
     if (input.cancellation === 'auto_cancelled') add.push(line(b, user(b.customerId), 'quote_request_expired', 'quote', 'problem'));
     if (input.cancellation === 'by_customer') add.push(line(b, managers(b.orgId), 'quote_request_withdrawn', 'quote', 'problem', actor));
+    return { add, resolve };
+  }
+  // A sent quote nobody accepted by its expiry (12.2).
+  if (input.from === 'quote_sent' && input.to === 'expired') {
+    add.push(line(b, user(b.customerId), 'quote_expired', 'quote', 'problem'));
+    add.push(line(b, managers(b.orgId), 'team_quote_expired', 'quote', 'problem'));
     return { add, resolve };
   }
   if (input.from === 'booked' && input.operatorUserId) resolve.push({ key: keys.newJob(b.bookingId, input.operatorUserId) });

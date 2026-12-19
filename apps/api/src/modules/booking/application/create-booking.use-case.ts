@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BookingAddressInput, CreateBookingRequest, CustomerBooking, QuoteBriefView } from '@sernus/contracts';
+import { depositAmount, invoiceTotals, type BookingAddressInput, type CreateBookingRequest, type CustomerBooking, type QuoteBriefView, type QuoteView } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
-import { confirmByOf, type Booking, type QuoteBrief } from '../domain/booking.js';
+import { confirmByOf, type Booking, type BookingProps, type QuoteBrief } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import {
@@ -29,6 +29,27 @@ const unavailable = () => refuse('SERVICE_UNAVAILABLE', 'This service can’t be
 
 /** A quote request's brief as both sides see it (12.1). */
 export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, answers: { ...b.answers }, fileIds: [...b.fileIds] });
+
+/** The latest sent quote as both sides see it (12.2): money from its lines and the booking's admin fee. */
+export const quoteView = (b: Pick<BookingProps, 'quote' | 'adminFee' | 'adminFeeWaived'>): QuoteView | null => {
+  const q = b.quote;
+  if (!q) return null;
+  const { subtotal, adminFeeCharged, total } = invoiceTotals(q.lines, { amount: b.adminFee, waived: b.adminFeeWaived });
+  return {
+    revision: q.revision,
+    lines: q.lines.map((l) => ({ ...l, amount: l.qty * l.unitPrice })),
+    subtotal,
+    adminFee: b.adminFee,
+    adminFeeWaived: b.adminFeeWaived,
+    adminFeeCharged,
+    total,
+    deposit: q.deposit ? { percent: q.deposit.percent, amount: depositAmount(total, q.deposit.percent) } : null,
+    schedule: q.schedule.map((d) => ({ ...d })),
+    terms: { ...q.terms },
+    expiresAt: q.expiresAt.toISOString(),
+    sentAt: q.sentAt.toISOString(),
+  };
+};
 
 /** A booking as its customer sees it (the confirmation screen); never the admin fee (BK-09). */
 export const customerView = (booking: Booking, addressSaved: boolean | null = null): CustomerBooking => {

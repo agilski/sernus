@@ -4,7 +4,7 @@ import type { Job, Queue } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { QueueName } from '../../../shared/infrastructure/queues/queue-names.js';
 import { requestIdOfJob, runInJobContext, withJobContext, type WithJobContext } from '../../../shared/infrastructure/queues/job-context.js';
-import { AutoCancelBookingUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
+import { AutoCancelBookingUseCase, ExpireQuoteUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
 import { ExpireRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../application/ports/booking-timers.port.js';
 
@@ -19,6 +19,7 @@ export const timerJobId = (kind: BookingTimerKind, bookingId: string, at: Date, 
   if (kind === 'auto-cancel') return `auto-cancel_${bookingId}`;
   if (kind === 'reschedule-expiry') return `reschedule-expiry_${ref ?? bookingId}`;
   if (kind === 'appointment') return `appointment_${bookingId}_${Date.parse(ref ?? '')}`;
+  if (kind === 'quote-expiry') return `quote-expiry_${bookingId}_${ref ?? ''}`;
   return ref ? `reminder_${bookingId}_${Date.parse(ref)}_${at.getTime()}` : `reminder_${bookingId}_${at.getTime()}`;
 };
 
@@ -51,6 +52,7 @@ export class BookingTimersProcessor extends WorkerHost {
     private readonly remind: RemindPendingBookingUseCase,
     private readonly expireReschedule: ExpireRescheduleUseCase,
     private readonly remindAppointment: RemindAppointmentUseCase,
+    private readonly expireQuote: ExpireQuoteUseCase,
     @InjectPinoLogger(BookingTimersProcessor.name) private readonly logger: PinoLogger,
   ) {
     super();
@@ -80,6 +82,9 @@ export class BookingTimersProcessor extends WorkerHost {
               { bookingId, event: sent ? 'booking.appointment_reminder' : 'booking.appointment_reminder_skipped' },
               sent ? 'Appointment reminder raised' : 'Appointment reminder had nothing to do',
             );
+          } else if (job.name === 'quote-expiry' && ref) {
+            const done = await this.expireQuote.execute(bookingId, ref);
+            this.logger.info({ bookingId, event: done ? 'booking.quote_expired' : 'booking.quote_expiry_skipped' }, done ? 'Quote expired' : 'Quote expiry had nothing to do');
           } else {
             this.logger.warn({ job: job.name, event: 'booking.timer_unknown' }, 'Unknown booking timer job; skipped');
           }

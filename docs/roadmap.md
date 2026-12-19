@@ -390,11 +390,11 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Pausing or deleting a service waits until its pending quote requests are answered (from 6.3)
 
 ### 12.2 Quotes and terms
-- [ ] Quote lines, total including the admin fee once, schedule (`booking_days`), expiry
-- [ ] Deposit off by default, 10–50% in steps of 10
-- [ ] Terms required: Flexible, Standard, Strict templates, editable; one saved slot per provider
-- [ ] Revisions; expiry job; accepting an older revision refused ("A newer quote is available")
-- [ ] `QuoteSent` event
+- [x] Quote lines, total including the admin fee once, schedule, expiry (owner decided: invoice line limits; the provider's own 1–14 days with start and end times, within 180 days; expiry 3 days by default, at most 6 hours before the first day; `POST /provider/bookings/:id/quote`; lines and schedule as jsonb in `booking.quotes` instead of `booking_days`)
+- [x] Deposit off by default, 10–50% in steps of 10 (of the total, rounded up to Rp 1.000)
+- [x] Terms required: Flexible, Standard, Strict templates, editable; one saved slot per provider (`GET /provider/quote-terms`, `PUT /provider/quote-terms/saved`; template text is a placeholder until the owner sends the wording)
+- [x] Revisions (each with its own expiry; the customer sees the latest); expiry job per revision → Expired, plus a 5-minute sweep; days nobody is free come back as `busyDates` (a warning). Accepting an older revision is refused with accept in 12.3
+- [x] `QuoteSent` event (customer lines Quote received / Quote updated; Quote expired to both sides)
 
 ### 12.3 Accept and deposit
 - [ ] Accept with terms agreed → Deposit due or Booked

@@ -16,7 +16,7 @@ import { AvailabilityService } from '../../scheduling/application/availability.s
 import { SlotHolds } from '../../scheduling/application/slot-holds.service.js';
 import type { AccountNames, AdminFeePolicy, ReferenceCounter } from '../application/ports/booking-support.port.js';
 import type { EvidenceSources } from '../application/ports/job-evidence.port.js';
-import type { BookingBriefFiles, BookingCustomers, BookingPhotos, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
+import type { BookingBriefFiles, BookingCustomers, BookingPhotos, BookingTeamTime, SavedTermsStore, BookingProviders, BookingServices, BookingSlots, BookingTeam, HoldTime } from '../application/ports/booking-sources.port.js';
 import type { NoShowPhotos } from '../application/no-show.use-case.js';
 
 /** Rp 5.000, waived while `ADMIN_FEE_WAIVED` is on (the default during the early launch). */
@@ -250,5 +250,35 @@ export class EvidenceSourcesAdapter implements EvidenceSources {
 
   views(bookingId: string, mediaIds: readonly string[]) {
     return this.media.attachedPhotos(EVIDENCE_MEDIA_SUBJECT, mediaIds.map((mediaId) => ({ mediaId, subjectId: bookingId })), ['work_evidence']);
+  }
+}
+
+/** Scheduling's assign pickers (12.2): a day is busy when nobody who takes jobs could do it then (days off, jobs, holds). */
+@Injectable()
+export class BookingTeamTimeAdapter implements BookingTeamTime {
+  constructor(private readonly availability: AvailabilityService) {}
+
+  async busyDates(orgId: string, days: readonly { date: string; start: Date; end: Date }[]) {
+    const busy: string[] = [];
+    for (const day of days) {
+      const candidates = await this.availability.candidates(orgId, { start: day.start, end: day.end });
+      if (!candidates?.some((c) => c.available)) busy.push(day.date);
+    }
+    return busy;
+  }
+}
+
+/** `booking.saved_terms`: one row per business, upserted in the caller's unit of work. */
+@Injectable()
+export class PrismaSavedTerms implements SavedTermsStore {
+  constructor(private readonly tx: PrismaTransactions) {}
+
+  async get(orgId: string) {
+    const row = await this.tx.client.savedTerms.findUnique({ where: { orgId } });
+    return row ? { body: row.body, updatedAt: row.updatedAt, updatedBy: row.updatedBy } : null;
+  }
+
+  async save(orgId: string, body: string, by: string, at: Date) {
+    await this.tx.client.savedTerms.upsert({ where: { orgId }, create: { orgId, body, updatedAt: at, updatedBy: by }, update: { body, updatedAt: at, updatedBy: by } });
   }
 }

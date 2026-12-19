@@ -6,12 +6,24 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { BookingChangesQuery, BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
-import { Booking, type CancelCode, type QuoteBrief, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
+import { Booking, type CancelCode, type Quote, type QuoteBrief, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
-const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 }, brief: true } as const;
+const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 }, brief: true, quotes: { orderBy: { revision: 'desc' }, take: 1 } } as const;
 type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
 type RequestRow = Prisma.RescheduleRequestGetPayload<object>;
 type BriefRow = Prisma.QuoteBriefGetPayload<object>;
+type QuoteRow = Prisma.QuoteGetPayload<object>;
+
+const toQuote = (q: QuoteRow): Quote => ({
+  revision: q.revision,
+  lines: q.lines as Quote['lines'],
+  schedule: q.schedule as Quote['schedule'],
+  deposit: q.depositPercent === null ? null : { percent: q.depositPercent },
+  terms: { template: q.termsTemplate, body: q.termsBody },
+  expiresAt: q.expiresAt,
+  sentAt: q.sentAt,
+  sentBy: q.sentBy,
+});
 
 const toDay = (date: string) => new Date(`${date}T00:00:00Z`);
 const fromDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -45,7 +57,7 @@ const isUniqueViolation = (error: unknown, index: string) =>
 
 const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, ...r }: Row) =>
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, ...r }: Row) =>
   Booking.restore({
     ...r,
     startsAt: scheduledAt,
@@ -53,6 +65,7 @@ const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, add
     address: { address: addressText, details: addressDetails, lat: addressLat, lng: addressLng },
     reschedule: reschedules[0] ? toRequest(reschedules[0]) : null,
     brief: brief ? toBrief(brief) : null,
+    quote: quotes[0] ? toQuote(quotes[0]) : null,
   });
 
 /**
@@ -69,7 +82,8 @@ export class PrismaBookingRepository implements BookingRepository {
 
   create(booking: Booking) {
     booking.pullBriefWrite();
-    const { startsAt, total, address, reschedule: _reschedule, brief, ...b } = booking.snapshot();
+    booking.pullQuoteWrite();
+    const { startsAt, total, address, reschedule: _reschedule, brief, quote: _quote, ...b } = booking.snapshot();
     const data = {
       ...b,
       scheduledAt: startsAt,
@@ -98,17 +112,36 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   save(booking: Booking) {
-    const { id, version, status, startsAt, endsAt, allDay, address, notes, serviceTitle, brief } = booking.snapshot();
+    const { id, version, status, startsAt, endsAt, allDay, address, notes, serviceTitle, brief, quote, quantity, unitPrice, total } = booking.snapshot();
+    // 12.2 a sent quote (or revision) adds its row and sets the booking's price (one unit of the quote's total).
+    const quoteSent = booking.pullQuoteWrite() && quote !== null;
+    const priced = quoteSent ? { quantity, unitPrice, total: BigInt(total) } : {};
     // 12.1 an edited brief also rewrites the address, notes and title (a custom request's project name).
     const briefWritten = booking.pullBriefWrite() && brief !== null;
     const edited = briefWritten ? { addressText: address.address, addressDetails: address.details, addressLat: address.lat, addressLng: address.lng, notes, serviceTitle } : {};
     return this.tx.run(async () => {
       const { count } = await this.tx.client.booking.updateMany({
         where: { id, version },
-        data: { status, scheduledAt: startsAt, endsAt, allDay, ...edited, version: { increment: 1 }, updatedAt: new Date() },
+        data: { status, scheduledAt: startsAt, endsAt, allDay, ...edited, ...priced, version: { increment: 1 }, updatedAt: new Date() },
       });
       if (count === 0) return false;
       if (briefWritten) await this.tx.client.quoteBrief.update({ where: { bookingId: id }, data: briefData(brief) });
+      if (quoteSent) {
+        await this.tx.client.quote.create({
+          data: {
+            bookingId: id,
+            revision: quote.revision,
+            lines: quote.lines,
+            schedule: quote.schedule,
+            depositPercent: quote.deposit?.percent ?? null,
+            termsTemplate: quote.terms.template,
+            termsBody: quote.terms.body,
+            expiresAt: quote.expiresAt,
+            sentAt: quote.sentAt,
+            sentBy: quote.sentBy,
+          },
+        });
+      }
       await this.writeChange(booking);
       return true;
     });
@@ -260,6 +293,17 @@ export class PrismaBookingRepository implements BookingRepository {
       take: limit,
       select: { id: true },
     });
+    return rows.map((r) => r.id);
+  }
+
+  async quotesPastExpiry(now: Date, limit: number) {
+    // The latest revision's expiry only: an older revision's passing doesn't count.
+    const rows = await this.tx.client.$queryRaw<{ id: string }[]>`
+      SELECT b.id FROM booking.bookings b
+      JOIN LATERAL (SELECT q.expires_at FROM booking.quotes q WHERE q.booking_id = b.id ORDER BY q.revision DESC LIMIT 1) latest ON true
+      WHERE b.status = 'quote_sent' AND latest.expires_at <= ${now}
+      ORDER BY latest.expires_at
+      LIMIT ${limit}`;
     return rows.map((r) => r.id);
   }
 

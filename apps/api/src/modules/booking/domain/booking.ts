@@ -1,5 +1,7 @@
 import {
   canTransition,
+  INVOICE_SUBTOTAL_MAX,
+  invoiceTotals,
   pendingDeadline,
   quoteDeadline,
   rescheduleAnswerDeadline,
@@ -11,6 +13,7 @@ import {
   type BookingType,
   type CustomerCancelReason,
   type NoShowCode,
+  type QuoteTermsTemplate,
   type ProviderMemberRole,
   type RescheduleRequestStatus,
 } from '@sernus/contracts';
@@ -80,6 +83,31 @@ export interface QuoteBrief {
   fileIds: string[];
 }
 
+/** What the provider puts in a quote (12.2); the money is worked out from the lines and the booking's admin fee. */
+export interface QuoteInput {
+  lines: { description: string; qty: number; unitPrice: number }[];
+  /** The working days on the provider's calendar, in date order, with HH:mm times. */
+  schedule: { date: string; start: string; end: string }[];
+  deposit: { percent: number } | null;
+  terms: { template: QuoteTermsTemplate; body: string };
+  expiresAt: Date;
+}
+
+/** A sent quote: the latest revision (older ones are kept, never shown). */
+export interface Quote extends QuoteInput {
+  revision: number;
+  sentAt: Date;
+  sentBy: string;
+}
+
+const copyQuote = (q: Quote): Quote => ({
+  ...q,
+  lines: q.lines.map((l) => ({ ...l })),
+  schedule: q.schedule.map((d) => ({ ...d })),
+  deposit: q.deposit ? { ...q.deposit } : null,
+  terms: { ...q.terms },
+});
+
 export interface BookingProps {
   id: string;
   referenceNo: string;
@@ -108,6 +136,8 @@ export interface BookingProps {
   reschedule: RescheduleRequest | null;
   /** A quote's brief; null for Book Now. */
   brief: QuoteBrief | null;
+  /** The latest sent quote (12.2); null until one is sent. */
+  quote: Quote | null;
   /** The version loaded; the repository saves only if it is still this, then adds one. */
   version: number;
 }
@@ -182,6 +212,8 @@ export type BookingCreated = DomainEvent<
 export type BookingPendingReminder = DomainEvent<'BookingPendingReminder', { bookingId: string; orgId: string; type: BookingType; startsAt: string; confirmBy: string }>;
 /** The customer changed a quote request's brief while Quote requested (12.1); `datesChanged` moves its timers. */
 export type QuoteBriefEdited = DomainEvent<'QuoteBriefEdited', { bookingId: string; orgId: string; customerId: string; startsAt: string; datesChanged: boolean }>;
+/** A quote (or a revision) went to the customer (12.2): its expiry job, the customer's line. */
+export type QuoteSent = DomainEvent<'QuoteSent', { bookingId: string; orgId: string; customerId: string; revision: number; expiresAt: string; total: number }>;
 /** A Booked booking's start is near (2 hours, 10.2): the customer and the member on the job are reminded. */
 export type AppointmentReminderDue = DomainEvent<'AppointmentReminderDue', { bookingId: string; orgId: string; customerId: string; startsAt: string }>;
 type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
@@ -243,6 +275,7 @@ export class Booking extends AggregateRoot {
   #history: StatusChange[] = [];
   #rescheduleWrites: RescheduleRequest[] = [];
   #briefChanged = false;
+  #quoteSent = false;
 
   private constructor(private props: BookingProps) {
     super();
@@ -269,6 +302,7 @@ export class Booking extends AggregateRoot {
       submittedAt: now,
       reschedule: null,
       brief: null,
+      quote: null,
       version: 0,
     });
     const p = booking.props;
@@ -307,6 +341,7 @@ export class Booking extends AggregateRoot {
       submittedAt: now,
       reschedule: null,
       brief: copyBrief(brief),
+      quote: null,
       version: 0,
     });
     const p = booking.props;
@@ -320,11 +355,55 @@ export class Booking extends AggregateRoot {
   }
 
   static restore(props: BookingProps): Booking {
-    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null, brief: props.brief ? copyBrief(props.brief) : null });
+    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null, brief: props.brief ? copyBrief(props.brief) : null, quote: props.quote ? copyQuote(props.quote) : null });
   }
 
   snapshot(): BookingProps {
-    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null };
+    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null, quote: this.props.quote ? copyQuote(this.props.quote) : null };
+  }
+
+  /** True once after a quote (or a revision) was sent in this unit of work: the repository adds its row. */
+  pullQuoteWrite(): boolean {
+    const sent = this.#quoteSent;
+    this.#quoteSent = false;
+    return sent;
+  }
+
+  /**
+   * Send a quote, or a revision while Quote sent (12.2): the Owner or an Admin. A request gets its
+   * first quote only before its cutoff (6 hours before the first requested date). The quote's days
+   * become the booking's time and its total the price (one unit). The expiry must be after now and
+   * no later than `latestExpiry` (6 hours before the quote's first day, worked out on the provider's calendar).
+   */
+  sendQuote({ actor, now, quote, time, latestExpiry }: { actor: BookingActor; now: Date; quote: QuoteInput; time: { startsAt: Date; endsAt: Date }; latestExpiry: Date }): void {
+    const p = this.props;
+    if (p.status !== 'quote_requested' && p.status !== 'quote_sent') throw this.transitionError('quote_sent');
+    this.requireManager(actor);
+    if (p.status === 'quote_requested' && now >= quoteDeadline(p.startsAt)) throw new RuleViolationError('QUOTE_TOO_LATE', 'This request is past its time for a quote');
+    if (time.endsAt <= time.startsAt || latestExpiry <= now) throw new RuleViolationError('QUOTE_SCHEDULE_INVALID', 'The first day is too soon for a quote');
+    if (quote.expiresAt <= now || quote.expiresAt > latestExpiry) {
+      throw new RuleViolationError('QUOTE_EXPIRY_INVALID', 'Pick an expiry before 6 hours ahead of the first day', { latest: latestExpiry.toISOString() });
+    }
+    const { subtotal, total } = invoiceTotals(quote.lines, { amount: p.adminFee, waived: p.adminFeeWaived });
+    if (subtotal <= 0) throw new RuleViolationError('QUOTE_EMPTY', 'The quote needs an amount to pay');
+    if (subtotal > INVOICE_SUBTOTAL_MAX) throw new RuleViolationError('QUOTE_TOO_LARGE', 'The quote is over Rp 1.000.000.000', { max: INVOICE_SUBTOTAL_MAX });
+    const sent: Quote = copyQuote({ ...quote, revision: (p.quote?.revision ?? 0) + 1, sentAt: now, sentBy: actor.kind === 'member' ? actor.userId : '' });
+    Object.assign(p, { startsAt: time.startsAt, endsAt: time.endsAt, allDay: false, quantity: 1, unitPrice: total, total, quote: sent });
+    this.#quoteSent = true;
+    if (p.status === 'quote_requested') this.move('quote_sent', actor, now, null, null);
+    this.raise({
+      type: 'QuoteSent',
+      occurredAt: now,
+      payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, revision: sent.revision, expiresAt: sent.expiresAt.toISOString(), total },
+    } satisfies QuoteSent);
+  }
+
+  /** The expiry job: a quote still not accepted at its expiry → Expired (system); false otherwise. */
+  expireQuote({ now }: { now: Date }): boolean {
+    const q = this.props.quote;
+    if (this.props.status !== 'quote_sent' || !q || now < q.expiresAt) return false;
+    this.move('expired', { kind: 'system' }, now, null, null);
+    return true;
   }
 
   /** True once after the brief (with the time, address, notes and title) changed in this unit of work: the repository writes it. */
