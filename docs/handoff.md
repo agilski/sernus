@@ -16,6 +16,9 @@ Two Claude chats work on Sernus and can't message each other: the design chat (c
 - [ ] 2026-12-19 — **Book again opens the booking form** for the same provider with the same service picked (quantity 1), not the provider profile (C03 6 Completed and 6b–6d, 7b–7d Cancelled, C04 My bookings > Past); Request again opens the quote request form — where: docs/design.md → Book again
 - [ ] 2026-12-19 — **New icon style for notification and category icons**: offset print on a blob (tone-tinted blob, the tone fill shifted down-right, one dark `#16212B` line for every tone); category icons use one palette and the mobile category tiles on Home turn white with a border. C05, all P09 states, C01 Home and both icon pages on Components — where: docs/design.md → Notification icons, Category icons (19 Dec 2026)
 - [ ] 2026-12-19 — **Customer Home: How it works is now five journey cards** (Find, Book a set price, Track, Pay after the job, Rate the job; no quote line, not every provider offers quotes), a swipe carousel on mobile with "N of 5" and dots, one row of five on desktop; replaces the three numbered steps (C01, all 10 frames) — where: docs/design.md → How it works (19 Dec 2026)
+- [ ] 2026-12-19 — **Saved providers: remove several at once**: Select in the header, checkboxes, a red "Remove N providers" bar and a confirm sheet before removing; remove all picked in one go (C08 Saved Providers / List, / Select, / Remove – Confirm) — where: docs/design.md → Account lists
+- [ ] 2026-12-19 — **Saved addresses: Add address is a button** (sticky bottom bar on mobile, full width under the list on desktop) (C08 Saved Addresses / List) — where: docs/design.md → Account lists
+- [ ] 2026-12-19 — **Profile: Delete account is a red menu row** in its own card under Log out (C08 Profile and every frame with the account menu) — where: docs/design.md → Delete account
 
 ## For design
 
