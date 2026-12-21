@@ -19,6 +19,9 @@ Two Claude chats work on Sernus and can't message each other: the design chat (c
 - [ ] 2026-12-19 — **Saved providers: remove several at once**: Select in the header, checkboxes, a red "Remove N providers" bar and a confirm sheet before removing; remove all picked in one go (C08 Saved Providers / List, / Select, / Remove – Confirm) — where: docs/design.md → Account lists
 - [ ] 2026-12-19 — **Saved addresses: Add address is a button** (sticky bottom bar on mobile, full width under the list on desktop) (C08 Saved Addresses / List) — where: docs/design.md → Account lists
 - [ ] 2026-12-19 — **Profile: Delete account is a red menu row** in its own card under Log out (C08 Profile and every frame with the account menu) — where: docs/design.md → Delete account
+- [ ] 2026-12-21 — **Booking sent screen**: after Submit the screen reads "Booking sent" / "Waiting for confirmation" / "<Provider> will confirm soon. We'll notify you.", icon with a clock; Add to calendar removed, View my bookings full width (C03 Booking / Confirmation) — where: docs/design.md → Booking sent
+- [ ] 2026-12-21 — **Motion approach and rules**: Reanimated 4 (CSS mode by default, worklets for gestures) plus Lottie for illustrated moments; transform and opacity only, 150–250 ms, reduced motion respected, tested on a low-end Android release build — where: docs/design.md → Motion
+- [ ] 2026-12-21 — **Booking sent motion**: Submit Booking becomes a spinner then a tick, then Booking sent arrives with the icon drawing (Lottie) and the content fading up; error and reduced-motion cases defined — where: docs/design.md → Booking sent motion
 
 ## For design
 
