@@ -54,3 +54,33 @@ describe('Assignment (who does a booking’s job)', () => {
     expect(a.snapshot()).toMatchObject({ endedAt: later, endReason: 'booking_ended' });
   });
 });
+
+describe('A quote job’s person in charge (roadmap 12.4)', () => {
+  const pic = (current: Assignment | null, memberId: string, at = now) =>
+    Assignment.handOver(current, { id: current ? 'p2' : 'p1', orgId: ORG, bookingId: B1, memberId, by: ADMIN, reason: current ? 'changed' : 'assigned', now: at, kind: 'pic' });
+
+  it('the first PIC: kind pic, PicAssigned with nobody before', () => {
+    const { assignment, ended } = pic(null, M1);
+    expect(ended).toBeNull();
+    expect(assignment.snapshot()).toMatchObject({ kind: 'pic', memberId: M1, assignedBy: ADMIN });
+    expect(assignment.pullEvents()).toEqual([
+      { type: 'PicAssigned', occurredAt: now, payload: { orgId: ORG, bookingId: B1, assignmentId: 'p1', memberId: M1, previousMemberId: null, assignedBy: ADMIN, reason: 'assigned' } },
+    ]);
+  });
+
+  it('a change ends the current PIC and names them; the same member again is SAME_PIC', () => {
+    const current = pic(null, M1).assignment;
+    const { assignment, ended } = pic(current, M2, later);
+    expect(ended?.snapshot()).toMatchObject({ id: 'p1', endedAt: later, endReason: 'reassigned' });
+    expect(assignment.snapshot().kind).toBe('pic');
+    expect(assignment.pullEvents()[0]).toMatchObject({ type: 'PicAssigned', payload: { memberId: M2, previousMemberId: M1, reason: 'changed' } });
+    const error = (() => {
+      try {
+        pic(assignment, M2, later);
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect((error as RuleViolationError).code).toBe('SAME_PIC');
+  });
+});

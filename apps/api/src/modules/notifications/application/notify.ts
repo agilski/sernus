@@ -21,6 +21,8 @@ export const NOTIFY_EVENTS = [
   'QuoteBriefEdited',
   'QuoteSent',
   'OperatorAssigned',
+  'PicAssigned',
+  'PicReminderDue',
   'JobEvidenceAdded',
   'RescheduleRequested',
   'RescheduleRequestClosed',
@@ -61,6 +63,8 @@ type Payload = {
   cancellation: Extract<NotifyInput, { type: 'BookingStatusChanged' }>['cancellation'];
   memberId: string;
   previousMemberId: string | null;
+  /** Who assigned the operator or PIC. */
+  assignedBy: string;
   operatorMemberId: string;
   requestId: string | null;
   startsAt: string;
@@ -114,7 +118,9 @@ export class NotifyUseCase {
     if (resolve.length > 0) await this.store.resolve(resolve.map((r) => r.key), at);
     if (stored.length > 0) this.signal.created(stored);
     // Push (10.2): each new line, and for a reminder the items it is about that are still open.
-    const nudged = nudge.length > 0 ? await this.store.openByKeys(nudge.map((n) => n.key)) : [];
+    // A line this event just added is pushed once, as new, never again as a nudge.
+    const added = new Set(stored.map((row) => row.id));
+    const nudged = nudge.length > 0 ? (await this.store.openByKeys(nudge.map((n) => n.key))).filter((row) => !added.has(row.id)) : [];
     const items = [...stored.map((row) => ({ row, nudge: false })), ...nudged.map((row) => ({ row, nudge: true }))];
     if (items.length > 0) await this.pushes.queue(items, event.eventId);
   }
@@ -152,6 +158,16 @@ export class NotifyUseCase {
           const previousUserId = p.previousMemberId ? await this.facts.memberUserId(p.orgId, p.previousMemberId) : null;
           return { type, booking, operatorUserId, previousUserId };
         });
+      case 'PicAssigned':
+        return this.withBooking(p, async (booking) => {
+          const picUserId = await this.facts.memberUserId(p.orgId, p.memberId);
+          if (!picUserId) return null;
+          const previousUserId = p.previousMemberId ? await this.facts.memberUserId(p.orgId, p.previousMemberId) : null;
+          const picName = (await this.facts.names([picUserId])).get(picUserId) ?? null;
+          return { type, booking, picUserId, picName, previousUserId, byUserId: p.assignedBy };
+        });
+      case 'PicReminderDue':
+        return this.withBooking(p, (booking) => ({ type, booking }));
       case 'JobEvidenceAdded':
         return this.withBooking(p, (booking) => ({ type, booking }));
       case 'RescheduleRequested':

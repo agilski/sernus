@@ -42,6 +42,14 @@ export type AssignResult =
   | { result: 'stranded'; bookingIds: string[] }
   | { result: 'no_hold' };
 
+/** Pinning a quote job's days still to come to its person in charge (12.4); nothing changes unless 'assigned'. */
+export type AssignDaysResult =
+  | { result: 'assigned'; previousMemberId: string | null }
+  | { result: 'unavailable'; conflicts: MemberConflict[]; dates: string[] }
+  | { result: 'not_job_taker' }
+  | { result: 'stranded'; bookingIds: string[] }
+  | { result: 'no_hold' };
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -176,6 +184,63 @@ export class SlotHolds {
       if (stranded.length > 0) return { result: 'stranded', bookingIds: stranded.map((h) => h.bookingId) };
       const previousMemberId = hold.assignTo(memberId);
       if (!(await this.holds.saveChange(hold))) return { result: 'no_hold' };
+      return { result: 'assigned', previousMemberId };
+    });
+  }
+
+  /**
+   * Pins a quote job's days still to come (holds ending after now) to its person in charge (12.4),
+   * under the business's lock inside the caller's unit of work. The member must take jobs and be
+   * free on every one of those days (the job's own days never count against them), and pinning
+   * them mustn't leave another held booking with nobody free. Days already done keep who did them.
+   */
+  async assignDays(bookingId: string, memberId: string): Promise<AssignDaysResult> {
+    return this.uow.run(async () => {
+      const found = await this.holds.allActiveFor(bookingId);
+      if (found.length === 0) return { result: 'no_hold' };
+      const orgId = found[0]!.snapshot().orgId;
+      await this.holds.lock(orgId);
+      const now = this.clock.now();
+      const all = await this.holds.allActiveFor(bookingId);
+      if (all.length === 0) return { result: 'no_hold' };
+      const [schedule] = await this.sources.schedulesOf([orgId]);
+      if (!schedule?.jobTakers.includes(memberId)) return { result: 'not_job_taker' };
+      const { timeZone } = schedule;
+      const toCome = all.filter((h) => h.snapshot().end > now);
+      // Whoever has the job now: the latest pinned day (all days to come share one person).
+      const previousMemberId = [...all].reverse().find((h) => h.snapshot().memberId)?.snapshot().memberId ?? null;
+      if (toCome.length === 0) return { result: 'assigned', previousMemberId };
+      const days = toCome.map((h) => h.snapshot());
+      const first = days[0]!;
+      const last = days.at(-1)!;
+      const window = [new Date(first.start.getTime() - DAY_MS), new Date(last.end.getTime() + DAY_MS)] as const;
+      const [busyAll, daysOff, unassigned] = await Promise.all([
+        busyTimes(this.commitments, this.holds, [orgId], ...window),
+        this.sources.daysOff([orgId], addDays(localDate(first.start, timeZone), -1), addDays(localDate(new Date(last.end.getTime() - 1), timeZone), 1)),
+        this.holds.active([orgId], ...window),
+      ]);
+      const busy = busyAll.filter((b) => b.jobId !== bookingId);
+      const conflicts = new Set<MemberConflict>();
+      const dates: string[] = [];
+      for (const d of days) {
+        const found = conflictsOf(memberId, { start: d.start, end: d.end, allDay: d.allDay, jobId: bookingId }, { busy, daysOff }, timeZone);
+        if (found.length === 0) continue;
+        found.forEach((c) => conflicts.add(c));
+        dates.push(localDate(d.start, timeZone));
+      }
+      if (dates.length > 0) return { result: 'unavailable', conflicts: [...conflicts], dates };
+      const mine = (who: string | null) => days.flatMap((d) => (who ? [{ jobId: bookingId, memberId: who, start: d.start, end: d.end, allDay: d.allDay }] : []));
+      const others = unassigned.filter((h) => h.bookingId !== bookingId);
+      const members = schedule.jobTakers;
+      const current = days[0]!.memberId;
+      const before = { members, commitments: { busy: [...busy, ...mine(current)], daysOff } };
+      const after = { members, commitments: { busy: [...busy, ...mine(memberId)], daysOff } };
+      const stranded = strandedHolds(before, after, others, timeZone);
+      if (stranded.length > 0) return { result: 'stranded', bookingIds: [...new Set(stranded.map((h) => h.bookingId))] };
+      for (const hold of toCome) {
+        hold.assignTo(memberId);
+        if (!(await this.holds.saveChange(hold))) return { result: 'no_hold' };
+      }
       return { result: 'assigned', previousMemberId };
     });
   }

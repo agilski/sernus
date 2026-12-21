@@ -11,6 +11,7 @@ import {
   pendingDeadline,
   pendingReminderTimes,
   appointmentReminderAt,
+  picReminderTimes,
   APPOINTMENT_REMINDER_BEFORE_START_MINUTES,
   rescheduleRequestDeadline,
   rescheduleAnswerDeadline,
@@ -296,5 +297,14 @@ describe('Reschedule (roadmap 6.6)', () => {
     const start = new Date('2026-11-21T03:00:00.000Z');
     expect(APPOINTMENT_REMINDER_BEFORE_START_MINUTES).toBe(120);
     expect(appointmentReminderAt(start)).toEqual(new Date('2026-11-21T01:00:00.000Z'));
+  });
+});
+
+describe('the person in charge reminder (12.4)', () => {
+  const first = new Date('2027-01-09T01:00:00.000Z');
+  it('the Owner and Admins are reminded 24 hours and 2 hours before the first day while nobody is in charge; only times still ahead', () => {
+    expect(picReminderTimes(first, new Date('2027-01-01T00:00:00.000Z'))).toEqual([new Date('2027-01-08T01:00:00.000Z'), new Date('2027-01-08T23:00:00.000Z')]);
+    expect(picReminderTimes(first, new Date('2027-01-08T01:00:00.000Z'))).toEqual([new Date('2027-01-08T23:00:00.000Z')]);
+    expect(picReminderTimes(first, new Date('2027-01-08T23:00:00.000Z'))).toEqual([]);
   });
 });

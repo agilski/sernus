@@ -16,7 +16,7 @@ import { BookingReads } from './application/booking-reads.js';
 import { BookingUpdates } from './application/booking-updates.js';
 import { BookingStore } from './application/booking-store.js';
 import { ConfirmBookingUseCase, DeclineBookingUseCase } from './application/answer-booking.use-case.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, DepositTimersUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindDepositUseCase, SweepDepositsUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
+import { PicTimersUseCase, RemindPicUseCase, AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, DepositTimersUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindDepositUseCase, SweepDepositsUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './application/booking-timers.use-case.js';
 import { CustomerCancelBookingUseCase, ProviderCancelBookingUseCase } from './application/cancel-booking.use-case.js';
 import { CustomerNotThereUseCase, NO_SHOW_PHOTOS, TechnicianDidntComeUseCase } from './application/no-show.use-case.js';
 import { CreateBookingUseCase } from './application/create-booking.use-case.js';
@@ -160,6 +160,8 @@ const MINUTE = 60_000;
     ScheduleBookingTimersUseCase,
     QuoteBriefTimersUseCase,
     AppointmentTimersUseCase,
+    PicTimersUseCase,
+    RemindPicUseCase,
     AutoCancelBookingUseCase,
     RemindPendingBookingUseCase,
     RemindAppointmentUseCase,
@@ -190,7 +192,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, ExpireRescheduleUseCase, ExpireQuoteUseCase, ExpireDepositUseCase, RemindDepositUseCase, BookingDeposits, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, RemindPicUseCase, ExpireRescheduleUseCase, ExpireQuoteUseCase, ExpireDepositUseCase, RemindDepositUseCase, BookingDeposits, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings],
 })
 export class BookingModule implements OnModuleInit {
   constructor(
@@ -206,6 +208,7 @@ export class BookingModule implements OnModuleInit {
     private readonly sweepReschedules: SweepReschedulesUseCase,
     private readonly live: BookingLive,
     private readonly appointmentTimers: AppointmentTimersUseCase,
+    private readonly picTimers: PicTimersUseCase,
     private readonly quoteTimers: QuoteTimersUseCase,
     private readonly sweepQuotes: SweepExpiredQuotesUseCase,
     private readonly depositTimers: DepositTimersUseCase,
@@ -231,6 +234,7 @@ export class BookingModule implements OnModuleInit {
     );
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.appointment-timer', ({ payload }) => this.appointmentTimers.onStatusChanged(payload));
     this.handlers.on<BookingRescheduled['payload']>('BookingRescheduled', 'booking.appointment-timer', ({ payload }) => this.appointmentTimers.onRescheduled(payload));
+    this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.pic-timer', ({ payload }) => this.picTimers.onStatusChanged(payload));
     this.tasks.every('booking.pending-sweep', 5 * MINUTE, () => this.sweep.execute());
     this.tasks.every('booking.reschedule-sweep', 5 * MINUTE, () => this.sweepReschedules.execute());
     this.handlers.on<QuoteSent['payload']>('QuoteSent', 'booking.quote-expiry-timer', ({ payload }) => this.quoteTimers.onSent(payload));

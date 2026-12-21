@@ -113,6 +113,31 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(store.rows.at(-1)).toMatchObject({ recipientKey: `u:${OPERATOR}`, type: 'new_job', key: `newjob:${BOOKING}:${OPERATOR}` });
   });
 
+  it('12.4: PicAssigned names the PIC; the PIC reminder pushes once when new and again on the second reminder', async () => {
+    await notify.handle(event('PicAssigned', { orgId: ORG, bookingId: BOOKING, assignmentId: PAYMENT, memberId: OP_MEMBER, previousMemberId: null, assignedBy: ADMIN, reason: 'assigned' }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type])).toEqual([
+      [`u:${OPERATOR}`, 'pic_new'],
+      [`u:${CUSTOMER}`, 'pic_assigned'],
+      [`m:${ORG}`, 'team_pic_assigned'],
+    ]);
+    expect(store.rows[1]!.facts).toMatchObject({ name: 'Agus' });
+    expect(store.rows[2]).toMatchObject({ actorUserId: ADMIN });
+
+    const other = new InMemoryNotifications();
+    queued = [];
+    const pushes = { queue: async (items: { row: { type: string }; nudge: boolean }[]) => void queued.push(...items.map((i) => ({ type: i.row.type, nudge: i.nudge, eventId: '' }))) };
+    const fresh = new NotifyUseCase(other, facts, signal, pushes as unknown as Pushes, new FakeClock(NOW));
+    const reminder = { bookingId: BOOKING, orgId: ORG, startsAt: '2026-12-20T03:00:00.000Z' };
+    await fresh.handle(event('PicReminderDue', reminder));
+    await fresh.handle(event('PicReminderDue', reminder));
+    expect(other.rows.map((r) => [r.recipientKey, r.type, r.kind])).toEqual([[`m:${ORG}`, 'pic_missing', 'action']]);
+    expect(queued.map((q) => [q.type, q.nudge])).toEqual([
+      ['pic_missing', false],
+      ['pic_missing', true],
+    ]);
+    expect(NOTIFY_EVENTS).toEqual(expect.arrayContaining(['PicAssigned', 'PicReminderDue']));
+  });
+
   it('chat refreshes one line per conversation', async () => {
     const message = (senderId: string, senderRole: string) => event('MessageSent', { messageId: ADMIN, conversationId: CONVERSATION, orgId: ORG, customerId: CUSTOMER, senderId, senderRole, kind: 'text' });
     await notify.handle(message(CUSTOMER, 'customer'));

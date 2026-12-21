@@ -240,10 +240,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-09 | Customer accepts with a 10–50% deposit, pays, provider confirms | Positive | Deposit due (24 h, never past 6 h before the first day) → proof (transfer/QRIS) → Owner/Admin confirms → Booked; locked in the app | C06 3, P03 3 |
 | QT-10 | Provider rejects the deposit proof | Negative | Customer pays again by the later of the old deadline and 6 h from the rejection (capped at 6 h before the first day); cancelled at once with no time left | P03 deposit reject |
 | QT-11 | Quote passes its expiry date | Negative | Expired; shown under Past → Cancelled | C06 8 Expired |
-| QT-12 | Assign a person in charge (PIC); busy operators greyed out | Positive | Customer sees the PIC's name and chat only | P03 4 – Assign PIC, C06 4 – Person in charge |
-| QT-13 | No PIC near the event | Edge | Provider reminded | P03 4 – No person in charge |
-| QT-14 | Change the PIC before the event | Edge | New PIC; old one loses access | P03 change PIC |
-| QT-15 | PIC starts and finishes the job (multi-day included), evidence required | Positive | On progress → Finished | P02 – Quote job |
+| QT-12 | Assign a person in charge (PIC) from anyone who takes jobs; anyone not free on a remaining day greyed out with those days | Positive | Customer sees the PIC's name and chat only; customer, PIC and the other managers told | P03 4 – Assign PIC, C06 4 – Person in charge |
+| QT-13 | No PIC near the event | Edge | Owner and Admins reminded 24 h and 2 h before the first day's start (nothing once assigned) | P03 4 – No person in charge |
+| QT-14 | Change the PIC before or during the event | Edge | New PIC (checked on the days to come); old one told and loses access; customer told "changed" | P03 change PIC |
+| QT-15 | PIC starts and finishes the job (multi-day included), evidence required | Positive | On progress from 2 h before the first day (PIC only); Finished not before the last day | P02 – Quote job |
 | QT-16 | Customer pays the balance (total − deposit) | Positive | Completed | C06 6–7 |
 | QT-17 | Customer wants to cancel after the deposit | Edge | "Cancel or change" opens chat with a ready message | C06 4 – Cancel or change, C07 Cancel request |
 | QT-18 | Provider cancels at the customer's request: full, partial or no refund under the terms | Edge | Refund due or no refund | P03 – Cancel booking, – Partial refund, 9b, 9d |
@@ -267,6 +267,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-36 | A deposit proof waits; the deadline passes | Edge | Never cancelled automatically; Owner and Admins reminded 2 h after it was sent and 6 h before the first day | P03 deposit confirm |
 | QT-37 | Customer or Owner/Admin cancels while Deposit due | Edge | Allowed with a reason until a proof is sent (days freed); refused while a proof waits | C06 / P03 Cancel |
 | QT-38 | Customer tries to cancel after the deposit is paid | Negative | Refused (`DEPOSIT_PAID`); changes go through chat (12.5 adds the provider's cancel) | C06 4 – Cancel or change |
+| QT-39 | Assign a PIC to a standard job, or the same PIC again, or from Finished | Negative | Refused (`NOT_QUOTE_JOB`, `SAME_PIC`, `INVALID_TRANSITION`) | Rule only |
+| QT-40 | Reassign a quote job through the operator route | Negative | Refused (`PIC_JOB`); use Assign PIC | Rule only |
+| QT-41 | PIC starts more than 2 h before the first day, or someone else starts | Negative | Refused (`START_TOO_EARLY` with the time it opens; not allowed) | P02 – Quote job |
+| QT-42 | Finish before the last quote day | Negative | Refused (`FINISH_TOO_EARLY` with the time it opens) | P02 / P03 Finish |
+| QT-43 | Changing the PIC would leave another held booking with nobody free | Negative | Refused as unavailable; nothing changes | P03 change PIC |
 
 ## 10. Chat (C07, P08)
 

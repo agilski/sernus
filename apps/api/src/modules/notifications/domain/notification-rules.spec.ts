@@ -121,6 +121,41 @@ describe('accept and deposit (12.3)', () => {
   });
 });
 
+describe('person in charge (12.4)', () => {
+  const pic = (picUserId: string, previousUserId: string | null) => plan({ type: 'PicAssigned', booking, picUserId, picName: 'Agus', previousUserId, byUserId: ids.admin });
+
+  it('the first PIC: their Needs action item, the customer gets the name, the Owner and Admins an update (not whoever did it); the missing-PIC item resolves', () => {
+    const p = pic(ids.operator, null);
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.operator}`, 'pic_new', 'action'],
+      [`u:${ids.customer}`, 'pic_assigned', 'update'],
+      [`m:${ids.org}`, 'team_pic_assigned', 'update'],
+    ]);
+    expect(p.add[0]).toMatchObject({ key: `newjob:${ids.booking}:${ids.operator}`, category: 'job' });
+    expect(p.add[1]).toMatchObject({ category: 'booking', tone: 'info', facts: { name: 'Agus' } });
+    expect(p.add[2]).toMatchObject({ category: 'job', actorUserId: ids.admin, facts: { name: 'Agus' } });
+    expect(p.resolve).toEqual([{ key: `pic:${ids.booking}` }]);
+  });
+
+  it('a change: the new PIC’s item, the customer told it changed, the old PIC told they are no longer in charge (their item resolves)', () => {
+    const p = pic(ids.other, ids.operator);
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.other}`, 'pic_new', 'action'],
+      [`u:${ids.customer}`, 'pic_changed', 'update'],
+      [`m:${ids.org}`, 'team_pic_changed', 'update'],
+      [`u:${ids.operator}`, 'pic_removed', 'update'],
+    ]);
+    expect(p.resolve).toEqual([{ key: `pic:${ids.booking}` }, { key: `newjob:${ids.booking}:${ids.operator}` }]);
+  });
+
+  it('no PIC near the start (QT-13): one Needs action item for the Owner and Admins; the second reminder pushes it again', () => {
+    const p = plan({ type: 'PicReminderDue', booking });
+    expect(p.add.map(short)).toEqual([[`m:${ids.org}`, 'pic_missing', 'action']]);
+    expect(p.add[0]).toMatchObject({ key: `pic:${ids.booking}`, category: 'job' });
+    expect(p.nudge).toEqual([{ key: `pic:${ids.booking}` }]);
+  });
+});
+
 describe('who gets what (roadmap 10.1)', () => {
   it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
     const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BookingStatus } from '@sernus/contracts';
+import type { BookingStatus, BookingType } from '@sernus/contracts';
 import { NotFoundError } from '../../../shared/domain/errors.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
@@ -8,6 +8,7 @@ import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repo
 export interface BookingJob {
   id: string;
   orgId: string;
+  type: BookingType;
   status: BookingStatus;
   version: number;
   startsAt: Date;
@@ -32,8 +33,8 @@ export class BookingJobs {
   async job(bookingId: string, orgId: string, seenVersion?: number): Promise<BookingJob> {
     const booking = seenVersion === undefined ? await this.bookings.get(bookingId) : await this.store.forChange(bookingId, orgId, seenVersion);
     if (!booking || booking.snapshot().orgId !== orgId) throw new NotFoundError('No such booking');
-    const { id, status, version, startsAt, endsAt, allDay, reschedule } = booking.snapshot();
-    return { id, orgId, status, version, startsAt, endsAt, allDay, reschedule: reschedule ? { startsAt: reschedule.startsAt, endsAt: reschedule.endsAt, allDay: reschedule.allDay } : null };
+    const { id, type, status, version, startsAt, endsAt, allDay, reschedule } = booking.snapshot();
+    return { id, orgId, type, status, version, startsAt, endsAt, allDay, reschedule: reschedule ? { startsAt: reschedule.startsAt, endsAt: reschedule.endsAt, allDay: reschedule.allDay } : null };
   }
 
   /** The statuses of these bookings (unknown ids left out). */

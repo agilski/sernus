@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { appointmentReminderAt, depositReminderTimes, pendingDeadline, pendingReminderTimes, quoteDeadline, quoteReminderAt, type BookingStatus, type BookingType } from '@sernus/contracts';
+import { appointmentReminderAt, depositReminderTimes, picReminderTimes, pendingDeadline, pendingReminderTimes, quoteDeadline, quoteReminderAt, type BookingStatus, type BookingType } from '@sernus/contracts';
+import { BOOKING_OPERATORS, type BookingOperators } from '../../../shared/application/access/booking-operators.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
@@ -304,5 +305,44 @@ export class SweepDepositsUseCase {
       if (await this.expire.execute(id).catch(lostRace)) cancelled += 1;
     }
     return cancelled;
+  }
+}
+
+/** On a quote job reaching Booked (accepted, or its deposit confirmed; 12.4): the PIC reminders 24 and 2 hours before its first day, for that start. */
+@Injectable()
+export class PicTimersUseCase {
+  constructor(
+    @Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async onStatusChanged(change: { bookingId: string; type: BookingType; from: BookingStatus | null; to: BookingStatus }): Promise<void> {
+    if (change.type !== 'quote' || change.to !== 'booked') return;
+    const booking = await this.bookings.get(change.bookingId);
+    if (!booking) return;
+    const { startsAt } = booking.snapshot();
+    for (const at of picReminderTimes(startsAt, this.clock.now())) await this.queue.add('pic-reminder', change.bookingId, at, startsAt.toISOString());
+  }
+}
+
+/** The PIC reminder job: tells the Owner and Admins a quote job still has nobody in charge (notifications sends it). */
+@Injectable()
+export class RemindPicUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(BOOKING_OPERATORS) private readonly operators: BookingOperators,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** False when the booking is gone, its start changed, it isn't Booked any more, or someone is in charge. */
+  async execute(bookingId: string, forStart: string): Promise<boolean> {
+    const booking = await this.bookings.get(bookingId);
+    if (!booking || booking.snapshot().startsAt.toISOString() !== forStart) return false;
+    const hasPic = (await this.operators.operatorsOf([bookingId])).has(bookingId);
+    if (!booking.remindPic({ now: this.clock.now(), hasPic })) return false;
+    await this.store.announce(booking);
+    return true;
   }
 }

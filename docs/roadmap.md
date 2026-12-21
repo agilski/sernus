@@ -402,9 +402,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Lock rules: locked after the deposit; 2h rule before the first day without one (cancel while Deposit due until a proof is sent; no in-app reschedule for quotes)
 
 ### 12.4 Person in charge
-- [ ] Assign PIC after Booked; change any time before Finished (customer told); Owner can assign themselves
-- [ ] PIC reminder job before the start when nobody is assigned
-- [ ] PIC starts (On progress) and finishes with evidence; multi-day jobs; `PicAssigned` event
+- [x] Assign PIC after Booked; change any time before Finished (customer told); Owner can assign themselves (anyone who takes jobs can be PIC; free on every remaining day)
+- [x] PIC reminder job before the start when nobody is assigned (24 h and 2 h before the first day)
+- [x] PIC starts (On progress, from 2 h before) and finishes with evidence (not before the last day); multi-day jobs; `PicAssigned` event
 
 ### 12.5 Balance and refunds
 - [ ] Balance = final invoice − deposit, transfer or QRIS only → Completed

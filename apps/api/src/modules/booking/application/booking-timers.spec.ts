@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingOperators, FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, DepositTimersUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindDepositUseCase, SweepDepositsUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
+import { PicTimersUseCase, RemindPicUseCase, AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, DepositTimersUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindDepositUseCase, SweepDepositsUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
 
 const start = new Date('2026-12-20T03:00:00Z');
 const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
@@ -370,5 +370,54 @@ describe('deposit timers (12.3)', () => {
     const expire = new ExpireDepositUseCase(store, bookings, slots, uow, clock);
     expect(await new SweepDepositsUseCase(bookings, expire, clock).execute()).toBe(2);
     expect([statusOf(B1), statusOf(B2)]).toEqual(['cancelled', 'cancelled']);
+  });
+});
+
+describe('The person in charge reminder (12.4)', () => {
+  /** B1 as a quote job, Booked. */
+  const bookedQuote = () => {
+    seed(B1);
+    bookings.rows.set(B1, Booking.restore({ ...bookings.rows.get(B1)!.snapshot(), type: 'quote', status: 'booked' }));
+  };
+  const quoteChange = (from: 'quote_sent' | 'deposit_due', to: 'booked' | 'cancelled') => ({ bookingId: B1, from, to, type: 'quote' as const });
+
+  it('a quote job reaching Booked (accepted, or its deposit confirmed) gets reminders 24 and 2 hours before its first day, for that start', async () => {
+    bookedQuote();
+    const queue = new FakeBookingTimerQueue();
+    now = hoursBefore(30);
+    const use = new PicTimersUseCase(queue, bookings, clock);
+    await use.onStatusChanged(quoteChange('deposit_due', 'booked'));
+    expect(queue.list()).toEqual([
+      { kind: 'pic-reminder', bookingId: B1, at: hoursBefore(24), ref: start.toISOString() },
+      { kind: 'pic-reminder', bookingId: B1, at: hoursBefore(2), ref: start.toISOString() },
+    ]);
+  });
+
+  it('none for a standard booking, another move, or a booking gone; only the 2-hour one inside 24 hours', async () => {
+    bookedQuote();
+    const queue = new FakeBookingTimerQueue();
+    const use = new PicTimersUseCase(queue, bookings, clock);
+    now = hoursBefore(30);
+    await use.onStatusChanged(quoteChange('quote_sent', 'cancelled'));
+    await use.onStatusChanged({ bookingId: B1, from: 'pending', to: 'booked', type: 'standard' });
+    await use.onStatusChanged({ ...quoteChange('quote_sent', 'booked'), bookingId: B2 });
+    expect(queue.list()).toEqual([]);
+    now = hoursBefore(10);
+    await use.onStatusChanged(quoteChange('quote_sent', 'booked'));
+    expect(queue.list()).toEqual([{ kind: 'pic-reminder', bookingId: B1, at: hoursBefore(2), ref: start.toISOString() }]);
+  });
+
+  it('the job announces PicReminderDue only while nobody is in charge, for the start it was added for', async () => {
+    bookedQuote();
+    const operators = new FakeBookingOperators();
+    const use = new RemindPicUseCase(store, bookings, operators, clock);
+    now = hoursBefore(24);
+    expect(await use.execute(B1, hoursBefore(5).toISOString())).toBe(false);
+    expect(await use.execute(B2, start.toISOString())).toBe(false);
+    expect(await use.execute(B1, start.toISOString())).toBe(true);
+    expect(bookings.announced).toEqual([{ type: 'PicReminderDue', payload: { bookingId: B1, orgId: ORG, startsAt: start.toISOString() } }]);
+    operators.operators.set(B1, '0190a000-0000-7000-8000-0000000000e1');
+    expect(await use.execute(B1, start.toISOString())).toBe(false);
+    expect(bookings.announced).toHaveLength(1);
   });
 });

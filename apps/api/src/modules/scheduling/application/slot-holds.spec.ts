@@ -315,3 +315,79 @@ describe('Holding a quote’s days (roadmap 12.3)', () => {
     expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('held');
   });
 });
+
+describe('A quote job’s person in charge (roadmap 12.4)', () => {
+  const day = (date: string, from = '08:00', to = '17:00') => ({ date, start: new Date(`${date}T${from}:00+07:00`), end: new Date(`${date}T${to}:00+07:00`) });
+  const threeDays = [day('2026-12-18'), day('2026-12-21'), day('2026-12-22')];
+
+  it('pins every day still to come to a member free on all of them, in one go under the business’s lock', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.holdDays('q1', ORG, threeDays);
+    expect(await s.slotHolds.assignDays('q1', 'ana')).toEqual({ result: 'assigned', previousMemberId: null });
+    expect(s.holds.locks.at(-1)).toBe(ORG);
+    expect(s.holds.rows.map((h) => h.memberId)).toEqual(['ana', 'ana', 'ana']);
+    // Ana is busy on those days now; Budi still takes customers there.
+    expect((await s.availability.candidates(ORG, { start: fri('10:00'), end: fri('11:00') }))!.map((c) => [c.memberId, c.available])).toEqual([
+      ['ana', false],
+      ['budi', true],
+    ]);
+  });
+
+  it('a change mid-job moves only the days still to come; the days done stay with who did them', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.holdDays('q1', ORG, threeDays);
+    await s.slotHolds.assignDays('q1', 'ana');
+    s.clock.set(new Date('2026-12-21T12:00:00+07:00'));
+    expect(await s.slotHolds.assignDays('q1', 'budi')).toEqual({ result: 'assigned', previousMemberId: 'ana' });
+    expect(s.holds.rows.map((h) => h.memberId)).toEqual(['ana', 'budi', 'budi']);
+  });
+
+  it('refuses a member with a clash on any day still to come and names those days; nothing changes', async () => {
+    const s = setup(['ana', 'budi']);
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: new Date('2026-12-21T10:00:00+07:00'), end: new Date('2026-12-21T11:00:00+07:00'), allDay: false });
+    s.source.off.push({ orgId: ORG, memberId: 'ana', date: '2026-12-22' });
+    await s.slotHolds.holdDays('q1', ORG, threeDays);
+    expect(await s.slotHolds.assignDays('q1', 'ana')).toEqual({ result: 'unavailable', conflicts: ['overlap', 'on_leave'], dates: ['2026-12-21', '2026-12-22'] });
+    expect(await s.slotHolds.assignDays('q1', 'citra')).toEqual({ result: 'not_job_taker' });
+    expect(await s.slotHolds.assignDays('nope', 'ana')).toEqual({ result: 'no_hold' });
+    expect(s.holds.rows.every((h) => h.memberId === null)).toBe(true);
+  });
+
+  it('the job’s own days never count against whoever has it', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.holdDays('q1', ORG, threeDays);
+    await s.slotHolds.assignDays('q1', 'ana');
+    expect(await s.slotHolds.assignDays('q1', 'ana')).toEqual({ result: 'assigned', previousMemberId: 'ana' });
+  });
+
+  it('refuses a pin that would leave another held booking with nobody free', async () => {
+    const s = setup(['ana', 'budi']);
+    // Budi's job until 10:30 leaves only Ana for b10 at 10:00, and only Budi for the quote day from 11:30.
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'budi', start: fri('09:00'), end: fri('10:30'), allDay: false });
+    expect(await s.slotHolds.hold({ bookingId: 'b10', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('held');
+    expect(await s.slotHolds.holdDays('q1', ORG, [day('2026-12-18', '11:30', '17:00')])).toEqual({ result: 'held' });
+    expect(await s.slotHolds.assignDays('q1', 'ana')).toEqual({ result: 'stranded', bookingIds: ['b10'] });
+    expect(await s.slotHolds.assignDays('q1', 'budi')).toEqual({ result: 'assigned', previousMemberId: null });
+  });
+
+  it('moving the PIC frees the one giving it up: another held booking only they can take still has someone', async () => {
+    const s = setup(['ana', 'budi']);
+    await s.slotHolds.holdDays('q1', ORG, [day('2026-12-18')]);
+    await s.slotHolds.assignDays('q1', 'ana');
+    // Budi is the only one free for b10 while Ana has the quote day; once Budi has it, Ana takes b10.
+    expect(await s.slotHolds.hold({ bookingId: 'b10', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('held');
+    expect(await s.slotHolds.assignDays('q1', 'budi')).toEqual({ result: 'assigned', previousMemberId: 'ana' });
+  });
+
+  it('the PIC picker: everyone who takes jobs, free on every day still to come or which days clash and why', async () => {
+    const s = setup(['ana', 'budi']);
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: new Date('2026-12-21T10:00:00+07:00'), end: new Date('2026-12-21T11:00:00+07:00'), allDay: false });
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j2', memberId: 'budi', start: new Date('2026-12-22T19:00:00+07:00'), end: new Date('2026-12-22T20:00:00+07:00'), allDay: false });
+    await s.slotHolds.holdDays('q1', ORG, threeDays);
+    expect(await s.availability.dayCandidates(ORG, 'q1')).toEqual([
+      { memberId: 'ana', available: false, conflicts: ['overlap'], conflictDates: ['2026-12-21'], otherJobsThatDay: 1 },
+      { memberId: 'budi', available: true, conflicts: [], conflictDates: [], otherJobsThatDay: 1 },
+    ]);
+    expect(await s.availability.dayCandidates(ORG, 'nope')).toBeNull();
+  });
+});

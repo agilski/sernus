@@ -38,8 +38,8 @@ const setup = (withRequest = false) => {
 };
 
 describe('BookingJobs (what dispatch reads)', () => {
-  it('a booking of this business with its status, version and time', async () => {
-    expect(await setup().job(B1, ORG)).toEqual({ id: B1, orgId: ORG, status: 'pending', version: 0, startsAt: start, endsAt: new Date(start.getTime() + 3_600_000), allDay: false, reschedule: null });
+  it('a booking of this business with its type (12.4), status, version and time', async () => {
+    expect(await setup().job(B1, ORG)).toEqual({ id: B1, orgId: ORG, type: 'standard', status: 'pending', version: 0, startsAt: start, endsAt: new Date(start.getTime() + 3_600_000), allDay: false, reschedule: null });
   });
 
   it('the time a waiting reschedule request asks for (the accept picker)', async () => {

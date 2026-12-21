@@ -37,6 +37,8 @@ export type NotificationType =
   | 'quote_expired'
   | 'deposit_reminder'
   | 'deposit_expired'
+  | 'pic_assigned'
+  | 'pic_changed'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -58,12 +60,17 @@ export type NotificationType =
   | 'team_quote_expired'
   | 'quote_accepted'
   | 'team_deposit_expired'
+  | 'team_pic_assigned'
+  | 'team_pic_changed'
+  | 'pic_missing'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
   | 'photos_needed'
   | 'cash_to_confirm'
   | 'job_unassigned'
+  | 'pic_new'
+  | 'pic_removed'
   | 'job_cancelled'
   | 'job_rescheduled'
   | 'days_off_approved'
@@ -138,6 +145,8 @@ export type NotifyInput =
   | { type: 'QuoteBriefEdited'; booking: BookingFacts; datesChanged: boolean }
   | { type: 'QuoteSent'; booking: BookingFacts; revision: number; total: number; expiresAt: string }
   | { type: 'OperatorAssigned'; booking: BookingFacts; operatorUserId: string; previousUserId: string | null }
+  | { type: 'PicAssigned'; booking: BookingFacts; picUserId: string; picName: string | null; previousUserId: string | null; byUserId: string }
+  | { type: 'PicReminderDue'; booking: BookingFacts }
   | { type: 'JobEvidenceAdded'; booking: BookingFacts }
   | { type: 'RescheduleRequested'; booking: BookingFacts; requestId: string; startsAt: string; allDay: boolean }
   | { type: 'RescheduleRequestClosed'; booking: BookingFacts; requestId: string; outcome: Exclude<RescheduleRequestStatus, 'pending'> }
@@ -175,6 +184,7 @@ export const keys = {
   newJob: (bookingId: string, userId: string) => `newjob:${bookingId}:${userId}`,
   photos: (bookingId: string) => `photos:${bookingId}`,
   late: (bookingId: string) => `late:${bookingId}`,
+  pic: (bookingId: string) => `pic:${bookingId}`,
   payment: (paymentId: string) => `payment:${paymentId}`,
   reschedule: (requestId: string) => `reschedule:${requestId}`,
   dayOff: (requestId: string) => `dayoff:${requestId}`,
@@ -266,6 +276,28 @@ export function plan(input: NotifyInput): Plan {
       if (!input.previousUserId || input.previousUserId === input.operatorUserId) return { add, resolve: [] };
       add.push(line(b, user(input.previousUserId), 'job_unassigned', 'team', 'info'));
       return { add, resolve: [{ key: keys.newJob(b.bookingId, input.previousUserId) }] };
+    }
+    case 'PicAssigned': {
+      // 12.4: the customer sees the PIC's name only; whoever made the change doesn't get their own update.
+      const b = input.booking;
+      const changed = input.previousUserId !== null;
+      const facts = { name: input.picName };
+      const add = [
+        action(b, user(input.picUserId), 'pic_new', 'job', keys.newJob(b.bookingId, input.picUserId)),
+        line(b, user(b.customerId), changed ? 'pic_changed' : 'pic_assigned', 'booking', 'info', { facts }),
+        line(b, managers(b.orgId), changed ? 'team_pic_changed' : 'team_pic_assigned', 'job', 'info', { actorUserId: input.byUserId, facts }),
+      ];
+      const resolve = [{ key: keys.pic(b.bookingId) }];
+      if (input.previousUserId && input.previousUserId !== input.picUserId) {
+        add.push(line(b, user(input.previousUserId), 'pic_removed', 'team', 'info'));
+        resolve.push({ key: keys.newJob(b.bookingId, input.previousUserId) });
+      }
+      return { add, resolve };
+    }
+    case 'PicReminderDue': {
+      // One Needs action item per job; the second reminder pushes it again (a new line is never pushed twice).
+      const b = input.booking;
+      return { add: [action(b, managers(b.orgId), 'pic_missing', 'job', keys.pic(b.bookingId))], resolve: [], nudge: [{ key: keys.pic(b.bookingId) }] };
     }
     case 'JobEvidenceAdded':
       return { add: [], resolve: [{ key: keys.photos(input.booking.bookingId) }] };

@@ -14,7 +14,7 @@ describe('push rules (roadmap 10.2, owner decided)', () => {
   });
 
   it('a new booking, a new job and chat go out at high priority', () => {
-    expect(['booking_to_accept', 'new_job', 'chat_message'].every((t) => highPriority(t as never))).toBe(true);
+    expect(['booking_to_accept', 'new_job', 'pic_new', 'chat_message'].every((t) => highPriority(t as never))).toBe(true);
     expect(highPriority('booking_confirmed')).toBe(false);
     expect(highPriority('payment_reminder')).toBe(false);
   });

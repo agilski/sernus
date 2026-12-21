@@ -5,10 +5,12 @@ import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { utcAt } from '../../../shared/domain/zoned-time.js';
 import type { BookingProps } from '../domain/booking.js';
 import { checkAddPhoto, checkEditable, finishMissesPhotos } from '../domain/evidence.js';
 import { BookingStore } from './booking-store.js';
 import { JobMembers } from './job-members.js';
+import { BOOKING_PROVIDERS, type BookingProviders } from './ports/booking-sources.port.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import { EVIDENCE_SOURCES, JOB_EVIDENCE_REPOSITORY, type EvidenceSources, type JobEvidenceRepository } from './ports/job-evidence.port.js';
 
@@ -61,6 +63,7 @@ export interface FinishingJob {
  * evidence photo where the category requires them. The booking row is locked first, so a photo
  * removed meanwhile can't slip past the check, and evidence edits after this commit see Finished.
  * `issue` (billing) drafts the final invoice in the same unit of work: no Finished without one.
+ * A quote job (12.4) not before its last day: 00:00 on the business's calendar.
  */
 @Injectable()
 export class FinishJobUseCase {
@@ -69,6 +72,7 @@ export class FinishJobUseCase {
     @Inject(JOB_EVIDENCE_REPOSITORY) private readonly evidence: JobEvidenceRepository,
     @Inject(EVIDENCE_SOURCES) private readonly sources: EvidenceSources,
     private readonly jobs: JobMembers,
+    @Inject(BOOKING_PROVIDERS) private readonly providers: BookingProviders,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -79,7 +83,9 @@ export class FinishJobUseCase {
       await this.evidence.lock(bookingId);
       const { actor, operatorMemberId } = await this.jobs.actorOf(member, bookingId);
       const now = this.clock.now();
-      booking.finish({ actor, now });
+      const lastDay = booking.lastQuoteDay();
+      const timeZone = lastDay ? ((await this.providers.summariesOf([member.orgId])).get(member.orgId)?.timeZone ?? 'Asia/Jakarta') : null;
+      booking.finish({ actor, now, finishOpensAt: lastDay && timeZone ? utcAt(lastDay, 0, timeZone) : undefined });
       const b = booking.snapshot();
       const state = { photosRequired: await this.sources.photosRequired(b.orgId), photoIds: (await this.evidence.photos(bookingId)).map((p) => p.mediaId) };
       if (finishMissesPhotos(state)) throw new RuleViolationError('EVIDENCE_REQUIRED', 'Add at least one work photo before finishing');

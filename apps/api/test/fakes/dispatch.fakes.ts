@@ -8,6 +8,7 @@ import type {
   DispatchSlots,
   DispatchTeam,
   MoveResult,
+  PinDaysResult,
   PinResult,
 } from '../../src/modules/dispatch/application/ports/dispatch.ports.js';
 import { Assignment, type AssignmentEndReason } from '../../src/modules/dispatch/domain/assignment.js';
@@ -121,6 +122,24 @@ export class FakeDispatchSlots implements DispatchSlots {
   async candidates(orgId: string, job: { start: Date; end: Date; allDay: boolean; jobId: string }) {
     this.asked.push({ orgId, ...job });
     return this.list;
+  }
+
+  /** A quote job's days (12.4): a result per member (default: assigned). */
+  dayResults = new Map<string, PinDaysResult>();
+  dayPins: { bookingId: string; memberId: string }[] = [];
+  dayList: (JobCandidate & { conflictDates: string[] })[] = [];
+
+  async assignDays(bookingId: string, memberId: string): Promise<PinDaysResult> {
+    const result = this.dayResults.get(memberId) ?? { result: 'assigned', previousMemberId: this.holders.get(bookingId) ?? null };
+    if (result.result === 'assigned') {
+      this.dayPins.push({ bookingId, memberId });
+      this.holders.set(bookingId, memberId);
+    }
+    return result;
+  }
+
+  async dayCandidates() {
+    return this.dayList;
   }
 }
 

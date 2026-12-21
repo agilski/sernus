@@ -261,6 +261,12 @@ export class ProvidersModule implements OnModuleInit {
       'providers.job-activity',
       ({ payload, occurredAt }) => this.jobActivity.execute(payload, new Date(occurredAt)),
     );
+    // A quote job's person in charge (12.4): the same job lines.
+    this.handlers.on<{ orgId: string; bookingId: string; memberId: string; previousMemberId: string | null; assignedBy: string }>(
+      'PicAssigned',
+      'providers.pic-activity',
+      ({ payload, occurredAt }) => this.jobActivity.execute(payload, new Date(occurredAt)),
+    );
     // Booking's events, by name too (booking imports providers): a member's steps on the job.
     this.handlers.on<{ orgId: string; bookingId: string; to: string; actorKind: string; actorId: string | null }>(
       'BookingStatusChanged',

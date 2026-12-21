@@ -29,7 +29,7 @@ import { RealtimeGateway } from './presentation/realtime.gateway.js';
  * (not a block) for phone numbers and WhatsApp links. Messages are saved first, then sent on the
  * socket (`message.sent`); push comes from MessageSent in 10.2.
  * Publishes: MessageSent (outbox; ids only).
- * Reacts to: BookingStatusChanged ('messaging.booking-lines'), OperatorAssigned ('messaging.operator-joins').
+ * Reacts to: BookingStatusChanged ('messaging.booking-lines'), OperatorAssigned ('messaging.operator-joins'), PicAssigned ('messaging.pic-joins').
  * Uses: identity's AuthenticateUseCase, SessionStatus and AccountDirectory; booking's BookingLive and
  * BookingCards; providers' ProviderDirectory and TeamRoster; media's MediaService; MEMBERSHIP_LOOKUP.
  * Postgres schema: messaging.* (no other module reads these tables).
@@ -65,6 +65,8 @@ export class MessagingModule implements OnModuleInit {
     this.handlers.on<StatusChange & { to: BookingStatus }>('BookingStatusChanged', 'messaging.booking-lines', ({ payload }) => this.timeline.bookingStatus(payload, this.clock.now()));
     // Dispatch's event, by name: messaging doesn't import dispatch.
     this.handlers.on<OperatorGiven>('OperatorAssigned', 'messaging.operator-joins', ({ payload }) => this.timeline.operatorAssigned(payload, this.clock.now()));
+    // A quote job's person in charge (12.4) joins the same way; whoever had it leaves.
+    this.handlers.on<OperatorGiven>('PicAssigned', 'messaging.pic-joins', ({ payload }) => this.timeline.operatorAssigned(payload, this.clock.now()));
     this.media.rules.allow(CHAT_PHOTO_SUBJECT, async (viewer, messageId) => {
       if (viewer.kind !== 'customer' && viewer.kind !== 'staff') return false;
       const member = viewer.kind === 'staff' ? await this.memberships.findActive(viewer.userId) : null;

@@ -14,7 +14,7 @@ import type { NotificationType } from './notification-rules.js';
 const IN_APP_ONLY: ReadonlySet<NotificationType> = new Set(['team_job_on_the_way', 'team_job_started', 'team_job_finished', 'review_request']);
 export const pushes = (type: NotificationType): boolean => !IN_APP_ONLY.has(type);
 
-const HIGH: ReadonlySet<NotificationType> = new Set(['booking_to_accept', 'new_job', 'chat_message']);
+const HIGH: ReadonlySet<NotificationType> = new Set(['booking_to_accept', 'new_job', 'pic_new', 'chat_message']);
 export const highPriority = (type: NotificationType): boolean => HIGH.has(type);
 
 /** Goes out even in quiet hours: a new booking for the Owner and Admins (not its reminders). */

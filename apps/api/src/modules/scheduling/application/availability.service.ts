@@ -108,6 +108,46 @@ export class AvailabilityService {
   }
 
   /**
+   * The PIC picker (12.4): everyone who takes jobs against a quote job's days still to come, with
+   * the days that clash and why (the job's own days never count against whoever has it) and the
+   * most other jobs on any of those days. Null when the booking holds no days or the business is unknown.
+   */
+  async dayCandidates(orgId: string, bookingId: string): Promise<(JobCandidate & { conflictDates: string[] })[] | null> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    const held = (await this.holds.allActiveFor(bookingId)).map((h) => h.snapshot()).filter((h) => h.orgId === orgId);
+    if (!schedule || held.length === 0) return null;
+    const now = this.clock.now();
+    const days = held.filter((h) => h.end > now);
+    const { timeZone } = schedule;
+    const day = 86_400_000;
+    const first = days[0];
+    const last = days.at(-1);
+    const [busy, daysOff] = first && last
+      ? await Promise.all([
+          busyTimes(this.commitments, this.holds, [orgId], new Date(first.start.getTime() - day), new Date(last.end.getTime() + day)),
+          this.sources.daysOff([orgId], localDate(first.start, timeZone), localDate(new Date(last.end.getTime() - 1), timeZone)),
+        ])
+      : [[], []];
+    // conflictsOf and otherJobsOnDays never count the job's own days against whoever has it.
+    const commitments = { busy, daysOff };
+    return schedule.jobTakers.map((memberId) => {
+      const conflicts = new Set<JobCandidate['conflicts'][number]>();
+      const conflictDates: string[] = [];
+      let otherJobsThatDay = 0;
+      for (const d of days) {
+        const job = { start: d.start, end: d.end, allDay: d.allDay, jobId: bookingId };
+        const found = conflictsOf(memberId, job, commitments, timeZone);
+        if (found.length > 0) {
+          found.forEach((c) => conflicts.add(c));
+          conflictDates.push(localDate(d.start, timeZone));
+        }
+        otherJobsThatDay = Math.max(otherJobsThatDay, otherJobsOnDays(memberId, job, commitments, timeZone));
+      }
+      return { memberId, available: conflictDates.length === 0, conflicts: [...conflicts], conflictDates, otherJobsThatDay };
+    });
+  }
+
+  /**
    * The held bookings a team change would leave with nobody to take them (decided 2026-12-13:
    * such changes are refused): members no longer taking jobs (removed, role changed, Takes jobs
    * off) or new days off. Only holds still to come count; empty for a business it doesn't know.

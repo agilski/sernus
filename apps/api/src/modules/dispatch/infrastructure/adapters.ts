@@ -56,6 +56,14 @@ export class DispatchSlotsAdapter implements DispatchSlots {
   candidates(orgId: string, job: { start: Date; end: Date; allDay: boolean; jobId: string }) {
     return this.availability.candidates(orgId, job);
   }
+
+  assignDays(bookingId: string, memberId: string) {
+    return this.holds.assignDays(bookingId, memberId);
+  }
+
+  dayCandidates(orgId: string, bookingId: string) {
+    return this.availability.dayCandidates(orgId, bookingId);
+  }
 }
 
 @Injectable()

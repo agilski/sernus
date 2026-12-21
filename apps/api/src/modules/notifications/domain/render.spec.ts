@@ -74,6 +74,7 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'quote_request_declined', 'quote_request_expired', 'quote_to_send', 'quote_request_withdrawn', 'quote_brief_edited',
       'quote_received', 'quote_revised', 'quote_expired', 'team_quote_expired',
       'quote_accepted', 'deposit_reminder', 'deposit_expired', 'team_deposit_expired',
+      'pic_assigned', 'pic_changed', 'team_pic_assigned', 'team_pic_changed', 'pic_missing', 'pic_new', 'pic_removed',
     ];
     for (const type of types) {
       const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when }, 'en');

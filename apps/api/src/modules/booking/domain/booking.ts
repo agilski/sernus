@@ -238,6 +238,8 @@ export type DepositDue = DomainEvent<'DepositDue', { bookingId: string; orgId: s
 /** The deposit reminder job, while still due and no proof waits (for notifications). */
 export type DepositReminderDue = DomainEvent<'DepositReminderDue', { bookingId: string; orgId: string; customerId: string; amount: number; dueBy: string }>;
 
+/** A Booked quote job with nobody in charge, 24 and 2 hours before its first day (12.4): the Owner and Admins are reminded. */
+export type PicReminderDue = DomainEvent<'PicReminderDue', { bookingId: string; orgId: string; startsAt: string }>;
 export type AppointmentReminderDue = DomainEvent<'AppointmentReminderDue', { bookingId: string; orgId: string; customerId: string; startsAt: string }>;
 type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
 /** The booking's time changed: a Pending booking moved, or a Booked one's request accepted. */
@@ -676,6 +678,14 @@ export class Booking extends AggregateRoot {
     return true;
   }
 
+  /** The PIC reminder job (12.4): only a quote job still Booked before its first day with nobody in charge; false otherwise. */
+  remindPic({ now, hasPic }: { now: Date; hasPic: boolean }): boolean {
+    const p = this.props;
+    if (p.type !== 'quote' || p.status !== 'booked' || hasPic || now >= p.startsAt) return false;
+    this.raise({ type: 'PicReminderDue', occurredAt: now, payload: { bookingId: p.id, orgId: p.orgId, startsAt: p.startsAt.toISOString() } } satisfies PicReminderDue);
+    return true;
+  }
+
   /** RC-01: the customer moves a Pending booking to another time until 2 hours before its start. */
   changeTime({ actor, now, time }: { actor: BookingActor; now: Date; time: BookingTime }): void {
     if (this.props.status !== 'pending') throw this.rescheduleError();
@@ -748,10 +758,17 @@ export class Booking extends AggregateRoot {
     this.move('on_the_way', actor, now, null, null);
   }
 
-  /** On the way → On progress by the assigned member. */
+  /**
+   * On the way → On progress by the assigned member; a quote job (12.4) goes Booked → On progress
+   * (no trip) by its person in charge, from 2 hours before the first day's start (a late start stays allowed).
+   */
   startWork({ actor, now }: { actor: BookingActor; now: Date }): void {
     this.allowed('on_progress');
     this.requireAssigned(actor);
+    if (this.props.type === 'quote') {
+      const opensAt = tripOpensAt(this.props.startsAt);
+      if (now < opensAt) throw new RuleViolationError('START_TOO_EARLY', 'The job can start from 2 hours before its first day starts', { opensAt: opensAt.toISOString() });
+    }
     this.move('on_progress', actor, now, null, null);
   }
 
@@ -777,11 +794,23 @@ export class Booking extends AggregateRoot {
     this.move('cancelled', actor, now, null, 'technician_didnt_come', 'technician_didnt_come');
   }
 
-  /** On progress → Finished by the assigned member, the Owner or an Admin. */
-  finish({ actor, now }: { actor: BookingActor; now: Date }): void {
+  /**
+   * On progress → Finished by the assigned member, the Owner or an Admin. A quote job (12.4) not
+   * before its last day: `finishOpensAt` is that day's 00:00 on the provider's calendar.
+   */
+  finish({ actor, now, finishOpensAt }: { actor: BookingActor; now: Date; finishOpensAt?: Date }): void {
     this.allowed('finished');
     if (!this.isAssigned(actor) && !this.isManager(actor)) throw new ForbiddenError('Not allowed to finish this job');
+    if (this.props.type === 'quote') {
+      if (!finishOpensAt) throw new Error('A quote job needs finishOpensAt');
+      if (now < finishOpensAt) throw new RuleViolationError('FINISH_TOO_EARLY', 'The job can be finished from its last day', { opensAt: finishOpensAt.toISOString() });
+    }
     this.move('finished', actor, now, null, null);
+  }
+
+  /** A quote job's last day (provider's calendar) from its quote; null for a standard booking. */
+  lastQuoteDay(): string | null {
+    return this.props.type === 'quote' ? (this.props.quote?.schedule.at(-1)?.date ?? null) : null;
   }
 
   /**

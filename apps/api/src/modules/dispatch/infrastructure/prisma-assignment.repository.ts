@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { AssignmentRepository } from '../application/ports/dispatch.ports.js';
-import { Assignment, type AssignmentEndReason } from '../domain/assignment.js';
+import { Assignment, type AssignmentEndReason, type AssignmentKind } from '../domain/assignment.js';
 
 /** Joins the caller's unit of work (confirm, reassign, a member's removal), else runs on its own. */
 @Injectable()
@@ -12,8 +12,8 @@ export class PrismaAssignmentRepository implements AssignmentRepository {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  async activeFor(bookingId: string) {
-    const row = await this.tx.client.assignment.findFirst({ where: { bookingId, kind: 'operator', endedAt: null } });
+  async activeFor(bookingId: string, kind: AssignmentKind = 'operator') {
+    const row = await this.tx.client.assignment.findFirst({ where: { bookingId, kind, endedAt: null } });
     return row ? Assignment.restore(row) : null;
   }
 
@@ -38,7 +38,8 @@ export class PrismaAssignmentRepository implements AssignmentRepository {
   async operatorsOf(bookingIds: readonly string[]) {
     if (bookingIds.length === 0) return new Map<string, string>();
     const rows = await this.tx.client.assignment.findMany({
-      where: { bookingId: { in: [...bookingIds] }, kind: 'operator', OR: [{ endedAt: null }, { endReason: 'booking_ended' }] },
+      // Operator (standard) or PIC (quote): a booking only ever has one kind.
+      where: { bookingId: { in: [...bookingIds] }, OR: [{ endedAt: null }, { endReason: 'booking_ended' }] },
       orderBy: { assignedAt: 'asc' },
       select: { bookingId: true, memberId: true },
     });
@@ -48,7 +49,7 @@ export class PrismaAssignmentRepository implements AssignmentRepository {
 
   async jobsOf(orgId: string, memberId: string, since: Date) {
     const rows = await this.tx.client.assignment.findMany({
-      where: { orgId, memberId, kind: 'operator', OR: [{ endedAt: null }, { endReason: 'booking_ended', endedAt: { gte: since } }] },
+      where: { orgId, memberId, OR: [{ endedAt: null }, { endReason: 'booking_ended', endedAt: { gte: since } }] },
       select: { bookingId: true },
     });
     return [...new Set(rows.map((r) => r.bookingId))];

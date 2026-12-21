@@ -73,6 +73,11 @@ export const pendingReminderTimes = (submittedAt: Date, startsAt: Date): Date[] 
 /** A Booked standard booking reminds its customer and the member on the job this long before the start (push, 10.2). */
 export const APPOINTMENT_REMINDER_BEFORE_START_MINUTES = 120;
 export const appointmentReminderAt = (startsAt: Date): Date => before(startsAt, APPOINTMENT_REMINDER_BEFORE_START_MINUTES);
+/** A Booked quote job with nobody in charge reminds the Owner and Admins this many hours before its first day (12.4). */
+export const PIC_REMINDER_BEFORE_START_HOURS = [24, 2] as const;
+/** The PIC reminders still ahead of `now` (a job booked inside 24 hours gets only the 2-hour one). */
+export const picReminderTimes = (startsAt: Date, now: Date): Date[] =>
+  PIC_REMINDER_BEFORE_START_HOURS.map((h) => before(startsAt, h * 60)).filter((at) => at > now);
 /** When a quote request with no quote sent auto-cancels (`startsAt`: the start of its first requested date). */
 export const quoteDeadline = (startsAt: Date): Date => before(startsAt, QUOTE_CANCEL_BEFORE_START_MINUTES);
 /** When the provider is reminded to send the quote; null if the request came in 12 hours or less before. */

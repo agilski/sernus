@@ -5,6 +5,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import {
   AcceptRescheduleWithOperatorUseCase,
+  AssignPicUseCase,
   ConfirmWithOperatorUseCase,
   EndAssignmentsUseCase,
   JobTransfersService,
@@ -30,8 +31,9 @@ let uow: FakeUnitOfWork;
 const now = new Date('2026-12-19T03:00:00Z');
 const clock = { now: () => now };
 
-const addJob = (id: string, status: 'pending' | 'booked' | 'on_the_way' | 'on_progress' | 'cancelled' | 'finished', version = 0) =>
-  bookings.jobs.set(id, { id, orgId: ORG, status, version, startsAt: start, endsAt: end, allDay: false, reschedule: null });
+type Status = 'pending' | 'booked' | 'on_the_way' | 'on_progress' | 'cancelled' | 'finished' | 'deposit_due' | 'quote_sent';
+const addJob = (id: string, status: Status, version = 0, type: 'standard' | 'quote' = 'standard') =>
+  bookings.jobs.set(id, { id, orgId: ORG, type, status, version, startsAt: start, endsAt: end, allDay: false, reschedule: null });
 
 const codeOf = async (p: Promise<unknown>) => {
   try {
@@ -229,5 +231,91 @@ describe('A job ends with its booking', () => {
     await endJobs.execute({ bookingId: B1, to: 'cancelled' }, now);
     expect(assignments.active()).toEqual([]);
     expect([...assignments.rows.values()][0]?.snapshot().endReason).toBe('booking_ended');
+  });
+});
+
+describe('A quote job’s person in charge (roadmap 12.4)', () => {
+  const assignPic = () => new AssignPicUseCase(bookings, slots, assignments, uow, clock);
+
+  it('Owner or Admin assigns a PIC to a Booked quote job: every day still to come is pinned, PicAssigned, the version stays', async () => {
+    addJob(B1, 'booked', 3, 'quote');
+    expect(await assignPic().execute(member(), B1, { version: 3, memberId: M1 })).toEqual({ id: B1, status: 'booked', version: 3, operatorMemberId: M1 });
+    expect(slots.dayPins).toEqual([{ bookingId: B1, memberId: M1 }]);
+    expect(assignments.active()).toEqual([{ bookingId: B1, memberId: M1 }]);
+    expect([...assignments.rows.values()][0]!.snapshot().kind).toBe('pic');
+    expect(assignments.events).toEqual([{ type: 'PicAssigned', payload: expect.objectContaining({ memberId: M1, previousMemberId: null, reason: 'assigned' }) }]);
+    expect(uow.runs).toBe(1);
+  });
+
+  it('changes the PIC any time before Finished, mid-job included (GAP-18); the same member is SAME_PIC', async () => {
+    addJob(B1, 'booked', 3, 'quote');
+    await assignPic().execute(member('owner'), B1, { version: 3, memberId: M1 });
+    addJob(B1, 'on_progress', 4, 'quote');
+    await assignPic().execute(member(), B1, { version: 4, memberId: M2 });
+    expect(assignments.active()).toEqual([{ bookingId: B1, memberId: M2 }]);
+    expect(assignments.events.at(-1)).toEqual({ type: 'PicAssigned', payload: expect.objectContaining({ memberId: M2, previousMemberId: M1, reason: 'changed' }) });
+    expect(await codeOf(assignPic().execute(member(), B1, { version: 4, memberId: M2 }))).toMatchObject({ code: 'SAME_PIC' });
+  });
+
+  it('before Booked, from Finished on, or on a standard booking: refused, nothing pinned', async () => {
+    for (const status of ['quote_sent', 'deposit_due', 'finished', 'cancelled'] as const) {
+      addJob(B1, status, 1, 'quote');
+      expect(await codeOf(assignPic().execute(member(), B1, { version: 1, memberId: M1 }))).toEqual({ code: 'INVALID_TRANSITION', details: { status } });
+    }
+    addJob(B2, 'booked', 1);
+    expect(await codeOf(assignPic().execute(member(), B2, { version: 1, memberId: M1 }))).toMatchObject({ code: 'NOT_QUOTE_JOB' });
+    expect(slots.dayPins).toEqual([]);
+  });
+
+  it('a member with a clash on any day still to come: MEMBER_UNAVAILABLE naming the days; not a job taker, or stranding others: refused', async () => {
+    addJob(B1, 'booked', 1, 'quote');
+    slots.dayResults.set(M1, { result: 'unavailable', conflicts: ['on_leave'], dates: ['2026-12-21'] });
+    expect(await codeOf(assignPic().execute(member(), B1, { version: 1, memberId: M1 }))).toEqual({ code: 'MEMBER_UNAVAILABLE', details: { conflicts: ['on_leave'], dates: ['2026-12-21'] } });
+    slots.dayResults.set(M1, { result: 'not_job_taker' });
+    expect(await codeOf(assignPic().execute(member(), B1, { version: 1, memberId: M1 }))).toMatchObject({ code: 'NOT_JOB_TAKER' });
+    slots.dayResults.set(M1, { result: 'stranded', bookingIds: [B2] });
+    expect(await codeOf(assignPic().execute(member(), B1, { version: 1, memberId: M1 }))).toEqual({ code: 'BOOKINGS_NEED_MEMBER', details: { bookingIds: [B2] } });
+    expect(assignments.active()).toEqual([]);
+  });
+
+  it('a stale screen gets the booking’s 409', async () => {
+    addJob(B1, 'booked', 2, 'quote');
+    expect(await codeOf(assignPic().execute(member(), B1, { version: 1, memberId: M1 }))).toBe('ConflictError');
+  });
+
+  it('a quote job can’t be reassigned through the operator route (PIC_JOB)', async () => {
+    addJob(B1, 'booked', 1, 'quote');
+    expect(await codeOf(reassign().execute(member(), B1, { version: 1, memberId: M1 }))).toMatchObject({ code: 'PIC_JOB' });
+  });
+
+  it('the picker for a quote job checks every day still to come and names the days that clash', async () => {
+    addJob(B1, 'booked', 1, 'quote');
+    await assignPic().execute(member(), B1, { version: 1, memberId: M1 });
+    team.people = [
+      { memberId: M1, name: 'Budi', role: 'operator' },
+      { memberId: M2, name: 'Sari', role: 'admin' },
+    ];
+    slots.dayList = [
+      { memberId: M1, available: true, conflicts: [], conflictDates: [], otherJobsThatDay: 0 },
+      { memberId: M2, available: false, conflicts: ['overlap'], conflictDates: ['2026-12-21'], otherJobsThatDay: 1 },
+    ];
+    expect(await new OperatorCandidatesUseCase(bookings, slots, assignments, team).execute(member(), B1)).toEqual([
+      { memberId: M1, name: 'Budi', role: 'operator', current: true, available: true, conflicts: [], conflictDates: [], otherJobsThatDay: 0 },
+      { memberId: M2, name: 'Sari', role: 'admin', current: false, available: false, conflicts: ['overlap'], conflictDates: ['2026-12-21'], otherJobsThatDay: 1 },
+    ]);
+    expect(slots.asked).toEqual([]);
+  });
+
+  it('a removed member’s upcoming quote jobs move to the replacement as PIC; started ones block the removal', async () => {
+    addJob(B1, 'booked', 1, 'quote');
+    addJob(B2, 'booked', 1, 'quote');
+    await assignPic().execute(member(), B1, { version: 1, memberId: M1 });
+    await assignPic().execute(member(), B2, { version: 1, memberId: M1 });
+    addJob(B2, 'on_progress', 2, 'quote');
+    const transfers = new JobTransfersService(bookings, slots, assignments, clock);
+    expect(await transfers.jobsOf(ORG, M1)).toEqual({ upcoming: [B1], started: [B2] });
+    expect(await transfers.transfer({ orgId: ORG, fromMemberId: M1, toMemberId: M2, by: member().userId })).toEqual([B1]);
+    expect(slots.dayPins.at(-1)).toEqual({ bookingId: B1, memberId: M2 });
+    expect(assignments.events.at(-1)).toEqual({ type: 'PicAssigned', payload: expect.objectContaining({ memberId: M2, previousMemberId: M1, reason: 'member_removed' }) });
   });
 });

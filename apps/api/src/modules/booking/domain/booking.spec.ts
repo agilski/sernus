@@ -943,6 +943,64 @@ describe('quote requests (12.1)', () => {
         expect(() => b.cancel({ actor: customer, now: ms(dayStart, -2 * 3_600_000 - 1), reason: { code: 'changed_plans' } })).not.toThrow();
       });
     });
+
+    describe('the job with its person in charge (12.4)', () => {
+      const pic = member('operator', { assigned: true });
+      // The last day, 10 Jan, starts at 00:00 WIB = 9 Jan 17:00 UTC.
+      const lastDay = new Date('2027-01-09T17:00:00Z');
+      const booked = () => {
+        const b = sent();
+        send(b, { now: beforeFirst(29), quote: { deposit: null } });
+        b.acceptQuote({ actor: customer, now: beforeFirst(26), revision: 2, latestDeposit: latest });
+        b.pullEvents();
+        b.pullHistory();
+        return b;
+      };
+      const started = () => {
+        const b = booked();
+        b.startWork({ actor: pic, now: dayStart });
+        b.pullEvents();
+        b.pullHistory();
+        return b;
+      };
+
+      it('QT-15: the PIC starts from 2 hours before the first day’s start (no trip): Booked → On progress; a late start too', () => {
+        expect(() => booked().startWork({ actor: pic, now: ms(dayStart, -2 * 3_600_000 - 1) })).toThrow(
+          expect.objectContaining({ code: 'START_TOO_EARLY', details: { opensAt: ms(dayStart, -2 * 3_600_000).toISOString() } }),
+        );
+        const b = booked();
+        b.startWork({ actor: pic, now: ms(dayStart, -2 * 3_600_000) });
+        expect(b.snapshot().status).toBe('on_progress');
+        expect(b.pullHistory()).toMatchObject([{ from: 'booked', to: 'on_progress', actorKind: 'member' }]);
+        expect(() => booked().startWork({ actor: pic, now: ms(dayStart, 30 * 3_600_000) })).not.toThrow();
+      });
+
+      it('only the PIC starts it: not the Owner or an Admin who isn’t in charge, nor another operator', () => {
+        expect(code(() => booked().startWork({ actor: admin, now: dayStart }))).toBe('FORBIDDEN');
+        expect(code(() => booked().startWork({ actor: owner, now: dayStart }))).toBe('FORBIDDEN');
+        expect(code(() => booked().startWork({ actor: member('operator'), now: dayStart }))).toBe('FORBIDDEN');
+      });
+
+      it('QT-13: the PIC reminder while Booked with nobody in charge, before the first day starts; quiet otherwise', () => {
+        const b = booked();
+        expect(b.remindPic({ now: beforeFirst(2), hasPic: false })).toBe(true);
+        expect(b.pullEvents()).toEqual([{ type: 'PicReminderDue', occurredAt: beforeFirst(2), payload: { bookingId: b.snapshot().id, orgId: ORG, startsAt: dayStart.toISOString() } }]);
+        expect(booked().remindPic({ now: beforeFirst(2), hasPic: true })).toBe(false);
+        expect(booked().remindPic({ now: dayStart, hasPic: false })).toBe(false);
+        expect(started().remindPic({ now: beforeFirst(2), hasPic: false })).toBe(false);
+      });
+
+      it('finished not before the last day (00:00 on the provider’s calendar), by the PIC, the Owner or an Admin', () => {
+        expect(() => started().finish({ actor: pic, now: ms(lastDay, -1), finishOpensAt: lastDay })).toThrow(
+          expect.objectContaining({ code: 'FINISH_TOO_EARLY', details: { opensAt: lastDay.toISOString() } }),
+        );
+        const b = started();
+        b.finish({ actor: pic, now: lastDay, finishOpensAt: lastDay });
+        expect(b.snapshot().status).toBe('finished');
+        expect(() => started().finish({ actor: admin, now: lastDay, finishOpensAt: lastDay })).not.toThrow();
+        expect(() => started().finish({ actor: pic, now: lastDay })).toThrow('finishOpensAt');
+      });
+    });
   });
 
 });

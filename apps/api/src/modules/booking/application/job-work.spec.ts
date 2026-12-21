@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
 import { FakeEvidenceSources, InMemoryEvidence } from '../../../../test/fakes/evidence.fakes.js';
-import { FakeBookingOperators, FakeBookingTeam, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingOperators, FakeBookingProviders, FakeBookingTeam, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
-import { Booking } from '../domain/booking.js';
+import { Booking, type BookingProps } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { JobMembers } from './job-members.js';
 import { CompleteJobUseCase, FinishJobUseCase, JobEvidenceUseCase, StartJobUseCase, type FinishingJob } from './job-work.js';
@@ -25,6 +25,7 @@ const operator = as(OP_USER);
 const admin = as(ADMIN_USER, 'admin');
 const customer = { userId: CUSTOMER, kind: 'customer' as const, sessionId: 's' };
 
+let providers: FakeBookingProviders;
 let bookings: InMemoryBookings;
 let evidence: InMemoryEvidence;
 let sources: FakeEvidenceSources;
@@ -73,7 +74,8 @@ beforeEach(() => {
   const jobs = new JobMembers(team, operators);
   startJob = new StartJobUseCase(store, jobs, uow, clock);
   work = new JobEvidenceUseCase(bookings, evidence, sources, jobs, uow, clock);
-  finishJob = new FinishJobUseCase(store, evidence, sources, jobs, uow, clock);
+  providers = new FakeBookingProviders();
+  finishJob = new FinishJobUseCase(store, evidence, sources, jobs, providers, uow, clock);
   completeJob = new CompleteJobUseCase(bookings, store, jobs, uow, clock);
   const b = Booking.create({
     id: B1,
@@ -274,5 +276,25 @@ describe('CompleteJobUseCase (Finished → Completed once paid, 9.2)', () => {
     await completeJob.execute(admin, B1, 'proof', record);
     expect(await codeOf(completeJob.execute(admin, B1, 'proof', record))).toBe('INVALID_TRANSITION');
     expect(recorded).toBe(1);
+  });
+});
+
+describe('A quote job with its person in charge (12.4)', () => {
+  /** B1 as a quote job On progress, its days 21 and 22 Dec. */
+  const quoteJob = () => {
+    const p = bookings.rows.get(B1)!.snapshot();
+    const quote = { revision: 1, lines: [], schedule: [{ date: '2026-12-21', start: '08:00', end: '17:00' }, { date: '2026-12-22', start: '08:00', end: '17:00' }], deposit: null, terms: { template: 'standard', body: 'x' }, expiresAt: at(-60), sentAt: at(-120) };
+    bookings.rows.set(B1, Booking.restore({ ...p, type: 'quote', status: 'on_progress', version: 3, quote: quote as unknown as BookingProps['quote'] }));
+    sources.required.set(ORG, false);
+  };
+
+  it('the PIC finishes it from its last day’s 00:00 on the business’s calendar, not before (FINISH_TOO_EARLY)', async () => {
+    quoteJob();
+    providers.summaries.set(ORG, { name: 'Sejuk', timeZone: 'Asia/Makassar' });
+    const lastDay = new Date('2026-12-21T16:00:00Z'); // 22 Dec 00:00 WITA
+    now = new Date(lastDay.getTime() - 1);
+    expect(await codeOf(finishJob.execute(operator, B1, { version: 3 }, async () => {}))).toBe('FINISH_TOO_EARLY');
+    now = lastDay;
+    expect(await finishJob.execute(operator, B1, { version: 3 }, async () => {})).toMatchObject({ status: 'finished' });
   });
 });
