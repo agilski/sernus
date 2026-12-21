@@ -27,7 +27,8 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
   const delivered = new Set<string>();
   const runWorker = async (userId: string) => {
     const handlers = app.get(OutboxHandlers);
-    const rows = await prisma.outboxEvent.findMany({ orderBy: { id: 'asc' } });
+    // Only this user's events: the local outbox keeps every earlier run's events (no worker in the e2e), and reading them all took seconds.
+    const rows = await prisma.outboxEvent.findMany({ where: { payload: { path: ['userId'], equals: userId } }, orderBy: { id: 'asc' } });
     for (const row of rows) {
       const payload = row.payload as { userId?: string };
       const handler = handlers.get(row.type, 'identity.send-email-link');

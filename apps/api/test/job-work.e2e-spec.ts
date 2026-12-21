@@ -120,6 +120,7 @@ describe('On progress and work evidence (e2e, roadmap 8.2)', () => {
   const onProgress = async (category = 'ac') => {
     const s = await onTheWay(category);
     await post(`/provider/jobs/${s.booking.id}/start`, s.operator.auth, { version: 2 }).expect(200);
+    await runHandler('BookingStatusChanged', 'tracking.end-trip', s.booking.id);
     return s;
   };
 
@@ -196,6 +197,7 @@ describe('On progress and work evidence (e2e, roadmap 8.2)', () => {
     const { admin, other, operator, booking } = await onTheWay();
     expect(errorOf((await addPhoto(operator.auth, booking.id, await photo(operator.userId)).expect(422)).body).code).toBe('EVIDENCE_LOCKED');
     await post(`/provider/jobs/${booking.id}/start`, operator.auth, { version: 2 }).expect(200);
+    await runHandler('BookingStatusChanged', 'tracking.end-trip', booking.id);
     expect(errorOf((await addPhoto(admin.auth, booking.id, await photo(admin.userId)).expect(403)).body).code).toBe('FORBIDDEN');
     expect(errorOf((await addPhoto(other.auth, booking.id, await photo(other.userId)).expect(403)).body).code).toBe('FORBIDDEN');
     // Someone else's photo, a chat photo and an unknown id are all refused.

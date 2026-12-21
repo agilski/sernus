@@ -119,6 +119,7 @@ describe('Finish and the final invoice (e2e, roadmap 9.1)', () => {
   const onProgress = async (category = 'ac') => {
     const s = await onTheWay(category);
     await post(`/provider/jobs/${s.booking.id}/start`, s.operator.auth, { version: 2 }).expect(200);
+    await runHandler('BookingStatusChanged', 'tracking.end-trip', s.booking.id);
     return s;
   };
 

@@ -37,7 +37,7 @@ describe('Profile (e2e, roadmap 1.5)', () => {
   const delivered = new Set<string>();
   const runWorker = async (userId: string) => {
     const handlers = app.get(OutboxHandlers);
-    for (const row of await prisma.outboxEvent.findMany({ orderBy: { id: 'asc' } })) {
+    for (const row of await prisma.outboxEvent.findMany({ where: { payload: { path: ['userId'], equals: userId } }, orderBy: { id: 'asc' } })) {
       const payload = row.payload as { userId?: string };
       const handler = handlers.get(row.type, 'identity.send-email-link');
       if (!handler || payload.userId !== userId || delivered.has(row.id)) continue;

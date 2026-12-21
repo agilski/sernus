@@ -15,6 +15,7 @@ import { addDays, localDate, utcAt } from '../src/shared/domain/zoned-time.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { QueueName } from '../src/shared/infrastructure/queues/queue-names.js';
+import { drainSweep } from './support/sweeps.js';
 import { aUser } from './builders/user.builder.js';
 
 // Requires Postgres (migrated) and Redis from `pnpm infra:up`. Real clock: requests are days ahead.
@@ -218,7 +219,7 @@ describe('Quote request (e2e, roadmap 12.1)', () => {
     const made = CustomerBooking.parse((await post('/quote-requests', ana.auth, { providerId: orgId, serviceId: quoteId, ...brief() }).expect(201)).body);
     const soon = new Date(Date.now() + 5 * HOUR);
     await prisma.booking.update({ where: { id: made.id }, data: { scheduledAt: soon, endsAt: new Date(soon.getTime() + 24 * HOUR) } });
-    await app.get(SweepPendingBookingsUseCase).execute();
+    await drainSweep(() => app.get(SweepPendingBookingsUseCase).execute());
     expect(await prisma.booking.findUniqueOrThrow({ where: { id: made.id } })).toMatchObject({ status: 'cancelled' });
     expect(await prisma.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: made.id, to: 'cancelled' } })).toMatchObject({ actorKind: 'system', reasonCode: null });
   });

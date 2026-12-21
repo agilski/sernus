@@ -65,7 +65,7 @@ describe('Submit for review and Sernus decision (e2e, roadmap 3.5)', () => {
   const checklist = async (auth: string) => SetupChecklist.parse((await http().get('/provider/setup').set('authorization', auth).expect(200)).body);
   const decide = (auth: string, orgId: string, what: string, body: object = {}) => http().post(`/admin/providers/${orgId}/${what}`).set('authorization', auth).send(body);
   const outboxOf = async (orgId: string) =>
-    (await prisma.outboxEvent.findMany({ orderBy: { occurredAt: 'asc' } })).filter((e) => (e.payload as { orgId?: string }).orgId === orgId).map((e) => e.type);
+    (await prisma.outboxEvent.findMany({ where: { payload: { path: ['orgId'], equals: orgId } }, orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] })).map((e) => e.type);
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -191,7 +191,7 @@ describe('Submit for review and Sernus decision (e2e, roadmap 3.5)', () => {
     expect(await repo.save(first, entry('provider.approved'))).toBe(true);
     expect(await repo.save(second, entry('provider.rejected'))).toBe(false);
     expect((await repo.get(orgId))?.status).toBe('live');
-    expect((await prisma.providerReview.findMany({ where: { orgId } })).map((r) => r.action)).toEqual(['submitted', 'approved']);
+    expect((await prisma.providerReview.findMany({ where: { orgId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })).map((r) => r.action)).toEqual(['submitted', 'approved']);
     expect((await prisma.adminAuditEntry.findMany({ where: { targetId: orgId } })).map((e) => e.action)).toEqual(['provider.approved']);
     expect(await outboxOf(orgId)).not.toContain('ProviderRejected');
   });

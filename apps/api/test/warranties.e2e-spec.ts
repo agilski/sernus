@@ -9,6 +9,7 @@ import { WARRANTY_REPOSITORY, type WarrantyRepository } from '../src/modules/cat
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from '../src/modules/identity/application/ports/user-account.repository.js';
 import { SessionIssuer } from '../src/modules/identity/application/session-issuer.js';
 import { newId } from '../src/shared/domain/id.js';
+import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { addDays, localDate } from '../src/shared/domain/zoned-time.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { aUser } from './builders/user.builder.js';
@@ -169,6 +170,11 @@ describe('Provider warranties (e2e, roadmap 11.2)', () => {
       (await post(`/provider/jobs/${booking.id}/start-trip`, s.operator.auth, { version: 1, point: { clientPointId: 'p0', lat: PIN.lat, lng: PIN.lng, accuracy: 10, recordedAt: new Date().toISOString() } }).expect(200)).body,
     );
     await post(`/provider/jobs/${booking.id}/start`, s.operator.auth, { version: 2 }).expect(200);
+    // What the worker does after the job starts: the trip ends.
+    const endTrip = app.get(OutboxHandlers).get('BookingStatusChanged', 'tracking.end-trip')!;
+    for (const row of await prisma.outboxEvent.findMany({ where: { type: 'BookingStatusChanged', payload: { path: ['bookingId'], equals: booking.id } }, orderBy: { id: 'asc' } })) {
+      await endTrip({ eventId: row.id, type: row.type, payload: row.payload, occurredAt: row.occurredAt.toISOString() });
+    }
     const mediaId = newId();
     const now = new Date();
     await prisma.mediaFile.create({

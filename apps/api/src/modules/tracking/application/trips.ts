@@ -191,13 +191,20 @@ export class Trips {
   /**
    * The Running late sweep (housekeeping, every minute): each open trip past its late time, once,
    * if its booking is still On the way and the operator hasn't arrived (waiting at the door isn't late). The customer's screen is told; the event is for the
-   * provider's Needs action item (10.x). How many were flagged.
+   * provider's Needs action item (10.x). A trip whose booking already left On the way (its end-trip reaction failed)
+   * is closed here instead, so it can't fill the batch. How many were flagged.
    */
   async flagLate(): Promise<number> {
     const now = this.clock.now();
     let flagged = 0;
     for (const s of await this.repo.dueLate(now)) {
-      if (s.arrivedAt || (await this.bookings.statusOf(s.bookingId)) !== 'on_the_way') continue;
+      if (s.arrivedAt) continue;
+      const status = await this.bookings.statusOf(s.bookingId);
+      if (status !== 'on_the_way') {
+        // The booking moved on but its end-trip reaction never ran: close the trip now, so it leaves this batch for good.
+        if (status) await this.end({ bookingId: s.bookingId, from: 'on_the_way', to: status }, now);
+        continue;
+      }
       const lateAt = s.lateAt.toISOString();
       const event = { type: 'TripRunningLate' as const, occurredAt: now, payload: { bookingId: s.bookingId, orgId: s.orgId, sessionId: s.id, operatorMemberId: s.operatorMemberId, lateAt } };
       if (!(await this.repo.markLate(s.id, now, event))) continue;

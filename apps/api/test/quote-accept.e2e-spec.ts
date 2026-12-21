@@ -12,6 +12,7 @@ import { STORAGE } from '../src/modules/media/application/ports/storage.port.js'
 import { newId } from '../src/shared/domain/id.js';
 import { addDays, localDate } from '../src/shared/domain/zoned-time.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
+import { drainSweep } from './support/sweeps.js';
 import { aUser } from './builders/user.builder.js';
 import { FakeStorage } from './fakes/media.fakes.js';
 
@@ -221,14 +222,14 @@ describe('Accept and deposit (e2e, roadmap 12.3)', () => {
     const t = await quoted();
     await accept(t).expect(200);
     await prisma.booking.update({ where: { id: t.bookingId }, data: { depositDueBy: past } });
-    await app.get(SweepDepositsUseCase).execute();
+    await drainSweep(() => app.get(SweepDepositsUseCase).execute());
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: t.bookingId } })).status).toBe('cancelled');
 
     const u = await quoted();
     await accept(u).expect(200);
     await transfer(u);
     await prisma.booking.update({ where: { id: u.bookingId }, data: { depositDueBy: past } });
-    await app.get(SweepDepositsUseCase).execute();
+    await drainSweep(() => app.get(SweepDepositsUseCase).execute());
     expect(await app.get(ExpireDepositUseCase).execute(u.bookingId, past.toISOString())).toBe(false);
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: u.bookingId } })).status).toBe('deposit_due');
   });

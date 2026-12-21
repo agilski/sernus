@@ -13,6 +13,7 @@ import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handl
 import { ExpireRescheduleUseCase, SweepReschedulesUseCase } from '../src/modules/booking/application/reschedule-booking.use-case.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from '../src/modules/booking/application/ports/booking.repository.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
+import { drainSweep } from './support/sweeps.js';
 import { aUser } from './builders/user.builder.js';
 
 // Requires Postgres (migrated) and Redis from `pnpm infra:up`. Real clock: bookings are a few days ahead.
@@ -212,7 +213,7 @@ describe('Reschedule (e2e, roadmap 6.6)', () => {
     await prisma.rescheduleRequest.update({ where: { id: asked.reschedule!.id }, data: { answerBy: new Date(Date.now() - 1_000) } });
     expect(code(await accept(admin.auth, booking.id, { version: 2, memberId: operator.memberId }).expect(422))).toBe('RESCHEDULE_EXPIRED');
     expect(await due()).toContain(booking.id);
-    expect(await app.get(SweepReschedulesUseCase).execute()).toBeGreaterThanOrEqual(1);
+    expect(await drainSweep(() => app.get(SweepReschedulesUseCase).execute())).toBeGreaterThanOrEqual(1);
     expect(await requests(booking.id)).toMatchObject([{ status: 'expired', decidedBy: null }]);
     expect(await stored(booking.id)).toMatchObject({ scheduledAt: new Date(at(day(3), '10:00')), version: 3 });
     expect(await app.get(ExpireRescheduleUseCase).execute(booking.id, asked.reschedule!.id)).toBe(false);

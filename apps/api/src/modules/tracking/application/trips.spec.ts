@@ -362,12 +362,21 @@ describe('arrival and running late (8.3)', () => {
     expect(repo.lateEvents).toHaveLength(0);
   });
 
-  it('a trip whose booking already moved on (not yet closed) is not flagged', async () => {
+  it('a trip whose booking already moved on (its end missed) is not flagged but closed, so it leaves the sweep', async () => {
     await start();
     bookings.statuses.set(B1, 'on_progress');
     now = plus(6000);
     expect(await trips.flagLate()).toBe(0);
     expect(realtime.sent.filter((m) => m.event === SocketEvent.TrackingRunningLate)).toHaveLength(0);
-    expect((await session()).lateNotifiedAt).toBeNull();
+    expect(await session()).toMatchObject({ lateNotifiedAt: null, endedAt: plus(6000), endedAs: 'on_progress' });
+    expect(await repo.dueLate(now)).toHaveLength(0);
+  });
+
+  it('a trip whose booking can no longer be found stays as it is', async () => {
+    await start();
+    bookings.statuses.delete(B1);
+    now = plus(6000);
+    expect(await trips.flagLate()).toBe(0);
+    expect((await session()).endedAt).toBeNull();
   });
 });
