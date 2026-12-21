@@ -23,6 +23,7 @@ Two Claude chats work on Sernus and can't message each other: the design chat (c
 - [ ] 2026-12-21 — **Motion approach and rules**: Reanimated 4 (CSS mode by default, worklets for gestures) plus Lottie for illustrated moments; transform and opacity only, 150–250 ms, reduced motion respected, tested on a low-end Android release build — where: docs/design.md → Motion
 - [ ] 2026-12-21 — **Booking sent motion**: Submit Booking becomes a spinner then a tick, then Booking sent arrives with the icon drawing (Lottie) and the content fading up; error and reduced-motion cases defined — where: docs/design.md → Booking sent motion
 - [ ] 2026-12-21 — **Booking sent Lottie file added**: `apps/mobile-customer/assets/lottie/booking-sent.json` (plays once, 0.9 s; needs `lottie-react-native`; show the last frame with reduced motion) — where: docs/design.md → Booking sent motion
+- [ ] 2026-12-21 — **Menu and tab icons in the Sernus style**: Profile menu rows on a small blob with the offset fill (Delete account red); active tab on a blob with the fill, inactive tabs grey line; the selected desktop sidebar row keeps the same blob colour. Help home's desktop sidebar now lists Saved providers like the others (C01–C04, C07 tab bars, C08 and C09 menus, Components Icons / Menu and tabs) — where: docs/design.md → Menu and tab icons
 
 ## For design
 
