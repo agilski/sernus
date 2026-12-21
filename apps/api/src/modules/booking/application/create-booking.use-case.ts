@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { depositAmount, invoiceTotals, type BookingAddressInput, type CreateBookingRequest, type CustomerBooking, type QuoteBriefView, type QuoteView } from '@sernus/contracts';
+import { depositAmount, invoiceTotals, type BookingAddressInput, type CreateBookingRequest, type CustomerBooking, type QuoteBriefView, type DepositView, type QuoteView } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
@@ -31,6 +31,14 @@ const unavailable = () => refuse('SERVICE_UNAVAILABLE', 'This service can’t be
 export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, answers: { ...b.answers }, fileIds: [...b.fileIds] });
 
 /** The latest sent quote as both sides see it (12.2): money from its lines and the booking's admin fee. */
+/** The deposit as the apps show it (12.3): the deadline only while the customer still has to pay. */
+export const depositView = (b: Pick<BookingProps, 'deposit' | 'status'>): DepositView | null => {
+  const d = b.deposit;
+  if (!d) return null;
+  const due = b.status === 'deposit_due' && !d.proofAt;
+  return { amount: d.amount, dueBy: due ? d.dueBy.toISOString() : null, proofWaiting: b.status === 'deposit_due' && d.proofAt !== null, paidAt: d.paidAt?.toISOString() ?? null };
+};
+
 export const quoteView = (b: Pick<BookingProps, 'quote' | 'adminFee' | 'adminFeeWaived'>): QuoteView | null => {
   const q = b.quote;
   if (!q) return null;

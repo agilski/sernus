@@ -141,6 +141,10 @@ export class BookingSlotsAdapter implements BookingSlots {
     return this.holds.release(bookingId, reason);
   }
 
+  holdDays(bookingId: string, orgId: string, days: readonly { date: string; start: Date; end: Date }[]) {
+    return this.holds.holdDays(bookingId, orgId, days);
+  }
+
   check(bookingId: string, time: HoldTime) {
     return this.holds.check(bookingId, time);
   }

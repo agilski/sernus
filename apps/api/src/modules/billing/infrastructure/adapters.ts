@@ -3,13 +3,14 @@ import type { PaymentProof } from '@sernus/contracts';
 import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { DomainError } from '../../../shared/domain/errors.js';
+import { BookingDeposits } from '../../booking/application/booking-deposits.js';
 import { CompleteJobUseCase, FinishJobUseCase } from '../../booking/application/job-work.js';
 import { JobMembers } from '../../booking/application/job-members.js';
 import { MediaService } from '../../media/application/media.service.js';
 import { WarrantiesUseCase } from '../../catalog/application/warranties.js';
 import { ProviderDirectory } from '../../providers/application/provider-directory.js';
 import { ProviderPaymentDetails } from '../../providers/application/payment-details.js';
-import type { BillingJobs, BillingWarranties, FinishingJob, PaymentDetails, PaymentProofs, ProviderTimeZones } from '../application/ports/billing.ports.js';
+import type { BillingDeposits, BillingJobs, BillingWarranties, FinishingJob, PaymentDetails, PaymentProofs, ProviderTimeZones } from '../application/ports/billing.ports.js';
 import { PAYMENT_REPOSITORY, type PaymentRepository } from '../application/ports/billing.ports.js';
 
 /** Booking's Finish and Complete, and who is on the job, for billing. */
@@ -31,6 +32,25 @@ export class BillingJobsAdapter implements BillingJobs {
 
   async onTheJob(member: MemberContext, bookingId: string) {
     return (await this.members.actorOf(member, bookingId)).actor.assigned;
+  }
+}
+
+/** Booking's deposit side of a quote (12.3), for billing's deposit payments. */
+@Injectable()
+export class BillingDepositsAdapter implements BillingDeposits {
+  constructor(private readonly deposits: BookingDeposits) {}
+
+  of(bookingId: string) {
+    return this.deposits.of(bookingId);
+  }
+  proofSubmitted(customerId: string, bookingId: string, record: () => Promise<void>) {
+    return this.deposits.proofSubmitted(customerId, bookingId, record);
+  }
+  confirmed(member: MemberContext, bookingId: string, record: () => Promise<void>) {
+    return this.deposits.confirmed(member, bookingId, record);
+  }
+  rejected(member: MemberContext, bookingId: string, record: () => Promise<void>) {
+    return this.deposits.rejected(member, bookingId, record);
   }
 }
 

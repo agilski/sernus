@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeNotificationFacts, FakeNotificationSignal, InMemoryNotifications } from '../../../../test/fakes/notifications.fakes.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
-import { NotifyUseCase, type IncomingEvent } from './notify.js';
+import { NOTIFY_EVENTS, NotifyUseCase, type IncomingEvent } from './notify.js';
 import type { Pushes } from './pushes.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000c1';
@@ -65,6 +65,20 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
       [`m:${ORG}`, 'review_edited', 'review'],
     ]);
     expect(store.rows[0]!.facts).toMatchObject({ rating: 5, customer: 'Tara' });
+  });
+
+  it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
+    const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
+    await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));
+    await notify.handle(event('PaymentConfirmed', { ...ids, paymentId: PAYMENT, purpose: 'deposit', invoiceId: null, method: 'qris', amount: 900_000 }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type])).toEqual([
+      [`u:${CUSTOMER}`, 'deposit_reminder'],
+      [`u:${CUSTOMER}`, 'payment_confirmed'],
+      [`m:${ORG}`, 'payment_received'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ amount: 900_000, until: '2026-12-18T03:00:00.000Z' });
+    expect(store.rows[1]!.facts).toMatchObject({ deposit: true });
+    expect(NOTIFY_EVENTS).toContain('DepositReminderDue');
   });
 
   it('looks up the booking, names and operator, stores the lines and tells open apps', async () => {

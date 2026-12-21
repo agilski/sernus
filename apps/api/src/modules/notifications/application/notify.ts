@@ -41,6 +41,7 @@ export const NOTIFY_EVENTS = [
   'AppointmentReminderDue',
   'BookingPendingReminder',
   'PaymentConfirmReminderDue',
+  'DepositReminderDue',
   'ReviewPosted',
   'ReviewEdited',
   'ReviewReplied',
@@ -85,6 +86,8 @@ type Payload = {
   datesChanged: boolean;
   revision: number;
   expiresAt: string;
+  purpose: 'invoice' | 'deposit';
+  dueBy: string;
 };
 
 /**
@@ -189,7 +192,9 @@ export class NotifyUseCase {
           return { type, booking, paymentId: p.paymentId, method: p.method, amount: p.amount, operatorUserId: operator?.userId ?? null };
         });
       case 'PaymentConfirmed':
-        return this.withBooking(p, (booking) => ({ type, booking, paymentId: p.paymentId, amount: p.amount }));
+        return this.withBooking(p, (booking) => ({ type, booking, paymentId: p.paymentId, amount: p.amount, deposit: p.purpose === 'deposit' }));
+      case 'DepositReminderDue':
+        return this.withBooking(p, (booking) => ({ type, booking, amount: p.amount, dueBy: p.dueBy }));
       case 'PaymentRejected':
         return this.withBooking(p, (booking) => ({ type, booking, paymentId: p.paymentId, reason: p.reason }));
       case 'CashNotReceived':

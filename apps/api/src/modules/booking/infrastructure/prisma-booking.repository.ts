@@ -57,7 +57,7 @@ const isUniqueViolation = (error: unknown, index: string) =>
 
 const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, ...r }: Row) =>
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, depositAmount, depositDueBy, depositLatest, depositProofAt, depositPaidAt, ...r }: Row) =>
   Booking.restore({
     ...r,
     startsAt: scheduledAt,
@@ -66,6 +66,7 @@ const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, add
     reschedule: reschedules[0] ? toRequest(reschedules[0]) : null,
     brief: brief ? toBrief(brief) : null,
     quote: quotes[0] ? toQuote(quotes[0]) : null,
+    deposit: depositAmount !== null && depositDueBy && depositLatest ? { amount: depositAmount, dueBy: depositDueBy, latest: depositLatest, proofAt: depositProofAt, paidAt: depositPaidAt } : null,
   });
 
 /**
@@ -83,7 +84,8 @@ export class PrismaBookingRepository implements BookingRepository {
   create(booking: Booking) {
     booking.pullBriefWrite();
     booking.pullQuoteWrite();
-    const { startsAt, total, address, reschedule: _reschedule, brief, quote: _quote, ...b } = booking.snapshot();
+    booking.pullDepositWrite();
+    const { startsAt, total, address, reschedule: _reschedule, brief, quote: _quote, deposit: _deposit, ...b } = booking.snapshot();
     const data = {
       ...b,
       scheduledAt: startsAt,
@@ -112,7 +114,12 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   save(booking: Booking) {
-    const { id, version, status, startsAt, endsAt, allDay, address, notes, serviceTitle, brief, quote, quantity, unitPrice, total } = booking.snapshot();
+    const { id, version, status, startsAt, endsAt, allDay, address, notes, serviceTitle, brief, quote, quantity, unitPrice, total, deposit } = booking.snapshot();
+    // 12.3 an accepted quote's deposit: its deadline, a waiting proof, paid.
+    const depositData =
+      booking.pullDepositWrite() && deposit
+        ? { depositAmount: deposit.amount, depositDueBy: deposit.dueBy, depositLatest: deposit.latest, depositProofAt: deposit.proofAt, depositPaidAt: deposit.paidAt }
+        : {};
     // 12.2 a sent quote (or revision) adds its row and sets the booking's price (one unit of the quote's total).
     const quoteSent = booking.pullQuoteWrite() && quote !== null;
     const priced = quoteSent ? { quantity, unitPrice, total: BigInt(total) } : {};
@@ -122,7 +129,7 @@ export class PrismaBookingRepository implements BookingRepository {
     return this.tx.run(async () => {
       const { count } = await this.tx.client.booking.updateMany({
         where: { id, version },
-        data: { status, scheduledAt: startsAt, endsAt, allDay, ...edited, ...priced, version: { increment: 1 }, updatedAt: new Date() },
+        data: { status, scheduledAt: startsAt, endsAt, allDay, ...edited, ...priced, ...depositData, version: { increment: 1 }, updatedAt: new Date() },
       });
       if (count === 0) return false;
       if (briefWritten) await this.tx.client.quoteBrief.update({ where: { bookingId: id }, data: briefData(brief) });
@@ -304,6 +311,16 @@ export class PrismaBookingRepository implements BookingRepository {
       WHERE b.status = 'quote_sent' AND latest.expires_at <= ${now}
       ORDER BY latest.expires_at
       LIMIT ${limit}`;
+    return rows.map((r) => r.id);
+  }
+
+  async depositsPastDue(now: Date, limit: number) {
+    const rows = await this.tx.client.booking.findMany({
+      where: { status: 'deposit_due', depositProofAt: null, depositDueBy: { lte: now } },
+      orderBy: { depositDueBy: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
     return rows.map((r) => r.id);
   }
 

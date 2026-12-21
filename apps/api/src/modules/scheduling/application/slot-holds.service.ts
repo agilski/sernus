@@ -5,7 +5,7 @@ import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-
 import { newId } from '../../../shared/domain/id.js';
 import { addDays, localDate, utcAt } from '../../../shared/domain/zoned-time.js';
 import { checkSlot } from '../domain/availability.js';
-import { conflictsOf, strandedHolds } from '../domain/member-availability.js';
+import { canCover, conflictsOf, strandedHolds } from '../domain/member-availability.js';
 import { SlotHold } from '../domain/slot-hold.js';
 import { ScheduleSources } from './ports/schedule-source.js';
 import { busyTimes } from './busy-times.js';
@@ -21,6 +21,9 @@ export type HoldResult = 'held' | 'taken' | 'not_offered';
 
 /** A booking's new time (a reschedule): a start and its hours, or a full day. */
 export type HoldTime = { start: Date; hours: number } | { date: string; allDay: true };
+
+/** A quote's days (12.3): held one hold per day, or the days nobody is free; nothing held unless 'held'. */
+export type HoldDaysResult = { result: 'held' } | { result: 'taken'; dates: string[] } | { result: 'not_offered' };
 
 export type CheckResult = 'free' | 'taken' | 'not_offered' | 'no_hold';
 
@@ -95,6 +98,46 @@ export class SlotHolds {
       if (verdict !== 'ok') return verdict;
       await this.holds.insert(SlotHold.place({ id: newId(), orgId, bookingId, start, end, allDay, now }));
       return 'held';
+    });
+  }
+
+  /**
+   * Holds a quote's days when the customer accepts (12.3), one hold per day under the business's
+   * lock in the caller's unit of work. The days are the provider's own (any times, up to 180 days
+   * ahead, so not the booking form's grid, hours or closed dates); each needs someone who takes jobs
+   * free then once every other held booking has its person. A retry with the same days is held once.
+   */
+  async holdDays(bookingId: string, orgId: string, days: readonly { date: string; start: Date; end: Date }[]): Promise<HoldDaysResult> {
+    const [schedule] = await this.sources.schedulesOf([orgId]);
+    if (!schedule || days.length === 0) return { result: 'not_offered' };
+    const { timeZone } = schedule;
+    return this.uow.run(async () => {
+      await this.holds.lock(orgId);
+      const existing = (await this.holds.allActiveFor(bookingId)).map((h) => h.snapshot());
+      if (existing.length > 0) {
+        const same = existing.length === days.length && days.every((d) => existing.some((h) => h.start.getTime() === d.start.getTime() && h.end.getTime() === d.end.getTime()));
+        if (same) return { result: 'held' };
+        throw new Error('This booking already holds other times; release them first');
+      }
+      const first = days[0]!;
+      const last = days.at(-1)!;
+      const window = [new Date(first.start.getTime() - DAY_MS), new Date(last.end.getTime() + DAY_MS)] as const;
+      const [daysOff, busy, held] = await Promise.all([
+        this.sources.daysOff([orgId], addDays(first.date, -1), addDays(last.date, 1)),
+        busyTimes(this.commitments, this.holds, [orgId], ...window),
+        this.holds.active([orgId], ...window),
+      ]);
+      const placed = [...held];
+      const taken: string[] = [];
+      for (const d of days) {
+        const proposed = { start: d.start, end: d.end };
+        if (canCover(schedule.jobTakers, { busy, daysOff }, placed, proposed, timeZone)) placed.push({ holdId: `${bookingId}:${d.date}`, orgId, bookingId, ...proposed, allDay: false });
+        else taken.push(d.date);
+      }
+      if (taken.length > 0) return { result: 'taken', dates: taken };
+      const now = this.clock.now();
+      for (const d of days) await this.holds.insert(SlotHold.place({ id: newId(), orgId, bookingId, start: d.start, end: d.end, allDay: false, now }));
+      return { result: 'held' };
     });
   }
 
@@ -212,12 +255,14 @@ export class SlotHolds {
     return { result: 'ok', span };
   }
 
-  /** Reopens the booking's slot; false when it holds none (released already, or never held). */
+  /** Reopens the booking's slot (every day of a quote); false when it holds none (released already, or never held). */
   async release(bookingId: string, reason: SlotReleaseReason): Promise<boolean> {
     return this.uow.run(async () => {
-      const hold = await this.holds.activeFor(bookingId);
-      if (!hold || !hold.release(reason, this.clock.now())) return false;
-      return this.holds.saveRelease(hold);
+      let released = false;
+      for (const hold of await this.holds.allActiveFor(bookingId)) {
+        if (hold.release(reason, this.clock.now()) && (await this.holds.saveRelease(hold))) released = true;
+      }
+      return released;
     });
   }
 }

@@ -27,7 +27,7 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { localDate } from '../../../shared/domain/zoned-time.js';
 import { confirmByOf, type Booking, type BookingProps, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
-import { briefView, quoteView } from './create-booking.use-case.js';
+import { briefView, depositView, quoteView } from './create-booking.use-case.js';
 import { cancellationOf, timelineOf, type StepActorRef } from '../domain/timeline.js';
 import { BOOKING_REPOSITORY, type BookingListQuery, type BookingRepository } from './ports/booking.repository.js';
 import { BOOKING_PROVIDERS, BOOKING_TEAM, type BookingProviders, type BookingTeam } from './ports/booking-sources.port.js';
@@ -267,6 +267,7 @@ export class BookingReads {
         reschedule: requestView(latest),
         brief: b.brief ? briefView(b.brief) : null,
         quote: quoteView(b),
+        deposit: depositView(b),
         cancellation: cancellation ? { kind: cancellation.kind, at: cancellation.at.toISOString(), by: actor(cancellation.actor), reasonCode: cancellation.reasonCode, reason: cancellation.reason, photoMediaId: cancellation.photoMediaId } : null,
       },
     };

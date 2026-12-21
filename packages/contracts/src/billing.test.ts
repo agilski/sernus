@@ -137,6 +137,7 @@ describe('payments (9.2)', () => {
     expect(PaymentView.parse(payment)).toEqual(payment);
     const screen = {
       bookingId: ID,
+      purpose: 'invoice',
       amount: 250_000,
       methods: ['bank_transfer', 'qris', 'cash'],
       bank: { bank: 'bca', accountNumber: '1234567890', accountHolder: 'AC Teknik Jaya' },
@@ -144,9 +145,13 @@ describe('payments (9.2)', () => {
       canPay: true,
       customerDidntPayOpensAt: null,
       paymentProblemOpensAt: AT,
+      dueBy: null,
       payments: [payment],
     };
     expect(PaymentScreen.parse(screen)).toEqual(screen);
+    const deposit = { ...screen, purpose: 'deposit', methods: ['bank_transfer'], dueBy: AT };
+    expect(PaymentScreen.parse(deposit)).toEqual(deposit);
+    expect(PaymentScreen.safeParse({ ...screen, purpose: 'fee' }).success).toBe(false);
     expect(PaymentStatus.options).toEqual(['pending', 'confirmed', 'rejected', 'not_received']);
   });
 });

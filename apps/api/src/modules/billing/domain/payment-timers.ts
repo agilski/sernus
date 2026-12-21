@@ -23,7 +23,7 @@ export type PaymentReminderDue = DomainEvent<'PaymentReminderDue', { invoiceId: 
  */
 export type PaymentConfirmReminderDue = DomainEvent<
   'PaymentConfirmReminderDue',
-  { paymentId: string; invoiceId: string; bookingId: string; orgId: string; customerId: string; method: PaymentMethod; recipients: 'managers' | 'job_member'; n: number }
+  { paymentId: string; invoiceId: string | null; bookingId: string; orgId: string; customerId: string; method: PaymentMethod; recipients: 'managers' | 'job_member'; n: number }
 >;
 
 /**

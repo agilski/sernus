@@ -35,6 +35,8 @@ export type NotificationType =
   | 'quote_received'
   | 'quote_revised'
   | 'quote_expired'
+  | 'deposit_reminder'
+  | 'deposit_expired'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -54,6 +56,8 @@ export type NotificationType =
   | 'quote_request_withdrawn'
   | 'quote_brief_edited'
   | 'team_quote_expired'
+  | 'quote_accepted'
+  | 'team_deposit_expired'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -142,7 +146,8 @@ export type NotifyInput =
   | { type: 'InvoiceIssued'; booking: BookingFacts; total: number }
   | { type: 'PaymentReminderDue'; booking: BookingFacts; n: number; total: number }
   | { type: 'PaymentSubmitted'; booking: BookingFacts; paymentId: string; method: PaymentMethod; amount: number; operatorUserId: string | null }
-  | { type: 'PaymentConfirmed'; booking: BookingFacts; paymentId: string; amount: number }
+  | { type: 'PaymentConfirmed'; booking: BookingFacts; paymentId: string; amount: number; deposit: boolean }
+  | { type: 'DepositReminderDue'; booking: BookingFacts; amount: number; dueBy: string }
   | { type: 'PaymentRejected'; booking: BookingFacts; paymentId: string; reason: PaymentRejectReason }
   | { type: 'CashNotReceived'; booking: BookingFacts; paymentId: string }
   | {
@@ -304,12 +309,14 @@ export function plan(input: NotifyInput): Plan {
     }
     case 'PaymentConfirmed': {
       const b = input.booking;
-      const facts = { amount: input.amount };
+      const facts = { amount: input.amount, deposit: input.deposit };
       return {
         add: [line(b, user(b.customerId), 'payment_confirmed', 'payment', 'done', { facts }), line(b, managers(b.orgId), 'payment_received', 'payment', 'done', { facts })],
         resolve: [{ key: keys.payment(input.paymentId) }],
       };
     }
+    case 'DepositReminderDue':
+      return { add: [line(input.booking, user(input.booking.customerId), 'deposit_reminder', 'payment', 'action', { facts: { amount: input.amount, until: input.dueBy } })], resolve: [] };
     case 'PaymentRejected':
       return {
         add: [line(input.booking, user(input.booking.customerId), 'payment_rejected', 'payment', 'problem', { facts: { reason: input.reason } })],
@@ -424,6 +431,17 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
   if (input.from === 'quote_sent' && input.to === 'expired') {
     add.push(line(b, user(b.customerId), 'quote_expired', 'quote', 'problem'));
     add.push(line(b, managers(b.orgId), 'team_quote_expired', 'quote', 'problem'));
+    return { add, resolve };
+  }
+  // An accepted quote (12.3): booked straight away, or a deposit is due first.
+  if (input.from === 'quote_sent' && (input.to === 'booked' || input.to === 'deposit_due')) {
+    add.push(line(b, managers(b.orgId), 'quote_accepted', 'quote', 'done', { ...actor, facts: { deposit: input.to === 'deposit_due' } }));
+    return { add, resolve };
+  }
+  // A deposit not paid in time (12.3); other cancellations from Deposit due read as any booking's.
+  if (input.from === 'deposit_due' && input.to === 'cancelled' && input.cancellation === 'auto_cancelled') {
+    add.push(line(b, user(b.customerId), 'deposit_expired', 'booking', 'problem'));
+    add.push(line(b, managers(b.orgId), 'team_deposit_expired', 'booking', 'problem'));
     return { add, resolve };
   }
   if (input.from === 'booked' && input.operatorUserId) resolve.push({ key: keys.newJob(b.bookingId, input.operatorUserId) });

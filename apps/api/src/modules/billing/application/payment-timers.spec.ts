@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeBillingEvents, FakePaymentTimers, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingDeposits, FakeBillingEvents, FakePaymentTimers, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
 import { Invoice } from '../domain/invoice.js';
 import { Payment } from '../domain/payment.js';
 import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './payment-timers.js';
@@ -18,6 +18,7 @@ let payments: InMemoryPayments;
 let queue: FakePaymentTimers;
 let events: FakeBillingEvents;
 let now: Date;
+let deposits: FakeBillingDeposits;
 let timers: PaymentTimersUseCase;
 let run: RunPaymentTimerUseCase;
 
@@ -43,7 +44,8 @@ beforeEach(() => {
   queue = new FakePaymentTimers();
   events = new FakeBillingEvents();
   now = h(1);
-  timers = new PaymentTimersUseCase(queue, payments);
+  deposits = new FakeBillingDeposits();
+  timers = new PaymentTimersUseCase(queue, payments, deposits);
   run = new RunPaymentTimerUseCase(invoices, payments, events, { now: () => now });
   const i = Invoice.draft({ id: INV, bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: true, service: null, by: ADMIN, now: SENT });
   i.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [] });
@@ -58,13 +60,22 @@ describe('PaymentTimersUseCase (scheduling)', () => {
   });
 
   it('a payment is submitted: provider reminders at +1h and +2h', async () => {
-    await timers.paymentSubmitted({ paymentId: PAY }, h(0.5));
+    await timers.paymentSubmitted({ paymentId: PAY, purpose: 'invoice', bookingId: B1 }, h(0.5));
     expect(queue.list()).toEqual([1, 2].map((n) => ({ job: { kind: 'provider-reminder', paymentId: PAY, n }, at: h(0.5 + n) })));
+  });
+
+  it('a deposit proof (12.3): provider reminders 2 hours after it and 6 hours before the first day', async () => {
+    deposits.rows.set(B1, { bookingId: B1, orgId: ORG, customerId: CUSTOMER, status: 'deposit_due', amount: 900_000, dueBy: null, proofWaiting: true, paidAt: null, latest: h(30) });
+    await timers.paymentSubmitted({ paymentId: PAY, purpose: 'deposit', bookingId: B1 }, h(0.5));
+    expect(queue.list()).toEqual([
+      { job: { kind: 'provider-reminder', paymentId: PAY, n: 1 }, at: h(2.5) },
+      { job: { kind: 'provider-reminder', paymentId: PAY, n: 2 }, at: h(30) },
+    ]);
   });
 
   it('confirming removes the payment’s reminders', async () => {
     await submit();
-    await timers.paymentSubmitted({ paymentId: PAY }, h(0.5));
+    await timers.paymentSubmitted({ paymentId: PAY, purpose: 'invoice', bookingId: B1 }, h(0.5));
     await timers.paymentConfirmed({ paymentId: PAY });
     expect(queue.list()).toEqual([]);
   });

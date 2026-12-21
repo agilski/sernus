@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { appointmentReminderAt, pendingDeadline, pendingReminderTimes, quoteDeadline, quoteReminderAt, type BookingStatus, type BookingType } from '@sernus/contracts';
+import { appointmentReminderAt, depositReminderTimes, pendingDeadline, pendingReminderTimes, quoteDeadline, quoteReminderAt, type BookingStatus, type BookingType } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
+import type { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import { BOOKING_SLOTS, type BookingSlots } from './ports/booking-sources.port.js';
@@ -224,5 +225,84 @@ export class SweepExpiredQuotesUseCase {
       if (await this.expire.execute(id).catch(lostRace)) expired += 1;
     }
     return expired;
+  }
+}
+
+/** On DepositDue (12.3): the deadline job and the customer's reminders (12 and 2 hours before), each for that deadline. */
+@Injectable()
+export class DepositTimersUseCase {
+  constructor(
+    @Inject(BOOKING_TIMER_QUEUE) private readonly queue: BookingTimerQueue,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async onDue(payload: { bookingId: string; dueBy: string }): Promise<void> {
+    const dueBy = new Date(payload.dueBy);
+    for (const at of depositReminderTimes(this.clock.now(), dueBy)) await this.queue.add('deposit-reminder', payload.bookingId, at, payload.dueBy);
+    await this.queue.add('deposit-expiry', payload.bookingId, dueBy, payload.dueBy);
+  }
+}
+
+/** The deposit is still due by this deadline (a rejection moves it; a newer deadline's jobs replace these). */
+const stillDueBy = (booking: Booking | null, dueBy?: string): booking is Booking => {
+  const d = booking?.snapshot().deposit;
+  return !!booking && (dueBy === undefined || d?.dueBy.toISOString() === dueBy);
+};
+
+/** The deadline job: a deposit still unpaid with no proof waiting → Cancelled, its days freed, together. */
+@Injectable()
+export class ExpireDepositUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(BOOKING_SLOTS) private readonly slots: BookingSlots,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** False when there was nothing to do (paid, a proof waits, another deadline, or not due). A lost race throws (409). */
+  execute(bookingId: string, dueBy?: string): Promise<boolean> {
+    return this.uow.run(async () => {
+      const booking = await this.bookings.get(bookingId);
+      if (!stillDueBy(booking, dueBy) || !booking.expireDeposit({ now: this.clock.now() })) return false;
+      await this.store.save(booking);
+      await this.slots.release(bookingId, 'auto_cancelled');
+      return true;
+    });
+  }
+}
+
+/** A deposit reminder job: tells the customer the deposit is still due (notifications sends it). */
+@Injectable()
+export class RemindDepositUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(bookingId: string, dueBy: string): Promise<boolean> {
+    const booking = await this.bookings.get(bookingId);
+    if (!stillDueBy(booking, dueBy) || !booking.remindDeposit({ now: this.clock.now() })) return false;
+    await this.store.announce(booking);
+    return true;
+  }
+}
+
+/** Safety net (housekeeping): cancels unpaid deposits whose deadline job was lost. */
+@Injectable()
+export class SweepDepositsUseCase {
+  constructor(
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
+    private readonly expire: ExpireDepositUseCase,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(): Promise<number> {
+    let cancelled = 0;
+    for (const id of await this.bookings.depositsPastDue(this.clock.now(), SWEEP_LIMIT)) {
+      if (await this.expire.execute(id).catch(lostRace)) cancelled += 1;
+    }
+    return cancelled;
   }
 }

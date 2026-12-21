@@ -4,7 +4,7 @@ import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, ExpireQuoteUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
+import { AppointmentTimersUseCase, AutoCancelBookingUseCase, ClearBookingTimersUseCase, DepositTimersUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindDepositUseCase, SweepDepositsUseCase, QuoteBriefTimersUseCase, QuoteTimersUseCase, SweepExpiredQuotesUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase, ScheduleBookingTimersUseCase, SweepPendingBookingsUseCase } from './booking-timers.use-case.js';
 
 const start = new Date('2026-12-20T03:00:00Z');
 const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
@@ -300,5 +300,75 @@ describe('RemindAppointmentUseCase (10.2)', () => {
     expect(await use.execute(B2, start.toISOString())).toBe(false);
     expect(await use.execute('0190a000-0000-7000-8000-0000000000b9', start.toISOString())).toBe(false);
     expect(bookings.announced).toEqual([]);
+  });
+});
+
+describe('deposit timers (12.3)', () => {
+  /** A quote with a 30% deposit, accepted 30 hours before the start: due 24 hours later (6 hours before). */
+  const due = (id: string) => {
+    const b = Booking.requestQuote({
+      id,
+      referenceNo: 'SRN-2612-0003',
+      customerId: `0190a000-0000-7000-8000-${id.slice(-12)}`,
+      orgId: ORG,
+      listingId: null,
+      title: 'Warehouse cooling',
+      startsAt: start,
+      endsAt: new Date(start.getTime() + 24 * 3_600_000),
+      address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
+      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, answers: {}, fileIds: [] },
+      adminFee: { amount: 5_000, waived: true },
+      now: hoursBefore(72),
+    });
+    b.sendQuote({
+      actor: { kind: 'member', userId: '0190a000-0000-7000-8000-000000000002', orgId: ORG, role: 'admin', assigned: false },
+      now: hoursBefore(48),
+      quote: { lines: [{ description: 'Ducting', qty: 1, unitPrice: 1_000_000 }], schedule: [{ date: '2026-12-20', start: '10:00', end: '15:00' }], deposit: { percent: 30 }, terms: { template: 'custom', body: 'No refunds.' }, expiresAt: hoursBefore(12) },
+      time: { startsAt: start, endsAt: hoursBefore(-5) },
+      latestExpiry: hoursBefore(10),
+    });
+    b.acceptQuote({ actor: { kind: 'customer', userId: b.snapshot().customerId }, now: hoursBefore(30), revision: 1, latestDeposit: hoursBefore(6) });
+    bookings.rows.set(id, Booking.restore(b.snapshot()));
+  };
+
+  it('on DepositDue: the deadline job and the customer’s reminders 12 and 2 hours before it (those still ahead), each for that deadline', async () => {
+    const queue = new FakeBookingTimerQueue();
+    now = hoursBefore(30);
+    await new DepositTimersUseCase(queue, clock).onDue({ bookingId: B1, dueBy: hoursBefore(6).toISOString() });
+    const ref = hoursBefore(6).toISOString();
+    expect(queue.list()).toEqual([
+      { kind: 'deposit-reminder', bookingId: B1, at: hoursBefore(18), ref },
+      { kind: 'deposit-reminder', bookingId: B1, at: hoursBefore(8), ref },
+      { kind: 'deposit-expiry', bookingId: B1, at: hoursBefore(6), ref },
+    ]);
+  });
+
+  it('the deadline job cancels a deposit still unpaid and frees its days; an older deadline’s job does nothing', async () => {
+    due(B1);
+    now = hoursBefore(6);
+    const expire = new ExpireDepositUseCase(store, bookings, slots, uow, clock);
+    expect(await expire.execute(B1, hoursBefore(7).toISOString())).toBe(false);
+    expect(await expire.execute(B1, hoursBefore(6).toISOString())).toBe(true);
+    expect(statusOf(B1)).toBe('cancelled');
+    expect(slots.released).toEqual([{ bookingId: B1, reason: 'auto_cancelled' }]);
+    expect(await expire.execute(B1, hoursBefore(6).toISOString())).toBe(false);
+  });
+
+  it('a reminder job raises DepositReminderDue only while it is still due by that deadline', async () => {
+    due(B1);
+    now = hoursBefore(18);
+    const remind = new RemindDepositUseCase(store, bookings, clock);
+    expect(await remind.execute(B1, hoursBefore(7).toISOString())).toBe(false);
+    expect(await remind.execute(B1, hoursBefore(6).toISOString())).toBe(true);
+    expect(bookings.announced.map((e) => e.type)).toEqual(['DepositReminderDue']);
+  });
+
+  it('the sweep cancels deposits whose job was lost', async () => {
+    due(B1);
+    due(B2);
+    now = hoursBefore(6);
+    const expire = new ExpireDepositUseCase(store, bookings, slots, uow, clock);
+    expect(await new SweepDepositsUseCase(bookings, expire, clock).execute()).toBe(2);
+    expect([statusOf(B1), statusOf(B2)]).toEqual(['cancelled', 'cancelled']);
   });
 });

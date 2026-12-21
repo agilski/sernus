@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBillingJobs, FakePaymentDetails, FakePaymentProofs, InMemoryAdminFees, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingDeposits, FakeBillingJobs, FakePaymentDetails, FakePaymentProofs, InMemoryAdminFees, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Invoice } from '../domain/invoice.js';
+import { DepositPaymentsUseCase } from './deposit-payments.js';
 import { PaymentsUseCase } from './payments.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -80,13 +81,15 @@ beforeEach(() => {
   proofs.uploads.set(P2, CUSTOMER);
   now = minutes(30);
   fees = new InMemoryAdminFees();
-  pay = new PaymentsUseCase(jobs, invoices, payments, details, proofs, fees, new FakeUnitOfWork(), { now: () => now });
+  const uow = new FakeUnitOfWork();
+  const clock = { now: () => now };
+  pay = new PaymentsUseCase(jobs, invoices, payments, details, proofs, fees, uow, clock, new DepositPaymentsUseCase(new FakeBillingDeposits(), payments, details, proofs, uow, clock));
   invoice();
 });
 
 describe('the payment screen (C03 Payment)', () => {
   it('the customer sees the total, the methods offered, where to pay, and can pay', async () => {
-    expect(await pay.forCustomer(customer(), B1)).toEqual({ bookingId: B1, amount: 200_000, methods: ['bank_transfer', 'qris', 'cash'], bank, qris, canPay: true, customerDidntPayOpensAt: minutes(300).toISOString(), paymentProblemOpensAt: null, payments: [] });
+    expect(await pay.forCustomer(customer(), B1)).toEqual({ bookingId: B1, purpose: 'invoice', amount: 200_000, methods: ['bank_transfer', 'qris', 'cash'], bank, qris, canPay: true, customerDidntPayOpensAt: minutes(300).toISOString(), paymentProblemOpensAt: null, dueBy: null, payments: [] });
   });
 
   it('only methods the business has: no main account, no QR code; no cash on a quote', async () => {

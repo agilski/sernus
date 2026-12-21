@@ -236,9 +236,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-05 | Quote without terms | Negative | Can't send | P03 – No deposit terms / – Errors |
 | QT-06 | Provider uses a template or My saved terms; saves new terms | Edge | Saving replaces the one slot (confirm) | P03 – My saved terms, – Replace saved terms |
 | QT-07 | Questions in chat, provider revises | Edge | New revision; customer accepts the latest | C06 revision |
-| QT-08 | Customer accepts, no deposit | Positive | Booked; 2h rule applies before the first day | C06 – No deposit |
-| QT-09 | Customer accepts with a 10–50% deposit, pays, provider confirms | Positive | Deposit due → Booked; locked in the app | C06 3, P03 3 |
-| QT-10 | Provider rejects the deposit proof | Negative | Customer pays again | P03 deposit reject |
+| QT-08 | Customer accepts the latest revision, no deposit | Positive | Booked; every quoted day held; 2h rule applies before the first day | C06 – No deposit |
+| QT-09 | Customer accepts with a 10–50% deposit, pays, provider confirms | Positive | Deposit due (24 h, never past 6 h before the first day) → proof (transfer/QRIS) → Owner/Admin confirms → Booked; locked in the app | C06 3, P03 3 |
+| QT-10 | Provider rejects the deposit proof | Negative | Customer pays again by the later of the old deadline and 6 h from the rejection (capped at 6 h before the first day); cancelled at once with no time left | P03 deposit reject |
 | QT-11 | Quote passes its expiry date | Negative | Expired; shown under Past → Cancelled | C06 8 Expired |
 | QT-12 | Assign a person in charge (PIC); busy operators greyed out | Positive | Customer sees the PIC's name and chat only | P03 4 – Assign PIC, C06 4 – Person in charge |
 | QT-13 | No PIC near the event | Edge | Provider reminded | P03 4 – No person in charge |
@@ -261,6 +261,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-30 | Provider picks an expiry later than 6 hours before the first day, or schedule days past 180 days | Negative | Refused (`QUOTE_EXPIRY_INVALID` with the latest allowed time; `QUOTE_SCHEDULE_INVALID`) | P03 – Errors |
 | QT-31 | Provider sends a quote for days the whole team is busy | Edge | Sent, with a warning listing those days; accepting checks again | P03 1 Requested – Build quote |
 | QT-32 | A revision is sent; the first revision's expiry passes | Edge | Nothing happens; the latest revision's own expiry counts | Rule only |
+| QT-33 | Customer accepts an older revision | Negative | Refused: "A newer quote is available" (`QUOTE_REVISION_STALE`) | C06 Accept |
+| QT-34 | Customer accepts, but nobody who takes jobs is free on a quoted day | Negative | Refused, naming those days (`QUOTE_DAYS_TAKEN`); nothing held | C06 Accept – Errors |
+| QT-35 | No deposit proof by the deadline | Negative | Cancelled (auto), days freed; both sides told; reminders came 12 h and 2 h before | C06 Deposit due, P03 |
+| QT-36 | A deposit proof waits; the deadline passes | Edge | Never cancelled automatically; Owner and Admins reminded 2 h after it was sent and 6 h before the first day | P03 deposit confirm |
+| QT-37 | Customer or Owner/Admin cancels while Deposit due | Edge | Allowed with a reason until a proof is sent (days freed); refused while a proof waits | C06 / P03 Cancel |
+| QT-38 | Customer tries to cancel after the deposit is paid | Negative | Refused (`DEPOSIT_PAID`); changes go through chat (12.5 adds the provider's cancel) | C06 4 – Cancel or change |
 
 ## 10. Chat (C07, P08)
 

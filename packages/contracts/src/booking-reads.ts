@@ -3,7 +3,7 @@ import { BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelR
 import { BookingReference, Id, UtcTimestamp } from './common.js';
 import { BookingCardReview } from './review.js';
 import { ProviderMemberRole } from './roles.js';
-import { QuoteBriefView, QuoteView } from './quote-brief.js';
+import { DepositView, QuoteBriefView, QuoteView } from './quote-brief.js';
 
 /** Page sizes for booking lists. */
 export const BOOKING_PAGE_DEFAULT = 20;
@@ -100,6 +100,8 @@ const detail = {
   brief: QuoteBriefView.nullable(),
   /** The latest sent quote (12.2); null until one is sent. */
   quote: QuoteView.nullable(),
+  /** The accepted quote's deposit (12.3); null without one or before accepting. */
+  deposit: DepositView.nullable(),
 };
 
 /** The customer's booking detail (C03): every action happens here; never the admin fee. */

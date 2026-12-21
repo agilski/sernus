@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id } from './common.js';
+import { Id, UtcTimestamp } from './common.js';
 import { LocalDate, TimeOfDay } from './providers.js';
 
 /** The brief as both sides see it in the booking detail. Provider-written and customer-written text isn't translated. */
@@ -46,3 +46,12 @@ export const QuoteView = z.object({
   sentAt: z.string(),
 });
 export type QuoteView = z.infer<typeof QuoteView>;
+
+/** A quote's deposit on the booking: `dueBy` is null while a proof waits or once paid. */
+export const DepositView = z.object({
+  amount: z.number().int(),
+  dueBy: UtcTimestamp.nullable(),
+  proofWaiting: z.boolean(),
+  paidAt: UtcTimestamp.nullable(),
+});
+export type DepositView = z.infer<typeof DepositView>;

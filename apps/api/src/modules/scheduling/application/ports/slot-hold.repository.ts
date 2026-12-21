@@ -9,8 +9,10 @@ export interface SlotHoldRepository {
   active(orgIds: readonly string[], from: Date, to: Date): Promise<(Hold & { orgId: string; bookingId: string })[]>;
   /** Active holds assigned to a member, as that member's jobs (`jobId` = the booking id). */
   assigned(orgIds: readonly string[], from: Date, to: Date): Promise<(BusyTime & { orgId: string })[]>;
-  /** The booking's active hold, if any. */
+  /** The booking's active hold, if any (a quote's first day). */
   activeFor(bookingId: string): Promise<SlotHold | null>;
+  /** Every active hold of the booking (a quote holds one per day), by start. */
+  allActiveFor(bookingId: string): Promise<SlotHold[]>;
   /** Saves a new hold and its SlotHeld event. */
   insert(hold: SlotHold): Promise<void>;
   /** Saves who the hold is assigned to; false when it was released meanwhile. */

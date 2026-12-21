@@ -19,6 +19,7 @@ import { newId } from '../../../shared/domain/id.js';
 import type { Invoice } from '../domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../domain/payment.js';
 import { payClockStart } from '../domain/payment-timers.js';
+import { DepositPaymentsUseCase } from './deposit-payments.js';
 import {
   ADMIN_FEE_LEDGER,
   BILLING_JOBS,
@@ -41,7 +42,8 @@ const isManager = (member: MemberContext) => member.role === 'owner' || member.r
  * by transfer or QRIS (with proof) or, on standard bookings, cash; the Owner or an Admin confirms or
  * rejects a proof, and only the member who did the job confirms cash or reports it not received.
  * A confirmed payment marks the invoice paid, writes the admin fee entry and completes the booking in
- * one transaction.
+ * one transaction. Before the invoice, a quote's deposit (12.3) is paid on the same routes
+ * (DepositPaymentsUseCase).
  */
 @Injectable()
 export class PaymentsUseCase {
@@ -54,20 +56,27 @@ export class PaymentsUseCase {
     @Inject(ADMIN_FEE_LEDGER) private readonly fees: AdminFeeLedger,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly deposit: DepositPaymentsUseCase,
   ) {}
 
   /** C03 Payment: once the invoice is submitted. */
   async forCustomer(user: AuthUser, bookingId: string): Promise<PaymentScreen> {
+    const deposit = await this.depositOf(bookingId);
+    if (deposit) return this.deposit.forCustomer(user, deposit);
     return this.screen(await this.ofCustomer(user, bookingId));
   }
 
   /** P01 5b, P02 5: the Owner, Admins and the member on the job. */
   async forTeam(member: MemberContext, bookingId: string): Promise<PaymentScreen> {
+    const deposit = await this.depositOf(bookingId);
+    if (deposit) return this.deposit.forTeam(member, deposit);
     return this.screen(await this.ofTeam(member, bookingId));
   }
 
   /** Submit proof (transfer, QRIS) or I paid in cash. The screen is read after the commit (media reads the proof outside the transaction). */
   async submit(user: AuthUser, bookingId: string, body: SubmitPaymentRequest): Promise<PaymentScreen> {
+    const deposit = await this.depositOf(bookingId);
+    if (deposit) return this.deposit.submit(user, deposit, body);
     const invoice = await this.uow.run(async () => {
       const invoice = await this.ofCustomer(user, bookingId);
       const s = invoice.snapshot();
@@ -92,7 +101,9 @@ export class PaymentsUseCase {
   }
 
   /** Confirm received (a proof) or Cash received: the invoice is paid and the booking completes. */
-  confirm(member: MemberContext, bookingId: string, body: ConfirmPaymentRequest): Promise<PaidJob> {
+  async confirm(member: MemberContext, bookingId: string, body: ConfirmPaymentRequest): Promise<PaidJob> {
+    const deposit = await this.depositOf(bookingId);
+    if (deposit) return this.deposit.confirm(member, deposit, body);
     return this.uow.run(async () => {
       const invoice = await this.ofTeam(member, bookingId);
       const payment = await this.paymentOf(invoice, body.paymentId);
@@ -111,14 +122,17 @@ export class PaymentsUseCase {
   }
 
   /** Reject a proof with a reason; the customer pays again. */
-  reject(member: MemberContext, bookingId: string, body: RejectPaymentRequest): Promise<PaymentScreen> {
+  async reject(member: MemberContext, bookingId: string, body: RejectPaymentRequest): Promise<PaymentScreen> {
+    const deposit = await this.depositOf(bookingId);
+    if (deposit) return this.deposit.reject(member, deposit, body);
     return this.decide(member, bookingId, body.paymentId, (payment) =>
       payment.reject({ by: member.userId, role: member.role, reason: body.reason, note: body.note, now: this.clock.now() }),
     );
   }
 
   /** Not received (cash): a report to Sernus (13.1); the booking stays Finished. */
-  cashNotReceived(member: MemberContext, bookingId: string, body: CashNotReceivedRequest): Promise<PaymentScreen> {
+  async cashNotReceived(member: MemberContext, bookingId: string, body: CashNotReceivedRequest): Promise<PaymentScreen> {
+    if (await this.depositOf(bookingId)) throw new NotFoundError('No such payment');
     return this.decide(member, bookingId, body.paymentId, async (payment) =>
       payment.cashNotReceived({ by: member.userId, onTheJob: await this.jobs.onTheJob(member, bookingId), reason: body.reason, note: body.note, now: this.clock.now() }),
     );
@@ -143,6 +157,7 @@ export class PaymentsUseCase {
     const links = await this.proofs.proofsOf(list.flatMap((p) => (p.proofMediaId ? [{ mediaId: p.proofMediaId, paymentId: p.id }] : [])));
     return {
       bookingId: s.bookingId,
+      purpose: 'invoice',
       amount: invoice.totals().total,
       methods: offered,
       bank: details.bank,
@@ -150,6 +165,7 @@ export class PaymentsUseCase {
       canPay: s.status === 'issued' && !list.some((p) => OPEN_PAYMENT.has(p.status)),
       customerDidntPayOpensAt: clock ? customerDidntPayOpensAt(clock).toISOString() : null,
       paymentProblemOpensAt: waiting ? paymentProblemOpensAt(waiting.submittedAt).toISOString() : null,
+      dueBy: null,
       payments: list.map((p) => ({
         id: p.id,
         method: p.method,
@@ -169,6 +185,13 @@ export class PaymentsUseCase {
     const s = invoice.snapshot();
     const details = await this.details.detailsOf(s.orgId);
     return [...(details.bank ? (['bank_transfer'] as const) : []), ...(details.qris ? (['qris'] as const) : []), ...(s.allowsCash ? (['cash'] as const) : [])];
+  }
+
+  /** A quote's deposit is what there is to pay until the final invoice is submitted. */
+  private async depositOf(bookingId: string) {
+    const invoice = await this.invoices.get(bookingId);
+    if (invoice && invoice.snapshot().status !== 'draft') return null;
+    return this.deposit.of(bookingId);
   }
 
   private async openOf(invoiceId: string) {

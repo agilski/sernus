@@ -45,8 +45,13 @@ export class PrismaSlotHoldRepository implements SlotHoldRepository {
   }
 
   async activeFor(bookingId: string) {
-    const row = await this.tx.client.slotHold.findFirst({ where: { bookingId, releasedAt: null } });
+    const row = await this.tx.client.slotHold.findFirst({ where: { bookingId, releasedAt: null }, orderBy: { start: 'asc' } });
     return row ? SlotHold.restore(row) : null;
+  }
+
+  async allActiveFor(bookingId: string) {
+    const rows = await this.tx.client.slotHold.findMany({ where: { bookingId, releasedAt: null }, orderBy: { start: 'asc' } });
+    return rows.map((row) => SlotHold.restore(row));
   }
 
   insert(hold: SlotHold) {

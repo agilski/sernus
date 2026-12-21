@@ -815,6 +815,134 @@ describe('quote requests (12.1)', () => {
       expect(b.expireQuote({ now: beforeFirst(23) })).toBe(false);
       expect(requested().expireQuote({ now: beforeFirst(1) })).toBe(false);
     });
+
+    describe('accept and deposit (12.3)', () => {
+      const latestDeposit = latest; // 6 hours before the first day (00:00 on the provider's calendar)
+      const accept = (b: Booking, o: { actor?: BookingActor; now?: Date; revision?: number } = {}) =>
+        b.acceptQuote({ actor: o.actor ?? customer, now: o.now ?? beforeFirst(26), revision: o.revision ?? 1, latestDeposit });
+      const withDeposit = (now = beforeFirst(48)) => {
+        const b = requested();
+        send(b, { now: beforeFirst(60), quote: { expiresAt: beforeFirst(30) } });
+        accept(b, { now });
+        b.pullEvents();
+        b.pullHistory();
+        b.pullQuoteWrite();
+        b.pullDepositWrite();
+        return b;
+      };
+      const proofIn = (b: Booking, now = beforeFirst(40)) => {
+        b.depositProofSubmitted({ actor: customer, now });
+        b.pullEvents();
+        b.pullDepositWrite();
+        return b;
+      };
+
+      it('QT-08: no deposit → Booked by the customer', () => {
+        const b = sent();
+        send(b, { now: beforeFirst(29), quote: { deposit: null } });
+        b.pullEvents();
+        accept(b, { revision: 2 });
+        expect(b.snapshot()).toMatchObject({ status: 'booked', deposit: null });
+        expect(b.pullHistory()).toMatchObject([{ from: 'quote_sent', to: 'booked', actorKind: 'customer', actorId: CUSTOMER }]);
+        expect(b.pullEvents().map((e) => e.type)).toEqual(['BookingStatusChanged']);
+      });
+
+      it('QT-09: with a deposit → Deposit due: the amount, due in 24 hours or 6 hours before the first day, whichever is first', () => {
+        const b = sent();
+        accept(b, { now: beforeFirst(48) });
+        expect(b.snapshot()).toMatchObject({ status: 'deposit_due', deposit: { amount: 2_700_000, dueBy: beforeFirst(24), latest: latestDeposit, proofAt: null, paidAt: null } });
+        expect(b.pullEvents()).toMatchObject([{ type: 'BookingStatusChanged', payload: { from: 'quote_sent', to: 'deposit_due' } }, { type: 'DepositDue', payload: { amount: 2_700_000, dueBy: beforeFirst(24).toISOString() } }]);
+        expect(b.pullDepositWrite()).toBe(true);
+        expect(b.pullDepositWrite()).toBe(false);
+        const late = requested();
+        send(late, { quote: { expiresAt: latestDeposit } });
+        accept(late, { now: beforeFirst(20) });
+        expect(late.snapshot().deposit?.dueBy).toEqual(latestDeposit);
+      });
+
+      it('only the booking’s customer, only the latest revision, only before its expiry, only while Quote sent', () => {
+        expect(code(() => accept(sent(), { actor: otherCustomer }))).toBe('FORBIDDEN');
+        expect(code(() => accept(sent(), { actor: admin }))).toBe('FORBIDDEN');
+        const revised = sent();
+        send(revised, { now: beforeFirst(29) });
+        expect(() => accept(revised, { revision: 1 })).toThrow(expect.objectContaining({ code: 'QUOTE_REVISION_STALE', details: { latest: 2 } }));
+        expect(code(() => accept(sent(), { now: beforeFirst(24) }))).toBe('QUOTE_EXPIRED');
+        expect(() => accept(sent(), { now: ms(beforeFirst(24), -1) })).not.toThrow();
+        expect(code(() => requested().acceptQuote({ actor: customer, now: beforeFirst(30), revision: 1, latestDeposit }))).toBe('INVALID_TRANSITION');
+      });
+
+      it('the customer’s proof pauses the deadline: one at a time, not after the deadline', () => {
+        const b = withDeposit();
+        expect(code(() => b.depositProofSubmitted({ actor: otherCustomer, now: beforeFirst(40) }))).toBe('FORBIDDEN');
+        expect(code(() => withDeposit().depositProofSubmitted({ actor: customer, now: beforeFirst(24) }))).toBe('DEPOSIT_OVERDUE');
+        b.depositProofSubmitted({ actor: customer, now: beforeFirst(40) });
+        expect(b.snapshot().deposit).toMatchObject({ proofAt: beforeFirst(40) });
+        expect(b.pullDepositWrite()).toBe(true);
+        expect(code(() => b.depositProofSubmitted({ actor: customer, now: beforeFirst(39) }))).toBe('DEPOSIT_PROOF_WAITING');
+        expect(b.expireDeposit({ now: beforeFirst(10) })).toBe(false);
+        expect(b.remindDeposit({ now: beforeFirst(30) })).toBe(false);
+      });
+
+      it('QT-10: a rejected proof: pay again by the later of the old deadline and 6 hours from now, capped; past the cap it cancels', () => {
+        const b = proofIn(withDeposit());
+        expect(b.depositRejected({ now: beforeFirst(39) })).toBe('due');
+        expect(b.snapshot().deposit).toMatchObject({ proofAt: null, dueBy: beforeFirst(24) });
+        expect(b.pullEvents()).toMatchObject([{ type: 'DepositDue', payload: { dueBy: beforeFirst(24).toISOString() } }]);
+        proofIn(b, beforeFirst(26));
+        expect(b.depositRejected({ now: beforeFirst(25) })).toBe('due');
+        expect(b.snapshot().deposit?.dueBy).toEqual(beforeFirst(19));
+
+        const cut = proofIn(withDeposit(), beforeFirst(30));
+        expect(cut.depositRejected({ now: beforeFirst(6) })).toBe('cancelled');
+        expect(cut.snapshot().status).toBe('cancelled');
+        expect(cut.pullHistory()).toMatchObject([{ from: 'deposit_due', to: 'cancelled', actorKind: 'system' }]);
+        expect(code(() => withDeposit().depositRejected({ now: beforeFirst(39) }))).toBe('INVALID_TRANSITION');
+      });
+
+      it('QT-09: the Owner or an Admin confirms the proof → Booked, paid', () => {
+        const b = proofIn(withDeposit());
+        expect(code(() => b.confirmDeposit({ actor: operator, now: beforeFirst(39) }))).toBe('FORBIDDEN');
+        b.confirmDeposit({ actor: owner, now: beforeFirst(39) });
+        expect(b.snapshot()).toMatchObject({ status: 'booked', deposit: { paidAt: beforeFirst(39) } });
+        expect(b.pullHistory()).toMatchObject([{ from: 'deposit_due', to: 'booked', actorKind: 'member' }]);
+        expect(code(() => withDeposit().confirmDeposit({ actor: owner, now: beforeFirst(39) }))).toBe('INVALID_TRANSITION');
+      });
+
+      it('no proof by the deadline: auto-cancelled (system); reminders only while due', () => {
+        const b = withDeposit();
+        expect(b.remindDeposit({ now: beforeFirst(36) })).toBe(true);
+        expect(b.pullEvents()).toMatchObject([{ type: 'DepositReminderDue', payload: { dueBy: beforeFirst(24).toISOString(), amount: 2_700_000 } }]);
+        expect(b.remindDeposit({ now: beforeFirst(24) })).toBe(false);
+        expect(b.expireDeposit({ now: ms(beforeFirst(24), -1) })).toBe(false);
+        expect(b.expireDeposit({ now: beforeFirst(24) })).toBe(true);
+        expect(b.snapshot().status).toBe('cancelled');
+        expect(b.pullEvents()).toMatchObject([{ type: 'BookingStatusChanged', payload: { from: 'deposit_due', to: 'cancelled', cancellation: 'auto_cancelled' } }]);
+        expect(b.expireDeposit({ now: beforeFirst(23) })).toBe(false);
+      });
+
+      it('Deposit due: the customer or the Owner or an Admin cancels until a proof is sent; once paid it is locked', () => {
+        const mine = withDeposit();
+        mine.cancel({ actor: customer, now: beforeFirst(40), reason: { code: 'changed_plans' } });
+        expect(mine.pullEvents()).toMatchObject([{ payload: { to: 'cancelled', cancellation: 'by_customer' } }]);
+        const theirs = withDeposit();
+        theirs.cancel({ actor: admin, now: beforeFirst(40), reason: { text: 'Team unavailable' } });
+        expect(theirs.pullEvents()).toMatchObject([{ payload: { to: 'cancelled', cancellation: 'by_provider' } }]);
+        expect(code(() => proofIn(withDeposit()).cancel({ actor: customer, now: beforeFirst(30), reason: { code: 'changed_plans' } }))).toBe('DEPOSIT_PROOF_WAITING');
+        expect(code(() => proofIn(withDeposit()).cancel({ actor: admin, now: beforeFirst(30), reason: { text: 'No' } }))).toBe('DEPOSIT_PROOF_WAITING');
+        const paid = proofIn(withDeposit());
+        paid.confirmDeposit({ actor: admin, now: beforeFirst(39) });
+        expect(code(() => paid.cancel({ actor: customer, now: beforeFirst(30), reason: { code: 'changed_plans' } }))).toBe('DEPOSIT_PAID');
+        expect(code(() => paid.cancel({ actor: admin, now: beforeFirst(30), reason: { text: 'No' } }))).toBe('DEPOSIT_PAID');
+      });
+
+      it('QT-22: a booked quote without a deposit follows the 2-hour rule before its first day', () => {
+        const b = sent();
+        send(b, { now: beforeFirst(29), quote: { deposit: null } });
+        accept(b, { revision: 2 });
+        expect(code(() => b.cancel({ actor: customer, now: ms(dayStart, -2 * 3_600_000), reason: { code: 'changed_plans' } }))).toBe('BOOKING_LOCKED');
+        expect(() => b.cancel({ actor: customer, now: ms(dayStart, -2 * 3_600_000 - 1), reason: { code: 'changed_plans' } })).not.toThrow();
+      });
+    });
   });
 
 });

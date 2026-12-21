@@ -65,8 +65,15 @@ export class InMemorySlotHolds implements SlotHoldRepository {
   }
 
   async activeFor(bookingId: string) {
-    const row = this.rows.find((h) => h.bookingId === bookingId && !h.releasedAt);
+    const row = this.rows.filter((h) => h.bookingId === bookingId && !h.releasedAt).sort((a, b) => a.start.getTime() - b.start.getTime())[0];
     return row ? SlotHold.restore(row) : null;
+  }
+
+  async allActiveFor(bookingId: string) {
+    return this.rows
+      .filter((h) => h.bookingId === bookingId && !h.releasedAt)
+      .sort((a, b) => a.start.getTime() - b.start.getTime())
+      .map((row) => SlotHold.restore(row));
   }
 
   async insert(hold: SlotHold) {

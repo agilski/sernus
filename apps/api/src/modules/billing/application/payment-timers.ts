@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { customerPayReminderTimes, providerConfirmReminderTimes } from '@sernus/contracts';
+import { customerPayReminderTimes, depositConfirmReminderTimes, providerConfirmReminderTimes, type PaymentPurpose } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { customerReminderDue, providerReminderDue } from '../domain/payment-timers.js';
 import {
+  BILLING_DEPOSITS,
   BILLING_EVENTS,
   INVOICE_REPOSITORY,
   PAYMENT_REPOSITORY,
   PAYMENT_TIMER_QUEUE,
+  type BillingDeposits,
   type BillingEvents,
   type InvoiceRepository,
   type PaymentRepository,
@@ -25,6 +27,7 @@ export class PaymentTimersUseCase {
   constructor(
     @Inject(PAYMENT_TIMER_QUEUE) private readonly queue: PaymentTimerQueue,
     @Inject(PAYMENT_REPOSITORY) private readonly payments: PaymentRepository,
+    @Inject(BILLING_DEPOSITS) private readonly deposits: BillingDeposits,
   ) {}
 
   /** InvoiceIssued or PaymentRejected: the customer's reminders at +1h, +2h, +3h of this round. */
@@ -33,9 +36,15 @@ export class PaymentTimersUseCase {
     for (const [i, at] of times.entries()) await this.queue.add({ kind: 'customer-reminder', bookingId: input.bookingId, invoiceId: input.invoiceId, from: from.toISOString(), n: i + 1 }, at);
   }
 
-  /** PaymentSubmitted: the provider's reminders at +1h, +2h. */
-  async paymentSubmitted(input: { paymentId: string }, submittedAt: Date): Promise<void> {
-    for (const [i, at] of providerConfirmReminderTimes(submittedAt).entries()) await this.queue.add({ kind: 'provider-reminder', paymentId: input.paymentId, n: i + 1 }, at);
+  /** PaymentSubmitted: the provider's reminders at +1h, +2h; a deposit's at +2h and 6 hours before the first day (12.3). */
+  async paymentSubmitted(input: { paymentId: string; purpose: PaymentPurpose; bookingId: string }, submittedAt: Date): Promise<void> {
+    const times = input.purpose === 'deposit' ? await this.depositTimes(input.bookingId, submittedAt) : providerConfirmReminderTimes(submittedAt);
+    for (const [i, at] of times.entries()) await this.queue.add({ kind: 'provider-reminder', paymentId: input.paymentId, n: i + 1 }, at);
+  }
+
+  private async depositTimes(bookingId: string, submittedAt: Date): Promise<Date[]> {
+    const deposit = await this.deposits.of(bookingId);
+    return deposit ? depositConfirmReminderTimes(submittedAt, deposit.latest) : [];
   }
 
   /** PaymentConfirmed: the payment's reminders go (the customer's stopped when it was submitted). */

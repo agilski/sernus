@@ -397,9 +397,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `QuoteSent` event (customer lines Quote received / Quote updated; Quote expired to both sides)
 
 ### 12.3 Accept and deposit
-- [ ] Accept with terms agreed → Deposit due or Booked
-- [ ] Deposit payment (transfer/QRIS) confirmed by Admin/Owner → Booked
-- [ ] Lock rules: locked after the deposit; 2h rule before the first day without one
+- [x] Accept with terms agreed → Deposit due or Booked (latest revision only; holds every quoted day, refused with the taken days when nobody is free)
+- [x] Deposit payment (transfer/QRIS) confirmed by Admin/Owner → Booked (24 h to pay, never past 6 h before the first day; reminders 12 h and 2 h before; expiry job + 5-minute sweep; rejection gives a fresh 6 h; a waiting proof is never auto-cancelled and reminds the provider)
+- [x] Lock rules: locked after the deposit; 2h rule before the first day without one (cancel while Deposit due until a proof is sent; no in-app reschedule for quotes)
 
 ### 12.4 Person in charge
 - [ ] Assign PIC after Booked; change any time before Finished (customer told); Owner can assign themselves

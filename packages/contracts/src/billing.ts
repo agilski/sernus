@@ -160,8 +160,13 @@ export type PaymentView = z.infer<typeof PaymentView>;
  * when the business has a main account, QRIS when it has a QR code, cash on standard bookings), where
  * to pay, whether a new payment can be made now, and the payments so far, newest first.
  */
+/** What a payment pays (12.3): the final invoice, or a quote's deposit (transfer or QRIS, before the job). */
+export const PaymentPurpose = z.enum(['invoice', 'deposit']);
+export type PaymentPurpose = z.infer<typeof PaymentPurpose>;
+
 export const PaymentScreen = z.object({
   bookingId: Id,
+  purpose: PaymentPurpose,
   amount: z.number().int(),
   methods: z.array(PaymentMethod),
   bank: z.object({ bank: Bank, accountNumber: z.string(), accountHolder: z.string() }).nullable(),
@@ -174,6 +179,8 @@ export const PaymentScreen = z.object({
   customerDidntPayOpensAt: UtcTimestamp.nullable(),
   /** When the customer's "Report a payment problem" opens: 3 hours after the waiting payment was submitted; null when none waits. */
   paymentProblemOpensAt: UtcTimestamp.nullable(),
+  /** A deposit's deadline while it is due (no proof waiting); always null for an invoice. */
+  dueBy: UtcTimestamp.nullable(),
   payments: z.array(PaymentView),
 });
 export type PaymentScreen = z.infer<typeof PaymentScreen>;

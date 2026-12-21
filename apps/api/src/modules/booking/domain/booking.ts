@@ -1,5 +1,8 @@
 import {
   canTransition,
+  depositAmount,
+  depositDueBy,
+  depositRetryDueBy,
   INVOICE_SUBTOTAL_MAX,
   invoiceTotals,
   pendingDeadline,
@@ -108,6 +111,19 @@ const copyQuote = (q: Quote): Quote => ({
   terms: { ...q.terms },
 });
 
+/**
+ * A quote's deposit once accepted (12.3): due by `dueBy` (24 hours after accepting, 6 more after a
+ * rejection, never past `latest`, 6 hours before the first day); `proofAt` while a proof waits for
+ * the provider (nothing expires then); `paidAt` once confirmed.
+ */
+export interface Deposit {
+  amount: number;
+  dueBy: Date;
+  latest: Date;
+  proofAt: Date | null;
+  paidAt: Date | null;
+}
+
 export interface BookingProps {
   id: string;
   referenceNo: string;
@@ -138,6 +154,8 @@ export interface BookingProps {
   brief: QuoteBrief | null;
   /** The latest sent quote (12.2); null until one is sent. */
   quote: Quote | null;
+  /** The accepted quote's deposit (12.3); null without one. */
+  deposit: Deposit | null;
   /** The version loaded; the repository saves only if it is still this, then adds one. */
   version: number;
 }
@@ -215,6 +233,11 @@ export type QuoteBriefEdited = DomainEvent<'QuoteBriefEdited', { bookingId: stri
 /** A quote (or a revision) went to the customer (12.2): its expiry job, the customer's line. */
 export type QuoteSent = DomainEvent<'QuoteSent', { bookingId: string; orgId: string; customerId: string; revision: number; expiresAt: string; total: number }>;
 /** A Booked booking's start is near (2 hours, 10.2): the customer and the member on the job are reminded. */
+/** A deposit to pay by `dueBy` (12.3): on accepting, and again after a rejected proof (timers follow it). */
+export type DepositDue = DomainEvent<'DepositDue', { bookingId: string; orgId: string; customerId: string; amount: number; dueBy: string }>;
+/** The deposit reminder job, while still due and no proof waits (for notifications). */
+export type DepositReminderDue = DomainEvent<'DepositReminderDue', { bookingId: string; orgId: string; customerId: string; amount: number; dueBy: string }>;
+
 export type AppointmentReminderDue = DomainEvent<'AppointmentReminderDue', { bookingId: string; orgId: string; customerId: string; startsAt: string }>;
 type TimeView = { startsAt: string; endsAt: string; allDay: boolean };
 /** The booking's time changed: a Pending booking moved, or a Booked one's request accepted. */
@@ -276,6 +299,7 @@ export class Booking extends AggregateRoot {
   #rescheduleWrites: RescheduleRequest[] = [];
   #briefChanged = false;
   #quoteSent = false;
+  #depositChanged = false;
 
   private constructor(private props: BookingProps) {
     super();
@@ -303,6 +327,7 @@ export class Booking extends AggregateRoot {
       reschedule: null,
       brief: null,
       quote: null,
+      deposit: null,
       version: 0,
     });
     const p = booking.props;
@@ -342,6 +367,7 @@ export class Booking extends AggregateRoot {
       reschedule: null,
       brief: copyBrief(brief),
       quote: null,
+      deposit: null,
       version: 0,
     });
     const p = booking.props;
@@ -359,7 +385,7 @@ export class Booking extends AggregateRoot {
   }
 
   snapshot(): BookingProps {
-    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null, quote: this.props.quote ? copyQuote(this.props.quote) : null };
+    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null, quote: this.props.quote ? copyQuote(this.props.quote) : null, deposit: this.props.deposit ? { ...this.props.deposit } : null };
   }
 
   /** True once after a quote (or a revision) was sent in this unit of work: the repository adds its row. */
@@ -404,6 +430,102 @@ export class Booking extends AggregateRoot {
     if (this.props.status !== 'quote_sent' || !q || now < q.expiresAt) return false;
     this.move('expired', { kind: 'system' }, now, null, null);
     return true;
+  }
+
+  /**
+   * The customer accepts the latest revision and its terms (12.3), before its expiry: without a
+   * deposit → Booked; with one → Deposit due by 24 hours from now, never past `latestDeposit`
+   * (6 hours before the first day, on the provider's calendar). The use case holds the days with it.
+   */
+  acceptQuote({ actor, now, revision, latestDeposit }: { actor: BookingActor; now: Date; revision: number; latestDeposit: Date }): void {
+    const p = this.props;
+    const q = p.quote;
+    if (p.status !== 'quote_sent' || !q) throw this.transitionError('booked');
+    if (actor.kind !== 'customer' || actor.userId !== p.customerId) throw new ForbiddenError('Only the customer can accept this quote');
+    if (revision !== q.revision) throw new RuleViolationError('QUOTE_REVISION_STALE', 'A newer quote is available', { latest: q.revision });
+    if (now >= q.expiresAt) throw new RuleViolationError('QUOTE_EXPIRED', 'This quote has expired');
+    if (!q.deposit) {
+      this.move('booked', actor, now, null, null);
+      return;
+    }
+    p.deposit = { amount: depositAmount(p.total, q.deposit.percent), dueBy: depositDueBy(now, latestDeposit), latest: latestDeposit, proofAt: null, paidAt: null };
+    this.#depositChanged = true;
+    this.move('deposit_due', actor, now, null, null);
+    this.raiseDepositDue(now);
+  }
+
+  /** True once after the deposit changed in this unit of work: the repository writes it. */
+  pullDepositWrite(): boolean {
+    const changed = this.#depositChanged;
+    this.#depositChanged = false;
+    return changed;
+  }
+
+  /** Billing took the customer's deposit proof (12.3): the deadline pauses until the provider decides. */
+  depositProofSubmitted({ actor, now }: { actor: BookingActor; now: Date }): void {
+    const d = this.dueDeposit();
+    if (actor.kind !== 'customer' || actor.userId !== this.props.customerId) throw new ForbiddenError('Only the customer pays the deposit');
+    if (d.proofAt) throw proofWaiting();
+    if (now >= d.dueBy) throw new RuleViolationError('DEPOSIT_OVERDUE', 'The time to pay the deposit has passed');
+    d.proofAt = now;
+    this.#depositChanged = true;
+  }
+
+  /**
+   * Billing rejected the proof: the customer pays again by the later of the old deadline and 6 hours
+   * from now, never past the cap; if that leaves no time it is cancelled (system) at once.
+   */
+  depositRejected({ now }: { now: Date }): 'due' | 'cancelled' {
+    const d = this.dueDeposit();
+    if (!d.proofAt) throw this.transitionError('booked');
+    d.proofAt = null;
+    d.dueBy = depositRetryDueBy(now, d.dueBy, d.latest);
+    this.#depositChanged = true;
+    if (d.dueBy <= now) {
+      this.move('cancelled', { kind: 'system' }, now, null, 'auto_cancelled');
+      return 'cancelled';
+    }
+    this.raiseDepositDue(now);
+    return 'due';
+  }
+
+  /** Deposit due → Booked: the Owner or an Admin confirmed the waiting proof (billing, in the same transaction). */
+  confirmDeposit({ actor, now }: { actor: BookingActor; now: Date }): void {
+    const d = this.dueDeposit();
+    if (!d.proofAt) throw this.transitionError('booked');
+    this.requireManager(actor);
+    d.paidAt = now;
+    this.#depositChanged = true;
+    this.move('booked', actor, now, null, null);
+  }
+
+  /** The deposit deadline job: still due with no proof waiting → Cancelled (system); false otherwise. */
+  expireDeposit({ now }: { now: Date }): boolean {
+    const d = this.props.deposit;
+    if (this.props.status !== 'deposit_due' || !d || d.proofAt || now < d.dueBy) return false;
+    this.move('cancelled', { kind: 'system' }, now, null, 'auto_cancelled');
+    return true;
+  }
+
+  /** A deposit reminder job: only while due, before the deadline, with no proof waiting. */
+  remindDeposit({ now }: { now: Date }): boolean {
+    const d = this.props.deposit;
+    if (this.props.status !== 'deposit_due' || !d || d.proofAt || now >= d.dueBy) return false;
+    const p = this.props;
+    this.raise({ type: 'DepositReminderDue', occurredAt: now, payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, amount: d.amount, dueBy: d.dueBy.toISOString() } } satisfies DepositReminderDue);
+    return true;
+  }
+
+  private dueDeposit(): Deposit {
+    const d = this.props.deposit;
+    if (this.props.status !== 'deposit_due' || !d) throw this.transitionError('booked');
+    return d;
+  }
+
+  private raiseDepositDue(now: Date) {
+    const p = this.props;
+    const d = p.deposit!;
+    this.raise({ type: 'DepositDue', occurredAt: now, payload: { bookingId: p.id, orgId: p.orgId, customerId: p.customerId, amount: d.amount, dueBy: d.dueBy.toISOString() } } satisfies DepositDue);
   }
 
   /** True once after the brief (with the time, address, notes and title) changed in this unit of work: the repository writes it. */
@@ -494,7 +616,11 @@ export class Booking extends AggregateRoot {
     const { status } = this.props;
     // A quote request or a sent quote: the customer withdraws it (12.1); the provider declines a request.
     const quoteOpen = status === 'quote_requested' || status === 'quote_sent';
-    if (status !== 'pending' && status !== 'booked' && !quoteOpen) throw this.transitionError('cancelled');
+    if (status !== 'pending' && status !== 'booked' && status !== 'deposit_due' && !quoteOpen) throw this.transitionError('cancelled');
+    // Deposit due (12.3): either side until a proof is sent; once paid, locked (12.5: the provider cancels with a refund).
+    const deposit = this.props.deposit;
+    if (status === 'deposit_due' && deposit?.proofAt) throw proofWaiting();
+    if (status === 'booked' && deposit?.paidAt) throw new RuleViolationError('DEPOSIT_PAID', 'The deposit is paid: changes go through chat with the provider');
     let cancellation: Cancellation;
     let text: string | null;
     let reasonCode: CustomerCancelReason | null = null;
@@ -787,6 +913,8 @@ export class Booking extends AggregateRoot {
 const blankToNull = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
 
 const locked = () => new RuleViolationError('BOOKING_LOCKED', 'A booking cannot be rescheduled within 2 hours of its start');
+
+const proofWaiting = () => new RuleViolationError('DEPOSIT_PROOF_WAITING', 'A deposit proof is waiting for the provider');
 
 const reasonRequired = () => new RuleViolationError('REASON_REQUIRED', `Give a reason (up to ${MAX_REASON} characters)`);
 

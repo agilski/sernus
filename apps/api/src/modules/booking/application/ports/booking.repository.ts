@@ -70,6 +70,8 @@ export interface BookingRepository {
   pendingPastDeadline(now: Date, limit: number): Promise<string[]>;
   /** Quote sent bookings whose latest quote is past its expiry (the safety sweep, 12.2). */
   quotesPastExpiry(now: Date, limit: number): Promise<string[]>;
+  /** Deposit due bookings past their deadline with no proof waiting (12.3), oldest deadline first. */
+  depositsPastDue(now: Date, limit: number): Promise<string[]>;
   /** Reschedule requests still waiting past their answer time (the safety sweep), oldest first. */
   reschedulesPastAnswer(now: Date, limit: number): Promise<{ bookingId: string; requestId: string }[]>;
 }

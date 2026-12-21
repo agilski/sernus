@@ -4,8 +4,8 @@ import type { BriefFieldDefinition } from './catalog.js';
 import { Id, Rupiah, UtcTimestamp } from './common.js';
 import { LocalDate } from './providers.js';
 
-export { QuoteBriefView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
-import { QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
+export { DepositView, QuoteBriefView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
+import { DepositView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
 import { InvoiceLineInput, INVOICE_LINES_MAX } from './billing.js';
 
 /**
@@ -195,3 +195,65 @@ export const QuoteTermsOptions = z.object({
   saved: z.object({ body: z.string(), updatedAt: UtcTimestamp }).nullable(),
 });
 export type QuoteTermsOptions = z.infer<typeof QuoteTermsOptions>;
+
+/**
+ * Accept and deposit (roadmap 12.3, decided 2026-12-31). The customer accepts the latest revision
+ * and agrees to its terms; the quote's days are held then. With a deposit it waits as Deposit due:
+ * the proof must come within 24 hours and no later than 6 hours before the first day, or it
+ * auto-cancels. A rejected proof gives 6 more hours (the old deadline if later), still capped. While
+ * a proof waits nothing expires; the Owner or an Admin confirms it (→ Booked) or rejects it.
+ */
+export const DEPOSIT_PAY_HOURS = 24;
+export const DEPOSIT_RETRY_HOURS = 6;
+/** The customer is reminded this many hours before the deposit deadline. */
+export const DEPOSIT_REMINDER_HOURS_BEFORE = [12, 2] as const;
+const HOUR_MS = 3_600_000;
+const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
+
+/** Accepting: 24 hours from now, capped at `latest` (6 hours before the first day). */
+export const depositDueBy = (now: Date, latest: Date): Date => earliest(new Date(now.getTime() + DEPOSIT_PAY_HOURS * HOUR_MS), latest);
+/** After a rejection: the later of the old deadline and 6 hours from now, capped at `latest`. */
+export const depositRetryDueBy = (now: Date, dueBy: Date, latest: Date): Date =>
+  earliest(new Date(Math.max(dueBy.getTime(), now.getTime() + DEPOSIT_RETRY_HOURS * HOUR_MS)), latest);
+/** The customer's reminders before `dueBy` still to come after `now`. */
+export const depositReminderTimes = (now: Date, dueBy: Date): Date[] =>
+  DEPOSIT_REMINDER_HOURS_BEFORE.map((h) => new Date(dueBy.getTime() - h * HOUR_MS)).filter((t) => t > now);
+
+/** The provider's reminders of a waiting deposit proof (never auto-cancelled): 2 hours after it is sent, and at `latest` (6 hours before the first day). */
+export const DEPOSIT_CONFIRM_REMINDER_HOURS = 2;
+export const depositConfirmReminderTimes = (sentAt: Date, latest: Date): Date[] => {
+  const first = new Date(sentAt.getTime() + DEPOSIT_CONFIRM_REMINDER_HOURS * HOUR_MS);
+  return first < latest ? [first, latest] : [latest];
+};
+
+/** C06 Accept: the revision the customer saw (an older one is refused) and the terms agreed. */
+export const AcceptQuoteRequest = z.strictObject({
+  version: SeenVersion,
+  revision: z.number().int().min(1),
+  termsAccepted: z.literal(true),
+});
+export type AcceptQuoteRequest = z.infer<typeof AcceptQuoteRequest>;
+
+
+/** After accepting: Deposit due (with the deposit) or Booked. */
+export const AcceptedQuote = BookingChange.extend({ deposit: DepositView.nullable() });
+export type AcceptedQuote = z.infer<typeof AcceptedQuote>;
+
+/** Why accepting or paying the deposit was refused (422, `error.code`). */
+export const AcceptErrorCode = z.enum([
+  /** A newer revision was sent ("A newer quote is available"; `details.latest`). */
+  'QUOTE_REVISION_STALE',
+  /** Past the quote's expiry. */
+  'QUOTE_EXPIRED',
+  /** Nobody who takes jobs is free on some of the days (`details.dates`): ask the provider for new days. */
+  'QUOTE_DAYS_TAKEN',
+  /** The deposit deadline passed. */
+  'DEPOSIT_OVERDUE',
+  /** A deposit proof is waiting for the provider: nothing else until it is confirmed or rejected. */
+  'DEPOSIT_PROOF_WAITING',
+  /** The deposit was paid: the booking is locked in the app ("Cancel or change" opens chat). */
+  'DEPOSIT_PAID',
+  /** Quote jobs aren't rescheduled in the app; changes go through chat. */
+  'QUOTE_NO_RESCHEDULE',
+]);
+export type AcceptErrorCode = z.infer<typeof AcceptErrorCode>;

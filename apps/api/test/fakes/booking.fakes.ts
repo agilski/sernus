@@ -142,6 +142,14 @@ export class InMemoryBookings implements BookingRepository {
       .map((b) => ({ bookingId: b.id, requestId: b.reschedule!.id }));
   }
 
+  async depositsPastDue(now: Date, limit: number) {
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.status === 'deposit_due' && b.deposit !== null && !b.deposit.proofAt && b.deposit.dueBy <= now)
+      .slice(0, limit)
+      .map((b) => b.id);
+  }
+
   async quotesPastExpiry(now: Date, limit: number) {
     return [...this.rows.values()]
       .map((r) => r.snapshot())
@@ -260,6 +268,15 @@ export class FakeBookingSlots implements BookingSlots {
   async release(bookingId: string, reason: string) {
     this.released.push({ bookingId, reason });
     return true;
+  }
+  /** Days the test says nobody is free on; the rest are held. */
+  takenDays: string[] = [];
+  heldDays: { bookingId: string; orgId: string; days: { date: string; start: Date; end: Date }[] }[] = [];
+  async holdDays(bookingId: string, orgId: string, days: readonly { date: string; start: Date; end: Date }[]) {
+    const dates = days.map((d) => d.date).filter((d) => this.takenDays.includes(d));
+    if (dates.length > 0) return { result: 'taken' as const, dates };
+    this.heldDays.push({ bookingId, orgId, days: [...days] });
+    return { result: 'held' as const };
   }
   async openingOn() {
     return this.opening;

@@ -7,12 +7,13 @@ import { Payment } from '../domain/payment.js';
 
 type Row = Prisma.PaymentGetPayload<object>;
 
-/** payments_one_open_key: the invoice already has an open payment (a concurrent submit). */
+/** payments_one_open_key / payments_one_open_deposit_key: an open payment already exists (a concurrent submit). */
 const isOpenTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
 const toPayment = (r: Row) =>
   Payment.restore({
     id: r.id,
+    purpose: r.purpose,
     invoiceId: r.invoiceId,
     bookingId: r.bookingId,
     orgId: r.orgId,
@@ -43,6 +44,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         await this.tx.client.payment.create({
           data: {
             id: s.id,
+            purpose: s.purpose,
             invoiceId: s.invoiceId,
             bookingId: s.bookingId,
             orgId: s.orgId,
@@ -70,6 +72,11 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
   async ofInvoice(invoiceId: string) {
     const rows = await this.tx.client.payment.findMany({ where: { invoiceId }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }] });
+    return rows.map(toPayment);
+  }
+
+  async ofDeposit(bookingId: string) {
+    const rows = await this.tx.client.payment.findMany({ where: { bookingId, purpose: 'deposit' }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }] });
     return rows.map(toPayment);
   }
 

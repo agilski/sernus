@@ -1,13 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { QUOTE_HORIZON_DAYS, quoteDeadline, type QuoteTermsOptions, type SaveQuoteTermsRequest, type SendQuoteRequest, type SentQuote } from '@sernus/contracts';
+import { QUOTE_HORIZON_DAYS, quoteDeadline, type AcceptQuoteRequest, type AcceptedQuote, type QuoteTermsOptions, type SaveQuoteTermsRequest, type SendQuoteRequest, type SentQuote } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { addDays, localDate, utcAt } from '../../../shared/domain/zoned-time.js';
 import { BookingStore } from './booking-store.js';
-import { quoteView } from './create-booking.use-case.js';
-import { BOOKING_PROVIDERS, BOOKING_TEAM_TIME, SAVED_TERMS, type BookingProviders, type BookingTeamTime, type SavedTermsStore } from './ports/booking-sources.port.js';
+import type { AuthUser } from '../../../shared/application/auth-user.js';
+import { depositView, quoteView } from './create-booking.use-case.js';
+import { BOOKING_PROVIDERS, BOOKING_SLOTS, BOOKING_TEAM_TIME, SAVED_TERMS, type BookingProviders, type BookingSlots, type BookingTeamTime, type SavedTermsStore } from './ports/booking-sources.port.js';
 import { QUOTE_TERMS_TEMPLATES } from './quote-terms-templates.js';
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -55,6 +56,44 @@ export class SendQuoteUseCase {
     const b = booking.snapshot();
     const busyDates = await this.teamTime.busyDates(member.orgId, days);
     return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId: null, quote: quoteView(b)!, busyDates };
+  }
+}
+
+/**
+ * The customer accepts the latest revision and its terms (C06, 12.3). The quote's days are held
+ * then, each at its times on the provider's calendar (refused with the days nobody is free:
+ * `QUOTE_DAYS_TAKEN`); with a deposit it waits as Deposit due (24 hours, never past 6 hours before
+ * the first day's 00:00), without one it is Booked. All in one unit of work.
+ */
+@Injectable()
+export class AcceptQuoteUseCase {
+  constructor(
+    private readonly store: BookingStore,
+    @Inject(BOOKING_PROVIDERS) private readonly providers: BookingProviders,
+    @Inject(BOOKING_SLOTS) private readonly slots: BookingSlots,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(user: AuthUser, bookingId: string, body: AcceptQuoteRequest): Promise<AcceptedQuote> {
+    const now = this.clock.now();
+    const booking = await this.uow.run(async () => {
+      const b = await this.store.forCustomerChange(bookingId, user.userId, body.version);
+      const { orgId, quote } = b.snapshot();
+      const timeZone = (await this.providers.summariesOf([orgId])).get(orgId)?.timeZone ?? 'Asia/Jakarta';
+      const first = quote?.schedule[0]?.date;
+      b.acceptQuote({ actor: { kind: 'customer', userId: user.userId }, now, revision: body.revision, latestDeposit: quoteDeadline(utcAt(first ?? localDate(now, timeZone), 0, timeZone)) });
+      const days = quote!.schedule.map((d) => ({ date: d.date, start: utcAt(d.date, minutes(d.start), timeZone), end: utcAt(d.date, minutes(d.end), timeZone) }));
+      const held = await this.slots.holdDays(bookingId, orgId, days);
+      if (held.result !== 'held') {
+        const dates = held.result === 'taken' ? held.dates : days.map((d) => d.date);
+        throw new RuleViolationError('QUOTE_DAYS_TAKEN', 'Nobody on the team is free on some of these days: ask the provider for new days', { dates });
+      }
+      await this.store.save(b);
+      return b;
+    });
+    const b = booking.snapshot();
+    return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId: null, deposit: depositView(b) };
   }
 }
 

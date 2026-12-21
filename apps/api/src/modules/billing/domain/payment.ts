@@ -3,9 +3,14 @@ import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
 
+/** What a payment pays: the final invoice (9.2) or a quote's deposit (12.3). */
+export type PaymentPurpose = 'invoice' | 'deposit';
+
 export interface PaymentProps {
   id: string;
-  invoiceId: string;
+  purpose: PaymentPurpose;
+  /** The invoice it pays; null for a deposit. */
+  invoiceId: string | null;
   bookingId: string;
   orgId: string;
   customerId: string;
@@ -31,7 +36,7 @@ export interface PayableInvoice {
   total: number;
 }
 
-type Ids = { paymentId: string; invoiceId: string; bookingId: string; orgId: string; customerId: string };
+type Ids = { paymentId: string; purpose: PaymentPurpose; invoiceId: string | null; bookingId: string; orgId: string; customerId: string };
 export type PaymentSubmitted = DomainEvent<'PaymentSubmitted', Ids & { method: PaymentMethod; amount: number }>;
 export type PaymentConfirmed = DomainEvent<'PaymentConfirmed', Ids & { method: PaymentMethod; amount: number }>;
 export type PaymentRejected = DomainEvent<'PaymentRejected', Ids & { reason: PaymentRejectReason }>;
@@ -76,6 +81,7 @@ export class Payment extends AggregateRoot {
     if (method !== 'cash' && !proofMediaId) throw new RuleViolationError('PROOF_REQUIRED', 'Upload the proof of payment');
     const payment = new Payment({
       id: input.id,
+      purpose: 'invoice',
       invoiceId: invoice.id,
       bookingId: invoice.bookingId,
       orgId: invoice.orgId,
@@ -91,6 +97,47 @@ export class Payment extends AggregateRoot {
       cashNotReceived: null,
     });
     payment.raise({ type: 'PaymentSubmitted', occurredAt: now, payload: { ...payment.ids(), method, amount: invoice.total } } satisfies PaymentSubmitted);
+    return payment;
+  }
+
+  /**
+   * A quote's deposit (12.3): transfer or QRIS with proof, never cash, for the deposit amount; the
+   * Owner or an Admin confirms or rejects it. The booking checks the deadline (billing asks it).
+   */
+  static submitDeposit(input: {
+    id: string;
+    deposit: { bookingId: string; orgId: string; customerId: string; amount: number };
+    offered: readonly PaymentMethod[];
+    open: PaymentStatus | null;
+    by: string;
+    method: PaymentMethod;
+    proofMediaId: string | null;
+    now: Date;
+  }): Payment {
+    const { deposit, method, proofMediaId, now } = input;
+    if (input.by !== deposit.customerId) throw new ForbiddenError('Only the booking’s customer pays the deposit');
+    if (input.open === 'pending') throw new RuleViolationError('PAYMENT_OPEN', 'A payment is waiting for the provider to check it');
+    const offered = input.offered.filter((m) => m !== 'cash');
+    if (!(offered as readonly PaymentMethod[]).includes(method)) throw new RuleViolationError('METHOD_NOT_OFFERED', 'A deposit is paid by transfer or QRIS', { offered });
+    if (!proofMediaId) throw new RuleViolationError('PROOF_REQUIRED', 'Upload the proof of payment');
+    const payment = new Payment({
+      id: input.id,
+      purpose: 'deposit',
+      invoiceId: null,
+      bookingId: deposit.bookingId,
+      orgId: deposit.orgId,
+      customerId: deposit.customerId,
+      method,
+      amount: deposit.amount,
+      proofMediaId,
+      status: 'pending',
+      submittedAt: now,
+      decidedAt: null,
+      decidedBy: null,
+      rejection: null,
+      cashNotReceived: null,
+    });
+    payment.raise({ type: 'PaymentSubmitted', occurredAt: now, payload: { ...payment.ids(), method, amount: deposit.amount } } satisfies PaymentSubmitted);
     return payment;
   }
 
@@ -145,7 +192,7 @@ export class Payment extends AggregateRoot {
 
   private ids(): Ids {
     const p = this.props;
-    return { paymentId: p.id, invoiceId: p.invoiceId, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId };
+    return { paymentId: p.id, purpose: p.purpose, invoiceId: p.invoiceId, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId };
   }
 }
 

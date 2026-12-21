@@ -18,7 +18,7 @@ const invoice: PayableInvoice = {
   total: 250_000,
 };
 const ALL = ['bank_transfer', 'qris', 'cash'] as const;
-const ids = { paymentId: PAY, invoiceId: invoice.id, bookingId: invoice.bookingId, orgId: invoice.orgId, customerId: CUSTOMER };
+const ids = { paymentId: PAY, purpose: 'invoice' as const, invoiceId: invoice.id, bookingId: invoice.bookingId, orgId: invoice.orgId, customerId: CUSTOMER };
 
 const submit = (input: Partial<Parameters<typeof Payment.submit>[0]> = {}) =>
   Payment.submit({ id: PAY, invoice, offered: ALL, open: null, by: CUSTOMER, method: 'bank_transfer', proofMediaId: PROOF, now: AT, ...input });
@@ -134,5 +134,32 @@ describe('cashNotReceived (Not received: a report to Sernus)', () => {
     const p = pending('cash');
     p.cashNotReceived({ by: OP, onTheJob: true, reason: 'none', note: null, now: LATER });
     expect(code(() => p.confirm({ by: OP, role: 'operator', onTheJob: true, now: LATER }))).toBe('PAYMENT_DECIDED');
+  });
+});
+
+describe('Payment.submitDeposit (a quote’s deposit, 12.3)', () => {
+  const deposit = { bookingId: invoice.bookingId, orgId: invoice.orgId, customerId: CUSTOMER, amount: 2_700_000 };
+  const pay = (input: Partial<Parameters<typeof Payment.submitDeposit>[0]> = {}) =>
+    Payment.submitDeposit({ id: PAY, deposit, offered: ['bank_transfer', 'qris'], open: null, by: CUSTOMER, method: 'qris', proofMediaId: PROOF, now: AT, ...input });
+
+  it('a transfer or QRIS proof for the deposit amount, no invoice; PaymentSubmitted says it is a deposit', () => {
+    const p = pay();
+    expect(p.snapshot()).toMatchObject({ purpose: 'deposit', invoiceId: null, amount: 2_700_000, method: 'qris', status: 'pending' });
+    expect(p.pullEvents()).toMatchObject([{ type: 'PaymentSubmitted', payload: { paymentId: PAY, invoiceId: null, purpose: 'deposit', bookingId: invoice.bookingId, amount: 2_700_000, method: 'qris' } }]);
+  });
+
+  it('never cash; always a proof; only the customer; one at a time', () => {
+    expect(code(() => pay({ method: 'cash', proofMediaId: null, offered: ['bank_transfer', 'qris', 'cash'] }))).toBe('METHOD_NOT_OFFERED');
+    expect(code(() => pay({ proofMediaId: null }))).toBe('PROOF_REQUIRED');
+    expect(code(() => pay({ by: OWNER }))).toBe('FORBIDDEN');
+    expect(code(() => pay({ open: 'pending' }))).toBe('PAYMENT_OPEN');
+  });
+
+  it('the Owner or an Admin confirms or rejects it like any proof', () => {
+    const p = pay();
+    p.pullEvents();
+    expect(code(() => p.confirm({ by: OP, role: 'operator', onTheJob: true, now: LATER }))).toBe('FORBIDDEN');
+    p.confirm({ by: OWNER, role: 'owner', onTheJob: false, now: LATER });
+    expect(p.pullEvents()).toMatchObject([{ type: 'PaymentConfirmed', payload: { purpose: 'deposit', invoiceId: null } }]);
   });
 });

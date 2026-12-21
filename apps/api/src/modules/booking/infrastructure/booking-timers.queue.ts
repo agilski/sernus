@@ -4,7 +4,7 @@ import type { Job, Queue } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { QueueName } from '../../../shared/infrastructure/queues/queue-names.js';
 import { requestIdOfJob, runInJobContext, withJobContext, type WithJobContext } from '../../../shared/infrastructure/queues/job-context.js';
-import { AutoCancelBookingUseCase, ExpireQuoteUseCase, RemindAppointmentUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
+import { AutoCancelBookingUseCase, ExpireDepositUseCase, ExpireQuoteUseCase, RemindAppointmentUseCase, RemindDepositUseCase, RemindPendingBookingUseCase } from '../application/booking-timers.use-case.js';
 import { ExpireRescheduleUseCase } from '../application/reschedule-booking.use-case.js';
 import type { BookingTimerKind, BookingTimerQueue } from '../application/ports/booking-timers.port.js';
 
@@ -20,6 +20,8 @@ export const timerJobId = (kind: BookingTimerKind, bookingId: string, at: Date, 
   if (kind === 'reschedule-expiry') return `reschedule-expiry_${ref ?? bookingId}`;
   if (kind === 'appointment') return `appointment_${bookingId}_${Date.parse(ref ?? '')}`;
   if (kind === 'quote-expiry') return `quote-expiry_${bookingId}_${ref ?? ''}`;
+  if (kind === 'deposit-expiry') return `deposit-expiry_${bookingId}_${Date.parse(ref ?? '')}`;
+  if (kind === 'deposit-reminder') return `deposit-reminder_${bookingId}_${Date.parse(ref ?? '')}_${at.getTime()}`;
   return ref ? `reminder_${bookingId}_${Date.parse(ref)}_${at.getTime()}` : `reminder_${bookingId}_${at.getTime()}`;
 };
 
@@ -53,6 +55,8 @@ export class BookingTimersProcessor extends WorkerHost {
     private readonly expireReschedule: ExpireRescheduleUseCase,
     private readonly remindAppointment: RemindAppointmentUseCase,
     private readonly expireQuote: ExpireQuoteUseCase,
+    private readonly expireDeposit: ExpireDepositUseCase,
+    private readonly remindDeposit: RemindDepositUseCase,
     @InjectPinoLogger(BookingTimersProcessor.name) private readonly logger: PinoLogger,
   ) {
     super();
@@ -85,6 +89,12 @@ export class BookingTimersProcessor extends WorkerHost {
           } else if (job.name === 'quote-expiry' && ref) {
             const done = await this.expireQuote.execute(bookingId, ref);
             this.logger.info({ bookingId, event: done ? 'booking.quote_expired' : 'booking.quote_expiry_skipped' }, done ? 'Quote expired' : 'Quote expiry had nothing to do');
+          } else if (job.name === 'deposit-expiry' && ref) {
+            const done = await this.expireDeposit.execute(bookingId, ref);
+            this.logger.info({ bookingId, event: done ? 'booking.deposit_expired' : 'booking.deposit_expiry_skipped' }, done ? 'Unpaid deposit cancelled' : 'Deposit expiry had nothing to do');
+          } else if (job.name === 'deposit-reminder' && ref) {
+            const sent = await this.remindDeposit.execute(bookingId, ref);
+            this.logger.info({ bookingId, event: sent ? 'booking.deposit_reminder' : 'booking.deposit_reminder_skipped' }, sent ? 'Deposit reminder raised' : 'Deposit reminder had nothing to do');
           } else {
             this.logger.warn({ job: job.name, event: 'booking.timer_unknown' }, 'Unknown booking timer job; skipped');
           }

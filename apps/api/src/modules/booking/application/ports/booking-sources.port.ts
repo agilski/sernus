@@ -55,6 +55,8 @@ export interface BookingSlots {
   /** Takes the time for the booking inside the caller's unit of work, re-checked under the business's lock. */
   hold(bookingId: string, orgId: string, time: HoldTime): Promise<'held' | 'taken' | 'not_offered'>;
   release(bookingId: string, reason: SlotReleaseReason): Promise<boolean>;
+  /** Holds a quote's days (12.3) in the caller's unit of work, or names the days nobody is free; nothing held then. */
+  holdDays(bookingId: string, orgId: string, days: readonly { date: string; start: Date; end: Date }[]): Promise<{ result: 'held' } | { result: 'taken'; dates: string[] } | { result: 'not_offered' }>;
   /** Whether the booking could move to this time (its own time not counting); no lock, nothing held. */
   check(bookingId: string, time: HoldTime): Promise<'free' | 'taken' | 'not_offered' | 'no_hold'>;
   /** Moves the booking's hold to this time under the business's lock, in the caller's unit of work. */

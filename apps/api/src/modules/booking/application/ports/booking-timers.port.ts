@@ -1,5 +1,5 @@
 /** The timed jobs of a booking (BullMQ in the worker): a Pending booking's, a reschedule request's expiry, a Booked one's appointment reminder, a sent quote's expiry (ref: its revision). */
-export type BookingTimerKind = 'auto-cancel' | 'reminder' | 'reschedule-expiry' | 'appointment' | 'quote-expiry';
+export type BookingTimerKind = 'auto-cancel' | 'reminder' | 'reschedule-expiry' | 'appointment' | 'quote-expiry' | 'deposit-expiry' | 'deposit-reminder';
 
 export interface BookingTimerQueue {
   /**

@@ -7,9 +7,11 @@ import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { FinishAndInvoiceUseCase, InvoicesUseCase } from './application/invoices.js';
 import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './application/payment-timers.js';
+import { DepositPaymentsUseCase } from './application/deposit-payments.js';
 import { PaymentsUseCase } from './application/payments.js';
 import {
   ADMIN_FEE_LEDGER,
+  BILLING_DEPOSITS,
   BILLING_EVENTS,
   BILLING_JOBS,
   BILLING_WARRANTIES,
@@ -23,6 +25,7 @@ import {
 import type { InvoiceIssued } from './domain/invoice.js';
 import type { PaymentConfirmed, PaymentRejected, PaymentSubmitted } from './domain/payment.js';
 import {
+  BillingDepositsAdapter,
   BillingJobsAdapter,
   BillingWarrantiesAdapter,
   PaymentDetailsAdapter,
@@ -54,6 +57,9 @@ import { PaymentsController } from './presentation/payments.controller.js';
  * reminder jobs (customer +1h/+2h/+3h after the send or a rejection, provider +1h/+2h after a submit) raise
  * PaymentReminderDue and PaymentConfirmReminderDue for notifications (10.x); the payment screen gives the
  * report unlock times (Customer didn't pay +5h, Report a payment problem +3h). Later: monthly statements (13.2).
+ * Deposits (12.3): a quote's deposit is paid on the same routes before the invoice (purpose `deposit`, no
+ * invoice, transfer or QRIS only, managers decide); booking's BookingDeposits keeps the deadline and moves
+ * the booking. A waiting deposit proof reminds the managers 2 hours after it is sent and 6 hours before the first day.
  * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived,
  * PaymentReminderDue, PaymentConfirmReminderDue (ids, amounts and reason codes only).
  * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments, admin_fee_entries; no other module reads them).
@@ -68,6 +74,7 @@ import { PaymentsController } from './presentation/payments.controller.js';
     FinishAndInvoiceUseCase,
     InvoicesUseCase,
     PaymentsUseCase,
+    DepositPaymentsUseCase,
     PaymentTimersUseCase,
     RunPaymentTimerUseCase,
     PaymentProofRule,
@@ -75,6 +82,7 @@ import { PaymentsController } from './presentation/payments.controller.js';
     { provide: INVOICE_REPOSITORY, useClass: PrismaInvoiceRepository },
     { provide: PAYMENT_REPOSITORY, useClass: PrismaPaymentRepository },
     { provide: BILLING_JOBS, useClass: BillingJobsAdapter },
+    { provide: BILLING_DEPOSITS, useClass: BillingDepositsAdapter },
     { provide: PAYMENT_DETAILS, useClass: PaymentDetailsAdapter },
     { provide: BILLING_WARRANTIES, useClass: BillingWarrantiesAdapter },
     { provide: PROVIDER_TIME_ZONES, useClass: ProviderTimeZonesAdapter },
@@ -93,7 +101,10 @@ export class BillingModule implements OnModuleInit {
 
   onModuleInit(): void {
     this.handlers.on<InvoiceIssued['payload']>('InvoiceIssued', 'billing.pay-reminders', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
-    this.handlers.on<PaymentRejected['payload']>('PaymentRejected', 'billing.pay-reminders-again', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
+    // A rejected deposit's reminders follow its new deadline (booking's DepositDue), not this round.
+    this.handlers.on<PaymentRejected['payload']>('PaymentRejected', 'billing.pay-reminders-again', async ({ payload, occurredAt }) => {
+      if (payload.invoiceId) await this.timers.roundStarted({ invoiceId: payload.invoiceId, bookingId: payload.bookingId }, new Date(occurredAt));
+    });
     this.handlers.on<PaymentSubmitted['payload']>('PaymentSubmitted', 'billing.confirm-reminders', ({ payload, occurredAt }) => this.timers.paymentSubmitted(payload, new Date(occurredAt)));
     this.handlers.on<PaymentConfirmed['payload']>('PaymentConfirmed', 'billing.clear-confirm-reminders', ({ payload }) => this.timers.paymentConfirmed(payload));
   }

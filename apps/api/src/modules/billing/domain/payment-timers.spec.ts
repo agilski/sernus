@@ -9,6 +9,7 @@ const invoice: ClockInvoice = { id: ids.invoiceId, bookingId: ids.bookingId, org
 
 const payment = (over: Partial<PaymentProps>): PaymentProps => ({
   id: '0190a000-0000-7000-8000-0000000000e1',
+  purpose: 'invoice',
   invoiceId: ids.invoiceId,
   bookingId: ids.bookingId,
   orgId: ids.orgId,

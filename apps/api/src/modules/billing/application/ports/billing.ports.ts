@@ -1,4 +1,4 @@
-import type { Bank, BookingChange, BookingType, PaymentProof, ProviderMemberRole } from '@sernus/contracts';
+import type { Bank, BookingChange, BookingStatus, BookingType, PaymentProof, ProviderMemberRole } from '@sernus/contracts';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
 import type { Invoice, WarrantyTermsData } from '../../domain/invoice.js';
 import type { Payment } from '../../domain/payment.js';
@@ -63,10 +63,41 @@ export interface PaymentRepository {
   get(id: string): Promise<Payment | null>;
   /** An invoice's payments, newest first. */
   ofInvoice(invoiceId: string): Promise<Payment[]>;
+  /** A booking's deposit payments (12.3), newest first. */
+  ofDeposit(bookingId: string): Promise<Payment[]>;
   /** A decision, only if the payment is still pending; false otherwise. */
   save(payment: Payment): Promise<boolean>;
 }
 export const PAYMENT_REPOSITORY = Symbol('PaymentRepository');
+
+/** A quote's deposit as the booking keeps it (12.3); `dueBy` is null while a proof waits or once paid. */
+export interface DepositFacts {
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  status: BookingStatus;
+  amount: number;
+  dueBy: Date | null;
+  proofWaiting: boolean;
+  paidAt: Date | null;
+  /** 6 hours before the first day: the provider's last reminder of a waiting proof. */
+  latest: Date;
+}
+
+/**
+ * Booking's deposit (12.3), for billing: the booking keeps the deadline and moves; billing owns the
+ * payment. Each change checks the booking's rules first, then runs `record` in the same transaction.
+ */
+export interface BillingDeposits {
+  of(bookingId: string): Promise<DepositFacts | null>;
+  /** The customer sent a proof: the deadline pauses (refused when overdue or one already waits). */
+  proofSubmitted(customerId: string, bookingId: string, record: () => Promise<void>): Promise<void>;
+  /** The Owner or an Admin confirmed it: Deposit due → Booked. */
+  confirmed(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<BookingChange>;
+  /** Rejected: due again with a fresh deadline, or cancelled (days freed) when no time is left. */
+  rejected(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<'due' | 'cancelled'>;
+}
+export const BILLING_DEPOSITS = Symbol('BillingDeposits');
 
 /** Where a business is paid (providers' payment methods): its main bank account and its QRIS image. */
 export interface PaymentDetails {

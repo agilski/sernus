@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SendQuoteRequest } from '@sernus/contracts';
-import { FakeBookingProviders, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import type { BookingTeamTime, SavedTermsStore } from './ports/booking-sources.port.js';
-import { QuoteTermsUseCase, SendQuoteUseCase } from './quotes.use-case.js';
+import { AcceptQuoteUseCase, QuoteTermsUseCase, SendQuoteUseCase } from './quotes.use-case.js';
 import { QUOTE_TERMS_TEMPLATES } from './quote-terms-templates.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -26,6 +26,8 @@ let asked: { orgId: string; days: { date: string; start: Date; end: Date }[] }[]
 let saved: Map<string, { body: string; updatedAt: Date; updatedBy: string }>;
 let send: SendQuoteUseCase;
 let terms: QuoteTermsUseCase;
+let slots: FakeBookingSlots;
+let accept: AcceptQuoteUseCase;
 
 beforeEach(() => {
   now = new Date('2027-01-02T03:00:00Z');
@@ -50,6 +52,8 @@ beforeEach(() => {
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
   send = new SendQuoteUseCase(store, providers, teamTime, savedTerms, uow, clock);
   terms = new QuoteTermsUseCase(savedTerms, clock);
+  slots = new FakeBookingSlots();
+  accept = new AcceptQuoteUseCase(store, providers, slots, uow, clock);
 
   const b = Booking.requestQuote({
     id: B1,
@@ -170,5 +174,51 @@ describe('Terms options (12.2)', () => {
   it('operators can’t save terms', async () => {
     expect(await codeOf(terms.save(operator, { body: 'Mine' }))).toBe('FORBIDDEN');
     expect(await codeOf(terms.options(operator))).toBe('FORBIDDEN');
+  });
+});
+
+describe('Accept a quote (12.3)', () => {
+  const ana = { userId: CUSTOMER, kind: 'customer' as const, sessionId: 's1' };
+  const sentQuote = async (o: Partial<SendQuoteRequest> = {}) => {
+    await send.execute(admin, B1, body(o));
+    now = new Date('2027-01-03T03:00:00Z');
+  };
+
+  it('with a deposit: holds each day at the quote’s times and answers Deposit due with the amount and deadline (24 hours)', async () => {
+    await sentQuote();
+    const res = await accept.execute(ana, B1, { version: 1, revision: 1, termsAccepted: true });
+    expect(res).toEqual({ id: B1, status: 'deposit_due', version: 2, operatorMemberId: null, deposit: { amount: 2_702_000, dueBy: '2027-01-04T03:00:00.000Z', proofWaiting: false, paidAt: null } });
+    expect(slots.heldDays).toEqual([
+      {
+        bookingId: B1,
+        orgId: ORG,
+        days: [
+          { date: '2027-01-11', start: new Date('2027-01-11T01:00:00Z'), end: new Date('2027-01-11T10:00:00Z') },
+          { date: '2027-01-12', start: new Date('2027-01-12T02:00:00Z'), end: new Date('2027-01-12T08:30:00Z') },
+        ],
+      },
+    ]);
+    // Capped at 6 hours before the first day's 00:00 (provider's calendar).
+    expect(bookings.rows.get(B1)!.snapshot().deposit).toMatchObject({ latest: new Date('2027-01-10T11:00:00Z') });
+  });
+
+  it('without a deposit: Booked', async () => {
+    await sentQuote({ deposit: null });
+    expect(await accept.execute(ana, B1, { version: 1, revision: 1, termsAccepted: true })).toMatchObject({ status: 'booked', deposit: null });
+  });
+
+  it('a day nobody is free: refused with those days, nothing changes', async () => {
+    await sentQuote();
+    slots.takenDays = ['2027-01-12'];
+    await expect(accept.execute(ana, B1, { version: 1, revision: 1, termsAccepted: true })).rejects.toMatchObject({ code: 'QUOTE_DAYS_TAKEN', details: { dates: ['2027-01-12'] } });
+    expect(bookings.rows.get(B1)!.snapshot()).toMatchObject({ status: 'quote_sent', version: 1 });
+  });
+
+  it('an older revision, someone else’s booking or a stale screen: refused before holding anything', async () => {
+    await sentQuote();
+    await expect(accept.execute(ana, B1, { version: 1, revision: 2, termsAccepted: true })).rejects.toMatchObject({ code: 'QUOTE_REVISION_STALE' });
+    await expect(accept.execute({ userId: '0190a000-0000-7000-8000-000000000c09', kind: 'customer', sessionId: 's2' }, B1, { version: 1, revision: 1, termsAccepted: true })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(accept.execute(ana, B1, { version: 0, revision: 1, termsAccepted: true })).rejects.toBeInstanceOf(ConflictError);
+    expect(slots.heldDays).toEqual([]);
   });
 });

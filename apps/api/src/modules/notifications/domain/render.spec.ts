@@ -26,6 +26,23 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('quote_revised', f, 'en')).toEqual({ title: 'Quote updated', body: 'AC Teknik Jaya sent a new quote for SRN-2611-4821: Rp1.500.000. Reply by Thu 19 Nov, 17:00.' });
   });
 
+  it('an edited brief says the new start only when the dates changed (12.1)', () => {
+    expect(render('quote_brief_edited', { ...booking, datesChanged: false }, 'en').body).toBe('Check the new brief for SRN-2611-4821.');
+    expect(render('quote_brief_edited', { ...booking, datesChanged: true }, 'en').body).toBe('SRN-2611-4821 now starts Sat 21 Nov, 10:00. Check the brief.');
+  });
+
+  it('a deposit: accepted, reminded, confirmed and expired (12.3)', () => {
+    const f = { ...booking, amount: 900_000, until: '2026-11-19T10:00:00.000Z' };
+    expect(render('quote_accepted', { ...f, deposit: true }, 'en')).toEqual({ title: 'Quote accepted', body: 'Tara accepted the quote for SRN-2611-4821. A deposit is due before the job.' });
+    expect(render('quote_accepted', { ...f, deposit: false }, 'en').body).toBe('Tara accepted the quote for SRN-2611-4821. It’s booked.');
+    expect(render('deposit_reminder', f, 'en')).toEqual({ title: 'Deposit due', body: 'Pay the Rp900.000 deposit to AC Teknik Jaya by Thu 19 Nov, 17:00, or SRN-2611-4821 is cancelled.' });
+    expect(render('payment_received', { ...f, deposit: true }, 'en').body).toBe('The Rp900.000 deposit for SRN-2611-4821 is confirmed. The job is booked.');
+    expect(render('payment_received', { ...f, deposit: false }, 'en').body).toBe('Rp900.000 for SRN-2611-4821 is confirmed. The booking is completed.');
+    expect(render('payment_confirmed', { ...f, deposit: true }, 'en').body).toBe('AC Teknik Jaya confirmed your Rp900.000 deposit. SRN-2611-4821 is booked.');
+    expect(render('deposit_expired', f, 'en')).toEqual({ title: 'Booking cancelled', body: 'The deposit for SRN-2611-4821 wasn’t paid in time, so the booking was cancelled.' });
+    expect(render('team_deposit_expired', f, 'en')).toEqual({ title: 'Deposit not paid', body: 'Tara didn’t pay the deposit for SRN-2611-4821 in time. The days are free again.' });
+  });
+
   it('the three payment reminders read as the design wrote them', () => {
     const f = { ...booking, amount: 250_000 };
     expect(render('payment_reminder', { ...f, n: 1 }, 'en')).toEqual({ title: 'Payment due', body: 'Pay Rp250.000 to AC Teknik Jaya for your AC cleaning.' });
@@ -56,6 +73,7 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'photos_needed', 'cash_to_confirm', 'job_unassigned', 'job_cancelled', 'job_rescheduled', 'days_off_approved', 'days_off_declined', 'chat_message',
       'quote_request_declined', 'quote_request_expired', 'quote_to_send', 'quote_request_withdrawn', 'quote_brief_edited',
       'quote_received', 'quote_revised', 'quote_expired', 'team_quote_expired',
+      'quote_accepted', 'deposit_reminder', 'deposit_expired', 'team_deposit_expired',
     ];
     for (const type of types) {
       const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when }, 'en');

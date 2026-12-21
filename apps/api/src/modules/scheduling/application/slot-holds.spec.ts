@@ -278,3 +278,40 @@ describe('Moving a booking’s slot (roadmap 6.6: reschedule)', () => {
     expect(await s.slotHolds.check('b1', { date: '2026-12-19', allDay: true })).toBe('not_offered');
   });
 });
+
+describe('Holding a quote’s days (roadmap 12.3)', () => {
+  /** A day of the quote: the provider's own times, any day (not the booking form's grid or horizon). */
+  const day = (date: string, from = '08:00', to = '17:00') => ({ date, start: new Date(`${date}T${from}:00+07:00`), end: new Date(`${date}T${to}:00+07:00`) });
+
+  it('holds each day under the business’s lock in one unit of work, outside opening hours and past 30 days too', async () => {
+    const s = setup();
+    const days = [day('2026-12-19', '06:00', '22:00'), day('2027-03-01')];
+    expect(await s.slotHolds.holdDays('q1', ORG, days)).toEqual({ result: 'held' });
+    expect(s.uow.runs).toBe(1);
+    expect(s.holds.locks).toEqual([ORG]);
+    expect(s.holds.rows.map((h) => [h.bookingId, h.start, h.end, h.allDay])).toEqual(days.map((d) => ['q1', d.start, d.end, false]));
+    expect(await s.slotHolds.holdDays('q1', ORG, days)).toEqual({ result: 'held' });
+    expect(s.holds.rows).toHaveLength(2);
+  });
+
+  it('a day nobody who takes jobs is free (a job, a day off, another hold) is taken: names those days, holds nothing', async () => {
+    const s = setup(['ana']);
+    s.commitments.jobs.push({ orgId: ORG, jobId: 'j1', memberId: 'ana', start: fri('10:00'), end: fri('11:00'), allDay: false });
+    s.source.off.push({ orgId: ORG, memberId: 'ana', date: '2026-12-21' });
+    await s.slotHolds.holdDays('q0', ORG, [day('2026-12-22')]);
+    const result = await s.slotHolds.holdDays('q1', ORG, [day('2026-12-18'), day('2026-12-21'), day('2026-12-22'), day('2026-12-23')]);
+    expect(result).toEqual({ result: 'taken', dates: ['2026-12-18', '2026-12-21', '2026-12-22'] });
+    expect(s.holds.rows.filter((h) => h.bookingId === 'q1')).toEqual([]);
+    expect(await s.slotHolds.holdDays('q1', 'nobody', [day('2026-12-23')])).toEqual({ result: 'not_offered' });
+  });
+
+  it('held days shrink the free slots; releasing the booking reopens every day', async () => {
+    const s = setup(['ana']);
+    await s.slotHolds.holdDays('q1', ORG, [day('2026-12-18'), day('2026-12-21')]);
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('taken');
+    expect(await s.slotHolds.release('q1', 'cancelled')).toBe(true);
+    expect(s.holds.rows.every((h) => h.releasedAt)).toBe(true);
+    expect(s.holds.events.filter((e) => e.type === 'SlotReleased')).toHaveLength(2);
+    expect(await s.slotHolds.hold({ bookingId: 'b1', orgId: ORG, start: fri('10:00'), hours: 1 })).toBe('held');
+  });
+});

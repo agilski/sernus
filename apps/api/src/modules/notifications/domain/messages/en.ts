@@ -44,7 +44,12 @@ export const en: Catalog = {
               ? `${f.business} hasn’t received it. Check your transfer and upload a new proof.`
               : `See ${f.business}’s note and upload a new proof.`,
     }),
-    payment_confirmed: (f) => ({ title: 'Payment confirmed', body: `${f.business} confirmed ${f.amount} for ${f.ref}. Thank you!` }),
+    payment_confirmed: (f) =>
+      f.deposit === 'true'
+        ? { title: 'Deposit confirmed', body: `${f.business} confirmed your ${f.amount} deposit. ${f.ref} is booked.` }
+        : { title: 'Payment confirmed', body: `${f.business} confirmed ${f.amount} for ${f.ref}. Thank you!` },
+    deposit_reminder: (f) => ({ title: 'Deposit due', body: `Pay the ${f.amount} deposit to ${f.business} by ${f.until}, or ${f.ref} is cancelled.` }),
+    deposit_expired: (f) => ({ title: 'Booking cancelled', body: `The deposit for ${f.ref} wasn’t paid in time, so the booking was cancelled.` }),
     review_request: (f) => ({ title: 'How was the service?', body: `Rate ${f.business} for your ${f.service}.` }),
     review_replied: (f) => ({ title: `${f.business} replied to your review`, body: `About your ${f.service}.` }),
     quote_request_declined: (f) => ({ title: 'Quote request declined', body: `${f.business} can’t take ${f.ref}. You can ask another provider.` }),
@@ -55,7 +60,9 @@ export const en: Catalog = {
     team_quote_expired: (f) => ({ title: 'Quote expired', body: `${f.customer} didn’t accept the quote for ${f.ref} in time.` }),
     quote_to_send: (f) => ({ title: 'New quote request', body: `${f.customer} asks for a quote: ${f.service}, from ${f.when}.` }),
     quote_request_withdrawn: (f) => ({ title: 'Quote request withdrawn', body: `${f.customer} withdrew ${f.ref}.` }),
-    quote_brief_edited: (f) => ({ title: `${f.customer} edited their request`, body: f.datesChanged ? `${f.ref} now starts ${f.when}. Check the brief.` : `Check the new brief for ${f.ref}.` }),
+    quote_accepted: (f) => ({ title: 'Quote accepted', body: `${f.customer} accepted the quote for ${f.ref}. ${f.deposit === 'true' ? 'A deposit is due before the job.' : 'It’s booked.'}` }),
+    team_deposit_expired: (f) => ({ title: 'Deposit not paid', body: `${f.customer} didn’t pay the deposit for ${f.ref} in time. The days are free again.` }),
+    quote_brief_edited: (f) => ({ title: `${f.customer} edited their request`, body: f.datesChanged === 'true' ? `${f.ref} now starts ${f.when}. Check the brief.` : `Check the new brief for ${f.ref}.` }),
     booking_to_accept: (f) => ({ title: 'New booking to accept', body: `${f.customer} booked ${f.service} for ${f.when}.` }),
     reschedule_to_answer: (f) => ({ title: 'Time change requested', body: `${f.customer} asks to move ${f.ref} to ${f.when}.` }),
     proof_to_confirm: (f) => ({ title: 'Payment proof to confirm', body: `${f.customer} sent payment proof for ${f.ref}. Confirm or reject it.` }),
@@ -66,7 +73,10 @@ export const en: Catalog = {
     team_job_on_the_way: (f) => ({ title: `${f.operator} is on the way`, body: `${f.ref} · ${f.service} for ${f.customer}.` }),
     team_job_started: (f) => ({ title: `${f.operator} started work`, body: `${f.ref} · ${f.service} for ${f.customer}.` }),
     team_job_finished: (f) => ({ title: `${f.operator} finished ${f.ref}`, body: 'Check the invoice and send it.' }),
-    payment_received: (f) => ({ title: 'Payment received', body: `${f.amount} for ${f.ref} is confirmed. The booking is completed.` }),
+    payment_received: (f) => ({
+      title: 'Payment received',
+      body: f.deposit === 'true' ? `The ${f.amount} deposit for ${f.ref} is confirmed. The job is booked.` : `${f.amount} for ${f.ref} is confirmed. The booking is completed.`,
+    }),
     new_review: (f) => ({ title: `New ${f.rating}-star review`, body: `${f.customer} reviewed ${f.service} (${f.ref}).` }),
     review_edited: (f) => ({ title: `${f.customer} edited their review`, body: `Now ${f.rating} stars. Check your reply still fits.` }),
     member_joined: (f) => ({ title: `${f.name} joined the team`, body: `As ${f.role}.` }),

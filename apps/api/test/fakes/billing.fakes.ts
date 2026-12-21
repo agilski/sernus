@@ -1,9 +1,11 @@
 import type { BookingChange } from '@sernus/contracts';
 import type {
   AdminFeeLedger,
+  BillingDeposits,
   BillingEvents,
   BillingJobs,
   BillingWarranties,
+  DepositFacts,
   FinishingJob,
   InvoiceRepository,
   PaymentDetails,
@@ -15,7 +17,7 @@ import type {
 import { Invoice, type WarrantyTermsData } from '../../src/modules/billing/domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../../src/modules/billing/domain/payment.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
-import { ForbiddenError, RuleViolationError } from '../../src/shared/domain/errors.js';
+import { ForbiddenError, NotFoundError, RuleViolationError } from '../../src/shared/domain/errors.js';
 import type { MemberContext } from '../../src/shared/application/access/provider-policy.js';
 
 /** Invoices by booking id, and the events written. */
@@ -100,7 +102,10 @@ export class InMemoryPayments implements PaymentRepository {
 
   async create(payment: Payment) {
     const s = payment.snapshot();
-    const open = [...this.rows.values()].some((p) => p.snapshot().invoiceId === s.invoiceId && OPEN_PAYMENT.has(p.snapshot().status));
+    const open = [...this.rows.values()].some((p) => {
+      const o = p.snapshot();
+      return s.purpose === 'deposit' ? o.purpose === 'deposit' && o.bookingId === s.bookingId && o.status === 'pending' : o.invoiceId === s.invoiceId && OPEN_PAYMENT.has(o.status);
+    });
     if (open) return false;
     this.rows.set(s.id, Payment.restore(s));
     this.order.unshift(s.id);
@@ -113,6 +118,9 @@ export class InMemoryPayments implements PaymentRepository {
   }
   async ofInvoice(invoiceId: string) {
     return this.order.map((id) => Payment.restore(this.rows.get(id)!.snapshot())).filter((p) => p.snapshot().invoiceId === invoiceId);
+  }
+  async ofDeposit(bookingId: string) {
+    return this.order.map((id) => Payment.restore(this.rows.get(id)!.snapshot())).filter((p) => p.snapshot().purpose === 'deposit' && p.snapshot().bookingId === bookingId);
   }
   async save(payment: Payment) {
     const s = payment.snapshot();
@@ -177,5 +185,46 @@ export class InMemoryAdminFees implements AdminFeeLedger {
   async record(entry: Parameters<AdminFeeLedger['record']>[0]) {
     if (this.entries.some((e) => e.bookingId === entry.bookingId)) throw new Error('duplicate fee entry');
     this.entries.push(entry);
+  }
+}
+
+/**
+ * Booking's deposit side, mirroring its rules: a proof only while due and before the deadline, one at
+ * a time; confirm (managers) moves to booked; a rejection is due again unless `rejectOutcome` says cancelled.
+ */
+export class FakeBillingDeposits implements BillingDeposits {
+  rows = new Map<string, DepositFacts>();
+  rejectOutcome: 'due' | 'cancelled' = 'due';
+  now = () => new Date();
+
+  async of(bookingId: string) {
+    const d = this.rows.get(bookingId);
+    return d ? { ...d } : null;
+  }
+  async proofSubmitted(customerId: string, bookingId: string, record: () => Promise<void>) {
+    const d = this.rows.get(bookingId);
+    if (!d || d.customerId !== customerId) throw new NotFoundError('No such booking');
+    if (d.status !== 'deposit_due') throw new RuleViolationError('INVALID_TRANSITION', 'Not due', { status: d.status });
+    if (d.proofWaiting) throw new RuleViolationError('DEPOSIT_PROOF_WAITING', 'A proof waits');
+    if (!d.dueBy || this.now() >= d.dueBy) throw new RuleViolationError('DEPOSIT_OVERDUE', 'Too late');
+    await record();
+    this.rows.set(bookingId, { ...d, proofWaiting: true, dueBy: null });
+  }
+  async confirmed(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<BookingChange> {
+    const d = this.rows.get(bookingId);
+    if (!d || d.orgId !== member.orgId) throw new NotFoundError('No such booking');
+    if (member.role === 'operator') throw new ForbiddenError('Only the Owner or an Admin');
+    if (!d.proofWaiting) throw new RuleViolationError('INVALID_TRANSITION', 'No proof', { status: d.status });
+    await record();
+    this.rows.set(bookingId, { ...d, status: 'booked', proofWaiting: false, paidAt: this.now() });
+    return { id: bookingId, status: 'booked', version: 3, operatorMemberId: null };
+  }
+  async rejected(member: MemberContext, bookingId: string, record: () => Promise<void>) {
+    const d = this.rows.get(bookingId);
+    if (!d || d.orgId !== member.orgId) throw new NotFoundError('No such booking');
+    await record();
+    const due = this.rejectOutcome === 'due';
+    this.rows.set(bookingId, { ...d, status: due ? 'deposit_due' : 'cancelled', proofWaiting: false, dueBy: due ? new Date(this.now().getTime() + 6 * 3_600_000) : null });
+    return this.rejectOutcome;
   }
 }

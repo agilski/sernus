@@ -80,6 +80,47 @@ describe('quotes (12.2)', () => {
   });
 });
 
+describe('accept and deposit (12.3)', () => {
+  const quote = (from: string | null, to: string, more: Record<string, unknown> = {}) => status(from, to, { bookingType: 'quote', operatorUserId: null, operatorName: null, ...more });
+  const byCustomer = { actorKind: 'customer', actorId: ids.customer, actorName: 'Tara' };
+
+  it('an accepted quote reaches the Owner and Admins, saying whether a deposit is due', () => {
+    const booked = quote('quote_sent', 'booked', byCustomer);
+    expect(booked.add.map(short)).toEqual([[`m:${ids.org}`, 'quote_accepted', 'update']]);
+    expect(booked.add[0]).toMatchObject({ category: 'quote', tone: 'done', actorUserId: ids.customer, facts: { deposit: false } });
+    expect(quote('quote_sent', 'deposit_due', byCustomer).add.map((l) => [l.type, l.facts.deposit])).toEqual([['quote_accepted', true]]);
+  });
+
+  it('a confirmed deposit (Deposit due → Booked) adds nothing: the payment lines say it', () => {
+    expect(quote('deposit_due', 'booked').add).toEqual([]);
+  });
+
+  it('a deposit not paid in time reaches both sides in its own words', () => {
+    const p = quote('deposit_due', 'cancelled', { actorKind: 'system', actorId: null, actorName: null, cancellation: 'auto_cancelled' });
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'deposit_expired', 'update'],
+      [`m:${ids.org}`, 'team_deposit_expired', 'update'],
+    ]);
+    expect(p.add.every((l) => l.category === 'booking' && l.tone === 'problem')).toBe(true);
+  });
+
+  it('cancelled while the deposit is due: the other side is told, as for any booking', () => {
+    expect(quote('deposit_due', 'cancelled', { ...byCustomer, cancellation: 'by_customer' }).add.map(short)).toEqual([[`m:${ids.org}`, 'booking_cancelled_by_customer', 'update']]);
+    expect(quote('deposit_due', 'cancelled', { cancellation: 'by_provider' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_cancelled_by_provider', 'update']]);
+  });
+
+  it('a deposit reminder reaches the customer with the amount and the deadline', () => {
+    const p = plan({ type: 'DepositReminderDue', booking, amount: 900_000, dueBy: '2026-12-22T10:00:00.000Z' } as never);
+    expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'deposit_reminder', 'update']]);
+    expect(p.add[0]).toMatchObject({ category: 'payment', tone: 'action', facts: { amount: 900_000, until: '2026-12-22T10:00:00.000Z' } });
+  });
+
+  it('a confirmed deposit payment says it is the deposit on both lines', () => {
+    const p = plan({ type: 'PaymentConfirmed', booking, paymentId: ids.payment, amount: 900_000, deposit: true } as never);
+    expect(p.add.map((l) => [l.type, l.facts.deposit])).toEqual([['payment_confirmed', true], ['payment_received', true]]);
+  });
+});
+
 describe('who gets what (roadmap 10.1)', () => {
   it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
     const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });
@@ -192,7 +233,7 @@ describe('who gets what (roadmap 10.1)', () => {
     expect(cash.add.map(short)).toEqual([[`u:${ids.operator}`, 'cash_to_confirm', 'action']]);
     expect(plan({ type: 'PaymentSubmitted', booking, paymentId: ids.payment, method: 'cash', amount: 1, operatorUserId: null }).add).toEqual([]);
 
-    const confirmed = plan({ type: 'PaymentConfirmed', booking, paymentId: ids.payment, amount: 250_000 });
+    const confirmed = plan({ type: 'PaymentConfirmed', booking, paymentId: ids.payment, amount: 250_000, deposit: false });
     expect(confirmed.add.map(short)).toEqual([
       [`u:${ids.customer}`, 'payment_confirmed', 'update'],
       [`m:${ids.org}`, 'payment_received', 'update'],

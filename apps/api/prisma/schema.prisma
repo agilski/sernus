@@ -947,6 +947,12 @@ model Booking {
   adminFee       Int                    @map("admin_fee")
   adminFeeWaived Boolean                @map("admin_fee_waived")
   submittedAt    DateTime               @map("submitted_at") @db.Timestamptz(3)
+  /// 12.3 an accepted quote's deposit: amount, deadline, its cap (6 hours before the first day), a waiting proof, paid.
+  depositAmount  Int?                   @map("deposit_amount")
+  depositDueBy   DateTime?              @map("deposit_due_by") @db.Timestamptz(3)
+  depositLatest  DateTime?              @map("deposit_latest") @db.Timestamptz(3)
+  depositProofAt DateTime?              @map("deposit_proof_at") @db.Timestamptz(3)
+  depositPaidAt  DateTime?              @map("deposit_paid_at") @db.Timestamptz(3)
   version        Int                    @default(0)
   updatedAt      DateTime               @map("updated_at") @db.Timestamptz(3)
   history        BookingStatusHistory[]
@@ -1424,8 +1430,10 @@ enum CashNotReceivedReason {
 /// `note` goes with the rejection or the not-received report.
 model Payment {
   id                    String                 @id @db.Uuid
-  invoiceId             String                 @map("invoice_id") @db.Uuid
-  invoice               Invoice                @relation(fields: [invoiceId], references: [id])
+  /// 12.3 what it pays: the final invoice, or a quote's deposit (no invoice).
+  purpose               PaymentPurpose         @default(invoice)
+  invoiceId             String?                @map("invoice_id") @db.Uuid
+  invoice               Invoice?               @relation(fields: [invoiceId], references: [id])
   bookingId             String                 @map("booking_id") @db.Uuid
   orgId                 String                 @map("org_id") @db.Uuid
   customerId            String                 @map("customer_id") @db.Uuid
@@ -1441,9 +1449,19 @@ model Payment {
   note                  String?                @db.VarChar(200)
 
   @@index([invoiceId, submittedAt])
+  @@index([bookingId, submittedAt])
   @@index([orgId])
   @@index([customerId])
   @@map("payments")
+  @@schema("billing")
+}
+
+/// 12.3 What a payment pays.
+enum PaymentPurpose {
+  invoice
+  deposit
+
+  @@map("payment_purpose")
   @@schema("billing")
 }
 

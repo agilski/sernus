@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
+import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
+import { NotFoundError } from '../../../shared/domain/errors.js';
+import { Booking } from '../domain/booking.js';
+import { BookingDeposits } from './booking-deposits.js';
+import { BookingStore } from './booking-store.js';
+
+const ORG = '0190a000-0000-7000-8000-0000000000aa';
+const CUSTOMER = '0190a000-0000-7000-8000-000000000c01';
+const B1 = '0190a000-0000-7000-8000-0000000000b1';
+const owner: MemberContext = { userId: '0190a000-0000-7000-8000-000000000001', orgId: ORG, role: 'owner' };
+const start = new Date('2027-01-10T01:00:00Z');
+const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
+
+let bookings: InMemoryBookings;
+let slots: FakeBookingSlots;
+let deposits: BookingDeposits;
+let now: Date;
+let recorded: string[];
+
+beforeEach(() => {
+  bookings = new InMemoryBookings();
+  slots = new FakeBookingSlots();
+  recorded = [];
+  now = hoursBefore(40);
+  const uow = new FakeUnitOfWork();
+  const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
+  deposits = new BookingDeposits(store, bookings, slots, uow, { now: () => now });
+  const b = Booking.requestQuote({
+    id: B1,
+    referenceNo: 'SRN-2701-0001',
+    customerId: CUSTOMER,
+    orgId: ORG,
+    listingId: null,
+    title: 'Warehouse cooling',
+    startsAt: hoursBefore(1),
+    endsAt: hoursBefore(-23),
+    address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
+    brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2027-01-10', days: 1, budget: null, answers: {}, fileIds: [] },
+    adminFee: { amount: 5_000, waived: true },
+    now: hoursBefore(100),
+  });
+  b.sendQuote({
+    actor: { kind: 'member', ...owner, assigned: false },
+    now: hoursBefore(80),
+    quote: { lines: [{ description: 'Ducting', qty: 1, unitPrice: 1_000_000 }], schedule: [{ date: '2027-01-10', start: '08:00', end: '17:00' }], deposit: { percent: 50 }, terms: { template: 'custom', body: 'No refunds.' }, expiresAt: hoursBefore(20) },
+    time: { startsAt: start, endsAt: hoursBefore(-9) },
+    latestExpiry: hoursBefore(8),
+  });
+  b.acceptQuote({ actor: { kind: 'customer', userId: CUSTOMER }, now: hoursBefore(50), revision: 1, latestDeposit: hoursBefore(8) });
+  bookings.rows.set(B1, Booking.restore(b.snapshot()));
+});
+
+const status = () => bookings.rows.get(B1)!.snapshot().status;
+
+describe('BookingDeposits (billing’s way in, 12.3)', () => {
+  it('reads the deposit as billing needs it', async () => {
+    expect(await deposits.of(B1)).toEqual({ bookingId: B1, orgId: ORG, customerId: CUSTOMER, status: 'deposit_due', amount: 500_000, dueBy: hoursBefore(26), proofWaiting: false, paidAt: null, latest: hoursBefore(8) });
+    expect(await deposits.of('0190a000-0000-7000-8000-0000000000b9')).toBeNull();
+  });
+
+  it('a proof pauses the deadline and billing’s write runs in the same unit of work', async () => {
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => void recorded.push('payment'));
+    expect(recorded).toEqual(['payment']);
+    expect(await deposits.of(B1)).toMatchObject({ proofWaiting: true, dueBy: null });
+    await expect(deposits.proofSubmitted('0190a000-0000-7000-8000-000000000c09', B1, async () => undefined)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('confirmed → Booked by the Owner or an Admin', async () => {
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => undefined);
+    const change = await deposits.confirmed(owner, B1, async () => void recorded.push('confirmed'));
+    expect(change).toMatchObject({ id: B1, status: 'booked' });
+    expect(recorded).toEqual(['confirmed']);
+    await expect(deposits.confirmed({ ...owner, orgId: '0190a000-0000-7000-8000-0000000000bb' }, B1, async () => undefined)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('rejected: due again; with no time left before the cap it cancels and frees the days', async () => {
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => undefined);
+    expect(await deposits.rejected(owner, B1, async () => void recorded.push('rejected'))).toBe('due');
+    expect(status()).toBe('deposit_due');
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => undefined);
+    now = hoursBefore(8);
+    expect(await deposits.rejected(owner, B1, async () => undefined)).toBe('cancelled');
+    expect(status()).toBe('cancelled');
+    expect(slots.released).toEqual([{ bookingId: B1, reason: 'auto_cancelled' }]);
+  });
+});
