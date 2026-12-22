@@ -28,13 +28,13 @@ export type PaymentConfirmReminderDue = DomainEvent<
 
 /**
  * What the customer's reminders and the provider's "Customer didn't pay" count from: the invoice
- * being sent, or the last rejection (a fresh round, owner decided 2026-12-23). Null while the
+ * being sent, or the last rejection (a fresh round, owner decided 2026-12-23) or Sernus voiding a payment (13.1). Null while the
  * clock is stopped: a payment waits or cash not received is with Sernus, or the invoice is a draft or paid.
  */
 export const payClockStart = (invoice: Pick<ClockInvoice, 'status' | 'issuedAt'>, payments: readonly PaymentProps[]): Date | null => {
   if (invoice.status !== 'issued' || !invoice.issuedAt) return null;
   if (payments.some((p) => OPEN_PAYMENT.has(p.status))) return null;
-  const rejections = payments.flatMap((p) => (p.status === 'rejected' && p.decidedAt ? [p.decidedAt.getTime()] : []));
+  const rejections = payments.flatMap((p) => ((p.status === 'rejected' || p.status === 'voided') && p.decidedAt ? [p.decidedAt.getTime()] : []));
   return new Date(Math.max(invoice.issuedAt.getTime(), ...rejections));
 };
 

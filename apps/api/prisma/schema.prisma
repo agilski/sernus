@@ -10,7 +10,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "providers", "catalog", "scheduling", "booking", "dispatch", "messaging", "tracking", "billing", "reviews", "notifications", "media", "platform"]
+  schemas  = ["identity", "providers", "catalog", "scheduling", "booking", "dispatch", "messaging", "tracking", "billing", "reviews", "notifications", "media", "platform", "support"]
 }
 
 // ── platform ────────────────────────────────────────────────────────────────
@@ -290,6 +290,7 @@ enum MediaPurpose {
   chat_photo
   brief_file
   booking_photo
+  report_file
 
   @@schema("media")
 }
@@ -1320,6 +1321,8 @@ model Invoice {
   finishedOn     DateTime?         @map("finished_on") @db.Date
   /// 12.5 A quote's deposit already paid, kept at Finish: the customer pays the total minus this.
   depositPaid    Int               @default(0) @map("deposit_paid")
+  /// 13.1 Sernus reopened the sent invoice once (back to a draft), before any payment was submitted.
+  reopenedAt     DateTime?         @map("reopened_at") @db.Timestamptz(3)
   revisions      InvoiceRevision[]
   payments       Payment[]
   warranties     InvoiceWarranty[]
@@ -1402,6 +1405,7 @@ enum PaymentStatus {
   confirmed
   rejected
   not_received
+  voided
 
   @@map("payment_status")
   @@schema("billing")
@@ -1700,4 +1704,140 @@ model ReviewFlag {
   @@index([decision, createdAt])
   @@map("review_flags")
   @@schema("reviews")
+}
+
+// ── Support ──────────────────────────────────────────────────────────────────
+
+/// 13.1 Reports and disputes. A report is about a booking, a chat thread, a provider or nothing (Help);
+/// ids of other modules are plain columns (no relations across schemas).
+model Report {
+  id                 String              @id @db.Uuid
+  reference          String              @unique
+  reporterId         String              @map("reporter_id") @db.Uuid
+  reporterSide       ReporterSide        @map("reporter_side")
+  /// The business when the reporter is staff (their own), or the business reported on.
+  orgId              String?             @map("org_id") @db.Uuid
+  subjectKind        ReportSubjectKind   @map("subject_kind")
+  bookingId          String?             @map("booking_id") @db.Uuid
+  threadId           String?             @map("thread_id") @db.Uuid
+  /// The customer of a provider's report (its counterpart); null otherwise.
+  customerId         String?             @map("customer_id") @db.Uuid
+  /// Cash not received: the payment that opened it (one report per payment).
+  paymentId          String?             @unique @map("payment_id") @db.Uuid
+  /// While open: reporter + subject, so one person has one open report per booking, chat or provider (null from Help and once resolved).
+  openKey            String?             @unique @map("open_key")
+  reason             String
+  text               String              @db.VarChar(2000)
+  status             ReportStatus
+  counterpartAsked   Boolean             @default(false) @map("counterpart_asked")
+  version            Int
+  sentAt             DateTime            @map("sent_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?           @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy         String?             @map("resolved_by") @db.Uuid
+  resolution         String?             @db.VarChar(1000)
+  messages           ReportMessage[]
+  refundRequest      ReportRefund?
+
+  @@index([reporterId, sentAt(sort: Desc)])
+  @@index([status, sentAt])
+  @@index([orgId])
+  @@index([customerId])
+  @@index([bookingId])
+  @@map("reports")
+  @@schema("support")
+}
+
+/// A message on one of a report's two threads with Sernus (the reporter's, the counterpart's).
+model ReportMessage {
+  id        String       @id @db.Uuid
+  reportId  String       @map("report_id") @db.Uuid
+  report    Report       @relation(fields: [reportId], references: [id])
+  thread    ReportThread
+  /// sernus, reporter or counterpart
+  author    String
+  authorId  String       @map("author_id") @db.Uuid
+  text      String       @db.VarChar(2000)
+  createdAt DateTime     @map("created_at") @db.Timestamptz(3)
+
+  @@index([reportId, createdAt])
+  @@map("report_messages")
+  @@schema("support")
+}
+
+/// Sernus asks a provider to refund a customer by a date; Sernus pays it after a miss (13.2 statements read sernus_paid rows).
+model ReportRefund {
+  id           String              @id @db.Uuid
+  reportId     String              @unique @map("report_id") @db.Uuid
+  report       Report              @relation(fields: [reportId], references: [id])
+  bookingId    String              @map("booking_id") @db.Uuid
+  orgId        String              @map("org_id") @db.Uuid
+  customerId   String              @map("customer_id") @db.Uuid
+  amount       Int
+  payBy        DateTime            @map("pay_by") @db.Date
+  dueAt        DateTime            @map("due_at") @db.Timestamptz(3)
+  timeZone     String              @map("time_zone")
+  status       RefundRequestStatus
+  requestedBy  String              @map("requested_by") @db.Uuid
+  requestedAt  DateTime            @map("requested_at") @db.Timestamptz(3)
+  proofMediaId String?             @unique @map("proof_media_id") @db.Uuid
+  paidBy       String?             @map("paid_by") @db.Uuid
+  paidAt       DateTime?           @map("paid_at") @db.Timestamptz(3)
+
+  @@index([orgId, status, paidAt])
+  @@map("report_refunds")
+  @@schema("support")
+}
+
+model ReportCounter {
+  month String @id
+  last  Int
+
+  @@map("report_counters")
+  @@schema("support")
+}
+
+enum ReporterSide {
+  customer
+  provider
+
+  @@map("reporter_side")
+  @@schema("support")
+}
+
+enum ReportSubjectKind {
+  booking
+  chat
+  provider
+  none
+
+  @@map("report_subject_kind")
+  @@schema("support")
+}
+
+enum ReportStatus {
+  sent
+  reviewing
+  waiting
+  resolved
+
+  @@map("report_status")
+  @@schema("support")
+}
+
+enum ReportThread {
+  reporter
+  counterpart
+
+  @@map("report_thread")
+  @@schema("support")
+}
+
+enum RefundRequestStatus {
+  requested
+  refunded
+  missed
+  sernus_paid
+
+  @@map("refund_request_status")
+  @@schema("support")
 }

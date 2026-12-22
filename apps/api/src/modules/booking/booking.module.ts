@@ -1,4 +1,5 @@
 import { ReviewableBookings } from './application/reviewable-bookings.js';
+import { ReportableBookings } from './application/reportable-bookings.js';
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
@@ -110,7 +111,8 @@ const MINUTE = 60_000;
  * BOOKING_OPERATORS (filled by dispatch) for who does each job.
  * Exports: BookingDeposits (12.3: a quote's deposit for billing's payments), BookingLive (who may follow a booking live) for the socket gateway and tracking, StartTripUseCase
  * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch,
- * FinishJobUseCase, CompleteJobUseCase and JobMembers for billing, ReviewableBookings (read only) for reviews.
+ * FinishJobUseCase, CompleteJobUseCase (also bySernus, 13.1) and JobMembers for billing, ReviewableBookings (read only) for reviews,
+ * ReportableBookings (read only) for support.
  * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
@@ -124,6 +126,7 @@ const MINUTE = 60_000;
   providers: [
     BookingCards,
     ReviewableBookings,
+    ReportableBookings,
     BookingStore,
     BookingJobs,
     BookingReads,
@@ -192,7 +195,7 @@ const MINUTE = 60_000;
     { provide: EVIDENCE_SOURCES, useClass: EvidenceSourcesAdapter },
     { provide: BOOKING_TIMER_QUEUE, useClass: BullBookingTimerQueue },
   ],
-  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, RemindPicUseCase, ExpireRescheduleUseCase, ExpireQuoteUseCase, ExpireDepositUseCase, RemindDepositUseCase, BookingDeposits, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings],
+  exports: [BookingLive, BookingCards, AutoCancelBookingUseCase, RemindPendingBookingUseCase, RemindAppointmentUseCase, RemindPicUseCase, ExpireRescheduleUseCase, ExpireQuoteUseCase, ExpireDepositUseCase, RemindDepositUseCase, BookingDeposits, ConfirmBookingUseCase, AcceptRescheduleUseCase, BookingJobs, StartTripUseCase, CustomerNotThereUseCase, FinishJobUseCase, CompleteJobUseCase, JobMembers, ReviewableBookings, ReportableBookings],
 })
 export class BookingModule implements OnModuleInit {
   constructor(

@@ -44,6 +44,8 @@ export interface InvoiceProps {
   warranties: InvoiceWarranty[];
   /** A quote's deposit already paid (12.5), kept at Finish; 0 without one. The customer pays the rest. */
   deposit: number;
+  /** Sernus reopened the sent invoice (13.1): once only; the next send is revision 2. */
+  reopenedAt: Date | null;
 }
 
 export interface InvoiceService {
@@ -61,6 +63,8 @@ export interface WarrantyTermsData {
 }
 
 /** The final invoice was submitted to the customer: ids, the total and what is left to pay after a deposit (the lines stay in billing). */
+/** Sernus reopened it (13.1): the customer is told; the Owner and Admins fix and send it again. */
+export type InvoiceReopened = DomainEvent<'InvoiceReopened', { invoiceId: string; bookingId: string; orgId: string; customerId: string }>;
 export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number; balance: number }>;
 
 
@@ -81,7 +85,7 @@ export class Invoice extends AggregateRoot {
   static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'service'> & { deposit?: number; by: string; now: Date }): Invoice {
     const { by, now, deposit = 0, ...rest } = input;
     checkLines(rest.lines);
-    return new Invoice({ ...rest, deposit, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [] });
+    return new Invoice({ ...rest, deposit, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [], reopenedAt: null });
   }
 
   static restore(props: InvoiceProps): Invoice {
@@ -110,8 +114,28 @@ export class Invoice extends AggregateRoot {
     const kept = service
       ? warranties.map((w) => ({ title: w.title, covered: w.covered, length: { ...w.length }, serviceTitle: service.title, endsOn: warrantyEndsOn(service.finishedOn, w.length) }))
       : [];
-    this.props = { ...this.props, status: 'issued', version: this.props.version + 1, revision: 1, issuedAt: now, updatedAt: now, updatedBy: by, warranties: kept };
+    this.props = { ...this.props, status: 'issued', version: this.props.version + 1, revision: this.props.reopenedAt ? 2 : 1, issuedAt: now, updatedAt: now, updatedBy: by, warranties: kept };
     this.issued();
+  }
+
+  /** Sernus asked the customer to pay by transfer or QRIS (13.1): no cash on this invoice any more. False when it had none. */
+  stopCash(): boolean {
+    if (!this.props.allowsCash) return false;
+    this.props = { ...this.props, allowsCash: false, version: this.props.version + 1 };
+    return true;
+  }
+
+  /**
+   * Sernus reopens a wrong sent invoice (13.1, decided 2026-12-22): once, before any payment was
+   * submitted. It goes back to a draft (its lines kept, the warranty copy dropped until it is sent again).
+   */
+  reopen({ anyPayment, now }: { anyPayment: boolean; now: Date }): void {
+    const p = this.props;
+    if (p.status !== 'issued' || p.reopenedAt || anyPayment) {
+      throw new RuleViolationError('INVOICE_NOT_REOPENABLE', 'Only a sent invoice with no payment, once, can be reopened', { status: p.status, reopened: Boolean(p.reopenedAt), anyPayment });
+    }
+    this.props = { ...p, status: 'draft', revision: 0, issuedAt: null, version: p.version + 1, reopenedAt: now, warranties: [] };
+    this.raise({ type: 'InvoiceReopened', occurredAt: now, payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId } } satisfies InvoiceReopened);
   }
 
   /** Replaces the draft's lines; false when they are the same. A submitted (or paid) invoice never changes. */

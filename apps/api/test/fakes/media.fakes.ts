@@ -37,6 +37,11 @@ export class InMemoryMedia implements MediaRepository {
     return (await Promise.all(ids.map((id) => this.get(id)))).filter((m): m is MediaFile => m !== null);
   }
 
+  async ofSubjects(subjectType: string, subjectIds: readonly string[]) {
+    const all = await this.getMany([...this.rows.keys()]);
+    return all.filter((m) => m.subject?.type === subjectType && subjectIds.includes(m.subject.id));
+  }
+
   async save(media: MediaFile, expected: MediaExpectation) {
     const row = this.rows.get(media.id);
     if (!row || row.status !== expected.status) return false;

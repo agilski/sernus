@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { BookingStatus, PaymentMethod, PaymentRejectReason, ProviderMemberRole, RescheduleRequestStatus } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { newId } from '../../../shared/domain/id.js';
-import { plan, type BookingFacts, type NotifyInput } from '../domain/notification-rules.js';
+import { plan, type BookingFacts, type NotifyInput, type ReportFacts } from '../domain/notification-rules.js';
 import { NOTIFICATION_FACTS, NOTIFICATION_SIGNAL, NOTIFICATION_STORE, type NotificationFacts, type NotificationSignal, type NotificationStore } from './ports/notification.ports.js';
 import { Pushes } from './pushes.js';
 
@@ -50,6 +50,13 @@ export const NOTIFY_EVENTS = [
   'ReviewPosted',
   'ReviewEdited',
   'ReviewReplied',
+  'ReportMessageSent',
+  'ReportResolved',
+  'ReportPaymentAction',
+  'RefundRequested',
+  'RefundRequestReminderDue',
+  'RefundRequestPaid',
+  'InvoiceReopened',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -99,6 +106,18 @@ type Payload = {
   balance: number;
   /** BookingStatusChanged (12.5): a quote cancelled after its deposit. */
   refund: { amount: number } | null;
+  /** Reports (13.1). */
+  reportId: string;
+  reference: string;
+  reporterId: string;
+  reporterSide: 'customer' | 'provider';
+  thread: 'reporter' | 'counterpart';
+  firstAsk: boolean;
+  counterpartAsked: boolean;
+  action: 'ask_to_pay' | 'mark_received';
+  refundRequestId: string;
+  payBy: string;
+  byProvider: boolean;
 };
 
 /**
@@ -229,6 +248,20 @@ export class NotifyUseCase {
         return this.withBooking(p, (booking) => ({ type, booking, paymentId: p.paymentId, reason: p.reason }));
       case 'CashNotReceived':
         return this.withBooking(p, (booking) => ({ type, booking, paymentId: p.paymentId }));
+      case 'ReportMessageSent':
+        return { type, report: await this.report(p), thread: p.thread, firstAsk: p.firstAsk };
+      case 'ReportResolved':
+        return { type, report: await this.report(p), counterpartAsked: p.counterpartAsked };
+      case 'ReportPaymentAction':
+        return this.withBooking(p, (booking) => ({ type, booking, action: p.action }));
+      case 'RefundRequested':
+        return this.withBooking(p, (booking) => ({ type, booking, reportId: p.reportId, refundRequestId: p.refundRequestId, amount: p.amount, payBy: p.payBy }));
+      case 'RefundRequestReminderDue':
+        return { type, refundRequestId: p.refundRequestId };
+      case 'RefundRequestPaid':
+        return this.withBooking(p, (booking) => ({ type, booking, reportId: p.reportId, refundRequestId: p.refundRequestId, amount: p.amount, byProvider: p.byProvider }));
+      case 'InvoiceReopened':
+        return this.withBooking(p, (booking) => ({ type, booking }));
       case 'MessageSent': {
         const [businessName, names] = await Promise.all([this.facts.businessName(p.orgId), this.facts.names([p.customerId])]);
         return {
@@ -256,6 +289,18 @@ export class NotifyUseCase {
       default:
         return null;
     }
+  }
+
+  private async report(p: Payload): Promise<ReportFacts> {
+    return {
+      reportId: p.reportId,
+      reference: p.reference,
+      reporterId: p.reporterId,
+      reporterSide: p.reporterSide,
+      orgId: p.orgId ?? null,
+      customerId: p.customerId ?? null,
+      businessName: p.orgId ? await this.facts.businessName(p.orgId) : null,
+    };
   }
 
   /** A booking that can't be found (deleted, never committed) is skipped rather than retried. */

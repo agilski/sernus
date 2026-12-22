@@ -323,8 +323,15 @@ Every provider has exactly one service category, picked in setup and **locked on
 
 ## Reports and help
 
-- **Report a problem**: customers from a booking or quote (no-show, refund disagreement, poor work, payment problem, other), from a chat (rude messages, asked to pay outside Sernus, spam), from a provider profile (fake business, wrong information) or from Help. Providers from a job (customer not there, didn't pay, rude).
-- Each report gets a reference, a status (**Report sent → Sernus is reviewing → Waiting on the provider → Resolved**) and a reply from Sernus within 1 working day. Customers find them under Help → My reports.
+- **Report a problem**: customers from a booking or quote (no-show, refund disagreement, poor work, payment problem, other), from a chat (rude messages, asked to pay outside Sernus, spam, other), from a provider profile (fake business, wrong information, other) or from Help. Providers from a job (customer not there, customer didn't pay, rude customer, wrong invoice, other). Text plus up to 5 photos.
+- Each report gets a reference (`RPT-YYMM-NNNN`), a status (**Report sent → Sernus is reviewing → Waiting → Resolved**) and a reply from Sernus within 1 working day. Customers find them under Help → My reports; staff under Reports (a member's own; the Owner and Admins see the team's).
+- **Limits** (decided 2026-12-22): one open report per person per booking, chat or provider; up to 3 open from Help. A booking can be reported while ongoing and up to 30 days after Completed or Cancelled. Payment problem opens 3 h after a payment waits; Customer didn't pay 5 h after the invoice is due. Wrong invoice: the Owner or an Admin, on a sent invoice with no payment.
+- **Who sees what**: the reporter has their own thread with Sernus. The other side (the business for a customer's report, the customer for a business's) sees the report only once Sernus asks them to act, on their own thread; neither side sees the other's thread, and the person who reported a chat or a profile is never named.
+- **Reports nobody types**: cash "Not received" opens a case for Sernus (the customer is in it from the start); "Technician didn't come" opens the customer's no-show report.
+- **Refund requested**: Sernus asks the business to refund an amount by a date (up to 30 days ahead). The Owner and Admins see it in Needs action, reminded the day before and on the day, and upload the transfer proof. With no proof by the end of the date it goes back to Sernus, which refunds the customer itself; the amount goes onto the business's next admin fee statement.
+- **Payment cases** (cash not received, customer didn't pay, payment problem): Sernus can ask the customer to pay by transfer or QRIS instead (cash is turned off for that invoice), mark the payment received (the booking completes), or close it with no change.
+- **Wrong invoice**: Sernus reopens it once, before any payment: back to a draft for the team to fix and send again; the customer is told.
+- **Resolved**: Sernus closes the report with a note. The reporter is always told; the other side only if they were asked to act.
 - **Help** topics are expandable Q&A pages ending with Report a problem. **Terms and privacy** has Terms of use and Privacy policy tabs.
 
 ## Operator job history and empty states

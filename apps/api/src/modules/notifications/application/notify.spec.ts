@@ -67,6 +67,34 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(store.rows[0]!.facts).toMatchObject({ rating: 5, customer: 'Tara' });
   });
 
+  it('reports (13.1): Sernus’s messages, the refund request and its proof, the reopened invoice', async () => {
+    const REPORT = '0190a000-0000-7000-8000-0000000000aa';
+    const REQUEST = '0190a000-0000-7000-8000-0000000000ab';
+    const parties = { reportId: REPORT, reference: 'RPT-2701-0001', reason: 'refund_disagreement', reporterId: CUSTOMER, reporterSide: 'customer', orgId: ORG, customerId: null, bookingId: BOOKING };
+    const request = { refundRequestId: REQUEST, reportId: REPORT, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, amount: 50_000, payBy: '2027-01-07', dueAt: '2027-01-07T17:00:00.000Z' };
+    await notify.handle(event('ReportMessageSent', { ...parties, thread: 'counterpart', firstAsk: true }));
+    await notify.handle(event('RefundRequested', request));
+    await notify.handle(event('RefundRequestReminderDue', { ...request, n: 1 }));
+    await notify.handle(event('RefundRequestPaid', { ...request, byProvider: true }));
+    await notify.handle(event('ReportResolved', { ...parties, counterpartAsked: true }));
+    await notify.handle(event('ReportPaymentAction', { ...parties, action: 'ask_to_pay' }));
+    await notify.handle(event('InvoiceReopened', { invoiceId: PAYMENT, bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type])).toEqual([
+      [`m:${ORG}`, 'report_action'],
+      [`m:${ORG}`, 'refund_requested'],
+      [`u:${CUSTOMER}`, 'report_refund_sent'],
+      [`u:${CUSTOMER}`, 'report_resolved'],
+      [`m:${ORG}`, 'report_resolved'],
+      [`u:${CUSTOMER}`, 'pay_by_transfer'],
+      [`u:${CUSTOMER}`, 'invoice_reopened'],
+      [`m:${ORG}`, 'invoice_to_fix'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ report: 'RPT-2701-0001', business: 'AC Teknik Jaya' });
+    expect(store.rows[1]!.facts).toMatchObject({ amount: 50_000, day: '2027-01-07', customer: 'Tara' });
+    expect(store.rows.filter((r) => r.kind === 'action' && r.type !== 'invoice_to_fix').every((r) => r.resolvedAt !== null)).toBe(true);
+    expect(queued.filter((q) => q.type === 'refund_requested').map((q) => q.nudge)).toEqual([false, true]);
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

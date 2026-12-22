@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { plan, recipientKey, type BookingFacts, type Planned } from './notification-rules.js';
+import { plan, recipientKey, type BookingFacts, type Planned, type ReportFacts } from './notification-rules.js';
 
 const ids = {
   booking: '01936a7e-0000-7000-8000-00000000b001',
@@ -189,6 +189,64 @@ describe('balance and refunds (12.5)', () => {
   it('the invoice tells the customer the balance; with nothing left to pay there is no invoice line', () => {
     expect(plan({ type: 'InvoiceIssued', booking, total: 500_000, balance: 350_000 }).add[0]).toMatchObject({ type: 'invoice_ready', facts: { amount: 350_000 } });
     expect(plan({ type: 'InvoiceIssued', booking, total: 150_000, balance: 0 }).add).toEqual([]);
+  });
+});
+
+describe('reports (13.1)', () => {
+  const reportId = '01936a7e-0000-7000-8000-00000000a009';
+  const fromCustomer: ReportFacts = { reportId, reference: 'RPT-2701-0001', reporterId: ids.customer, reporterSide: 'customer', orgId: ids.org, customerId: null, businessName: 'AC Teknik Jaya' };
+  const fromOperator: ReportFacts = { reportId, reference: 'RPT-2701-0002', reporterId: ids.operator, reporterSide: 'provider', orgId: ids.org, customerId: ids.customer, businessName: 'AC Teknik Jaya' };
+  const fromHelp: ReportFacts = { ...fromCustomer, orgId: null, businessName: null };
+
+  it('Sernus writes to the reporter: a reply on their report', () => {
+    const p = plan({ type: 'ReportMessageSent', report: fromCustomer, thread: 'reporter', firstAsk: false });
+    expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'report_reply', 'update']]);
+    expect(p.add[0]).toMatchObject({ category: 'report', link: { type: 'report', id: reportId }, facts: { report: 'RPT-2701-0001' }, orgId: ids.org });
+  });
+
+  it('a Help report with no business still has a line (its own id stands in for the business)', () => {
+    const p = plan({ type: 'ReportMessageSent', report: fromHelp, thread: 'reporter', firstAsk: false });
+    expect(p.add[0]).toMatchObject({ recipient: customer, orgId: reportId });
+  });
+
+  it('first asked to act: a Needs action item for the Owner and Admins, or a line for the customer', () => {
+    const asked = plan({ type: 'ReportMessageSent', report: fromCustomer, thread: 'counterpart', firstAsk: true });
+    expect(asked.add.map(short)).toEqual([[`m:${ids.org}`, 'report_action', 'action']]);
+    expect(asked.add[0]).toMatchObject({ key: `report:${reportId}`, tone: 'action' });
+    const customerAsked = plan({ type: 'ReportMessageSent', report: fromOperator, thread: 'counterpart', firstAsk: true });
+    expect(customerAsked.add.map(short)).toEqual([[`u:${ids.customer}`, 'report_action', 'update']]);
+    expect(plan({ type: 'ReportMessageSent', report: fromCustomer, thread: 'counterpart', firstAsk: false }).add.map(short)).toEqual([[`m:${ids.org}`, 'report_reply', 'update']]);
+  });
+
+  it('resolved: the reporter always; the other side only if asked; their item closes', () => {
+    expect(plan({ type: 'ReportResolved', report: fromCustomer, counterpartAsked: false }).add.map(short)).toEqual([[`u:${ids.customer}`, 'report_resolved', 'update']]);
+    const both = plan({ type: 'ReportResolved', report: fromOperator, counterpartAsked: true });
+    expect(both.add.map(short)).toEqual([[`u:${ids.operator}`, 'report_resolved', 'update'], [`u:${ids.customer}`, 'report_resolved', 'update']]);
+    expect(both.resolve).toEqual([{ key: `report:${reportId}` }]);
+  });
+
+  it('a refund request: Needs action until the proof is in, reminded, and the customer told who paid', () => {
+    const asked = plan({ type: 'RefundRequested', booking, reportId, refundRequestId: ids.request, amount: 50_000, payBy: '2027-01-07' });
+    expect(asked.add.map(short)).toEqual([[`m:${ids.org}`, 'refund_requested', 'action']]);
+    expect(asked.add[0]).toMatchObject({ key: `refund-request:${ids.request}`, category: 'report', link: { type: 'report', id: reportId }, facts: { amount: 50_000, day: '2027-01-07' } });
+    expect(plan({ type: 'RefundRequestReminderDue', refundRequestId: ids.request })).toEqual({ add: [], resolve: [], nudge: [{ key: `refund-request:${ids.request}` }] });
+    const paid = plan({ type: 'RefundRequestPaid', booking, reportId, refundRequestId: ids.request, amount: 50_000, byProvider: false });
+    expect(paid.add.map(short)).toEqual([[`u:${ids.customer}`, 'report_refund_sent', 'update']]);
+    expect(paid.add[0]).toMatchObject({ facts: { byProvider: false }, link: { type: 'report', id: reportId } });
+    expect(paid.resolve).toEqual([{ key: `refund-request:${ids.request}` }]);
+  });
+
+  it('asked to pay by transfer; marking received says nothing here (the payment confirmation does)', () => {
+    expect(plan({ type: 'ReportPaymentAction', booking, action: 'ask_to_pay' }).add.map(short)).toEqual([[`u:${ids.customer}`, 'pay_by_transfer', 'update']]);
+    expect(plan({ type: 'ReportPaymentAction', booking, action: 'mark_received' }).add).toEqual([]);
+  });
+
+  it('a reopened invoice: the customer told, the Owner and Admins asked to fix it until it is sent again', () => {
+    const p = plan({ type: 'InvoiceReopened', booking });
+    expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'invoice_reopened', 'update'], [`m:${ids.org}`, 'invoice_to_fix', 'action']]);
+    expect(p.add[1]).toMatchObject({ key: `invoice-fix:${ids.booking}` });
+    expect(plan({ type: 'InvoiceIssued', booking, total: 1000, balance: 1000 }).resolve).toEqual([{ key: `invoice-fix:${ids.booking}` }]);
+    expect(plan({ type: 'InvoiceIssued', booking, total: 1000, balance: 0 }).resolve).toEqual([{ key: `invoice-fix:${ids.booking}` }]);
   });
 });
 

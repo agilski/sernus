@@ -9,8 +9,9 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * billing.invoices, invoice_revisions, invoice_lines and invoice_warranties. Revision 0 holds the draft's lines (rewritten
- * while it changes); revision 1 is what was submitted, never changed. Paid changes only the
- * invoice row. Writes join the caller's unit of work.
+ * while it changes); revision 1 is what was submitted, never changed (after Sernus reopens it, 13.1, the
+ * resend is revision 2 and revision 1 stays as history). Paid changes only the invoice row. Writes join
+ * the caller's unit of work.
  */
 @Injectable()
 export class PrismaInvoiceRepository implements InvoiceRepository {
@@ -66,6 +67,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       updatedBy: row.updatedBy,
       allowsCash: row.allowsCash,
       deposit: row.depositPaid,
+      reopenedAt: row.reopenedAt,
       service: row.listingId && row.serviceTitle && row.finishedOn ? { listingId: row.listingId, title: row.serviceTitle, finishedOn: day(row.finishedOn) } : null,
       warranties: row.warranties.map((w) => ({
         title: w.title,
@@ -105,16 +107,31 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     });
   }
 
-  /** A submitted invoice's change: paid. The lines never change from here. */
+  /** A submitted invoice's change: paid, or no more cash (Sernus, 13.1). The lines never change from here. */
   async update(invoice: Invoice, seenVersion: number) {
     const s = invoice.snapshot();
     return this.tx.run(async () => {
       const moved = await this.tx.client.invoice.updateMany({
         where: { id: s.id, version: seenVersion, status: { not: 'draft' } },
-        data: { status: s.status, version: s.version },
+        data: { status: s.status, version: s.version, allowsCash: s.allowsCash },
       });
       if (moved.count !== 1) return false;
       await this.outbox.append(this.tx.client, invoice.pullEvents());
+      return true;
+    });
+  }
+
+  /** Sernus reopened it (13.1): back to a draft whose revision 0 copies the sent lines; the warranty copy goes. */
+  async reopen(invoice: Invoice, seenVersion: number) {
+    const s = invoice.snapshot();
+    return this.tx.run(async () => {
+      const moved = await this.tx.client.invoice.updateMany({
+        where: { id: s.id, version: seenVersion, status: 'issued', reopenedAt: null },
+        data: { status: s.status, version: s.version, revision: s.revision, issuedAt: null, reopenedAt: s.reopenedAt },
+      });
+      if (moved.count !== 1) return false;
+      await this.tx.client.invoiceWarranty.deleteMany({ where: { invoiceId: s.id } });
+      await this.writeLines(invoice);
       return true;
     });
   }

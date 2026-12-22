@@ -154,7 +154,7 @@ describe('payments (9.2)', () => {
     const deposit = { ...screen, purpose: 'deposit', methods: ['bank_transfer'], dueBy: AT };
     expect(PaymentScreen.parse(deposit)).toEqual(deposit);
     expect(PaymentScreen.safeParse({ ...screen, purpose: 'fee' }).success).toBe(false);
-    expect(PaymentStatus.options).toEqual(['pending', 'confirmed', 'rejected', 'not_received']);
+    expect(PaymentStatus.options).toEqual(['pending', 'confirmed', 'rejected', 'not_received', 'voided']);
   });
 });
 

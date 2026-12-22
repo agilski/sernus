@@ -418,16 +418,16 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 13: Support and Sernus admin backend
 
 ### 13.1 Reports and disputes
-- [ ] Support module with its own `support` schema
-- [ ] Reports from bookings, quotes, chats, provider profiles, jobs and Help; reference and statuses (sent, reviewing, waiting on provider, resolved)
-- [ ] Sernus replies; My reports for customers
-- [ ] Cash-not-received and payment-problem cases with both confirmations, times and chat
-- [ ] Refund requests with amount and pay-by date; Sernus-paid refund when the deadline is missed
-- [ ] Reopen a wrong final invoice: Sernus support, once, before any payment is submitted; back to a draft, the customer is told (decided 2026-12-22)
-- [ ] `ReportOpened`, `ReportResolved` events
+- [x] Support module with its own `support` schema
+- [x] Reports from bookings, quotes, chats, provider profiles, jobs and Help; reference and statuses (sent, reviewing, waiting, resolved); one open per subject, 3 from Help, 30 days after a booking ends (decided 2026-12-22)
+- [x] Sernus replies (a thread per side; the other side sees it once asked); My reports for customers, Reports for staff
+- [x] Cash-not-received and payment-problem cases with both confirmations, times and chat: ask to pay by transfer or QRIS, mark received; Technician didn't come opens the customer's report
+- [x] Refund requests with amount and pay-by date (reminders the day before and on the day); Sernus-paid refund when the deadline is missed (the statement line comes with 13.2)
+- [x] Reopen a wrong final invoice: Sernus support, once, before any payment is submitted; back to a draft, the customer is told (decided 2026-12-22)
+- [x] `ReportOpened`, `ReportResolved` events (plus `ReportMessageSent`, `ReportPaymentAction`, the refund request events) and their notifications
 
 ### 13.2 Admin fee statements
-- [ ] Monthly job on the 1st: fees on completed bookings plus Sernus-paid refunds; due the 15th; Waived when nothing is due
+- [ ] Monthly job on the 1st: fees on completed bookings plus Sernus-paid refunds (from an exported Support service: requests `sernus_paid` in the month, by `paid_at`); due the 15th; Waived when nothing is due
 - [ ] Proof upload, Sernus marks paid, reminders
 - [ ] Warning from the day after the due date; `bookings_paused` 7 days later, cleared when paid
 - [ ] "Statement job missed" alert hook; `StatementIssued` event

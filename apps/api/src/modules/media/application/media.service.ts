@@ -64,6 +64,27 @@ export class MediaService {
     return new Map(items.flatMap((i) => (out.has(i.mediaId) ? [[i.mediaId, out.get(i.mediaId)!] as const] : [])));
   }
 
+  /**
+   * Every file attached to these subjects (one type) with one of these purposes, by subject, oldest
+   * first, with links: for modules that keep no media ids (a report's files, 13.1). The caller checks
+   * its reader may see the subjects.
+   */
+  async attachedTo(
+    subjectType: string,
+    subjectIds: readonly string[],
+    purposes: readonly MediaPurpose[],
+  ): Promise<Map<string, { id: string; status: MediaStatus; url: string | null; thumbnailUrl: string | null; urlExpiresAt: string | null }[]>> {
+    const out = new Map<string, { id: string; status: MediaStatus; url: string | null; thumbnailUrl: string | null; urlExpiresAt: string | null }[]>();
+    for (const media of await this.media.ofSubjects(subjectType, subjectIds)) {
+      if (!media.subject || !purposes.includes(media.purpose)) continue;
+      const view = await this.views.of(media, true);
+      const list = out.get(media.subject.id) ?? [];
+      list.push({ id: media.id, status: view.status, url: view.url, thumbnailUrl: view.thumbnailUrl, urlExpiresAt: view.urlExpiresAt });
+      out.set(media.subject.id, list);
+    }
+    return out;
+  }
+
   async attach(mediaId: string, input: { by: string; purposes: readonly MediaPurpose[]; subject: MediaSubject; uploadedFrom?: Date }): Promise<void> {
     const media = await this.media.get(mediaId);
     if (!media) throw new NotFoundError('No such file');

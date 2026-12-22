@@ -209,3 +209,23 @@ describe('a quote job’s balance (roadmap 12.5)', () => {
     expect(code(() => send(invoice))).toBe('none');
   });
 });
+
+describe('Invoice.reopen (Sernus, a wrong final invoice, 13.1)', () => {
+  it('back to a draft once, before any payment; the next send is revision 2; InvoiceReopened', () => {
+    const invoice = sent();
+    invoice.reopen({ anyPayment: false, now: LATER });
+    expect(invoice.snapshot()).toMatchObject({ status: 'draft', revision: 0, issuedAt: null, reopenedAt: LATER, version: 2 });
+    expect(invoice.pullEvents()).toEqual([{ type: 'InvoiceReopened', occurredAt: LATER, payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId } }]);
+    invoice.send({ by: ADMIN, role: 'admin', seenVersion: 2, now: LATER, warranties: [] });
+    expect(invoice.snapshot()).toMatchObject({ status: 'issued', revision: 2 });
+    expect(code(() => invoice.reopen({ anyPayment: false, now: LATER }))).toBe('INVOICE_NOT_REOPENABLE');
+  });
+
+  it('not once a payment was submitted, nor a draft or a paid invoice', () => {
+    expect(code(() => sent().reopen({ anyPayment: true, now: LATER }))).toBe('INVOICE_NOT_REOPENABLE');
+    expect(code(() => draft().reopen({ anyPayment: false, now: LATER }))).toBe('INVOICE_NOT_REOPENABLE');
+    const paid = sent();
+    paid.markPaid();
+    expect(code(() => paid.reopen({ anyPayment: false, now: LATER }))).toBe('INVOICE_NOT_REOPENABLE');
+  });
+});

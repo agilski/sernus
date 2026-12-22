@@ -10,6 +10,7 @@ import { BillingModule } from './billing/billing.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { MediaModule } from './media/media.module.js';
+import { SupportModule } from './support/support.module.js';
 
 /** All bounded-context modules, in dependency-friendly order. */
 export const DOMAIN_MODULES = [
@@ -25,4 +26,5 @@ export const DOMAIN_MODULES = [
   ReviewsModule,
   NotificationsModule,
   MediaModule,
+  SupportModule,
 ];

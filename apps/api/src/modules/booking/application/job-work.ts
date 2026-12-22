@@ -143,6 +143,20 @@ export class CompleteJobUseCase {
       return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
     });
   }
+
+  /** Sernus marked the payment received on a report (13.1): Finished → Completed as a system move; `record` runs in the same transaction. */
+  bySernus(bookingId: string, record: () => Promise<void>): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const found = await this.bookings.get(bookingId);
+      if (!found) throw new NotFoundError('No such booking');
+      const booking = await this.store.forChange(bookingId, found.snapshot().orgId, found.snapshot().version);
+      booking.completeBySernus({ now: this.clock.now() });
+      await this.store.save(booking);
+      await record();
+      const b = booking.snapshot();
+      return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId: null };
+    });
+  }
 }
 
 const SEEN_BY_CUSTOMER = new Set(['finished', 'completed']);

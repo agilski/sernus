@@ -14,6 +14,8 @@ export interface InvoiceRepository {
   save(invoice: Invoice, seenVersion: number): Promise<boolean>;
   /** A submitted invoice's change (paid), only if still at `seenVersion`; false otherwise. Its events go to the outbox. */
   update(invoice: Invoice, seenVersion: number): Promise<boolean>;
+  /** Sernus reopened it (13.1): only if still at `seenVersion`, sent and never reopened; false otherwise. */
+  reopen(invoice: Invoice, seenVersion: number): Promise<boolean>;
 }
 export const INVOICE_REPOSITORY = Symbol('InvoiceRepository');
 
@@ -46,6 +48,8 @@ export interface BillingJobs {
   onTheJob(member: MemberContext, bookingId: string): Promise<boolean>;
   /** Finished → Completed (a proof: the Owner or an Admin; cash: the member on the job); `record` runs in the same transaction. */
   complete(member: MemberContext, bookingId: string, via: 'proof' | 'cash', record: () => Promise<void>): Promise<BookingChange>;
+  /** Sernus marked the payment received on a report (13.1): Finished → Completed, `record` in the same transaction. */
+  completeBySernus(bookingId: string, record: () => Promise<void>): Promise<BookingChange>;
 }
 export const BILLING_JOBS = Symbol('BillingJobs');
 
@@ -70,7 +74,7 @@ export interface PaymentRepository {
   ofInvoice(invoiceId: string): Promise<Payment[]>;
   /** A booking's deposit payments (12.3), newest first. */
   ofDeposit(bookingId: string): Promise<Payment[]>;
-  /** A decision, only if the payment is still pending; false otherwise. */
+  /** A decision, only if the payment is still open (pending, or not received for Sernus); false otherwise. */
   save(payment: Payment): Promise<boolean>;
 }
 export const PAYMENT_REPOSITORY = Symbol('PaymentRepository');

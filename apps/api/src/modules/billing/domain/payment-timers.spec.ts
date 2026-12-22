@@ -36,6 +36,10 @@ describe('payClockStart (what the customer’s reminders and Customer didn’t p
     expect(payClockStart(invoice, [rejectedAt(h(2)), rejectedAt(h(1))])).toEqual(h(2));
   });
 
+  it('after Sernus voided a payment (13.1): a fresh round from then', () => {
+    expect(payClockStart(invoice, [payment({ method: 'cash', proofMediaId: null, status: 'voided', decidedAt: h(3), decidedBy: ids.orgId }), rejectedAt(h(1))])).toEqual(h(3));
+  });
+
   it('stopped while a payment waits, while cash not received is with Sernus, and once paid or still a draft', () => {
     expect(payClockStart(invoice, [payment({})])).toBeNull();
     expect(payClockStart(invoice, [payment({ method: 'cash', proofMediaId: null, status: 'not_received', decidedAt: h(1), decidedBy: ids.orgId })])).toBeNull();

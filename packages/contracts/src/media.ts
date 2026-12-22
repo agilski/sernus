@@ -17,6 +17,8 @@ export const MediaPurpose = z.enum([
   'brief_file',
   /** The one optional photo on a Book Now form (the customer's). */
   'booking_photo',
+  /** Photos or screenshots on a report or a reply to Sernus (13.1): customers, staff and Sernus. */
+  'report_file',
 ]);
 export type MediaPurpose = z.infer<typeof MediaPurpose>;
 

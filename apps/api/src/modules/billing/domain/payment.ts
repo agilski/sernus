@@ -40,6 +40,8 @@ type Ids = { paymentId: string; purpose: PaymentPurpose; invoiceId: string | nul
 export type PaymentSubmitted = DomainEvent<'PaymentSubmitted', Ids & { method: PaymentMethod; amount: number }>;
 export type PaymentConfirmed = DomainEvent<'PaymentConfirmed', Ids & { method: PaymentMethod; amount: number }>;
 export type PaymentRejected = DomainEvent<'PaymentRejected', Ids & { reason: PaymentRejectReason }>;
+/** Sernus voided the open payment on a report (13.1): the customer pays again by transfer or QRIS (a fresh round). */
+export type PaymentVoided = DomainEvent<'PaymentVoided', Ids>;
 /** A report to Sernus (13.1): the booking stays Finished, the customer is told. */
 export type CashNotReceived = DomainEvent<'CashNotReceived', Ids & { reason: CashNotReceivedReason; by: string }>;
 
@@ -178,12 +180,31 @@ export class Payment extends AggregateRoot {
     this.raise({ type: 'CashNotReceived', occurredAt: now, payload: { ...this.ids(), reason, by } } satisfies CashNotReceived);
   }
 
+  /** Sernus on a payment case (13.1): closes the open payment (waiting or cash not received). */
+  voidBySernus({ by, now }: { by: string; now: Date }): void {
+    this.requireOpen();
+    this.decide('voided', by, now);
+    this.raise({ type: 'PaymentVoided', occurredAt: now, payload: this.ids() } satisfies PaymentVoided);
+  }
+
+  /** Sernus on a payment case (13.1): the open payment was received after all (the booking completes, billing checks). */
+  confirmBySernus({ by, now }: { by: string; now: Date }): void {
+    this.requireOpen();
+    this.decide('confirmed', by, now);
+    const p = this.props;
+    this.raise({ type: 'PaymentConfirmed', occurredAt: now, payload: { ...this.ids(), method: p.method, amount: p.amount } } satisfies PaymentConfirmed);
+  }
+
   snapshot(): PaymentProps {
     return structuredClone(this.props);
   }
 
   private requirePending(): void {
     if (this.props.status !== 'pending') throw new RuleViolationError('PAYMENT_DECIDED', 'This payment was already handled', { status: this.props.status });
+  }
+
+  private requireOpen(): void {
+    if (!OPEN_PAYMENT.has(this.props.status)) throw new RuleViolationError('PAYMENT_DECIDED', 'This payment was already handled', { status: this.props.status });
   }
 
   private decide(status: PaymentStatus, by: string, now: Date): void {

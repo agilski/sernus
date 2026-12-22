@@ -56,6 +56,14 @@ export class InMemoryInvoices implements InvoiceRepository {
     this.record(invoice);
     return true;
   }
+  async reopen(invoice: Invoice, seenVersion: number) {
+    const s = invoice.snapshot();
+    const row = this.rows.get(s.bookingId)?.snapshot();
+    if (!row || row.version !== seenVersion || row.status !== 'issued' || row.reopenedAt) return false;
+    this.rows.set(s.bookingId, Invoice.restore(s));
+    this.record(invoice);
+    return true;
+  }
   private record(invoice: Invoice) {
     this.events.push(...invoice.pullEvents());
   }
@@ -85,6 +93,12 @@ export class FakeBillingJobs implements BillingJobs {
     if (this.completed.includes(bookingId)) throw new RuleViolationError('INVALID_TRANSITION', 'Already completed', { status: 'completed' });
     const ok = via === 'proof' ? member.role === 'owner' || member.role === 'admin' : this.onJob.get(bookingId) === member.userId;
     if (!ok) throw new ForbiddenError('Not allowed to complete');
+    await record();
+    this.completed.push(bookingId);
+    return { id: bookingId, status: 'completed', version: this.version + 1, operatorMemberId: null };
+  }
+  async completeBySernus(bookingId: string, record: () => Promise<void>): Promise<BookingChange> {
+    if (this.completed.includes(bookingId)) throw new RuleViolationError('INVALID_TRANSITION', 'Already completed', { status: 'completed' });
     await record();
     this.completed.push(bookingId);
     return { id: bookingId, status: 'completed', version: this.version + 1, operatorMemberId: null };
@@ -129,7 +143,8 @@ export class InMemoryPayments implements PaymentRepository {
   }
   async save(payment: Payment) {
     const s = payment.snapshot();
-    if (this.rows.get(s.id)?.snapshot().status !== 'pending') return false;
+    const status = this.rows.get(s.id)?.snapshot().status;
+    if (status !== 'pending' && status !== 'not_received') return false;
     this.rows.set(s.id, Payment.restore(s));
     this.events.push(...payment.pullEvents());
     return true;

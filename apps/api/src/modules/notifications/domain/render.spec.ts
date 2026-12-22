@@ -76,11 +76,22 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'quote_accepted', 'deposit_reminder', 'deposit_expired', 'team_deposit_expired',
       'pic_assigned', 'pic_changed', 'team_pic_assigned', 'team_pic_changed', 'pic_missing', 'pic_new', 'pic_removed',
       'booking_cancelled_refund', 'booking_cancelled_no_refund', 'refund_sent', 'team_booking_cancelled', 'refund_due',
+      'report_reply', 'report_action', 'report_resolved', 'refund_requested', 'report_refund_sent', 'pay_by_transfer', 'invoice_reopened', 'invoice_to_fix',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07' }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
+  });
+
+  it('reports (13.1): the report’s reference, the refund date as a day, and who sent the refund', () => {
+    expect(render('refund_requested', { ...booking, amount: 50_000, day: '2027-01-07' }, 'en')).toEqual({
+      title: 'Refund requested',
+      body: 'Sernus asks you to refund Rp50.000 to Tara for SRN-2611-4821 by Thu 7 Jan. Upload the transfer proof.',
+    });
+    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: false }, 'en').body).toBe('Sernus sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
+    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: true }, 'en').body).toBe('AC Teknik Jaya sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
+    expect(render('report_resolved', { report: 'RPT-2701-0001', business: null }, 'en')).toEqual({ title: 'Report resolved', body: 'Sernus resolved RPT-2701-0001. Open it to read the note.' });
   });
 });

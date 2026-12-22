@@ -344,6 +344,14 @@ describe('the job (Booked → On the way → On progress → Finished)', () => {
 });
 
 describe('complete (Finished → Completed)', () => {
+  it('Sernus completes it on a payment case (13.1): a system move, only from Finished', () => {
+    const b = at('finished');
+    b.completeBySernus({ now: ms(start, 7_200_000) });
+    expect(b.snapshot().status).toBe('completed');
+    expect(b.pullHistory()).toMatchObject([{ from: 'finished', to: 'completed', actorKind: 'system' }]);
+    expect(code(() => at('on_progress').completeBySernus({ now: start }))).toBe('INVALID_TRANSITION');
+  });
+
   it('the Owner or an Admin completes on a transfer or QRIS proof', () => {
     for (const actor of [owner, admin]) {
       const b = at('finished');

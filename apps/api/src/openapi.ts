@@ -89,8 +89,9 @@ const TAGS: [name: string, description: string][] = [
   ['billing', 'The final invoice: Finish (On progress → Finished) drafts it from the booked service or the Owner’s or an Admin’s lines; the Owner or an Admin edits the draft and submits it to the customer once, after which it never changes (send the `version` the screen showed; an older one gets 409). Subtotal, the Sernus admin fee row (Rp 0 charged while waived) and Total.'],
   ['reviews', 'Reviews: a customer reviews a Completed booking (stars and an optional comment, within 30 days; edit or delete within 1 day); anyone reads a live provider’s reviews with the rating breakdown; the Owner or an Admin posts one public reply (edit or delete within 1 day) and flags a review for Sernus, which stays visible until Sernus decides.'],
   ['notifications', 'In-app notifications: the customer’s one list; the provider’s Needs action (shared by the Owner and Admins, open until the work is done) and Updates; the bell count and menu dots; mark read; push channel preferences. Lines are worded in the reader’s language. New ones also come on the socket (`notification.created`).'],
+  ['support', 'Reports to Sernus: a customer reports a booking, a chat, a provider or asks from Help; provider staff report a job. Each side sees only its own thread with Sernus; the other side sees a report once Sernus asks them to act. Text and up to 5 photos; Sernus resolves it with a note.'],
   ['media', 'Uploading files and getting short-lived download links. See Files above.'],
-  ['admin', 'Sernus admin: reviewing providers before they go live, and the admin audit log. Sernus admin accounts only.'],
+  ['admin', 'Sernus admin: reviewing providers before they go live, handling reports (refund requests, payment cases, reopening a wrong invoice), and the admin audit log. Sernus admin accounts only.'],
   ['health', 'For the platform: whether the API and its database are up (Railway’s health check).'],
 ];
 

@@ -96,7 +96,8 @@ export type FinishedJob = z.infer<typeof FinishedJob>;
  * Cash: the customer taps "I paid in cash" (pending), then only the member who did the job confirms
  * "Cash received" (Completed) or "Not received" (a report to Sernus; the booking stays Finished).
  */
-export const PaymentStatus = z.enum(['pending', 'confirmed', 'rejected', 'not_received']);
+/** voided: Sernus closed it on a report (13.1) and asked the customer to pay again by transfer or QRIS. */
+export const PaymentStatus = z.enum(['pending', 'confirmed', 'rejected', 'not_received', 'voided']);
 export type PaymentStatus = z.infer<typeof PaymentStatus>;
 
 /** P01 5c Reject sheet. */

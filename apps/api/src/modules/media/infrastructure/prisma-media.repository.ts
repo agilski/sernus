@@ -59,6 +59,12 @@ export class PrismaMediaRepository implements MediaRepository {
     return (await this.prisma.mediaFile.findMany({ where: { id: { in: [...ids] } } })).map(toMedia);
   }
 
+  async ofSubjects(subjectType: string, subjectIds: readonly string[]) {
+    if (subjectIds.length === 0) return [];
+    const rows = await this.prisma.mediaFile.findMany({ where: { subjectType, subjectId: { in: [...subjectIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    return rows.map(toMedia);
+  }
+
   /** Joins the caller's unit of work (a booking attaching its photo), else runs on its own. */
   async save(media: MediaFile, expected: MediaExpectation) {
     return this.tx.run(async () => {

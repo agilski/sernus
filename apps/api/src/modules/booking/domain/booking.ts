@@ -848,6 +848,12 @@ export class Booking extends AggregateRoot {
     this.move('completed', actor, now, null, null);
   }
 
+  /** Finished → Completed by Sernus on a payment case (13.1): it marked the payment received (a system move). */
+  completeBySernus({ now }: { now: Date }): void {
+    this.allowed('completed');
+    this.move('completed', { kind: 'system' }, now, null, null);
+  }
+
   private rescheduleError() {
     return new RuleViolationError('INVALID_TRANSITION', `A ${this.props.status} booking can’t be rescheduled`, { status: this.props.status });
   }

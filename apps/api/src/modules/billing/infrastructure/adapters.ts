@@ -30,6 +30,10 @@ export class BillingJobsAdapter implements BillingJobs {
     return this.completeJob.execute(member, bookingId, via, record);
   }
 
+  completeBySernus(bookingId: string, record: () => Promise<void>) {
+    return this.completeJob.bySernus(bookingId, record);
+  }
+
   async onTheJob(member: MemberContext, bookingId: string) {
     return (await this.members.actorOf(member, bookingId)).actor.assigned;
   }

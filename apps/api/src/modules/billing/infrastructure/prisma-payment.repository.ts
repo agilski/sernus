@@ -84,7 +84,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const s = payment.snapshot();
     return this.tx.run(async () => {
       const moved = await this.tx.client.payment.updateMany({
-        where: { id: s.id, status: 'pending' },
+        // Open payments only: waiting, or cash not received (Sernus decides it on a report, 13.1).
+        where: { id: s.id, status: { in: ['pending', 'not_received'] } },
         data: {
           status: s.status,
           decidedAt: s.decidedAt,

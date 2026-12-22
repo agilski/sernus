@@ -28,6 +28,7 @@ describe('MediaFile.request', () => {
     ['customer', 'work_evidence'],
     ['staff', 'brief_file'],
     ['admin', 'chat_photo'],
+    ['admin', 'ktp'],
   ] as const)('refuses a %s uploading a %s', (kind, purpose) => {
     const owner = { userId: customer.userId, kind };
     expect(() => MediaFile.request({ id, owner, purpose, contentType: 'image/png', size: 10, now })).toThrow(ForbiddenError);
@@ -40,6 +41,10 @@ describe('MediaFile.request', () => {
     ['staff', 'work_evidence'],
     ['staff', 'qris_code'],
     ['staff', 'payment_proof'],
+    ['customer', 'report_file'],
+    ['staff', 'report_file'],
+    ['admin', 'report_file'],
+    ['admin', 'payment_proof'],
   ] as const)('lets a %s upload a %s', (kind, purpose) => {
     const owner = { userId: customer.userId, kind };
     expect(MediaFile.request({ id, owner, purpose, contentType: 'image/png', size: 10, now }).status).toBe('pending');

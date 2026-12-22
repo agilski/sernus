@@ -417,12 +417,23 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
-| RP-01 | Customer reports from a booking, quote, chat or profile | Positive | Reference, status "Report sent" | C09 |
-| RP-02 | Provider reports from a job (customer not there, didn't pay, rude) | Positive | Report sent | P11 From a job |
-| RP-03 | Sernus asks the provider to refund by a date | Edge | Provider uploads proof | P11 Refund requested, S01 – Ask provider |
-| RP-04 | Provider misses the refund deadline | Negative | Sernus refunds; amount added to the next statement | S01 – Sernus refund |
-| RP-05 | Report resolved | Positive | Both sides told | C09 Resolved |
+| RP-01 | Customer reports from a booking, quote, chat or profile | Positive | Reference `RPT-YYMM-NNNN`, status "Report sent"; the business doesn't see it yet | C09 |
+| RP-02 | Provider reports from a job (customer not there, didn't pay, rude, wrong invoice) | Positive | Report sent; the sender, the Owner and Admins see it; an operator only for a job they are on | P11 From a job |
+| RP-03 | Sernus asks the provider to refund by a date | Edge | The Owner or an Admin uploads the proof (Refunded); reminded 09:00 the day before and on the day | P11 Refund requested, S01 – Ask provider |
+| RP-04 | Provider misses the refund deadline | Negative | Back to Sernus (Deadline missed); Sernus refunds with its own proof; amount added to the next statement | S01 – Sernus refund |
+| RP-05 | Report resolved | Positive | The reporter told with the note; the other side only if asked | C09 Resolved |
 | RP-06 | Help topics, terms and privacy | Positive | Expandable Q&A | C09 |
+| RP-07 | Cash "Not received" | Edge | A case for Sernus opens by itself; the customer is in it from the start | S01 |
+| RP-08 | Sernus asks the customer to pay by transfer or QRIS | Edge | The open payment is voided, cash is off for that invoice, the customer is told | S01, C06 |
+| RP-09 | Sernus marks a payment case received | Positive | The booking completes; admin fee entry written | S01 |
+| RP-10 | Wrong invoice reported by the Owner or an Admin | Edge | Sernus reopens it once, before any payment: back to a draft, the customer told, the team asked to fix it | P11, S01 |
+| RP-11 | A second open report on the same booking, chat or provider | Negative | Refused, pointing to the open one | C09 |
+| RP-12 | A fourth open report from Help | Negative | Refused (at most 3 open) | C09 |
+| RP-13 | A booking reported more than 30 days after it ended | Negative | Refused; use Help | C09 |
+| RP-14 | Payment problem before 3 h, Customer didn't pay before 5 h | Negative | Refused with the time it opens | C06, P11 |
+| RP-15 | The other side opens a report before Sernus asked them | Negative | Not found | C09, P11 |
+| RP-16 | "Technician didn't come" | Edge | The customer's no-show report opens by itself | C09 |
+| RP-17 | Two Sernus admins act on the same report at once | Negative | One wins; the other gets "changed, reload" | S01 |
 
 ## 18. Admin fees (P12, S01)
 

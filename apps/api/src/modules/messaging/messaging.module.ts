@@ -17,6 +17,7 @@ import { CHAT_PHOTO_SUBJECT, ChatBookingsAdapter, ChatPeopleAdapter, ChatPhotosA
 import { PrismaChatRepository } from './infrastructure/prisma-chat.repository.js';
 import { CustomerChatsController, ProviderChatsController } from './presentation/chats.controller.js';
 import { RealtimeGateway } from './presentation/realtime.gateway.js';
+import { ReportableChats } from './application/reportable-chats.js';
 
 /**
  * Messaging bounded context.
@@ -28,6 +29,7 @@ import { RealtimeGateway } from './presentation/realtime.gateway.js';
  * to the message), a card per booking and a line per status change, joining and leaving; a warning
  * (not a block) for phone numbers and WhatsApp links. Messages are saved first, then sent on the
  * socket (`message.sent`); push comes from MessageSent in 10.2.
+ * Reports (13.1): ReportableChats (exported, read only) checks a reported thread and gives Sernus its transcript inside a report.
  * Publishes: MessageSent (outbox; ids only).
  * Reacts to: BookingStatusChanged ('messaging.booking-lines'), OperatorAssigned ('messaging.operator-joins'), PicAssigned ('messaging.pic-joins').
  * Uses: identity's AuthenticateUseCase, SessionStatus and AccountDirectory; booking's BookingLive and
@@ -43,13 +45,14 @@ import { RealtimeGateway } from './presentation/realtime.gateway.js';
     ChatViews,
     ChatDelivery,
     ChatTimeline,
+    ReportableChats,
     { provide: CLOCK, useValue: systemClock },
     { provide: CHAT_REPOSITORY, useClass: PrismaChatRepository },
     { provide: CHAT_BOOKINGS, useClass: ChatBookingsAdapter },
     { provide: CHAT_PEOPLE, useClass: ChatPeopleAdapter },
     { provide: CHAT_PHOTOS, useClass: ChatPhotosAdapter },
   ],
-  exports: [],
+  exports: [ReportableChats],
 })
 export class MessagingModule implements OnModuleInit {
   constructor(

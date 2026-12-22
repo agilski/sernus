@@ -13,6 +13,8 @@ export interface MediaRepository {
   get(id: string): Promise<MediaFile | null>;
   /** The files with these ids that exist, in no particular order. */
   getMany(ids: readonly string[]): Promise<MediaFile[]>;
+  /** Files attached to these subjects of one type, oldest first. */
+  ofSubjects(subjectType: string, subjectIds: readonly string[]): Promise<MediaFile[]>;
   /**
    * Saves the file and its events (outbox) only if it is still as `expected` (its status, and its
    * subject id when given: another request or worker may have moved it). Returns false when it wasn't.

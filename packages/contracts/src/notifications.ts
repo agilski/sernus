@@ -16,7 +16,7 @@ export const NotificationKind = z.enum(['update', 'action']);
 export type NotificationKind = z.infer<typeof NotificationKind>;
 
 /** The topic: picks the icon (design.md → Notification icons), the menu tab and the push channel. */
-export const NotificationCategory = z.enum(['booking', 'quote', 'payment', 'job', 'photos', 'chat', 'review', 'team']);
+export const NotificationCategory = z.enum(['booking', 'quote', 'payment', 'job', 'photos', 'chat', 'review', 'team', 'report']);
 export type NotificationCategory = z.infer<typeof NotificationCategory>;
 
 /** The icon's colour: info (needs nothing), action (something to do), problem, done. */
@@ -25,7 +25,7 @@ export type NotificationTone = z.infer<typeof NotificationTone>;
 
 /** Where tapping it leads. */
 export const NotificationLink = z.object({
-  type: z.enum(['booking', 'conversation', 'day_off_request', 'team', 'review']),
+  type: z.enum(['booking', 'conversation', 'day_off_request', 'team', 'review', 'report']),
   id: Id,
 });
 export type NotificationLink = z.infer<typeof NotificationLink>;
@@ -72,7 +72,7 @@ export type ProviderTab = z.infer<typeof ProviderTab>;
 export const NotificationTab = z.union([CustomerTab, ProviderTab]);
 export type NotificationTab = z.infer<typeof NotificationTab>;
 
-/** Which tab a topic's red dot sits on. Reviews have no tab: only the bell. */
+/** Which tab a topic's red dot sits on. Reviews and reports have no tab: only the bell. */
 export const CATEGORY_TAB: {
   customer: Partial<Record<NotificationCategory, CustomerTab>>;
   provider: Partial<Record<NotificationCategory, ProviderTab>>;
@@ -110,6 +110,7 @@ export const CATEGORY_CHANNEL: Record<NotificationCategory, NotificationChannel>
   payment: 'payments',
   chat: 'chat',
   team: 'team',
+  report: 'bookings_quotes',
 };
 
 /** News (promotions) waits for the user to switch it on. */

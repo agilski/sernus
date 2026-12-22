@@ -13,12 +13,12 @@ import { ForbiddenError, RuleViolationError } from '../../../shared/domain/error
 /**
  * Who may upload what. Whether a member's role may use the file (only the Owner gives a KTP) is
  * checked by the module that attaches it; this only keeps each account kind to its own purposes.
- * Sernus admins upload nothing yet.
+ * Sernus admins upload report files and their own refund proof (13.1).
  */
 const UPLOADS_BY_KIND: Record<UserKind, ReadonlySet<MediaPurpose>> = {
-  customer: new Set(['profile_photo', 'payment_proof', 'chat_photo', 'brief_file', 'booking_photo']),
-  staff: new Set(['profile_photo', 'provider_photo', 'ktp', 'qris_code', 'payment_proof', 'work_evidence', 'chat_photo']),
-  admin: new Set(),
+  customer: new Set(['profile_photo', 'payment_proof', 'chat_photo', 'brief_file', 'booking_photo', 'report_file']),
+  staff: new Set(['profile_photo', 'provider_photo', 'ktp', 'qris_code', 'payment_proof', 'work_evidence', 'chat_photo', 'report_file']),
+  admin: new Set(['payment_proof', 'report_file']),
 };
 
 /** What a ready file belongs to, set by the module that uses it (`booking`, `chat_message`, …). */

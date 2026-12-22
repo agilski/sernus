@@ -63,6 +63,7 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (typeof facts.amount === 'number') w.amount = formatRupiah(facts.amount);
   if (typeof facts.when === 'string' && typeof facts.timeZone === 'string') w.when = when(c, facts.when, facts.timeZone, facts.allDay === true);
   if (typeof facts.until === 'string' && typeof facts.timeZone === 'string') w.until = when(c, facts.until, facts.timeZone, false);
+  if (typeof facts.day === 'string') w.day = day(c, facts.day);
   if (Array.isArray(facts.dates)) w.dates = dates(c, facts.dates as readonly string[]);
   if (typeof facts.role === 'string' && facts.role in c.words.roles) w.role = c.words.roles[facts.role as ProviderMemberRole];
   return c.types[type](w);

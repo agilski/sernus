@@ -42,6 +42,13 @@ export type NotificationType =
   | 'booking_cancelled_refund'
   | 'booking_cancelled_no_refund'
   | 'refund_sent'
+  | 'report_refund_sent'
+  | 'pay_by_transfer'
+  | 'invoice_reopened'
+  // Reports, either side (13.1)
+  | 'report_reply'
+  | 'report_action'
+  | 'report_resolved'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -68,6 +75,8 @@ export type NotificationType =
   | 'pic_missing'
   | 'team_booking_cancelled'
   | 'refund_due'
+  | 'refund_requested'
+  | 'invoice_to_fix'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -128,6 +137,19 @@ export interface BookingFacts {
   customerName: string | null;
 }
 
+/** What every report line may mention (13.1). Sernus's own words stay on the report, never in a line. */
+export interface ReportFacts {
+  reportId: string;
+  reference: string;
+  reporterId: string;
+  reporterSide: 'customer' | 'provider';
+  /** The business; null from Help. */
+  orgId: string | null;
+  /** The customer of a provider's report; null on a customer's. */
+  customerId: string | null;
+  businessName: string | null;
+}
+
 type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come';
 
 export type NotifyInput =
@@ -169,6 +191,13 @@ export type NotifyInput =
   | { type: 'DepositReminderDue'; booking: BookingFacts; amount: number; dueBy: string }
   | { type: 'PaymentRejected'; booking: BookingFacts; paymentId: string; reason: PaymentRejectReason }
   | { type: 'CashNotReceived'; booking: BookingFacts; paymentId: string }
+  | { type: 'ReportMessageSent'; report: ReportFacts; thread: 'reporter' | 'counterpart'; firstAsk: boolean }
+  | { type: 'ReportResolved'; report: ReportFacts; counterpartAsked: boolean }
+  | { type: 'RefundRequested'; booking: BookingFacts; reportId: string; refundRequestId: string; amount: number; payBy: string }
+  | { type: 'RefundRequestReminderDue'; refundRequestId: string }
+  | { type: 'RefundRequestPaid'; booking: BookingFacts; reportId: string; refundRequestId: string; amount: number; byProvider: boolean }
+  | { type: 'ReportPaymentAction'; booking: BookingFacts; action: 'ask_to_pay' | 'mark_received' }
+  | { type: 'InvoiceReopened'; booking: BookingFacts }
   | {
       type: 'MessageSent';
       conversationId: string;
@@ -200,6 +229,9 @@ export const keys = {
   reschedule: (requestId: string) => `reschedule:${requestId}`,
   dayOff: (requestId: string) => `dayoff:${requestId}`,
   chat: (conversationId: string) => `chat:${conversationId}`,
+  report: (reportId: string) => `report:${reportId}`,
+  refundRequest: (refundRequestId: string) => `refund-request:${refundRequestId}`,
+  invoiceFix: (bookingId: string) => `invoice-fix:${bookingId}`,
 };
 
 const user = (userId: string): Recipient => ({ kind: 'user', userId });
@@ -240,6 +272,42 @@ const action = (b: BookingFacts, recipient: Recipient, type: NotificationType, c
   line(b, recipient, type, category, 'action', { ...more, kind: 'action', key });
 
 const nothing = (): Plan => ({ add: [], resolve: [] });
+
+/** A booking line that opens the report (the refund request and its proof live there). */
+const onReport = (planned: Planned, reportId: string): Planned => ({ ...planned, category: 'report', link: { type: 'report', id: reportId } });
+
+/** A line about a report, to one side of it. A Help report has no business: its own id stands in. */
+const reportLine = (r: ReportFacts, recipient: Recipient, type: NotificationType, kind: 'update' | 'action' = 'update'): Planned => ({
+  recipient,
+  orgId: r.orgId ?? r.reportId,
+  kind,
+  type,
+  category: 'report',
+  tone: kind === 'action' ? 'action' : type === 'report_resolved' ? 'done' : 'info',
+  link: { type: 'report', id: r.reportId },
+  facts: { report: r.reference, business: r.businessName },
+  key: kind === 'action' ? keys.report(r.reportId) : null,
+  actorUserId: null,
+});
+
+const reporterOf = (r: ReportFacts): Recipient => user(r.reporterId);
+/** The other side: the Owner and Admins of the business reported on, or the customer a business reported. */
+const counterpartOf = (r: ReportFacts): Recipient | null => (r.reporterSide === 'customer' ? (r.orgId ? managers(r.orgId) : null) : r.customerId ? user(r.customerId) : null);
+
+function reportPlan(input: Extract<NotifyInput, { type: 'ReportMessageSent' | 'ReportResolved' }>): Plan {
+  const r = input.report;
+  const counterpart = counterpartOf(r);
+  if (input.type === 'ReportResolved') {
+    const add = [reportLine(r, reporterOf(r), 'report_resolved')];
+    if (input.counterpartAsked && counterpart) add.push(reportLine(r, counterpart, 'report_resolved'));
+    return { add, resolve: [{ key: keys.report(r.reportId) }] };
+  }
+  if (input.thread === 'reporter') return { add: [reportLine(r, reporterOf(r), 'report_reply')], resolve: [] };
+  if (!counterpart) return nothing();
+  if (!input.firstAsk) return { add: [reportLine(r, counterpart, 'report_reply')], resolve: [] };
+  // The business answers from Needs action; a customer's list has no Needs action, so a line asking them.
+  return { add: [reportLine(r, counterpart, 'report_action', counterpart.kind === 'managers' ? 'action' : 'update')], resolve: [] };
+}
 
 export function plan(input: NotifyInput): Plan {
   switch (input.type) {
@@ -337,10 +405,36 @@ export function plan(input: NotifyInput): Plan {
       const b = input.booking;
       return { add: [action(b, managers(b.orgId), 'running_late', 'job', keys.late(b.bookingId), { facts: { operator: input.operatorName } })], resolve: [] };
     }
-    case 'InvoiceIssued':
+    case 'InvoiceIssued': {
       // 12.5: the customer pays the balance (the total minus a deposit); nothing left to pay, nothing to ask.
-      if (input.balance === 0) return nothing();
-      return { add: [line(input.booking, user(input.booking.customerId), 'invoice_ready', 'payment', 'action', { facts: { amount: input.balance } })], resolve: [] };
+      // A reopened invoice sent again (13.1) closes its Fix the invoice item.
+      const resolve = [{ key: keys.invoiceFix(input.booking.bookingId) }];
+      if (input.balance === 0) return { add: [], resolve };
+      return { add: [line(input.booking, user(input.booking.customerId), 'invoice_ready', 'payment', 'action', { facts: { amount: input.balance } })], resolve };
+    }
+    case 'InvoiceReopened': {
+      const b = input.booking;
+      return { add: [line(b, user(b.customerId), 'invoice_reopened', 'payment', 'info'), action(b, managers(b.orgId), 'invoice_to_fix', 'payment', keys.invoiceFix(b.bookingId))], resolve: [] };
+    }
+    case 'ReportMessageSent':
+    case 'ReportResolved':
+      return reportPlan(input);
+    case 'RefundRequested': {
+      const b = input.booking;
+      const item = action(b, managers(b.orgId), 'refund_requested', 'payment', keys.refundRequest(input.refundRequestId), { facts: { amount: input.amount, day: input.payBy } });
+      return { add: [onReport(item, input.reportId)], resolve: [] };
+    }
+    case 'RefundRequestReminderDue':
+      return { add: [], resolve: [], nudge: [{ key: keys.refundRequest(input.refundRequestId) }] };
+    case 'RefundRequestPaid': {
+      const b = input.booking;
+      const sent = line(b, user(b.customerId), 'report_refund_sent', 'payment', 'done', { facts: { amount: input.amount, byProvider: input.byProvider } });
+      return { add: [onReport(sent, input.reportId)], resolve: [{ key: keys.refundRequest(input.refundRequestId) }] };
+    }
+    case 'ReportPaymentAction':
+      // Marked received: billing's PaymentConfirmed tells both sides.
+      if (input.action === 'mark_received') return nothing();
+      return { add: [line(input.booking, user(input.booking.customerId), 'pay_by_transfer', 'payment', 'action')], resolve: [] };
     case 'RefundDue': {
       const b = input.booking;
       return { add: [action(b, managers(b.orgId), 'refund_due', 'payment', keys.refund(b.bookingId), { facts: { amount: input.amount, until: input.dueBy } })], resolve: [] };

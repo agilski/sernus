@@ -163,3 +163,25 @@ describe('Payment.submitDeposit (a quote’s deposit, 12.3)', () => {
     expect(p.pullEvents()).toMatchObject([{ type: 'PaymentConfirmed', payload: { purpose: 'deposit', invoiceId: null } }]);
   });
 });
+
+describe('Sernus on a payment case (13.1)', () => {
+  it('voids a waiting or not-received payment: the customer pays again by transfer or QRIS; PaymentVoided', () => {
+    const p = pending('cash');
+    p.cashNotReceived({ by: OP, onTheJob: true, reason: 'none', note: null, now: AT });
+    p.pullEvents();
+    p.voidBySernus({ by: OWNER, now: LATER });
+    expect(p.snapshot()).toMatchObject({ status: 'voided', decidedAt: LATER, decidedBy: OWNER });
+    expect(p.pullEvents()).toEqual([{ type: 'PaymentVoided', occurredAt: LATER, payload: ids }]);
+    expect(code(() => p.voidBySernus({ by: OWNER, now: LATER }))).toBe('PAYMENT_DECIDED');
+  });
+
+  it('marks a waiting or not-received payment received: PaymentConfirmed, as the provider would', () => {
+    const p = pending();
+    p.confirmBySernus({ by: OWNER, now: LATER });
+    expect(p.snapshot()).toMatchObject({ status: 'confirmed', decidedBy: OWNER });
+    expect(p.pullEvents()).toEqual([{ type: 'PaymentConfirmed', occurredAt: LATER, payload: { ...ids, method: 'bank_transfer', amount: 250_000 } }]);
+    const rejected = pending();
+    rejected.reject({ by: OWNER, role: 'owner', reason: 'unreadable', note: null, now: AT });
+    expect(code(() => rejected.confirmBySernus({ by: OWNER, now: LATER }))).toBe('PAYMENT_DECIDED');
+  });
+});

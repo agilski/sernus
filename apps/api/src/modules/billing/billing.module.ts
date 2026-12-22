@@ -5,6 +5,7 @@ import { BookingModule } from '../booking/booking.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
+import { BillingSupport } from './application/billing-support.js';
 import { FinishAndInvoiceUseCase, InvoicesUseCase } from './application/invoices.js';
 import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './application/payment-timers.js';
 import { DepositPaymentsUseCase } from './application/deposit-payments.js';
@@ -26,7 +27,7 @@ import {
   REFUND_REPOSITORY,
 } from './application/ports/billing.ports.js';
 import type { InvoiceIssued } from './domain/invoice.js';
-import type { PaymentConfirmed, PaymentRejected, PaymentSubmitted } from './domain/payment.js';
+import type { PaymentConfirmed, PaymentRejected, PaymentSubmitted, PaymentVoided } from './domain/payment.js';
 import type { RefundDue, RefundRecorded } from './domain/refund.js';
 import {
   BillingDepositsAdapter,
@@ -72,7 +73,9 @@ import { RefundsController } from './presentation/refunds.controller.js';
  * pays the balance (an invoice below the deposit can't be sent; equal to it, sending completes the booking). Cancelling
  * a quote after its deposit (POST /provider/bookings/:id/cancel-with-refund) calls booking's BookingDeposits and opens a
  * refund in the same transaction; the Owner or an Admin uploads the transfer proof within 3 days (reminders at +1, +2, +3 days).
- * Publishes: InvoiceIssued, PaymentSubmitted, PaymentConfirmed, PaymentRejected, CashNotReceived,
+ * Support (13.1): BillingSupport (exported) lets Sernus, from a report, void the open payment and stop cash (the customer
+ * pays again by transfer or QRIS), mark the open payment received (the booking completes) or reopen a wrong sent invoice once.
+ * Publishes: InvoiceIssued, InvoiceReopened, PaymentSubmitted, PaymentConfirmed, PaymentRejected, PaymentVoided, CashNotReceived,
  * PaymentReminderDue, PaymentConfirmReminderDue, RefundDue, RefundReminderDue, RefundRecorded (ids, amounts and reason codes only).
  * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments, admin_fee_entries, refunds; no other module reads them).
  * Timer jobs run in the worker only (BillingWorkerModule).
@@ -93,6 +96,7 @@ import { RefundsController } from './presentation/refunds.controller.js';
     RefundsUseCase,
     RefundTimersUseCase,
     RefundProofRule,
+    BillingSupport,
     { provide: CLOCK, useValue: systemClock },
     { provide: REFUND_REPOSITORY, useClass: PrismaRefundRepository },
     { provide: REFUND_PROOFS, useClass: RefundProofsAdapter },
@@ -108,7 +112,7 @@ import { RefundsController } from './presentation/refunds.controller.js';
     { provide: BILLING_EVENTS, useClass: OutboxBillingEvents },
     { provide: ADMIN_FEE_LEDGER, useClass: PrismaAdminFeeLedger },
   ],
-  exports: [RunPaymentTimerUseCase],
+  exports: [RunPaymentTimerUseCase, BillingSupport],
 })
 export class BillingModule implements OnModuleInit {
   constructor(
@@ -121,6 +125,10 @@ export class BillingModule implements OnModuleInit {
     this.handlers.on<InvoiceIssued['payload']>('InvoiceIssued', 'billing.pay-reminders', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
     // A rejected deposit's reminders follow its new deadline (booking's DepositDue), not this round.
     this.handlers.on<PaymentRejected['payload']>('PaymentRejected', 'billing.pay-reminders-again', async ({ payload, occurredAt }) => {
+      if (payload.invoiceId) await this.timers.roundStarted({ invoiceId: payload.invoiceId, bookingId: payload.bookingId }, new Date(occurredAt));
+    });
+    // Sernus voided a payment on a report (13.1): a fresh round of the customer's reminders.
+    this.handlers.on<PaymentVoided['payload']>('PaymentVoided', 'billing.pay-reminders-voided', async ({ payload, occurredAt }) => {
       if (payload.invoiceId) await this.timers.roundStarted({ invoiceId: payload.invoiceId, bookingId: payload.bookingId }, new Date(occurredAt));
     });
     this.handlers.on<PaymentSubmitted['payload']>('PaymentSubmitted', 'billing.confirm-reminders', ({ payload, occurredAt }) => this.timers.paymentSubmitted(payload, new Date(occurredAt)));

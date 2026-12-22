@@ -4,6 +4,8 @@ export const QueueName = {
   BookingTimers: 'booking-timers',
   /** Delayed per-payment jobs: the customer's and the provider's stuck-payment reminders (9.3). */
   PaymentTimers: 'payment-timers',
+  /** Delayed per-refund-request jobs: the provider's reminders and the missed date (13.1). */
+  SupportTimers: 'support-timers',
   /** Push and in-app notification delivery. */
   Notifications: 'notifications',
   /** Publishes rows from outbox_events. */
