@@ -15,7 +15,7 @@ export interface PaymentProps {
   orgId: string;
   customerId: string;
   method: PaymentMethod;
-  /** What the customer says they paid: the invoice total. */
+  /** What the customer says they paid: the invoice total, minus a quote’s deposit (12.5). */
   amount: number;
   proofMediaId: string | null;
   status: PaymentStatus;

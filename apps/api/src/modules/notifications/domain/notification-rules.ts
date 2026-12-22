@@ -39,6 +39,9 @@ export type NotificationType =
   | 'deposit_expired'
   | 'pic_assigned'
   | 'pic_changed'
+  | 'booking_cancelled_refund'
+  | 'booking_cancelled_no_refund'
+  | 'refund_sent'
   // Owner and Admins
   | 'booking_to_accept'
   | 'reschedule_to_answer'
@@ -63,6 +66,8 @@ export type NotificationType =
   | 'team_pic_assigned'
   | 'team_pic_changed'
   | 'pic_missing'
+  | 'team_booking_cancelled'
+  | 'refund_due'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -141,6 +146,8 @@ export type NotifyInput =
       /** The member on the job (active, or the one that ended with the booking), as an account. */
       operatorUserId: string | null;
       operatorName: string | null;
+      /** A quote cancelled after its deposit (12.5): what goes back. */
+      refund?: { amount: number } | null;
     }
   | { type: 'QuoteBriefEdited'; booking: BookingFacts; datesChanged: boolean }
   | { type: 'QuoteSent'; booking: BookingFacts; revision: number; total: number; expiresAt: string }
@@ -152,7 +159,10 @@ export type NotifyInput =
   | { type: 'RescheduleRequestClosed'; booking: BookingFacts; requestId: string; outcome: Exclude<RescheduleRequestStatus, 'pending'> }
   | { type: 'BookingRescheduled'; booking: BookingFacts; requestId: string | null; startsAt: string; allDay: boolean; status: BookingStatus; operatorUserId: string | null }
   | { type: 'TripRunningLate'; booking: BookingFacts; operatorName: string | null }
-  | { type: 'InvoiceIssued'; booking: BookingFacts; total: number }
+  | { type: 'InvoiceIssued'; booking: BookingFacts; total: number; balance: number }
+  | { type: 'RefundDue'; booking: BookingFacts; amount: number; dueBy: string }
+  | { type: 'RefundReminderDue'; booking: BookingFacts }
+  | { type: 'RefundRecorded'; booking: BookingFacts; amount: number; byUserId: string }
   | { type: 'PaymentReminderDue'; booking: BookingFacts; n: number; total: number }
   | { type: 'PaymentSubmitted'; booking: BookingFacts; paymentId: string; method: PaymentMethod; amount: number; operatorUserId: string | null }
   | { type: 'PaymentConfirmed'; booking: BookingFacts; paymentId: string; amount: number; deposit: boolean }
@@ -185,6 +195,7 @@ export const keys = {
   photos: (bookingId: string) => `photos:${bookingId}`,
   late: (bookingId: string) => `late:${bookingId}`,
   pic: (bookingId: string) => `pic:${bookingId}`,
+  refund: (bookingId: string) => `refund:${bookingId}`,
   payment: (paymentId: string) => `payment:${paymentId}`,
   reschedule: (requestId: string) => `reschedule:${requestId}`,
   dayOff: (requestId: string) => `dayoff:${requestId}`,
@@ -327,7 +338,19 @@ export function plan(input: NotifyInput): Plan {
       return { add: [action(b, managers(b.orgId), 'running_late', 'job', keys.late(b.bookingId), { facts: { operator: input.operatorName } })], resolve: [] };
     }
     case 'InvoiceIssued':
-      return { add: [line(input.booking, user(input.booking.customerId), 'invoice_ready', 'payment', 'action', { facts: { amount: input.total } })], resolve: [] };
+      // 12.5: the customer pays the balance (the total minus a deposit); nothing left to pay, nothing to ask.
+      if (input.balance === 0) return nothing();
+      return { add: [line(input.booking, user(input.booking.customerId), 'invoice_ready', 'payment', 'action', { facts: { amount: input.balance } })], resolve: [] };
+    case 'RefundDue': {
+      const b = input.booking;
+      return { add: [action(b, managers(b.orgId), 'refund_due', 'payment', keys.refund(b.bookingId), { facts: { amount: input.amount, until: input.dueBy } })], resolve: [] };
+    }
+    case 'RefundReminderDue':
+      return { add: [], resolve: [], nudge: [{ key: keys.refund(input.booking.bookingId) }] };
+    case 'RefundRecorded': {
+      const b = input.booking;
+      return { add: [line(b, user(b.customerId), 'refund_sent', 'payment', 'done', { actorUserId: input.byUserId, facts: { amount: input.amount } })], resolve: [{ key: keys.refund(b.bookingId) }] };
+    }
     case 'PaymentReminderDue':
       return { add: [line(input.booking, user(input.booking.customerId), 'payment_reminder', 'payment', 'action', { facts: { amount: input.total, n: input.n } })], resolve: [] };
     case 'PaymentSubmitted': {
@@ -509,6 +532,14 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
           add.push(line(b, user(b.customerId), 'booking_expired', 'booking', 'problem'));
           break;
         case 'by_provider':
+          if (input.refund) {
+            // 12.5: a quote cancelled after its deposit says what goes back; the other managers see it too.
+            const facts = { amount: input.refund.amount };
+            add.push(line(b, user(b.customerId), input.refund.amount > 0 ? 'booking_cancelled_refund' : 'booking_cancelled_no_refund', 'booking', 'problem', { ...actor, facts }));
+            toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
+            add.push(line(b, managers(b.orgId), 'team_booking_cancelled', 'booking', 'problem', { ...actor, facts }));
+            break;
+          }
           add.push(line(b, user(b.customerId), 'booking_cancelled_by_provider', 'booking', 'problem', actor));
           toOperator((u) => line(b, user(u), 'job_cancelled', 'job', 'problem', actor));
           break;

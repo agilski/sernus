@@ -81,6 +81,28 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(NOTIFY_EVENTS).toContain('DepositReminderDue');
   });
 
+  it('12.5: the cancel names the refund; a refund due waits for the managers until the proof, which tells the customer; the invoice asks for the balance', async () => {
+    const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
+    await notify.handle(status('booked', 'cancelled', { type: 'quote', cancellation: 'by_provider', refund: { amount: 150_000, askedBy: 'customer' } }));
+    await notify.handle(event('RefundDue', { ...ids, refundId: PAYMENT, amount: 150_000, dueBy: '2026-12-20T03:00:00.000Z', by: ADMIN }));
+    await notify.handle(event('RefundReminderDue', { ...ids, refundId: PAYMENT, amount: 150_000, dueBy: '2026-12-20T03:00:00.000Z', n: 1, overdue: false }));
+    await notify.handle(event('RefundRecorded', { ...ids, refundId: PAYMENT, amount: 150_000, by: ADMIN }));
+    await notify.handle(event('InvoiceIssued', { ...ids, invoiceId: PAYMENT, total: 500_000, balance: 350_000 }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type])).toEqual([
+      [`u:${CUSTOMER}`, 'booking_cancelled_refund'],
+      [`u:${OPERATOR}`, 'job_cancelled'],
+      [`m:${ORG}`, 'team_booking_cancelled'],
+      [`m:${ORG}`, 'refund_due'],
+      [`u:${CUSTOMER}`, 'refund_sent'],
+      [`u:${CUSTOMER}`, 'invoice_ready'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ amount: 150_000 });
+    expect(store.rows.find((r) => r.type === 'refund_due')!.resolvedAt).not.toBeNull();
+    expect(store.rows.at(-1)!.facts).toMatchObject({ amount: 350_000 });
+    expect(queued.filter((q) => q.type === 'refund_due').map((q) => q.nudge)).toEqual([false, true]);
+    expect(NOTIFY_EVENTS).toEqual(expect.arrayContaining(['RefundDue', 'RefundReminderDue', 'RefundRecorded']));
+  });
+
   it('looks up the booking, names and operator, stores the lines and tells open apps', async () => {
     await notify.handle(event('BookingCreated', { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER, type: 'standard' }));
     expect(store.rows.map((r) => [r.recipientKey, r.type, r.kind])).toEqual([[`m:${ORG}`, 'booking_to_accept', 'action']]);

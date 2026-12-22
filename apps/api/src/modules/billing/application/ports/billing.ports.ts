@@ -1,7 +1,8 @@
-import type { Bank, BookingChange, BookingStatus, BookingType, PaymentProof, ProviderMemberRole } from '@sernus/contracts';
+import type { Bank, BookingChange, BookingStatus, BookingType, CancelWithRefundRequest, PaymentProof, ProviderMemberRole, RefundAskedBy } from '@sernus/contracts';
 import type { MemberContext } from '../../../../shared/application/access/provider-policy.js';
 import type { Invoice, WarrantyTermsData } from '../../domain/invoice.js';
 import type { Payment } from '../../domain/payment.js';
+import type { Refund } from '../../domain/refund.js';
 import type { DomainEvent } from '../../../../shared/domain/domain-event.js';
 
 /** Invoices with their lines (the draft's, then the submitted ones); the submit puts InvoiceIssued in the outbox. */
@@ -28,6 +29,10 @@ export interface FinishingJob {
   quantity: number;
   unitPrice: number;
   adminFee: { amount: number; waived: boolean };
+  /** A quote job's accepted quote lines (12.5): the invoice starts from them; null on a standard job. */
+  quoteLines: { description: string; qty: number; unitPrice: number }[] | null;
+  /** A quote's deposit already paid (12.5); 0 without one. */
+  depositPaid: number;
   by: string;
   role: ProviderMemberRole;
   now: Date;
@@ -96,7 +101,41 @@ export interface BillingDeposits {
   confirmed(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<BookingChange>;
   /** Rejected: due again with a fresh deadline, or cancelled (days freed) when no time is left. */
   rejected(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<'due' | 'cancelled'>;
+  /** Cancel after the deposit (12.5), by the Owner or an Admin at the version they saw; `open` writes the refund in the same transaction. */
+  cancelWithRefund(member: MemberContext, bookingId: string, body: CancelWithRefundRequest, open: (refund: RefundToOpen) => Promise<void>): Promise<BookingChange>;
 }
+
+/** What the cancel hands billing to open the refund (12.5). */
+export interface RefundToOpen {
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  deposit: number;
+  amount: number;
+  askedBy: RefundAskedBy;
+  reason: string;
+  by: string;
+  now: Date;
+}
+
+/** Refunds (12.5), one per booking; their events go to the outbox with each write. */
+export interface RefundRepository {
+  /** Joins the caller's transaction (the cancel's). */
+  create(refund: Refund): Promise<void>;
+  get(id: string): Promise<Refund | null>;
+  ofBooking(bookingId: string): Promise<Refund | null>;
+  /** The proof, only if the refund is still due; false otherwise (recorded meanwhile). */
+  save(refund: Refund): Promise<boolean>;
+}
+export const REFUND_REPOSITORY = Symbol('RefundRepository');
+
+/** Media for refund proofs (a `payment_proof` uploaded by the Owner or an Admin). */
+export interface RefundProofs {
+  /** False when the file isn't the uploader's own unused `payment_proof`. */
+  attach(mediaId: string, by: string, refundId: string): Promise<boolean>;
+  proofOf(mediaId: string, refundId: string): Promise<PaymentProof | null>;
+}
+export const REFUND_PROOFS = Symbol('RefundProofs');
 export const BILLING_DEPOSITS = Symbol('BillingDeposits');
 
 /** Where a business is paid (providers' payment methods): its main bank account and its QRIS image. */
@@ -119,11 +158,13 @@ export const PAYMENT_PROOFS = Symbol('PaymentProofs');
 
 /**
  * A stuck-payment reminder job (9.3): the customer's, of the round that started at `from` (the
- * invoice sent or the last rejection), or the provider's, of a waiting payment. `n`: 1st, 2nd, 3rd.
+ * invoice sent or the last rejection), or the provider's, of a waiting payment; or a refund's (12.5,
+ * 1, 2 and 3 days after the cancel). `n`: 1st, 2nd, 3rd.
  */
 export type PaymentTimerJob =
   | { kind: 'customer-reminder'; bookingId: string; invoiceId: string; from: string; n: number }
-  | { kind: 'provider-reminder'; paymentId: string; n: number };
+  | { kind: 'provider-reminder'; paymentId: string; n: number }
+  | { kind: 'refund-reminder'; refundId: string; n: number };
 
 /** Delayed jobs (BullMQ in the worker). Adding the same job again changes nothing; removing a missing one is fine. */
 export interface PaymentTimerQueue {

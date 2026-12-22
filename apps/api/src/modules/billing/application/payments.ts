@@ -83,7 +83,7 @@ export class PaymentsUseCase {
       const [open, offered] = await Promise.all([this.openOf(s.id), this.offered(invoice)]);
       const payment = Payment.submit({
         id: newId(),
-        invoice: { id: s.id, bookingId: s.bookingId, orgId: s.orgId, customerId: s.customerId, status: s.status, total: invoice.totals().total },
+        invoice: { id: s.id, bookingId: s.bookingId, orgId: s.orgId, customerId: s.customerId, status: s.status, total: invoice.balance() },
         offered,
         open,
         by: user.userId,
@@ -158,7 +158,7 @@ export class PaymentsUseCase {
     return {
       bookingId: s.bookingId,
       purpose: 'invoice',
-      amount: invoice.totals().total,
+      amount: invoice.balance(),
       methods: offered,
       bank: details.bank,
       qris: details.qris,

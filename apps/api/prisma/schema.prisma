@@ -1318,6 +1318,8 @@ model Invoice {
   serviceTitle   String?           @map("service_title")
   /// 11.2 The day the job was marked Finished on the business's calendar: warranties run from it.
   finishedOn     DateTime?         @map("finished_on") @db.Date
+  /// 12.5 A quote's deposit already paid, kept at Finish: the customer pays the total minus this.
+  depositPaid    Int               @default(0) @map("deposit_paid")
   revisions      InvoiceRevision[]
   payments       Payment[]
   warranties     InvoiceWarranty[]
@@ -1462,6 +1464,49 @@ enum PaymentPurpose {
   deposit
 
   @@map("payment_purpose")
+  @@schema("billing")
+}
+
+enum RefundStatus {
+  none
+  due
+  refunded
+
+  @@map("refund_status")
+  @@schema("billing")
+}
+
+enum RefundAskedBy {
+  customer
+  provider
+
+  @@map("refund_asked_by")
+  @@schema("billing")
+}
+
+/// 12.5 A quote booking cancelled after its deposit: what goes back to the customer (0 = no
+/// refund), who asked and the provider's reason, written in the cancel's transaction. Due within 3
+/// days; the Owner or an Admin uploads the transfer proof (refunded). One per booking.
+model Refund {
+  id           String        @id @db.Uuid
+  bookingId    String        @unique @map("booking_id") @db.Uuid
+  orgId        String        @map("org_id") @db.Uuid
+  customerId   String        @map("customer_id") @db.Uuid
+  deposit      Int
+  amount       Int
+  askedBy      RefundAskedBy @map("asked_by")
+  reason       String        @db.VarChar(500)
+  cancelledAt  DateTime      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy  String        @map("cancelled_by") @db.Uuid
+  status       RefundStatus
+  dueBy        DateTime?     @map("due_by") @db.Timestamptz(3)
+  proofMediaId String?       @unique @map("proof_media_id") @db.Uuid
+  refundedAt   DateTime?     @map("refunded_at") @db.Timestamptz(3)
+  refundedBy   String?       @map("refunded_by") @db.Uuid
+
+  @@index([orgId, status])
+  @@index([customerId])
+  @@map("refunds")
   @@schema("billing")
 }
 

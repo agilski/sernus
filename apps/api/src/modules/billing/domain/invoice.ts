@@ -42,6 +42,8 @@ export interface InvoiceProps {
   service: InvoiceService | null;
   /** The warranties covering the service as they were when it was sent (11.2); empty on a draft. */
   warranties: InvoiceWarranty[];
+  /** A quote's deposit already paid (12.5), kept at Finish; 0 without one. The customer pays the rest. */
+  deposit: number;
 }
 
 export interface InvoiceService {
@@ -58,8 +60,8 @@ export interface WarrantyTermsData {
   length: WarrantyLength;
 }
 
-/** The final invoice was submitted to the customer: ids and the total only (the lines stay in billing). */
-export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number }>;
+/** The final invoice was submitted to the customer: ids, the total and what is left to pay after a deposit (the lines stay in billing). */
+export type InvoiceIssued = DomainEvent<'InvoiceIssued', { invoiceId: string; bookingId: string; orgId: string; customerId: string; total: number; balance: number }>;
 
 
 const MANAGERS: ReadonlySet<ProviderMemberRole> = new Set(['owner', 'admin']);
@@ -76,10 +78,10 @@ export class Invoice extends AggregateRoot {
     super();
   }
 
-  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'service'> & { by: string; now: Date }): Invoice {
-    const { by, now, ...rest } = input;
+  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'service'> & { deposit?: number; by: string; now: Date }): Invoice {
+    const { by, now, deposit = 0, ...rest } = input;
     checkLines(rest.lines);
-    return new Invoice({ ...rest, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [] });
+    return new Invoice({ ...rest, deposit, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [] });
   }
 
   static restore(props: InvoiceProps): Invoice {
@@ -103,6 +105,7 @@ export class Invoice extends AggregateRoot {
   send({ by, role, seenVersion, now, warranties }: Change & { warranties: readonly WarrantyTermsData[] }): void {
     this.check(role, seenVersion);
     if (this.props.status !== 'draft') throw new RuleViolationError('INVOICE_SENT', 'The invoice was already sent');
+    if (this.balance() < 0) throw new RuleViolationError('INVOICE_BELOW_DEPOSIT', 'The invoice can’t be less than the deposit paid', { deposit: this.props.deposit });
     const service = this.props.service;
     const kept = service
       ? warranties.map((w) => ({ title: w.title, covered: w.covered, length: { ...w.length }, serviceTitle: service.title, endsOn: warrantyEndsOn(service.finishedOn, w.length) }))
@@ -132,6 +135,11 @@ export class Invoice extends AggregateRoot {
     return invoiceTotals(this.props.lines, this.props.adminFee);
   }
 
+  /** What the customer pays (12.5): the total minus a quote's deposit; 0 means nothing is left. */
+  balance(): number {
+    return this.totals().total - this.props.deposit;
+  }
+
   snapshot(): InvoiceProps {
     return structuredClone(this.props);
   }
@@ -146,7 +154,7 @@ export class Invoice extends AggregateRoot {
     this.raise({
       type: 'InvoiceIssued',
       occurredAt: p.updatedAt,
-      payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, total: this.totals().total },
+      payload: { invoiceId: p.id, bookingId: p.bookingId, orgId: p.orgId, customerId: p.customerId, total: this.totals().total, balance: this.balance() },
     } satisfies InvoiceIssued);
   }
 }

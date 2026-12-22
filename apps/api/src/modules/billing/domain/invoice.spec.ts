@@ -10,10 +10,10 @@ const OP = '0190a000-0000-7000-8000-0000000000a2';
 const ADMIN = '0190a000-0000-7000-8000-0000000000a1';
 const service = { description: 'AC cleaning', qty: 2, unitPrice: 100_000 };
 const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
-const event = (total: number, occurredAt: Date) => ({
+const event = (total: number, occurredAt: Date, balance = total) => ({
   type: 'InvoiceIssued',
   occurredAt,
-  payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, total },
+  payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, total, balance },
 });
 
 const job = { listingId: '0190a000-0000-7000-8000-0000000000e1', title: 'AC cleaning', finishedOn: '2026-12-22' };
@@ -173,5 +173,39 @@ describe('Invoice.adminFeeEntry (written when the booking completes, 9.3)', () =
   it('Rp 0 while the fee is waived, the snapshot amount after launch', () => {
     expect(draft([service], true).adminFeeEntry()).toEqual({ amount: 0, waived: true });
     expect(draft([service], false).adminFeeEntry()).toEqual({ amount: 5_000, waived: false });
+  });
+});
+
+describe('a quote job’s balance (roadmap 12.5)', () => {
+  const quoteDraft = (lines = [service], deposit = 60_000) =>
+    Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived: true }, allowsCash: false, service: null, deposit, by: OP, now: AT });
+  const send = (invoice: Invoice) => invoice.send({ by: ADMIN, role: 'admin', seenVersion: invoice.snapshot().version, now: SENT, warranties: [] });
+
+  it('the balance is the total minus the deposit paid; the event carries both', () => {
+    const invoice = quoteDraft();
+    expect(invoice.balance()).toBe(140_000);
+    send(invoice);
+    expect(invoice.pullEvents()).toEqual([event(200_000, SENT, 140_000)]);
+  });
+
+  it('without a deposit the balance is the total (standard jobs too)', () => {
+    expect(draft().balance()).toBe(200_000);
+    expect(quoteDraft([service], 0).balance()).toBe(200_000);
+  });
+
+  it('an invoice below the deposit can’t be sent; one equal to it leaves nothing to pay', () => {
+    const low = quoteDraft([{ description: 'Setup', qty: 1, unitPrice: 59_999 }]);
+    expect(code(() => send(low))).toBe('INVOICE_BELOW_DEPOSIT');
+    expect(low.snapshot().status).toBe('draft');
+    const equal = quoteDraft([{ description: 'Setup', qty: 1, unitPrice: 60_000 }]);
+    send(equal);
+    expect(equal.snapshot().status).toBe('issued');
+    expect(equal.balance()).toBe(0);
+  });
+
+  it('the deposit counts against the total with the admin fee charged', () => {
+    const invoice = Invoice.draft({ ...ids, lines: [{ description: 'Setup', qty: 1, unitPrice: 55_000 }], adminFee: { amount: 5_000, waived: false }, allowsCash: false, service: null, deposit: 60_000, by: OP, now: AT });
+    expect(invoice.balance()).toBe(0);
+    expect(code(() => send(invoice))).toBe('none');
   });
 });

@@ -29,6 +29,9 @@ export const NOTIFY_EVENTS = [
   'BookingRescheduled',
   'TripRunningLate',
   'InvoiceIssued',
+  'RefundDue',
+  'RefundReminderDue',
+  'RefundRecorded',
   'PaymentReminderDue',
   'PaymentSubmitted',
   'PaymentConfirmed',
@@ -92,6 +95,10 @@ type Payload = {
   expiresAt: string;
   purpose: 'invoice' | 'deposit';
   dueBy: string;
+  /** InvoiceIssued (12.5): what is left to pay after a deposit; absent on older events. */
+  balance: number;
+  /** BookingStatusChanged (12.5): a quote cancelled after its deposit. */
+  refund: { amount: number } | null;
 };
 
 /**
@@ -145,6 +152,7 @@ export class NotifyUseCase {
             cancellation: p.cancellation ?? null,
             operatorUserId: operator?.userId ?? null,
             operatorName: operator?.name ?? null,
+            refund: p.refund ? { amount: p.refund.amount } : null,
           };
         });
       case 'QuoteBriefEdited':
@@ -199,7 +207,13 @@ export class NotifyUseCase {
       case 'PaymentConfirmReminderDue':
         return { type, paymentId: p.paymentId };
       case 'InvoiceIssued':
-        return this.withBooking(p, (booking) => ({ type, booking, total: p.total }));
+        return this.withBooking(p, (booking) => ({ type, booking, total: p.total, balance: p.balance ?? p.total }));
+      case 'RefundDue':
+        return this.withBooking(p, (booking) => ({ type, booking, amount: p.amount, dueBy: p.dueBy }));
+      case 'RefundReminderDue':
+        return this.withBooking(p, (booking) => ({ type, booking }));
+      case 'RefundRecorded':
+        return this.withBooking(p, (booking) => ({ type, booking, amount: p.amount, byUserId: p.by }));
       case 'PaymentReminderDue':
         return this.withBooking(p, (booking) => ({ type, booking, n: p.n, total: p.amount }));
       case 'PaymentSubmitted':

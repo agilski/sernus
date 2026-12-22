@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeBillingDeposits, FakeBillingEvents, FakePaymentTimers, InMemoryInvoices, InMemoryPayments } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingDeposits, FakeBillingEvents, FakePaymentTimers, InMemoryInvoices, InMemoryPayments, InMemoryRefunds } from '../../../../test/fakes/billing.fakes.js';
 import { Invoice } from '../domain/invoice.js';
 import { Payment } from '../domain/payment.js';
 import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './payment-timers.js';
@@ -46,7 +46,7 @@ beforeEach(() => {
   now = h(1);
   deposits = new FakeBillingDeposits();
   timers = new PaymentTimersUseCase(queue, payments, deposits);
-  run = new RunPaymentTimerUseCase(invoices, payments, events, { now: () => now });
+  run = new RunPaymentTimerUseCase(invoices, payments, new InMemoryRefunds(), events, { now: () => now });
   const i = Invoice.draft({ id: INV, bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: true, service: null, by: ADMIN, now: SENT });
   i.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [] });
   i.pullEvents();

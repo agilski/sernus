@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import type { PaymentProof } from '@sernus/contracts';
+import type { CancelWithRefundRequest, PaymentProof } from '@sernus/contracts';
 import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { DomainError } from '../../../shared/domain/errors.js';
@@ -10,8 +10,8 @@ import { MediaService } from '../../media/application/media.service.js';
 import { WarrantiesUseCase } from '../../catalog/application/warranties.js';
 import { ProviderDirectory } from '../../providers/application/provider-directory.js';
 import { ProviderPaymentDetails } from '../../providers/application/payment-details.js';
-import type { BillingDeposits, BillingJobs, BillingWarranties, FinishingJob, PaymentDetails, PaymentProofs, ProviderTimeZones } from '../application/ports/billing.ports.js';
-import { PAYMENT_REPOSITORY, type PaymentRepository } from '../application/ports/billing.ports.js';
+import type { BillingDeposits, BillingJobs, BillingWarranties, FinishingJob, PaymentDetails, PaymentProofs, ProviderTimeZones, RefundProofs, RefundToOpen } from '../application/ports/billing.ports.js';
+import { PAYMENT_REPOSITORY, REFUND_REPOSITORY, type PaymentRepository, type RefundRepository } from '../application/ports/billing.ports.js';
 
 /** Booking's Finish and Complete, and who is on the job, for billing. */
 @Injectable()
@@ -51,6 +51,9 @@ export class BillingDepositsAdapter implements BillingDeposits {
   }
   rejected(member: MemberContext, bookingId: string, record: () => Promise<void>) {
     return this.deposits.rejected(member, bookingId, record);
+  }
+  cancelWithRefund(member: MemberContext, bookingId: string, body: CancelWithRefundRequest, open: (refund: RefundToOpen) => Promise<void>) {
+    return this.deposits.cancelWithRefund(member, bookingId, body, open);
   }
 }
 
@@ -132,6 +135,51 @@ export class PaymentProofRule implements OnModuleInit {
       if (member?.orgId !== payment.orgId) return false;
       if (member.role === 'owner' || member.role === 'admin') return true;
       return (await this.members.actorOf({ userId: viewer.userId, orgId: member.orgId, role: member.role }, payment.bookingId)).actor.assigned;
+    });
+  }
+}
+
+/** Media subject type of a refund's transfer proof (12.5). */
+export const REFUND_PROOF_SUBJECT = 'refund';
+
+/** Media's attach and link for refund proofs (uploaded by the Owner or an Admin). */
+@Injectable()
+export class RefundProofsAdapter implements RefundProofs {
+  constructor(private readonly media: MediaService) {}
+
+  async attach(mediaId: string, by: string, refundId: string) {
+    try {
+      await this.media.attach(mediaId, { by, purposes: ['payment_proof'], subject: { type: REFUND_PROOF_SUBJECT, id: refundId } });
+      return true;
+    } catch (error) {
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  }
+
+  async proofOf(mediaId: string, refundId: string): Promise<PaymentProof | null> {
+    const l = (await this.media.attachedPhotos(REFUND_PROOF_SUBJECT, [{ mediaId, subjectId: refundId }], ['payment_proof'])).get(mediaId);
+    return l ? { id: l.id, status: l.status, url: l.url, thumbnailUrl: l.thumbnailUrl, urlExpiresAt: l.urlExpiresAt } : null;
+  }
+}
+
+/** Who opens a refund proof through /media/:id: Sernus admin, the booking's customer, and the business's Owner and Admins. */
+@Injectable()
+export class RefundProofRule implements OnModuleInit {
+  constructor(
+    private readonly media: MediaService,
+    @Inject(REFUND_REPOSITORY) private readonly refunds: RefundRepository,
+    @Inject(MEMBERSHIP_LOOKUP) private readonly memberships: MembershipLookup,
+  ) {}
+
+  onModuleInit() {
+    this.media.rules.allow(REFUND_PROOF_SUBJECT, async (viewer, refundId) => {
+      if (viewer.kind === 'admin') return true;
+      const refund = (await this.refunds.get(refundId))?.snapshot();
+      if (!refund) return false;
+      if (viewer.kind === 'customer') return refund.customerId === viewer.userId;
+      const member = await this.memberships.findActive(viewer.userId);
+      return member?.orgId === refund.orgId && (member.role === 'owner' || member.role === 'admin');
     });
   }
 }

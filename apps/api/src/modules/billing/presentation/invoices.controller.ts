@@ -73,7 +73,7 @@ export class InvoicesController {
   @ApiResponse({ status: 403, description: 'Only the Owner or an Admin submits the invoice' })
   @ApiResponse({ status: 404, description: 'No invoice for this booking in this business' })
   @ApiResponse({ status: 409, description: 'The invoice changed meanwhile; reload' })
-  @ApiResponse({ status: 422, description: 'INVOICE_SENT (already submitted)' })
+  @ApiResponse({ status: 422, description: 'INVOICE_SENT (already submitted), INVOICE_BELOW_DEPOSIT (details.deposit: a quote’s invoice can’t be less than the deposit paid)' })
   send(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: SendInvoiceRequest }) body: SendInvoiceRequest): Promise<InvoiceView> {
     return this.invoices.send(view(member), id, body);
   }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
-import { NotFoundError } from '../../../shared/domain/errors.js';
+import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingDeposits } from './booking-deposits.js';
 import { BookingStore } from './booking-store.js';
@@ -85,5 +85,37 @@ describe('BookingDeposits (billing’s way in, 12.3)', () => {
     expect(await deposits.rejected(owner, B1, async () => undefined)).toBe('cancelled');
     expect(status()).toBe('cancelled');
     expect(slots.released).toEqual([{ bookingId: B1, reason: 'auto_cancelled' }]);
+  });
+});
+
+describe('cancel after the deposit, with a refund (12.5)', () => {
+  const paid = async () => {
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => undefined);
+    await deposits.confirmed(owner, B1, async () => undefined);
+    return bookings.rows.get(B1)!.snapshot().version;
+  };
+
+  it('the Owner or an Admin cancels; billing opens the refund in the same unit of work; the days are freed', async () => {
+    const version = await paid();
+    const opened: unknown[] = [];
+    const change = await deposits.cancelWithRefund(owner, B1, { version, askedBy: 'customer', refund: { kind: 'partial', amount: 200_000 }, reason: 'Moved the date' }, async (refund) => void opened.push(refund));
+    expect(change).toEqual({ id: B1, status: 'cancelled', version: version + 1, operatorMemberId: null });
+    expect(opened).toEqual([{ bookingId: B1, orgId: ORG, customerId: CUSTOMER, deposit: 500_000, amount: 200_000, askedBy: 'customer', reason: 'Moved the date', by: owner.userId, now }]);
+    expect(slots.released).toEqual([{ bookingId: B1, reason: 'cancelled' }]);
+  });
+
+  it('the provider asked: the whole deposit', async () => {
+    const version = await paid();
+    const opened: { amount: number }[] = [];
+    await deposits.cancelWithRefund(owner, B1, { version, askedBy: 'provider', reason: 'Team sick' }, async (refund) => void opened.push(refund));
+    expect(opened[0]!.amount).toBe(500_000);
+  });
+
+  it('an older version is a conflict; another business sees nothing; nothing is written', async () => {
+    const version = await paid();
+    await expect(deposits.cancelWithRefund(owner, B1, { version: version - 1, askedBy: 'provider', reason: 'x' }, async () => undefined)).rejects.toBeInstanceOf(ConflictError);
+    await expect(deposits.cancelWithRefund({ ...owner, orgId: '0190a000-0000-7000-8000-0000000000bb' }, B1, { version, askedBy: 'provider', reason: 'x' }, async () => undefined)).rejects.toBeInstanceOf(NotFoundError);
+    expect(status()).toBe('booked');
+    expect(slots.released).toEqual([]);
   });
 });

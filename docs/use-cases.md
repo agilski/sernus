@@ -244,11 +244,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-13 | No PIC near the event | Edge | Owner and Admins reminded 24 h and 2 h before the first day's start (nothing once assigned) | P03 4 – No person in charge |
 | QT-14 | Change the PIC before or during the event | Edge | New PIC (checked on the days to come); old one told and loses access; customer told "changed" | P03 change PIC |
 | QT-15 | PIC starts and finishes the job (multi-day included), evidence required | Positive | On progress from 2 h before the first day (PIC only); Finished not before the last day | P02 – Quote job |
-| QT-16 | Customer pays the balance (total − deposit) | Positive | Completed | C06 6–7 |
+| QT-16 | Customer pays the balance (total − deposit) | Positive | The draft invoice starts from the quote's lines; the payment screen and reminders use the balance; Completed | C06 6–7 |
 | QT-17 | Customer wants to cancel after the deposit | Edge | "Cancel or change" opens chat with a ready message | C06 4 – Cancel or change, C07 Cancel request |
-| QT-18 | Provider cancels at the customer's request: full, partial or no refund under the terms | Edge | Refund due or no refund | P03 – Cancel booking, – Partial refund, 9b, 9d |
-| QT-19 | Provider cancels on their own | Edge | Always a full refund | P03 – Provider cancels |
-| QT-20 | Provider uploads refund proof | Positive | Customer sees the refund screen | C06 9c, 9d Refunded |
+| QT-18 | Provider cancels at the customer's request: full, partial or no refund under the terms, with a reason | Edge | Cancelled by the provider; Refund due (proof within 3 days) or no refund; the customer is told the amount and reason, the PIC loses the job, the Owner and Admins see it in Updates | P03 – Cancel booking, – Partial refund, 9b, 9d |
+| QT-19 | Provider cancels on their own | Edge | Always a full refund (no refund choice) | P03 – Provider cancels |
+| QT-20 | Provider uploads refund proof | Positive | Refunded (no customer confirmation); Refund due leaves Needs action; the customer is told and sees the refund screen | C06 9c, 9d Refunded |
 | QT-21 | Customer disagrees with the refund | Negative | Report to Sernus → Sernus may order or pay the refund | C09, S01 Refund dispute |
 | QT-22 | Quote without a deposit, cancel within 2h of the first day | Negative | Locked | Rule only |
 | QT-23 | Request something the provider doesn't list | Positive | Request a custom quote from the profile; the provider sees the project name labelled Custom request | C02 Profile, C06 Form – Custom request, P03 1 Requested – Custom request |
@@ -272,6 +272,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | QT-41 | PIC starts more than 2 h before the first day, or someone else starts | Negative | Refused (`START_TOO_EARLY` with the time it opens; not allowed) | P02 – Quote job |
 | QT-42 | Finish before the last quote day | Negative | Refused (`FINISH_TOO_EARLY` with the time it opens) | P02 / P03 Finish |
 | QT-43 | Changing the PIC would leave another held booking with nobody free | Negative | Refused as unavailable; nothing changes | P03 change PIC |
+| QT-44 | Send a final invoice below the deposit paid | Negative | Refused (`INVOICE_BELOW_DEPOSIT` with the deposit) | P03 Final invoice |
+| QT-45 | Send a final invoice equal to the deposit | Edge | Nothing left to pay: Completed on send (no payment screen, no reminders) | P03 Final invoice |
+| QT-46 | Partial refund of the whole deposit or more | Negative | Refused (`REFUND_TOO_LARGE`); choose Full | P03 – Partial refund |
+| QT-47 | Cancel with refund once On progress, or a quote with no deposit paid | Negative | Refused (invalid transition; `DEPOSIT_NOT_PAID`) | Rule only |
+| QT-48 | Refund proof not uploaded | Edge | Owner and Admins reminded 1, 2 and 3 days after the cancel; then the customer can report it (13.1) | P09 Refund due |
+| QT-49 | An operator tries to upload the refund proof, or proof is sent twice | Negative | Not allowed; `REFUND_DONE` | Rule only |
 
 ## 10. Chat (C07, P08)
 

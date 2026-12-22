@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBillingJobs, FakeBillingWarranties, InMemoryInvoices } from '../../../../test/fakes/billing.fakes.js';
+import { FakeBillingJobs, FakeBillingWarranties, InMemoryAdminFees, InMemoryInvoices } from '../../../../test/fakes/billing.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Invoice } from '../domain/invoice.js';
@@ -23,6 +23,7 @@ const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
 let invoices: InMemoryInvoices;
 let jobs: FakeBillingJobs;
 let warranties: FakeBillingWarranties;
+let fees: InMemoryAdminFees;
 const LISTING = '0190a000-0000-7000-8000-0000000000d1';
 const zones = { timeZoneOf: async (orgId: string) => (orgId === ORG ? 'Asia/Jayapura' : 'Asia/Jakarta') };
 const freon = { title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' as const } };
@@ -46,14 +47,15 @@ const codeOf = async (p: Promise<unknown>) => {
 beforeEach(() => {
   invoices = new InMemoryInvoices();
   jobs = new FakeBillingJobs();
-  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: LISTING, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true } };
+  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: LISTING, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0 };
   jobs.now = T0;
   jobs.onJob.set(B1, OP);
   now = T1;
   warranties = new FakeBillingWarranties();
   const uow = new FakeUnitOfWork();
   finish = new FinishAndInvoiceUseCase(jobs, invoices, zones, uow);
-  read = new InvoicesUseCase(jobs, invoices, warranties, uow, { now: () => now });
+  fees = new InMemoryAdminFees();
+  read = new InvoicesUseCase(jobs, invoices, warranties, fees, uow, { now: () => now });
 });
 
 const T2 = new Date('2026-12-22T04:00:00Z');
@@ -72,6 +74,8 @@ describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
       adminFeeWaived: true,
       adminFeeCharged: 0,
       total: 200_000,
+      deposit: 0,
+      balance: 200_000,
       issuedAt: null,
       updatedAt: T0.toISOString(),
       warranties: [],
@@ -130,7 +134,7 @@ describe('InvoicesUseCase', () => {
     const view = await read.send(as(ADMIN, 'owner'), B1, { version: 0 });
     expect(view).toMatchObject({ status: 'issued', version: 1, total: 200_000, issuedAt: T1.toISOString(), updatedAt: T1.toISOString() });
     expect(await read.forCustomer(customer(), B1)).toEqual(view);
-    expect(invoices.events.map((e) => e.payload)).toEqual([{ invoiceId: expect.any(String), bookingId: B1, orgId: ORG, customerId: CUSTOMER, total: 200_000 }]);
+    expect(invoices.events.map((e) => e.payload)).toEqual([{ invoiceId: expect.any(String), bookingId: B1, orgId: ORG, customerId: CUSTOMER, total: 200_000, balance: 200_000 }]);
     expect(await codeOf(read.send(as(ADMIN, 'owner'), B1, { version: 1 }))).toBe('INVOICE_SENT');
   });
 
@@ -194,5 +198,50 @@ describe('InvoicesUseCase', () => {
     await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
     expect(await codeOf(read.forCustomer(customer(OTHER_OP), B1))).toBe('NOT_FOUND');
     expect(await codeOf(read.forCustomer(customer(), '0190a000-0000-7000-8000-0000000000b2'))).toBe('NOT_FOUND');
+  });
+});
+
+describe('a quote job’s final invoice and balance (roadmap 12.5)', () => {
+  const quoteLines = [{ description: 'Stage setup', qty: 1, unitPrice: 400_000 }, { description: 'Sound', qty: 2, unitPrice: 50_000 }];
+  const quoteJob = (depositPaid: number) => {
+    jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'quote', listingId: null, serviceTitle: 'Wedding stage', quantity: 1, unitPrice: 500_000, adminFee: { amount: 5_000, waived: true }, quoteLines, depositPaid };
+  };
+
+  it('the draft starts from the quote’s lines, keeps the deposit and shows the balance', async () => {
+    quoteJob(150_000);
+    const { invoice } = await finish.execute(as(OP), B1, { version: 3 });
+    expect(invoice).toMatchObject({ lines: quoteLines.map((l) => ({ ...l, amount: l.qty * l.unitPrice })), total: 500_000, deposit: 150_000, balance: 350_000 });
+  });
+
+  it('lines written while finishing replace the quote’s', async () => {
+    quoteJob(150_000);
+    const { invoice } = await finish.execute(as(ADMIN, 'admin'), B1, { version: 3, lines: [extra] });
+    expect(invoice).toMatchObject({ lines: [{ ...extra, amount: 150_000 }], balance: 0 });
+  });
+
+  it('an invoice below the deposit can’t be sent', async () => {
+    quoteJob(150_000);
+    await finish.execute(as(OP), B1, { version: 3 });
+    await read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [{ description: 'Setup', qty: 1, unitPrice: 149_999 }] });
+    expect(await codeOf(read.send(as(ADMIN, 'admin'), B1, { version: 1 }))).toBe('INVOICE_BELOW_DEPOSIT');
+    expect(jobs.completed).toEqual([]);
+  });
+
+  it('an invoice equal to the deposit leaves nothing to pay: sending it completes the booking (paid, admin fee entry)', async () => {
+    quoteJob(150_000);
+    await finish.execute(as(OP), B1, { version: 3 });
+    await read.edit(as(ADMIN, 'admin'), B1, { version: 0, lines: [{ description: 'Setup', qty: 1, unitPrice: 150_000 }] });
+    const view = await read.send(as(ADMIN, 'owner'), B1, { version: 1 });
+    expect(view).toMatchObject({ status: 'paid', balance: 0 });
+    expect(jobs.completed).toEqual([B1]);
+    expect(fees.entries).toEqual([{ bookingId: B1, invoiceId: expect.any(String), orgId: ORG, amount: 0, waived: true, completedAt: T1 }]);
+    expect(invoices.events.map((e) => e.type)).toEqual(['InvoiceIssued']);
+  });
+
+  it('with a balance left, sending only issues it (the customer pays the rest)', async () => {
+    quoteJob(150_000);
+    await finish.execute(as(OP), B1, { version: 3 });
+    expect(await read.send(as(ADMIN, 'admin'), B1, { version: 0 })).toMatchObject({ status: 'issued', balance: 350_000 });
+    expect(jobs.completed).toEqual([]);
   });
 });

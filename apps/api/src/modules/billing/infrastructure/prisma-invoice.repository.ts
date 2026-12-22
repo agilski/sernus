@@ -37,6 +37,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           updatedAt: s.updatedAt,
           updatedBy: s.updatedBy,
           allowsCash: s.allowsCash,
+          depositPaid: s.deposit,
           listingId: s.service?.listingId ?? null,
           serviceTitle: s.service?.title ?? null,
           finishedOn: s.service ? new Date(`${s.service.finishedOn}T00:00:00Z`) : null,
@@ -64,6 +65,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       updatedAt: row.updatedAt,
       updatedBy: row.updatedBy,
       allowsCash: row.allowsCash,
+      deposit: row.depositPaid,
       service: row.listingId && row.serviceTitle && row.finishedOn ? { listingId: row.listingId, title: row.serviceTitle, finishedOn: day(row.finishedOn) } : null,
       warranties: row.warranties.map((w) => ({
         title: w.title,

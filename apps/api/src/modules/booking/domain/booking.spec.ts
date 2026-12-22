@@ -942,6 +942,60 @@ describe('quote requests (12.1)', () => {
         expect(code(() => b.cancel({ actor: customer, now: ms(dayStart, -2 * 3_600_000), reason: { code: 'changed_plans' } }))).toBe('BOOKING_LOCKED');
         expect(() => b.cancel({ actor: customer, now: ms(dayStart, -2 * 3_600_000 - 1), reason: { code: 'changed_plans' } })).not.toThrow();
       });
+
+      describe('cancel after the deposit, with a refund (12.5)', () => {
+        const paid = () => {
+          const b = proofIn(withDeposit());
+          b.confirmDeposit({ actor: admin, now: beforeFirst(39) });
+          b.pullEvents();
+          b.pullHistory();
+          b.pullDepositWrite();
+          return b;
+        };
+        const deposit = () => paid().snapshot().deposit!.amount;
+
+        it('QT-18: the customer asked: full, partial or none under the terms; the reason is recorded; cancelled by the provider', () => {
+          const b = paid();
+          const d = b.snapshot().deposit!.amount;
+          expect(b.cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'partial', amount: 1_000 }, reason: 'Moved the date' })).toEqual({ amount: 1_000, deposit: d });
+          expect(b.snapshot().status).toBe('cancelled');
+          expect(b.pullHistory()).toMatchObject([{ from: 'booked', to: 'cancelled', actorKind: 'member', actorRole: 'admin', reason: 'Moved the date' }]);
+          expect(b.pullEvents()).toMatchObject([{ type: 'BookingStatusChanged', payload: { to: 'cancelled', cancellation: 'by_provider', refund: { amount: 1_000, askedBy: 'customer' } } }]);
+          expect(paid().cancelWithRefund({ actor: owner, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'full' }, reason: 'x' }).amount).toBe(d);
+          expect(paid().cancelWithRefund({ actor: owner, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'none' }, reason: 'x' }).amount).toBe(0);
+        });
+
+        it('QT-19: the provider asked (can’t do the job): always the whole deposit', () => {
+          expect(paid().cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'provider', refund: null, reason: 'Team sick' }).amount).toBe(deposit());
+          // Even if a smaller refund slips past the request schema.
+          expect(paid().cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'provider', refund: { kind: 'none' }, reason: 'Team sick' }).amount).toBe(deposit());
+        });
+
+        it('a partial refund is below the deposit (the whole of it is a full refund)', () => {
+          expect(code(() => paid().cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'partial', amount: deposit() }, reason: 'x' }))).toBe('REFUND_TOO_LARGE');
+        });
+
+        it('until the job starts: no 2-hour lock while Booked; never once On progress', () => {
+          expect(paid().cancelWithRefund({ actor: admin, now: ms(dayStart, 3_600_000), askedBy: 'customer', refund: { kind: 'none' }, reason: 'x' }).amount).toBe(0);
+          const b = paid();
+          b.startWork({ actor: member('operator', { assigned: true }), now: dayStart });
+          expect(code(() => b.cancelWithRefund({ actor: admin, now: dayStart, askedBy: 'customer', refund: { kind: 'none' }, reason: 'x' }))).toBe('INVALID_TRANSITION');
+        });
+
+        it('only the Owner or an Admin; only a quote with its deposit paid', () => {
+          expect(code(() => paid().cancelWithRefund({ actor: customer, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'full' }, reason: 'x' }))).toBe('FORBIDDEN');
+          expect(code(() => paid().cancelWithRefund({ actor: member('operator', { assigned: true }), now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'full' }, reason: 'x' }))).toBe('FORBIDDEN');
+          expect(code(() => withDeposit().cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'customer', refund: { kind: 'full' }, reason: 'x' }))).toBe('DEPOSIT_NOT_PAID');
+          const noDeposit = sent();
+          send(noDeposit, { now: beforeFirst(29), quote: { deposit: null } });
+          accept(noDeposit, { revision: 2 });
+          expect(code(() => noDeposit.cancelWithRefund({ actor: admin, now: beforeFirst(20), askedBy: 'customer', refund: { kind: 'full' }, reason: 'x' }))).toBe('DEPOSIT_NOT_PAID');
+        });
+
+        it('a reason is required', () => {
+          expect(code(() => paid().cancelWithRefund({ actor: admin, now: beforeFirst(30), askedBy: 'provider', refund: null, reason: '  ' }))).toBe('REASON_REQUIRED');
+        });
+      });
     });
 
     describe('the job with its person in charge (12.4)', () => {

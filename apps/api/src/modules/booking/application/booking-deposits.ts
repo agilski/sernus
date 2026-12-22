@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BookingChange, BookingStatus } from '@sernus/contracts';
+import type { BookingChange, BookingStatus, CancelWithRefundRequest, RefundAskedBy } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
@@ -21,6 +21,19 @@ export interface DepositFacts {
   paidAt: Date | null;
   /** 6 hours before the first day: the latest the deposit can be due (and the provider's last reminder). */
   latest: Date;
+}
+
+/** What billing opens when a quote is cancelled after its deposit (12.5). */
+export interface RefundToOpen {
+  bookingId: string;
+  orgId: string;
+  customerId: string;
+  deposit: number;
+  amount: number;
+  askedBy: RefundAskedBy;
+  reason: string;
+  by: string;
+  now: Date;
 }
 
 /**
@@ -77,6 +90,30 @@ export class BookingDeposits {
       if (outcome === 'cancelled') await this.slots.release(bookingId, 'auto_cancelled');
       await record();
       return outcome;
+    });
+  }
+
+  /**
+   * Cancel after the deposit (12.5): the Owner or an Admin, at the version they saw. The days are
+   * freed and billing opens the refund (`open`) in the same unit of work.
+   */
+  cancelWithRefund(member: MemberContext, bookingId: string, body: CancelWithRefundRequest, open: (refund: RefundToOpen) => Promise<void>): Promise<BookingChange> {
+    return this.uow.run(async () => {
+      const booking = await this.store.forChange(bookingId, member.orgId, body.version);
+      const now = this.clock.now();
+      const refund = 'refund' in body ? body.refund : null;
+      const { amount, deposit } = booking.cancelWithRefund({
+        actor: { kind: 'member', userId: member.userId, orgId: member.orgId, role: member.role, assigned: false },
+        now,
+        askedBy: body.askedBy,
+        refund,
+        reason: body.reason,
+      });
+      await this.store.save(booking);
+      await this.slots.release(bookingId, 'cancelled');
+      const b = booking.snapshot();
+      await open({ bookingId: b.id, orgId: b.orgId, customerId: b.customerId, deposit, amount, askedBy: body.askedBy, reason: body.reason.trim(), by: member.userId, now });
+      return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId: null };
     });
   }
 

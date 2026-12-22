@@ -211,7 +211,7 @@ describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
     expect(await finishJob.execute(operator, B1, { version: 2 }, issue)).toEqual({ id: B1, status: 'finished', version: 3, operatorMemberId: OP_MEMBER });
     expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'on_progress', to: 'finished', actorId: OP_USER, actorRole: 'operator' } });
     expect(issued).toEqual([
-      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: '0190a000-0000-7000-8000-0000000000d1', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, by: OP_USER, role: 'operator', now: at(70) },
+      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: '0190a000-0000-7000-8000-0000000000d1', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0, by: OP_USER, role: 'operator', now: at(70) },
     ]);
     expect(evidence.locks).toEqual([B1]);
   });
@@ -281,10 +281,10 @@ describe('CompleteJobUseCase (Finished → Completed once paid, 9.2)', () => {
 
 describe('A quote job with its person in charge (12.4)', () => {
   /** B1 as a quote job On progress, its days 21 and 22 Dec. */
-  const quoteJob = () => {
+  const quoteJob = (lines: { description: string; qty: number; unitPrice: number }[] = [], deposit: BookingProps['deposit'] = null) => {
     const p = bookings.rows.get(B1)!.snapshot();
-    const quote = { revision: 1, lines: [], schedule: [{ date: '2026-12-21', start: '08:00', end: '17:00' }, { date: '2026-12-22', start: '08:00', end: '17:00' }], deposit: null, terms: { template: 'standard', body: 'x' }, expiresAt: at(-60), sentAt: at(-120) };
-    bookings.rows.set(B1, Booking.restore({ ...p, type: 'quote', status: 'on_progress', version: 3, quote: quote as unknown as BookingProps['quote'] }));
+    const quote = { revision: 1, lines, schedule: [{ date: '2026-12-21', start: '08:00', end: '17:00' }, { date: '2026-12-22', start: '08:00', end: '17:00' }], deposit: null, terms: { template: 'standard', body: 'x' }, expiresAt: at(-60), sentAt: at(-120) };
+    bookings.rows.set(B1, Booking.restore({ ...p, type: 'quote', status: 'on_progress', version: 3, deposit, quote: quote as unknown as BookingProps['quote'] }));
     sources.required.set(ORG, false);
   };
 
@@ -296,5 +296,22 @@ describe('A quote job with its person in charge (12.4)', () => {
     expect(await codeOf(finishJob.execute(operator, B1, { version: 3 }, async () => {}))).toBe('FINISH_TOO_EARLY');
     now = lastDay;
     expect(await finishJob.execute(operator, B1, { version: 3 }, async () => {})).toMatchObject({ status: 'finished' });
+  });
+
+  it('the invoice starts from the quote’s lines and keeps the deposit paid (12.5)', async () => {
+    const lines = [{ description: 'Stage setup', qty: 1, unitPrice: 400_000 }, { description: 'Sound', qty: 2, unitPrice: 50_000 }];
+    quoteJob(lines, { amount: 150_000, dueBy: at(-200), latest: at(-100), proofAt: at(-210), paidAt: at(-205) });
+    now = new Date('2026-12-22T00:00:00Z');
+    const got: unknown[] = [];
+    await finishJob.execute(operator, B1, { version: 3 }, async (job) => void got.push(job));
+    expect(got).toMatchObject([{ type: 'quote', quoteLines: lines, depositPaid: 150_000 }]);
+  });
+
+  it('a deposit that was never paid counts as none', async () => {
+    quoteJob([{ description: 'Stage setup', qty: 1, unitPrice: 400_000 }], { amount: 150_000, dueBy: at(-200), latest: at(-100), proofAt: null, paidAt: null });
+    now = new Date('2026-12-22T00:00:00Z');
+    const got: unknown[] = [];
+    await finishJob.execute(operator, B1, { version: 3 }, async (job) => void got.push(job));
+    expect(got).toMatchObject([{ depositPaid: 0 }]);
   });
 });

@@ -52,6 +52,10 @@ export interface FinishingJob {
   quantity: number;
   unitPrice: number;
   adminFee: { amount: number; waived: boolean };
+  /** A quote job's accepted quote lines (12.5): the invoice starts from them; null on a standard job. */
+  quoteLines: { description: string; qty: number; unitPrice: number }[] | null;
+  /** A quote's deposit already paid (12.5); 0 without one. */
+  depositPaid: number;
   /** Who finished it, and their role (only the Owner or an Admin may write the lines). */
   by: string;
   role: ProviderMemberRole;
@@ -100,6 +104,8 @@ export class FinishJobUseCase {
         quantity: b.quantity,
         unitPrice: b.unitPrice,
         adminFee: { amount: b.adminFee, waived: b.adminFeeWaived },
+        quoteLines: b.quote ? b.quote.lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice })) : null,
+        depositPaid: b.deposit?.paidAt ? b.deposit.amount : 0,
         by: member.userId,
         role: member.role,
         now,

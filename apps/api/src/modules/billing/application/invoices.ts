@@ -9,10 +9,12 @@ import { newId } from '../../../shared/domain/id.js';
 import { localDate } from '../../../shared/domain/zoned-time.js';
 import { Invoice, type InvoiceLineData } from '../domain/invoice.js';
 import {
+  ADMIN_FEE_LEDGER,
   BILLING_JOBS,
   BILLING_WARRANTIES,
   INVOICE_REPOSITORY,
   PROVIDER_TIME_ZONES,
+  type AdminFeeLedger,
   type BillingJobs,
   type BillingWarranties,
   type InvoiceRepository,
@@ -42,9 +44,10 @@ export class FinishAndInvoiceUseCase {
     return this.uow.run(async () => {
       let invoice: Invoice | null = null;
       const change = await this.jobs.finish(member, bookingId, body.version, async (job) => {
-        const lines = body.lines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
+        // A quote job (12.5) starts from its accepted quote's lines; a standard job from the booked service.
+        const lines = body.lines ?? job.quoteLines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
         const service = job.listingId ? { listingId: job.listingId, title: job.serviceTitle, finishedOn: localDate(job.now, timeZone) } : null;
-        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', service, by: job.by, now: job.now });
+        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', service, deposit: job.depositPaid, by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });
       return { ...change, invoice: viewOf(invoice!) };
@@ -59,6 +62,7 @@ export class InvoicesUseCase {
     @Inject(BILLING_JOBS) private readonly jobs: BillingJobs,
     @Inject(INVOICE_REPOSITORY) private readonly invoices: InvoiceRepository,
     @Inject(BILLING_WARRANTIES) private readonly warranties: BillingWarranties,
+    @Inject(ADMIN_FEE_LEDGER) private readonly fees: AdminFeeLedger,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -87,14 +91,28 @@ export class InvoicesUseCase {
     });
   }
 
-  /** Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the warranties covering the booked service. */
+  /**
+   * Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the
+   * warranties covering the booked service. A quote's invoice equal to its deposit (12.5) leaves
+   * nothing to pay: it is paid and the booking completes in the same transaction.
+   */
   send(member: MemberContext, bookingId: string, body: SendInvoiceRequest): Promise<InvoiceView> {
     return this.uow.run(async () => {
       const invoice = await this.ofBusiness(member, bookingId);
       const service = invoice.snapshot().service;
       const warranties = service ? await this.warranties.forService(member.orgId, service.listingId) : [];
-      invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now: this.clock.now(), warranties });
+      const now = this.clock.now();
+      invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now, warranties });
       await this.save(invoice, body.version);
+      if (invoice.balance() === 0) {
+        await this.jobs.complete(member, bookingId, 'proof', async () => {
+          const seen = invoice.snapshot().version;
+          invoice.markPaid();
+          if (!(await this.invoices.update(invoice, seen))) throw new ConflictError('This invoice was just updated');
+          const s = invoice.snapshot();
+          await this.fees.record({ bookingId: s.bookingId, invoiceId: s.id, orgId: s.orgId, ...invoice.adminFeeEntry(), completedAt: now });
+        });
+      }
       return viewOf(invoice);
     });
   }
@@ -127,6 +145,8 @@ const viewOf = (invoice: Invoice): InvoiceView => {
     adminFeeWaived: s.adminFee.waived,
     adminFeeCharged: totals.adminFeeCharged,
     total: totals.total,
+    deposit: s.deposit,
+    balance: invoice.balance(),
     issuedAt: s.issuedAt?.toISOString() ?? null,
     updatedAt: s.updatedAt.toISOString(),
     warranties: s.warranties,

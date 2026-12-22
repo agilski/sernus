@@ -407,9 +407,9 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] PIC starts (On progress, from 2 h before) and finishes with evidence (not before the last day); multi-day jobs; `PicAssigned` event
 
 ### 12.5 Balance and refunds
-- [ ] Balance = final invoice − deposit, transfer or QRIS only → Completed
-- [ ] Cancel after deposit by the provider only: records who asked, refund full, partial or none under the terms; full when the provider cancels on their own
-- [ ] Refund with transfer proof; refund screen data; `RefundRecorded` event
+- [x] Balance = final invoice − deposit, transfer or QRIS only → Completed
+- [x] Cancel after deposit by the provider only: records who asked, refund full, partial or none under the terms; full when the provider cancels on their own
+- [x] Refund with transfer proof; refund screen data; `RefundRecorded` event
 
 **Done when:** use cases §9 pass.
 

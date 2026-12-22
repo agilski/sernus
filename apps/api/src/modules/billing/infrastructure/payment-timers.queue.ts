@@ -9,10 +9,14 @@ import type { PaymentTimerJob, PaymentTimerQueue } from '../application/ports/bi
 
 /**
  * Job ids make adding idempotent (an outbox retry adds nothing new): `pay-reminder_<invoice id>_<round start ms>_<n>`,
- * `confirm-reminder_<payment id>_<n>`. BullMQ refuses `:` in custom ids.
+ * `confirm-reminder_<payment id>_<n>`, `refund-reminder_<refund id>_<n>` (12.5). BullMQ refuses `:` in custom ids.
  */
 export const paymentTimerJobId = (job: PaymentTimerJob): string =>
-  job.kind === 'customer-reminder' ? `pay-reminder_${job.invoiceId}_${Date.parse(job.from)}_${job.n}` : `confirm-reminder_${job.paymentId}_${job.n}`;
+  job.kind === 'customer-reminder'
+    ? `pay-reminder_${job.invoiceId}_${Date.parse(job.from)}_${job.n}`
+    : job.kind === 'provider-reminder'
+      ? `confirm-reminder_${job.paymentId}_${job.n}`
+      : `refund-reminder_${job.refundId}_${job.n}`;
 
 @Injectable()
 export class BullPaymentTimerQueue implements PaymentTimerQueue {
@@ -48,12 +52,13 @@ export class PaymentTimersProcessor extends WorkerHost {
   async process(job: Job<WithJobContext<PaymentTimerJob>>): Promise<void> {
     const requestId = requestIdOfJob(job);
     const data = job.data;
-    const ids = data.kind === 'customer-reminder' ? { bookingId: data.bookingId, invoiceId: data.invoiceId } : { paymentId: data.paymentId };
+    const ids = data.kind === 'customer-reminder' ? { bookingId: data.bookingId, invoiceId: data.invoiceId } : data.kind === 'provider-reminder' ? { paymentId: data.paymentId } : { refundId: data.refundId };
     await this.logger.runInContext(
       () =>
         runInJobContext(job, async () => {
           const sent = await this.run.execute(data);
-          const event = `billing.${data.kind === 'customer-reminder' ? 'pay_reminder' : 'confirm_reminder'}${sent ? '' : '_skipped'}`;
+          const name = data.kind === 'customer-reminder' ? 'pay_reminder' : data.kind === 'provider-reminder' ? 'confirm_reminder' : 'refund_reminder';
+          const event = `billing.${name}${sent ? '' : '_skipped'}`;
           this.logger.info({ ...ids, n: data.n, event }, sent ? 'Payment reminder raised' : 'Payment reminder had nothing to do');
         }),
       { bindings: requestId ? { requestId } : {} },

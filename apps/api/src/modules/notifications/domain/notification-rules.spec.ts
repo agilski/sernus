@@ -156,6 +156,42 @@ describe('person in charge (12.4)', () => {
   });
 });
 
+describe('balance and refunds (12.5)', () => {
+  const cancelled = (amount: number, askedBy = 'customer') =>
+    status('booked', 'cancelled', { bookingType: 'quote', cancellation: 'by_provider', refund: { amount, askedBy } });
+
+  it('cancelled after the deposit: the customer is told the refund (or none); the PIC loses the job; the other managers see it in Updates', () => {
+    const p = cancelled(150_000);
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'booking_cancelled_refund', 'update'],
+      [`u:${ids.operator}`, 'job_cancelled', 'update'],
+      [`m:${ids.org}`, 'team_booking_cancelled', 'update'],
+    ]);
+    expect(p.add[0]).toMatchObject({ tone: 'problem', category: 'booking', facts: { amount: 150_000 } });
+    expect(p.add[2]).toMatchObject({ actorUserId: ids.admin, facts: { amount: 150_000 } });
+    expect(cancelled(0).add.map(short)[0]).toEqual([`u:${ids.customer}`, 'booking_cancelled_no_refund', 'update']);
+  });
+
+  it('a refund due is a Needs action item for the Owner and Admins until the proof is in; reminders push it again', () => {
+    const due = plan({ type: 'RefundDue', booking, amount: 150_000, dueBy: '2026-12-25T03:00:00.000Z' });
+    expect(due.add.map(short)).toEqual([[`m:${ids.org}`, 'refund_due', 'action']]);
+    expect(due.add[0]).toMatchObject({ key: `refund:${ids.booking}`, category: 'payment', facts: { amount: 150_000, until: '2026-12-25T03:00:00.000Z' } });
+    expect(plan({ type: 'RefundReminderDue', booking })).toEqual({ add: [], resolve: [], nudge: [{ key: `refund:${ids.booking}` }] });
+  });
+
+  it('the refund proof: the customer is told; the item is done', () => {
+    const p = plan({ type: 'RefundRecorded', booking, amount: 150_000, byUserId: ids.admin });
+    expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'refund_sent', 'update']]);
+    expect(p.add[0]).toMatchObject({ tone: 'done', category: 'payment', facts: { amount: 150_000 } });
+    expect(p.resolve).toEqual([{ key: `refund:${ids.booking}` }]);
+  });
+
+  it('the invoice tells the customer the balance; with nothing left to pay there is no invoice line', () => {
+    expect(plan({ type: 'InvoiceIssued', booking, total: 500_000, balance: 350_000 }).add[0]).toMatchObject({ type: 'invoice_ready', facts: { amount: 350_000 } });
+    expect(plan({ type: 'InvoiceIssued', booking, total: 150_000, balance: 0 }).add).toEqual([]);
+  });
+});
+
 describe('who gets what (roadmap 10.1)', () => {
   it('a new standard booking is a Needs action item for the Owner and Admins until it leaves Pending', () => {
     const p = plan({ type: 'BookingCreated', booking, bookingType: 'standard' });
@@ -258,7 +294,7 @@ describe('who gets what (roadmap 10.1)', () => {
   });
 
   it('payments: invoice and reminders to the customer; a proof to the Owner and Admins, cash to the operator', () => {
-    expect(plan({ type: 'InvoiceIssued', booking, total: 250_000 }).add.map(short)).toEqual([[`u:${ids.customer}`, 'invoice_ready', 'update']]);
+    expect(plan({ type: 'InvoiceIssued', booking, total: 250_000, balance: 250_000 }).add.map(short)).toEqual([[`u:${ids.customer}`, 'invoice_ready', 'update']]);
     const reminder = plan({ type: 'PaymentReminderDue', booking, n: 2, total: 250_000 });
     expect(reminder.add[0]).toMatchObject({ recipient: customer, type: 'payment_reminder', category: 'payment', tone: 'action', facts: { n: 2, amount: 250_000 } });
     const proof = plan({ type: 'PaymentSubmitted', booking, paymentId: ids.payment, method: 'bank_transfer', amount: 250_000, operatorUserId: ids.operator });

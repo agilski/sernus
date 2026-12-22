@@ -13,7 +13,12 @@ import type {
   PaymentRepository,
   PaymentTimerJob,
   PaymentTimerQueue,
+  RefundProofs,
+  RefundRepository,
+  RefundToOpen,
 } from '../../src/modules/billing/application/ports/billing.ports.js';
+import type { CancelWithRefundRequest } from '@sernus/contracts';
+import { Refund } from '../../src/modules/billing/domain/refund.js';
 import { Invoice, type WarrantyTermsData } from '../../src/modules/billing/domain/invoice.js';
 import { OPEN_PAYMENT, Payment } from '../../src/modules/billing/domain/payment.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
@@ -160,7 +165,8 @@ export class FakePaymentProofs implements PaymentProofs {
 /** Timer jobs by their identity (adding twice keeps one). */
 export class FakePaymentTimers implements PaymentTimerQueue {
   jobs = new Map<string, { job: PaymentTimerJob; at: Date }>();
-  static key = (job: PaymentTimerJob) => (job.kind === 'customer-reminder' ? `c_${job.invoiceId}_${job.from}_${job.n}` : `p_${job.paymentId}_${job.n}`);
+  static key = (job: PaymentTimerJob) =>
+    job.kind === 'customer-reminder' ? `c_${job.invoiceId}_${job.from}_${job.n}` : job.kind === 'provider-reminder' ? `p_${job.paymentId}_${job.n}` : `r_${job.refundId}_${job.n}`;
   async add(job: PaymentTimerJob, at: Date) {
     this.jobs.set(FakePaymentTimers.key(job), { job, at });
   }
@@ -226,5 +232,57 @@ export class FakeBillingDeposits implements BillingDeposits {
     const due = this.rejectOutcome === 'due';
     this.rows.set(bookingId, { ...d, status: due ? 'deposit_due' : 'cancelled', proofWaiting: false, dueBy: due ? new Date(this.now().getTime() + 6 * 3_600_000) : null });
     return this.rejectOutcome;
+  }
+  /** Booked with the deposit paid, by the Owner or an Admin; the refund amount as booking works it out. */
+  async cancelWithRefund(member: MemberContext, bookingId: string, body: CancelWithRefundRequest, open: (refund: RefundToOpen) => Promise<void>): Promise<BookingChange> {
+    const d = this.rows.get(bookingId);
+    if (!d || d.orgId !== member.orgId) throw new NotFoundError('No such booking');
+    if (member.role === 'operator') throw new ForbiddenError('Only the Owner or an Admin');
+    if (!d.paidAt || d.status !== 'booked') throw new RuleViolationError('DEPOSIT_NOT_PAID', 'Not paid', { status: d.status });
+    const amount = body.askedBy === 'provider' || body.refund.kind === 'full' ? d.amount : body.refund.kind === 'none' ? 0 : body.refund.amount;
+    await open({ bookingId, orgId: d.orgId, customerId: d.customerId, deposit: d.amount, amount, askedBy: body.askedBy, reason: body.reason, by: member.userId, now: this.now() });
+    this.rows.set(bookingId, { ...d, status: 'cancelled' });
+    return { id: bookingId, status: 'cancelled', version: body.version + 1, operatorMemberId: null };
+  }
+}
+
+/** Refunds by id, one per booking, and the events written. */
+export class InMemoryRefunds implements RefundRepository {
+  rows = new Map<string, Refund>();
+  events: DomainEvent<string, unknown>[] = [];
+  async create(refund: Refund) {
+    const s = refund.snapshot();
+    if ([...this.rows.values()].some((r) => r.snapshot().bookingId === s.bookingId)) throw new Error('duplicate refund');
+    this.rows.set(s.id, Refund.restore(s));
+    this.events.push(...refund.pullEvents());
+  }
+  async get(id: string) {
+    const row = this.rows.get(id);
+    return row ? Refund.restore(row.snapshot()) : null;
+  }
+  async ofBooking(bookingId: string) {
+    const row = [...this.rows.values()].find((r) => r.snapshot().bookingId === bookingId);
+    return row ? Refund.restore(row.snapshot()) : null;
+  }
+  async save(refund: Refund) {
+    const s = refund.snapshot();
+    if (this.rows.get(s.id)?.snapshot().status !== 'due') return false;
+    this.rows.set(s.id, Refund.restore(s));
+    this.events.push(...refund.pullEvents());
+    return true;
+  }
+}
+
+/** Refund proof uploads: media id → who uploaded it; attached ones map to their refund. */
+export class FakeRefundProofs implements RefundProofs {
+  uploads = new Map<string, string>();
+  attached = new Map<string, string>();
+  async attach(mediaId: string, by: string, refundId: string) {
+    if (this.uploads.get(mediaId) !== by || this.attached.has(mediaId)) return false;
+    this.attached.set(mediaId, refundId);
+    return true;
+  }
+  async proofOf(mediaId: string, refundId: string) {
+    return this.attached.get(mediaId) === refundId ? { id: mediaId, status: 'ready' as const, url: `https://media.test/${mediaId}`, thumbnailUrl: null, urlExpiresAt: null } : null;
   }
 }

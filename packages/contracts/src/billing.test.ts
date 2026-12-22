@@ -84,6 +84,8 @@ describe('final invoice (9.1)', () => {
       adminFeeWaived: true,
       adminFeeCharged: 0,
       total: 200_000,
+      deposit: 0,
+      balance: 200_000,
       issuedAt: AT,
       updatedAt: AT,
       warranties: [{ title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' }, serviceTitle: 'AC cleaning', endsOn: '2027-12-14' }],

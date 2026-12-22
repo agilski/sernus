@@ -47,7 +47,7 @@ const codeOf = async (p: Promise<unknown>) => {
 };
 
 /** A final invoice for `bookingId`, submitted unless `draft`. */
-const invoice = (bookingId = B1, { draft = false, allowsCash = true } = {}) => {
+const invoice = (bookingId = B1, { draft = false, allowsCash = true, deposit = 0 } = {}) => {
   const i = Invoice.draft({
     id: bookingId.replace('b', 'f'),
     bookingId,
@@ -57,6 +57,7 @@ const invoice = (bookingId = B1, { draft = false, allowsCash = true } = {}) => {
     adminFee: { amount: 5_000, waived: true },
     allowsCash,
     service: null,
+    deposit,
     by: ADMIN,
     now: T0,
   });
@@ -111,6 +112,16 @@ describe('the payment screen (C03 Payment)', () => {
     expect((await pay.forTeam(as(OP), B1)).amount).toBe(200_000);
     expect(await codeOf(pay.forTeam(as(OTHER_OP), B1))).toBe('NOT_FOUND');
     expect(await codeOf(pay.forTeam(as(ADMIN, 'admin', OTHER_ORG), B1))).toBe('NOT_FOUND');
+  });
+});
+
+describe('a quote’s balance (roadmap 12.5)', () => {
+  it('the customer pays the total minus the deposit paid, by transfer or QRIS', async () => {
+    invoice(B1, { allowsCash: false, deposit: 60_000 });
+    expect(await pay.forCustomer(customer(), B1)).toMatchObject({ purpose: 'invoice', amount: 140_000, methods: ['bank_transfer', 'qris'] });
+    const screen = await transfer();
+    expect(screen.payments[0]).toMatchObject({ amount: 140_000, status: 'pending' });
+    expect(payments.events.at(-1)).toMatchObject({ type: 'PaymentSubmitted', payload: { amount: 140_000 } });
   });
 });
 

@@ -35,7 +35,7 @@ const Lines = z.array(InvoiceLineInput).min(1).max(INVOICE_LINES_MAX);
 
 /**
  * On progress → Finished, which drafts the final invoice. `lines` (the Owner or an Admin only) are the
- * whole invoice; left out, it is the booked service (quantity × unit price).
+ * whole invoice; left out, it is the booked service (quantity × unit price), or a quote job's quote lines (12.5).
  */
 export const FinishJobRequest = z.object({ version: z.number().int().nonnegative(), lines: Lines.optional() });
 export type FinishJobRequest = z.infer<typeof FinishJobRequest>;
@@ -73,6 +73,10 @@ export const InvoiceView = z.object({
   adminFeeWaived: z.boolean(),
   adminFeeCharged: z.number().int(),
   total: z.number().int(),
+  /** A quote's deposit already paid (12.5); 0 without one. */
+  deposit: z.number().int(),
+  /** What the customer pays: Total minus the deposit (never below 0: an invoice can't be sent below the deposit). */
+  balance: z.number().int(),
   /** When it was submitted to the customer; null while a draft. */
   issuedAt: UtcTimestamp.nullable(),
   /** When the draft last changed, or when it was submitted. */
@@ -143,7 +147,7 @@ export type PaymentProof = z.infer<typeof PaymentProof>;
 export const PaymentView = z.object({
   id: Id,
   method: PaymentMethod,
-  /** What the customer says they paid: always the invoice total. */
+  /** What the customer says they paid: the invoice total, or the balance after a quote’s deposit (12.5), or the deposit. */
   amount: z.number().int(),
   status: PaymentStatus,
   proof: PaymentProof.nullable(),

@@ -18,6 +18,8 @@ import {
   type NoShowCode,
   type QuoteTermsTemplate,
   type ProviderMemberRole,
+  type RefundAskedBy,
+  type RefundChoice,
   type RescheduleRequestStatus,
 } from '@sernus/contracts';
 import { AggregateRoot, newId, type DomainEvent } from '../../../shared/domain/index.js';
@@ -284,6 +286,8 @@ export type BookingStatusChanged = DomainEvent<
     actorRole: ProviderMemberRole | null;
     /** Ids and codes only: the reason text stays in the history row. */
     cancellation: Cancellation | null;
+    /** A quote cancelled after its deposit (12.5): what goes back and who asked; absent otherwise. */
+    refund?: { amount: number; askedBy: RefundAskedBy };
   }
 >;
 
@@ -302,6 +306,8 @@ export class Booking extends AggregateRoot {
   #briefChanged = false;
   #quoteSent = false;
   #depositChanged = false;
+  /** Set by a cancel with a refund, for the status event it raises. */
+  #refund: { amount: number; askedBy: RefundAskedBy } | null = null;
 
   private constructor(private props: BookingProps) {
     super();
@@ -646,6 +652,24 @@ export class Booking extends AggregateRoot {
     this.move('cancelled', actor, now, text, cancellation, reasonCode);
   }
 
+  /**
+   * A quote cancelled after its deposit (12.5): only the Owner or an Admin, while Booked (until the
+   * job starts; no 2-hour lock). The customer asked: a full, partial (below the deposit) or no
+   * refund; the provider asked: always the whole deposit. Returns what goes back.
+   */
+  cancelWithRefund({ actor, now, askedBy, refund, reason }: { actor: BookingActor; now: Date; askedBy: RefundAskedBy; refund: RefundChoice | null; reason: string }): { amount: number; deposit: number } {
+    this.requireManager(actor);
+    const deposit = this.props.deposit;
+    if (this.props.type !== 'quote' || !deposit?.paidAt) throw new RuleViolationError('DEPOSIT_NOT_PAID', 'Only a quote with its deposit paid is cancelled with a refund', { status: this.props.status });
+    if (this.props.status !== 'booked') throw this.transitionError('cancelled');
+    const text = required(reason);
+    const amount = askedBy === 'provider' || !refund || refund.kind === 'full' ? deposit.amount : refund.kind === 'none' ? 0 : refund.amount;
+    if (amount >= deposit.amount && refund?.kind === 'partial') throw new RuleViolationError('REFUND_TOO_LARGE', 'A partial refund is less than the deposit', { deposit: deposit.amount });
+    this.#refund = { amount, askedBy };
+    this.move('cancelled', actor, now, text, 'by_provider');
+    return { amount, deposit: deposit.amount };
+  }
+
   /** The auto-cancel job: cancels a still-Pending booking once due; false (and nothing changes) otherwise. */
   autoCancel({ now }: { now: Date }): boolean {
     if (!this.awaitingAnswer() || now < this.answerBy()) return false;
@@ -931,10 +955,12 @@ export class Booking extends AggregateRoot {
     const changeId = newId();
     this.#history.push({ id: changeId, from, to, actorKind: actor.kind, actorId, actorRole, reason, reasonCode, mediaId, at: now });
     const p = this.props;
+    const refund = this.#refund;
+    this.#refund = null;
     this.raise({
       type: 'BookingStatusChanged',
       occurredAt: now,
-      payload: { changeId, bookingId: p.id, referenceNo: p.referenceNo, type: p.type, orgId: p.orgId, customerId: p.customerId, from, to, actorKind: actor.kind, actorId, actorRole, cancellation },
+      payload: { changeId, bookingId: p.id, referenceNo: p.referenceNo, type: p.type, orgId: p.orgId, customerId: p.customerId, from, to, actorKind: actor.kind, actorId, actorRole, cancellation, ...(refund ? { refund } : {}) },
     } satisfies BookingStatusChanged);
   }
 }
