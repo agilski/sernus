@@ -70,11 +70,11 @@ export class SupportBillingAdapter implements SupportBilling {
   facts(bookingId: string) {
     return this.billing.facts(bookingId);
   }
-  askToPay(bookingId: string, adminId: string) {
-    return this.billing.askToPay(bookingId, adminId);
+  askToPay(bookingId: string, adminId: string, paymentId: string | null) {
+    return this.billing.askToPay(bookingId, adminId, paymentId);
   }
-  markReceived(bookingId: string, adminId: string) {
-    return this.billing.markReceived(bookingId, adminId);
+  markReceived(bookingId: string, adminId: string, paymentId: string | null) {
+    return this.billing.markReceived(bookingId, adminId, paymentId);
   }
   reopenInvoice(bookingId: string) {
     return this.billing.reopenInvoice(bookingId);

@@ -48,6 +48,10 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     });
   }
 
+  async lock(bookingId: string) {
+    await this.tx.client.$queryRaw`SELECT 1 FROM billing.invoices WHERE booking_id = ${bookingId}::uuid FOR UPDATE`;
+  }
+
   async get(bookingId: string) {
     const row = await this.tx.client.invoice.findUnique({ where: { bookingId }, include: { warranties: { orderBy: { position: 'asc' } } } });
     if (!row) return null;

@@ -89,6 +89,11 @@ beforeEach(() => {
 });
 
 describe('the payment screen (C03 Payment)', () => {
+  it('submitting locks the invoice first, so Sernus reopening it at the same time waits', async () => {
+    await cash();
+    expect(invoices.locked).toEqual([B1]);
+  });
+
   it('the customer sees the total, the methods offered, where to pay, and can pay', async () => {
     expect(await pay.forCustomer(customer(), B1)).toEqual({ bookingId: B1, purpose: 'invoice', amount: 200_000, methods: ['bank_transfer', 'qris', 'cash'], bank, qris, canPay: true, customerDidntPayOpensAt: minutes(300).toISOString(), paymentProblemOpensAt: null, dueBy: null, payments: [] });
   });

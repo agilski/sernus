@@ -25,6 +25,7 @@ const OPERATOR = '0190a1b2-0000-7000-8000-0000000000e2';
 const BOOKING = '0190a1b2-0000-7000-8000-0000000000b1';
 const THREAD = '0190a1b2-0000-7000-8000-0000000000d1';
 const PROOF = '0190a1b2-0000-7000-8000-0000000000f1';
+const PAYMENT = '0190a1b2-0000-7000-8000-000000000091';
 
 describe('Sernus on reports', () => {
   let reports: InMemoryReports;
@@ -190,25 +191,31 @@ describe('Sernus on reports', () => {
     it('ask to pay by transfer, or mark received, through billing', async () => {
       billing.set(BOOKING, { paymentProblemOpensAt: NOW });
       const id = await customerReport('payment_problem');
-      const view = await admin.payment(ADMIN, id, { version: 0, action: 'ask_to_pay' });
+      const view = await admin.payment(ADMIN, id, { version: 0, action: 'ask_to_pay', paymentId: null });
       expect(view.payment).toMatchObject({ invoiceStatus: 'issued', amountDue: 100_000 });
-      await admin.payment(ADMIN, id, { version: view.version, action: 'mark_received' });
-      expect(billing.calls).toEqual([{ action: 'askToPay', bookingId: BOOKING }, { action: 'markReceived', bookingId: BOOKING }]);
+      await admin.payment(ADMIN, id, { version: view.version, action: 'mark_received', paymentId: PAYMENT });
+      expect(billing.calls).toEqual([
+        { action: 'askToPay', bookingId: BOOKING, paymentId: null },
+        { action: 'markReceived', bookingId: BOOKING, paymentId: PAYMENT },
+      ]);
       expect(reports.events.filter((e) => e.type === 'ReportPaymentAction')).toHaveLength(2);
-      expect(reports.audit.map((a) => a.action)).toEqual(['report.ask_to_pay', 'report.mark_received']);
+      expect(reports.audit.map((a) => [a.action, a.details])).toEqual([
+        ['report.ask_to_pay', { paymentId: null }],
+        ['report.mark_received', { paymentId: PAYMENT }],
+      ]);
     });
 
     it('a stale version never reaches billing', async () => {
       billing.set(BOOKING, { paymentProblemOpensAt: NOW });
       const id = await customerReport('payment_problem');
       await admin.review(ADMIN, id, { version: 0 });
-      await expect(admin.payment(ADMIN, id, { version: 0, action: 'ask_to_pay' })).rejects.toThrow('This report was just updated');
+      await expect(admin.payment(ADMIN, id, { version: 0, action: 'ask_to_pay', paymentId: null })).rejects.toThrow('This report was just updated');
       expect(billing.calls).toEqual([]);
     });
 
     it('not on another kind of report', async () => {
       const id = await customerReport('poor_work');
-      await expect(admin.payment(ADMIN, id, { version: 0, action: 'mark_received' })).rejects.toMatchObject({ code: 'NOT_PAYMENT_CASE' });
+      await expect(admin.payment(ADMIN, id, { version: 0, action: 'mark_received', paymentId: PAYMENT })).rejects.toMatchObject({ code: 'NOT_PAYMENT_CASE' });
       expect(billing.calls).toEqual([]);
     });
   });

@@ -177,15 +177,15 @@ export class AdminReportsUseCase {
     });
   }
 
-  /** Payment cases: ask the customer to pay by transfer or QRIS, or mark the payment received. */
+  /** Payment cases: ask the customer to pay by transfer or QRIS, or mark the payment received; only on the payment Sernus looked at. */
   payment(adminId: string, reportId: string, body: AdminPaymentAction): Promise<AdminReportView> {
     return this.act(adminId, reportId, body.version, `report.${body.action}`, async (report, now) => {
       report.paymentAction({ action: body.action, now });
       const s = report.snapshot();
       if (s.subject.kind !== 'booking') throw new RuleViolationError('NOT_PAYMENT_CASE', 'Only a payment report can change the payment');
-      if (body.action === 'ask_to_pay') await this.billing.askToPay(s.subject.bookingId, adminId);
-      else await this.billing.markReceived(s.subject.bookingId, adminId);
-      return {};
+      if (body.action === 'ask_to_pay') await this.billing.askToPay(s.subject.bookingId, adminId, body.paymentId);
+      else await this.billing.markReceived(s.subject.bookingId, adminId, body.paymentId);
+      return { details: { paymentId: body.paymentId } };
     });
   }
 
@@ -212,7 +212,7 @@ export class AdminReportsUseCase {
     reportId: string,
     version: number,
     action: string,
-    change: (report: Report, now: Date) => Promise<{ message?: ReportMessageRecord; details?: Record<string, string | number>; after?: () => Promise<void> }>,
+    change: (report: Report, now: Date) => Promise<{ message?: ReportMessageRecord; details?: AdminAuditRecord['details']; after?: () => Promise<void> }>,
   ): Promise<AdminReportView> {
     await this.uow.run(async () => {
       const report = await this.found(reportId);

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import {
@@ -97,6 +97,16 @@ describe('ReportsUseCase', () => {
     it('Help takes up to 3 open reports', async () => {
       for (let i = 0; i < 3; i++) await useCase.open(customer, { subject: { kind: 'none' }, reason: 'other', text: `q${i}`, mediaIds: [] });
       await expect(useCase.open(customer, { subject: { kind: 'none' }, reason: 'other', text: 'q4', mediaIds: [] })).rejects.toMatchObject({ code: 'TOO_MANY_REPORTS' });
+    });
+
+    it('counts open Help reports after taking the month’s reference, so two sent at once can’t both pass', async () => {
+      const references = new FakeReportReferences();
+      const next = vi.spyOn(references, 'next');
+      const count = vi.spyOn(reports, 'openHelpCount');
+      useCase = new ReportsUseCase(reports, refunds, references, bookings, chats, providers, billing, files, new FakeUnitOfWork(), clock);
+      await useCase.open(customer, { subject: { kind: 'none' }, reason: 'other', text: 'q', mediaIds: [] });
+      expect(count).toHaveBeenCalledOnce();
+      expect(count.mock.invocationCallOrder[0]).toBeGreaterThan(next.mock.invocationCallOrder[0]!);
     });
 
     it('a chat that isn’t mine is not found', async () => {

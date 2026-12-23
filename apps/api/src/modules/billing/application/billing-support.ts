@@ -62,12 +62,16 @@ export class BillingSupport {
     };
   }
 
-  /** The customer pays again by transfer or QRIS: the open payment (if any) is voided and cash stops. */
-  askToPay(bookingId: string, adminId: string): Promise<void> {
+  /**
+   * The customer pays again by transfer or QRIS: the open payment (if any) is voided and cash stops.
+   * `paymentId` is the open payment Sernus looked at (null: none); another one now is a conflict.
+   */
+  askToPay(bookingId: string, adminId: string, paymentId: string | null): Promise<void> {
     return this.uow.run(async () => {
+      await this.invoices.lock(bookingId);
       const invoice = await this.due(bookingId);
       const now = this.clock.now();
-      const open = await this.openPayment(invoice);
+      const open = await this.openPayment(invoice, paymentId);
       if (open) {
         open.voidBySernus({ by: adminId, now });
         if (!(await this.payments.save(open))) throw changed();
@@ -78,10 +82,11 @@ export class BillingSupport {
   }
 
   /** The open payment was received after all: confirmed, the invoice paid, the admin fee written, the booking completed. */
-  markReceived(bookingId: string, adminId: string): Promise<void> {
+  markReceived(bookingId: string, adminId: string, paymentId: string | null): Promise<void> {
     return this.uow.run(async () => {
+      await this.invoices.lock(bookingId);
       const invoice = await this.due(bookingId);
-      const payment = await this.openPayment(invoice);
+      const payment = await this.openPayment(invoice, paymentId);
       if (!payment) throw new RuleViolationError('NO_OPEN_PAYMENT', 'No payment waits or was reported as not received');
       const now = this.clock.now();
       payment.confirmBySernus({ by: adminId, now });
@@ -98,6 +103,7 @@ export class BillingSupport {
   /** A wrong final invoice back to a draft (once, before any payment); the customer is told (InvoiceReopened). */
   reopenInvoice(bookingId: string): Promise<void> {
     return this.uow.run(async () => {
+      await this.invoices.lock(bookingId);
       const invoice = await this.invoices.get(bookingId);
       if (!invoice) throw new RuleViolationError('INVOICE_NOT_REOPENABLE', 'No invoice was sent for this booking');
       const anyPayment = (await this.payments.ofInvoice(invoice.snapshot().id)).length > 0;
@@ -113,8 +119,11 @@ export class BillingSupport {
     return invoice;
   }
 
-  private async openPayment(invoice: Invoice) {
-    return (await this.payments.ofInvoice(invoice.snapshot().id)).find((p) => OPEN_PAYMENT.has(p.snapshot().status)) ?? null;
+  /** The open payment, which must be the one Sernus looked at (`seenId`, null: none). */
+  private async openPayment(invoice: Invoice, seenId: string | null) {
+    const open = (await this.payments.ofInvoice(invoice.snapshot().id)).find((p) => OPEN_PAYMENT.has(p.snapshot().status)) ?? null;
+    if ((open?.snapshot().id ?? null) !== seenId) throw new ConflictError('The payment changed since you looked: check it again');
+    return open;
   }
 }
 

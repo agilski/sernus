@@ -225,7 +225,9 @@ describe('Reports and disputes (e2e, roadmap 13.1)', () => {
     expect(ReportView.parse((await get(`/reports/${id}`, s.customer.auth).expect(200)).body).role).toBe('counterpart');
     expect(ReportView.parse((await get(`/provider/reports/${id}`, s.operator.auth).expect(200)).body).role).toBe('reporter');
 
-    const asked = await act(admin.auth, id, 'payment', { version: 0, action: 'ask_to_pay' });
+    // Sernus acts only on the payment it looked at: none open is not what it saw.
+    await post(`/admin/reports/${id}/payment`, admin.auth, { version: 0, action: 'ask_to_pay', paymentId: null }).expect(409);
+    const asked = await act(admin.auth, id, 'payment', { version: 0, action: 'ask_to_pay', paymentId });
     expect(asked.payment?.payments[0]).toMatchObject({ status: 'voided' });
     const screen = PaymentScreen.parse((await get(`/bookings/${s.id}/payment`, s.customer.auth).expect(200)).body);
     // Cash is off; this business offers bank transfer only (no QR code set up).
@@ -233,7 +235,8 @@ describe('Reports and disputes (e2e, roadmap 13.1)', () => {
     const transfer = PaymentScreen.parse((await post(`/bookings/${s.id}/payments`, s.customer.auth, { method: 'bank_transfer', proofMediaId: await file(s.customer.userId, 'payment_proof') }).expect(201)).body);
     expect(transfer.payments[0]).toMatchObject({ status: 'pending' });
 
-    await act(admin.auth, id, 'payment', { version: asked.version, action: 'mark_received' });
+    await post(`/admin/reports/${id}/payment`, admin.auth, { version: asked.version, action: 'mark_received', paymentId }).expect(409);
+    await act(admin.auth, id, 'payment', { version: asked.version, action: 'mark_received', paymentId: transfer.payments[0]!.id });
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: s.id } })).status).toBe('completed');
     expect(await prisma.adminFeeEntry.count({ where: { bookingId: s.id } })).toBe(1);
   });

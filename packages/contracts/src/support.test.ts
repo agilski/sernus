@@ -34,6 +34,8 @@ describe('reports (13.1)', () => {
     expect(AdminRefundRequest.safeParse({ version: 2, amount: 1000, payBy: '2027-01-10', text: 'Please refund' }).success).toBe(true);
     expect(AdminRefundRequest.safeParse({ version: 2, amount: 0, payBy: '2027-01-10', text: 'x' }).success).toBe(false);
     expect(AdminPaymentAction.safeParse({ action: 'mark_received' }).success).toBe(false);
+    expect(AdminPaymentAction.safeParse({ version: 1, action: 'mark_received' }).success).toBe(false);
+    expect(AdminPaymentAction.safeParse({ version: 1, action: 'ask_to_pay', paymentId: null }).success).toBe(true);
   });
 
   it('the admin list is open by default and reads missed=false as false', () => {

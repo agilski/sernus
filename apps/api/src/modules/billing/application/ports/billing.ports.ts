@@ -10,6 +10,11 @@ export interface InvoiceRepository {
   /** The draft, joining the caller's transaction (the booking's Finish). */
   create(invoice: Invoice): Promise<void>;
   get(bookingId: string): Promise<Invoice | null>;
+  /**
+   * Locks the booking's invoice row until the caller's transaction ends (SELECT … FOR UPDATE), so a
+   * customer's payment and Sernus's changes from a report take turns. Call it first, inside the unit of work.
+   */
+  lock(bookingId: string): Promise<void>;
   /** The change (a draft edit or the submit), only if the invoice is still at `seenVersion` and a draft; false otherwise. */
   save(invoice: Invoice, seenVersion: number): Promise<boolean>;
   /** A submitted invoice's change (paid), only if still at `seenVersion`; false otherwise. Its events go to the outbox. */

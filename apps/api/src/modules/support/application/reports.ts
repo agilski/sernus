@@ -99,6 +99,11 @@ export class ReportsUseCase {
         text: body.text,
         now,
       });
+      // Counted after references.next(), which holds the month's counter row until the commit, so
+      // two Help reports sent at once take turns and the second one sees the first.
+      if (body.subject.kind === 'none' && (await this.reports.openHelpCount(viewer.userId)) >= OPEN_HELP_REPORTS_MAX) {
+        throw new RuleViolationError('TOO_MANY_REPORTS', `At most ${OPEN_HELP_REPORTS_MAX} open reports from Help`, { max: OPEN_HELP_REPORTS_MAX });
+      }
       const key = report.snapshot().openKey;
       const already = key ? await this.reports.openByKey(key) : null;
       if (already) throw open(already);
@@ -190,9 +195,6 @@ export class ReportsUseCase {
     if (s.kind === 'provider') {
       if (!(await this.providers.exists(s.orgId))) throw new NotFoundError('No such provider');
       return { orgId: s.orgId, customerId: null };
-    }
-    if ((await this.reports.openHelpCount(userId)) >= OPEN_HELP_REPORTS_MAX) {
-      throw new RuleViolationError('TOO_MANY_REPORTS', `At most ${OPEN_HELP_REPORTS_MAX} open reports from Help`, { max: OPEN_HELP_REPORTS_MAX });
     }
     return { orgId: null, customerId: null };
   }

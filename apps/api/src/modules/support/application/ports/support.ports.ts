@@ -100,8 +100,9 @@ export interface SupportBilling {
     customerDidntPayOpensAt: Date | null;
     paymentProblemOpensAt: Date | null;
   } | null>;
-  askToPay(bookingId: string, adminId: string): Promise<void>;
-  markReceived(bookingId: string, adminId: string): Promise<void>;
+  /** `paymentId`: the open payment Sernus looked at (null: none); another one open now is a ConflictError. */
+  askToPay(bookingId: string, adminId: string, paymentId: string | null): Promise<void>;
+  markReceived(bookingId: string, adminId: string, paymentId: string | null): Promise<void>;
   reopenInvoice(bookingId: string): Promise<void>;
 }
 export const SUPPORT_BILLING = Symbol('SupportBilling');

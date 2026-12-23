@@ -98,7 +98,7 @@ export class AdminReportsController {
     return this.reports.sernusRefund(admin.userId, id, body);
   }
 
-  @ApiOperation({ summary: 'Act on a payment case', description: '`ask_to_pay`: the open payment is voided and the customer pays by transfer or QRIS (no cash). `mark_received`: the payment is confirmed and the booking completed.' })
+  @ApiOperation({ summary: 'Act on a payment case', description: '`ask_to_pay`: the open payment is voided and the customer pays by transfer or QRIS (no cash). `mark_received`: the payment is confirmed and the booking completed. `paymentId` is the open payment you looked at (null: none); 409 if another one is open now.' })
   @Post(':id/payment')
   @HttpCode(200)
   @Idempotent()

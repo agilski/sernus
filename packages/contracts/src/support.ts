@@ -263,9 +263,10 @@ export type AdminSernusRefundRequest = z.infer<typeof AdminSernusRefundRequest>;
 /**
  * The payment cases. ask_to_pay: the waiting or not-received payment is voided and the customer pays
  * again by transfer or QRIS (no cash on this invoice any more). mark_received: Sernus confirms the open
- * payment; the booking completes and the admin fee entry is written.
+ * payment; the booking completes and the admin fee entry is written. `paymentId` is the open payment
+ * Sernus looked at (null: none was open); if another one is open now the action is refused (409).
  */
-export const AdminPaymentAction = z.strictObject({ version: Seen, action: z.enum(['ask_to_pay', 'mark_received']) });
+export const AdminPaymentAction = z.strictObject({ version: Seen, action: z.enum(['ask_to_pay', 'mark_received']), paymentId: Id.nullable() });
 export type AdminPaymentAction = z.infer<typeof AdminPaymentAction>;
 
 export const AdminResolveRequest = z.strictObject({ version: Seen, note: z.string().trim().min(1).max(1000) });

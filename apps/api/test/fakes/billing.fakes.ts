@@ -29,7 +29,12 @@ import type { MemberContext } from '../../src/shared/application/access/provider
 export class InMemoryInvoices implements InvoiceRepository {
   rows = new Map<string, Invoice>();
   events: DomainEvent<string, unknown>[] = [];
+  /** Bookings whose invoice was locked, in order. */
+  locked: string[] = [];
 
+  async lock(bookingId: string) {
+    this.locked.push(bookingId);
+  }
   async create(invoice: Invoice) {
     const s = invoice.snapshot();
     if (this.rows.has(s.bookingId)) throw new Error('duplicate invoice');

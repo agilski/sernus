@@ -203,7 +203,7 @@ type Facts = NonNullable<Awaited<ReturnType<SupportBilling['facts']>>>;
 
 export class FakeSupportBilling implements SupportBilling {
   facts_ = new Map<string, Facts>();
-  calls: { action: 'askToPay' | 'markReceived' | 'reopenInvoice'; bookingId: string }[] = [];
+  calls: { action: 'askToPay' | 'markReceived' | 'reopenInvoice'; bookingId: string; paymentId?: string | null }[] = [];
 
   set(bookingId: string, facts: Partial<Facts>) {
     this.facts_.set(bookingId, { invoiceStatus: 'issued', amountDue: 100_000, payments: [], canReopenInvoice: false, customerDidntPayOpensAt: null, paymentProblemOpensAt: null, ...facts });
@@ -211,11 +211,11 @@ export class FakeSupportBilling implements SupportBilling {
   async facts(bookingId: string) {
     return this.facts_.get(bookingId) ?? null;
   }
-  async askToPay(bookingId: string) {
-    this.calls.push({ action: 'askToPay', bookingId });
+  async askToPay(bookingId: string, _adminId: string, paymentId: string | null) {
+    this.calls.push({ action: 'askToPay', bookingId, paymentId });
   }
-  async markReceived(bookingId: string) {
-    this.calls.push({ action: 'markReceived', bookingId });
+  async markReceived(bookingId: string, _adminId: string, paymentId: string | null) {
+    this.calls.push({ action: 'markReceived', bookingId, paymentId });
   }
   async reopenInvoice(bookingId: string) {
     this.calls.push({ action: 'reopenInvoice', bookingId });

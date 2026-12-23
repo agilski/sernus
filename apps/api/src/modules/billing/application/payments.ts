@@ -78,6 +78,7 @@ export class PaymentsUseCase {
     const deposit = await this.depositOf(bookingId);
     if (deposit) return this.deposit.submit(user, deposit, body);
     const invoice = await this.uow.run(async () => {
+      await this.invoices.lock(bookingId);
       const invoice = await this.ofCustomer(user, bookingId);
       const s = invoice.snapshot();
       const [open, offered] = await Promise.all([this.openOf(s.id), this.offered(invoice)]);
