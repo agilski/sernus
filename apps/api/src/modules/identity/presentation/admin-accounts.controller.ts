@@ -95,6 +95,7 @@ export class AdminAccountsController {
   @Idempotent()
   @ApiResponse({ status: 200, description: 'Banned', standardSchema: AdminAccountView })
   @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 409, description: 'The ban changed meanwhile (or the account was deleted); reload' })
   @ApiResponse({ status: 422, description: 'NOT_A_CUSTOMER, ALREADY_BANNED' })
   ban(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminBanRequest }) body: AdminBanRequest): Promise<AdminAccountView> {
     return this.support.ban(admin.userId, id, body);
@@ -106,6 +107,7 @@ export class AdminAccountsController {
   @Idempotent()
   @ApiResponse({ status: 200, description: 'Ban lifted', standardSchema: AdminAccountView })
   @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 409, description: 'The ban changed meanwhile (or the account was deleted); reload' })
   @ApiResponse({ status: 422, description: 'NOT_BANNED' })
   unban(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string): Promise<AdminAccountView> {
     return this.support.unban(admin.userId, id);

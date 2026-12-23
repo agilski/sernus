@@ -135,6 +135,9 @@ describe('Customer warnings and bans (e2e, roadmap 13.3)', () => {
     expect(profile.ban).toMatchObject({ reason: 'abusive_behaviour', note: NOTE });
     expect(profile.warnings.map((w) => w.reason)).toEqual(['no_shows']);
 
+    // Deleting it themselves would free the phone to sign up again: only Sernus support can (security review).
+    expect(errorOf((await post('/user/delete', siti.auth, { password: 'whatever-it-is' }).expect(422)).body)).toMatchObject({ code: 'ACCOUNT_DELETION_BLOCKED', details: { reason: 'banned' } });
+
     // Before the reaction runs, the business can't confirm what is still Pending.
     expect(errorOf((await post(`/provider/bookings/${pending.id}/confirm`, a.admin.auth, { version: 0, memberId: a.operator.memberId }).expect(403)).body).code).toBe('CUSTOMER_BANNED');
 

@@ -151,14 +151,15 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     });
   }
 
-  async saveBan(user: User, audit: readonly AdminAuditRecord[]) {
+  async saveBan(user: User, seenBannedAt: Date | null, audit: readonly AdminAuditRecord[]) {
     const { id, ban } = user.props();
     await this.prisma.$transaction(async (tx) => {
+      // Only over the ban Sernus read: a ban or unban made since (or a deletion) wins, and nothing is written.
       const { count } = await tx.user.updateMany({
-        where: { id, deletedAt: null },
+        where: { id, deletedAt: null, bannedAt: seenBannedAt },
         data: { bannedAt: ban?.at ?? null, banReason: ban?.reason ?? null, banNote: ban?.note ?? null },
       });
-      if (count === 0) throw new NotFoundError('Account not found');
+      if (count === 0) throw new ConflictError('The account changed meanwhile; reload it');
       await this.outbox.append(tx, user.pullEvents());
       await this.audit.append(tx, audit);
     });

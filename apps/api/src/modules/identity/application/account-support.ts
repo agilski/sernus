@@ -140,15 +140,16 @@ export class AccountSupportUseCase {
     const user = await this.#account(id);
     const now = this.clock.now();
     user.ban({ reason, note, now });
-    await this.accounts.saveBan(user, [this.#audit(adminId, 'account.banned', id, { reason }, now)]);
+    await this.accounts.saveBan(user, null, [this.#audit(adminId, 'account.banned', id, { reason }, now)]);
     return this.get(id);
   }
 
   async unban(adminId: string, id: string): Promise<AdminAccountView> {
     const user = await this.#account(id);
     const now = this.clock.now();
+    const seen = user.props().ban?.at ?? null;
     user.unban(now);
-    await this.accounts.saveBan(user, [this.#audit(adminId, 'account.unbanned', id, {}, now)]);
+    await this.accounts.saveBan(user, seen, [this.#audit(adminId, 'account.unbanned', id, {}, now)]);
     return this.get(id);
   }
 

@@ -107,7 +107,7 @@ export class ProfileController {
     return this.confirmPhoneChange.execute(user, body);
   }
 
-  @ApiOperation({ summary: 'Delete my account', description: 'Asks for the password. Refused with `ACCOUNT_DELETION_BLOCKED` while something is still going (see `details.reason`).' })
+  @ApiOperation({ summary: 'Delete my account', description: 'Asks for the password. Refused with `ACCOUNT_DELETION_BLOCKED` while something is still going or Sernus bans the customer (see `details.reason`).' })
   @Post('delete')
   @HttpCode(204)
   @Throttle(PASSWORD_ROUTE)

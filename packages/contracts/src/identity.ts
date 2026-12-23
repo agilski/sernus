@@ -241,6 +241,8 @@ export const AccountDeletionBlocker = z.enum([
   'ongoing_service',
   /** A staff account still in a team: the Owner removes them first (jobs reassigned). */
   'in_team',
+  /** Banned by Sernus (13.3): only Sernus support can delete it, so the phone isn't freed to start over. */
+  'banned',
 ]);
 export type AccountDeletionBlocker = z.infer<typeof AccountDeletionBlocker>;
 

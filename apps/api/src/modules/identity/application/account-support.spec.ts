@@ -1,4 +1,4 @@
-import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { aUser } from '../../../../test/builders/user.builder.js';
 import {
   FakeClock,
@@ -256,6 +256,32 @@ describe('Warn and ban a customer (13.3, GAP-19)', () => {
       ['account.banned', { reason: 'abusive_behaviour' }],
       ['account.unbanned', {}],
     ]);
+  });
+
+  it('a ban or unban over a ban state that changed after it was read loses with a conflict and writes nothing (security review)', async () => {
+    const t = setup();
+    const read = t.accounts.findById.bind(t.accounts);
+    let meanwhile: (() => void) | null = null;
+    t.accounts.findById = async (id: string) => {
+      const user = await read(id);
+      meanwhile?.();
+      meanwhile = null;
+      return user;
+    };
+    const setBan = (ban: { reason: 'other'; note: null; at: Date } | null) => () => t.accounts.users.set(t.customer.id, { ...t.accounts.users.get(t.customer.id)!, ban });
+
+    // Read while not banned; another admin banned meanwhile.
+    meanwhile = setBan({ reason: 'other', note: null, at: T0 });
+    await expect(t.support.ban(ADMIN, t.customer.id, { reason: 'abusive_behaviour', note: null })).rejects.toBeInstanceOf(ConflictError);
+    expect(t.accounts.users.get(t.customer.id)!.ban).toEqual({ reason: 'other', note: null, at: T0 });
+
+    // Read the T0 ban; meanwhile lifted and banned again later.
+    meanwhile = setBan({ reason: 'other', note: null, at: new Date(T0.getTime() + 60_000) });
+    await expect(t.support.unban(ADMIN, t.customer.id)).rejects.toBeInstanceOf(ConflictError);
+    expect(t.accounts.users.get(t.customer.id)!.ban).not.toBeNull();
+
+    expect(t.accounts.outbox).toEqual([]);
+    expect(t.accounts.audits).toEqual([]);
   });
 
   it('staff accounts are neither warned nor banned', async () => {

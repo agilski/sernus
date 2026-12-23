@@ -127,7 +127,9 @@ export class InMemoryUserAccounts implements UserAccountRepository {
 
   readonly warnings: (CustomerWarningRecord & { adminId: string | null })[] = [];
 
-  async saveBan(user: User, audit: readonly AdminAuditRecord[]) {
+  async saveBan(user: User, seenBannedAt: Date | null, audit: readonly AdminAuditRecord[]) {
+    const stored = this.users.get(user.id);
+    if (!stored || (stored.ban?.at.getTime() ?? null) !== (seenBannedAt?.getTime() ?? null)) throw new ConflictError('The account changed meanwhile; reload it');
     this.#update(user, ['ban']);
     this.audits.push(...audit);
   }

@@ -125,7 +125,7 @@ describe('Profile (PA-04)', () => {
     const second = user.warn({ warningId: 'w2', reason: 'abusive_behaviour', note: 'Rude to the technician', now: new Date(T0.getTime() + 60_000) });
     await t.accounts.saveWarning(user, second, null, []);
     user.ban({ reason: 'abusive_behaviour', note: 'Repeated threats', now: T0 });
-    await t.accounts.saveBan(user, []);
+    await t.accounts.saveBan(user, null, []);
     const profile = await t.getProfile.execute(t.auth.userId);
     expect(profile.ban).toEqual({ reason: 'abusive_behaviour', note: 'Repeated threats', at: T0.toISOString() });
     expect(profile.warnings.map((w) => w.id)).toEqual(['w2', 'w1']);
@@ -309,6 +309,18 @@ describe('Delete account (CA-18, CA-19, GAP-13)', () => {
     expect(await rejection(t.deleteAccount.execute(t.auth, { password: PASSWORD }))).toEqual({
       code: 'ACCOUNT_DELETION_BLOCKED',
       details: { reason: 'ongoing_service' },
+    });
+    expect(t.accounts.deleted.size).toBe(0);
+  });
+
+  it('a banned customer can’t delete it themselves (security review of 13.3): it would free the phone to sign up again', async () => {
+    const t = setup();
+    const user = (await t.accounts.findById(t.user.id))!;
+    user.ban({ reason: 'abusive_behaviour', note: null, now: T0 });
+    await t.accounts.saveBan(user, null, []);
+    expect(await rejection(t.deleteAccount.execute(t.auth, { password: PASSWORD }))).toEqual({
+      code: 'ACCOUNT_DELETION_BLOCKED',
+      details: { reason: 'banned' },
     });
     expect(t.accounts.deleted.size).toBe(0);
   });

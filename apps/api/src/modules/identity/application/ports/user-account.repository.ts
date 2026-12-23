@@ -64,8 +64,12 @@ export interface UserAccountRepository {
    * ConflictError and nothing is written.
    */
   saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]): Promise<void>;
-  /** A ban set or lifted (13.3), its events and the admin log entry, in one transaction; on a deleted account: NotFoundError. */
-  saveBan(user: User, audit: readonly AdminAuditRecord[]): Promise<void>;
+  /**
+   * A ban set or lifted (13.3), its events and the admin log entry, in one transaction. Written only
+   * while the ban is still the one Sernus read (`seenBannedAt`, null: none) on an account not deleted;
+   * otherwise ConflictError and nothing is written.
+   */
+  saveBan(user: User, seenBannedAt: Date | null, audit: readonly AdminAuditRecord[]): Promise<void>;
   /** A new warning (13.3), its events and the admin log entry, in one transaction. */
   saveWarning(user: User, warning: CustomerWarningRecord, adminId: string | null, audit: readonly AdminAuditRecord[]): Promise<void>;
   /** The customer's warnings, newest first. */
