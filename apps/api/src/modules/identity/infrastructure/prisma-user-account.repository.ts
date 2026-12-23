@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import type { Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { Prisma, type User as UserRow, type VerificationCode as CodeRow } from '../../../generated/prisma/client.js';
 import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
-import { ConflictError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
+import { ConflictError, NotFoundError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
 import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { EmailChangeNotice, SeenEmail, SupportSearch, UserAccountRepository } from '../application/ports/user-account.repository.js';
-import { User } from '../domain/user.js';
+import { User, type CustomerWarningRecord } from '../domain/user.js';
 import { VerificationCode } from '../domain/verification-code.js';
 
 /** A row of an account that isn't deleted (every find skips deleted ones). */
@@ -30,8 +30,15 @@ export const toUser = (row: UserRow): User => {
     signUpTokenHash: row.signUpTokenHash,
     failedLogIns: row.failedLogIns,
     logInLockedUntil: row.logInLockedUntil,
+    ban: row.bannedAt && row.banReason ? { reason: row.banReason, note: row.banNote, at: row.bannedAt } : null,
     createdAt: row.createdAt,
   });
+};
+
+/** The user row's columns for a user's props (`ban` is three columns). */
+const toRow = (user: User) => {
+  const { id, ban, ...fields } = user.props();
+  return { id, ...fields, bannedAt: ban?.at ?? null, banReason: ban?.reason ?? null, banNote: ban?.note ?? null };
 };
 
 const toCode = (row: CodeRow): VerificationCode => VerificationCode.restore({ ...row });
@@ -144,6 +151,33 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     });
   }
 
+  async saveBan(user: User, audit: readonly AdminAuditRecord[]) {
+    const { id, ban } = user.props();
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id, deletedAt: null },
+        data: { bannedAt: ban?.at ?? null, banReason: ban?.reason ?? null, banNote: ban?.note ?? null },
+      });
+      if (count === 0) throw new NotFoundError('Account not found');
+      await this.outbox.append(tx, user.pullEvents());
+      await this.audit.append(tx, audit);
+    });
+  }
+
+  async saveWarning(user: User, warning: CustomerWarningRecord, adminId: string | null, audit: readonly AdminAuditRecord[]) {
+    await this.prisma.$transaction(async (tx) => {
+      const { id, userId, reason, note, at } = warning;
+      await tx.customerWarning.create({ data: { id, userId, reason, note, adminId, createdAt: at } });
+      await this.outbox.append(tx, user.pullEvents());
+      await this.audit.append(tx, audit);
+    });
+  }
+
+  async warningsOf(userId: string, limit: number) {
+    const rows = await this.prisma.customerWarning.findMany({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit });
+    return rows.map((r) => ({ id: r.id, userId: r.userId, reason: r.reason, note: r.note, at: r.createdAt }));
+  }
+
   async saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
     const { id, email, emailConfirmedAt, pendingEmail } = user.props();
     await this.prisma.$transaction(async (tx) => {
@@ -206,6 +240,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
       await tx.verificationCode.deleteMany({ where: { userId: id } });
       await tx.emailLink.deleteMany({ where: { userId: id } });
       await tx.emailChangeNotice.deleteMany({ where: { userId: id } });
+      await tx.customerWarning.deleteMany({ where: { userId: id } });
       await tx.user.update({
         where: { id },
         data: {
@@ -218,6 +253,9 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
           signUpTokenHash: null,
           failedLogIns: 0,
           logInLockedUntil: null,
+          bannedAt: null,
+          banReason: null,
+          banNote: null,
           deletedAt: now,
         },
       });
@@ -227,7 +265,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
   }
 
   async save(user: User, code?: VerificationCode) {
-    const { id, ...fields } = user.props();
+    const { id, ...fields } = toRow(user);
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.user.upsert({ where: { id }, create: { id, ...fields }, update: fields });

@@ -62,6 +62,10 @@ class FakeBookings implements BookingRepository {
   async awaitingAnswer() {
     return [];
   }
+  async unconfirmedOfCustomer() {
+    return [];
+  }
+
   async unconfirmedOf() {
     return [];
   }

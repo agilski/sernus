@@ -125,6 +125,13 @@ export class InMemoryBookings implements BookingRepository {
     return [...this.rows.values()].some((r) => r.snapshot().listingId === serviceId && ONGOING.has(r.snapshot().status));
   }
 
+  async unconfirmedOfCustomer(customerId: string) {
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.customerId === customerId && ['pending', 'quote_requested', 'quote_sent', 'deposit_due'].includes(b.status))
+      .map((b) => b.id);
+  }
+
   async unconfirmedOf(orgId: string) {
     return [...this.rows.values()]
       .map((r) => r.snapshot())

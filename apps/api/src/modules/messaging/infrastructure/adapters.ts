@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ChatPhoto } from '@sernus/contracts';
 import { BookingCards } from '../../booking/application/booking-cards.js';
 import { AccountDirectory } from '../../identity/application/account-directory.js';
+import { CustomerDirectory } from '../../identity/application/customer-directory.js';
 import { MediaService } from '../../media/application/media.service.js';
 import { ProviderDirectory } from '../../providers/application/provider-directory.js';
 import { TeamRoster } from '../../providers/application/team-roster.js';
@@ -29,6 +30,7 @@ export class ChatPeopleAdapter implements ChatPeople {
     private readonly accounts: AccountDirectory,
     private readonly providers: ProviderDirectory,
     private readonly roster: TeamRoster,
+    private readonly customers: CustomerDirectory,
   ) {}
 
   namesOf(userIds: readonly string[]) {
@@ -42,6 +44,10 @@ export class ChatPeopleAdapter implements ChatPeople {
 
   isLive(orgId: string) {
     return this.providers.isLive(orgId);
+  }
+
+  isBanned(userId: string) {
+    return this.customers.isBanned(userId);
   }
 
   userIdOf(orgId: string, memberId: string) {

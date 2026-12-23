@@ -231,3 +231,36 @@ describe('Delete an account (13.3)', () => {
     await expect(t.support.get(t.customer.id)).rejects.toThrow(NotFoundError);
   });
 });
+
+describe('Warn and ban a customer (13.3, GAP-19)', () => {
+  it('a warning is kept, shown on the account page, told to the customer and logged with its reason only', async () => {
+    const t = setup();
+    const view = await t.support.warn(ADMIN, t.customer.id, { reason: 'no_shows', note: 'Two no-shows this month' });
+    expect(view.warnings).toEqual([{ id: expect.any(String), reason: 'no_shows', note: 'Two no-shows this month', at: T0.toISOString() }]);
+    expect(t.accounts.outbox.map((e) => e.type)).toEqual(['CustomerWarned']);
+    expect(t.accounts.audits).toEqual([
+      { adminId: ADMIN, action: 'account.warned', targetType: 'user', targetId: t.customer.id, details: { reason: 'no_shows', warningId: view.warnings[0]!.id }, at: T0 },
+    ]);
+  });
+
+  it('a ban shows on the account; unban lifts it; both logged', async () => {
+    const t = setup();
+    const banned = await t.support.ban(ADMIN, t.customer.id, { reason: 'abusive_behaviour', note: null });
+    expect(banned.ban).toEqual({ reason: 'abusive_behaviour', note: null, at: T0.toISOString() });
+    expect(t.accounts.users.get(t.customer.id)!.ban).toEqual({ reason: 'abusive_behaviour', note: null, at: T0 });
+    expect((await rejection(t.support.ban(ADMIN, t.customer.id, { reason: 'other', note: null }))).code).toBe('ALREADY_BANNED');
+    const lifted = await t.support.unban(ADMIN, t.customer.id);
+    expect(lifted.ban).toBeNull();
+    expect(t.accounts.outbox.map((e) => e.type)).toEqual(['CustomerBanned', 'CustomerUnbanned']);
+    expect(t.accounts.audits.map((a) => [a.action, a.details])).toEqual([
+      ['account.banned', { reason: 'abusive_behaviour' }],
+      ['account.unbanned', {}],
+    ]);
+  });
+
+  it('staff accounts are neither warned nor banned', async () => {
+    const t = setup();
+    expect((await rejection(t.support.ban(ADMIN, t.staff.id, { reason: 'other', note: null }))).code).toBe('NOT_A_CUSTOMER');
+    expect((await rejection(t.support.warn(ADMIN, t.staff.id, { reason: 'other', note: null }))).code).toBe('NOT_A_CUSTOMER');
+  });
+});

@@ -5,9 +5,11 @@ import {
   AdminAccountQuery,
   AdminAccountSummary,
   AdminAccountView,
+  AdminBanRequest,
   AdminChangeEmailRequest,
   AdminResendLinkRequest,
   AdminSupportRequest,
+  AdminWarnRequest,
   Id,
 } from '@sernus/contracts';
 import { AdminRoute, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
@@ -71,6 +73,42 @@ export class AdminAccountsController {
   @ApiResponse({ status: 422, description: `EMAIL_ALREADY_CONFIRMED, EMAIL_NOT_CONFIRMED, EMAIL_RESEND_TOO_SOON, EMAIL_SEND_LIMIT, ${CHECK}` })
   resendLink(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminResendLinkRequest }) body: AdminResendLinkRequest): Promise<AdminAccountView> {
     return this.support.resendLink(admin.userId, id, body);
+  }
+
+  @ApiOperation({ summary: 'Warn a customer', description: 'A reason code and an optional note (shown only in the app). The customer gets a line and a push.' })
+  @Post(':id/warn')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Warned', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: 'NOT_A_CUSTOMER' })
+  warn(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminWarnRequest }) body: AdminWarnRequest): Promise<AdminAccountView> {
+    return this.support.warn(admin.userId, id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Ban a customer',
+    description: 'They can still log in, read only: no new bookings, quotes or chat. Booked work goes ahead; Pending bookings and open quote requests are cancelled.',
+  })
+  @Post(':id/ban')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Banned', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: 'NOT_A_CUSTOMER, ALREADY_BANNED' })
+  ban(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminBanRequest }) body: AdminBanRequest): Promise<AdminAccountView> {
+    return this.support.ban(admin.userId, id, body);
+  }
+
+  @ApiOperation({ summary: 'Lift a customer’s ban' })
+  @Post(':id/unban')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Ban lifted', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: 'NOT_BANNED' })
+  unban(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string): Promise<AdminAccountView> {
+    return this.support.unban(admin.userId, id);
   }
 
   @ApiOperation({ summary: 'Delete the account', description: 'Same blockers as deleting it yourself (a service going, still in a team); no password.' })

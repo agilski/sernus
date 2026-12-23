@@ -4,11 +4,12 @@ import { newId, RuleViolationError } from '../../../shared/domain/index.js';
 import { MAX_SAVED_ADDRESSES } from '../domain/address-book.js';
 import { ADDRESS_BOOK_REPOSITORY, type AddressBookRepository } from './ports/address-book.repository.js';
 import { SAVED_PROVIDER_REPOSITORY, type SavedProviderRepository } from './ports/saved-provider.repository.js';
+import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from './ports/user-account.repository.js';
 
 /**
  * What other modules may ask identity about a customer (exported by IdentityModule): one of their
  * saved addresses (search distance, out of area, Book Now), saving a new one from the booking form,
- * and their saved providers (the heart). The
+ * their saved providers (the heart), and whether Sernus banned them (13.3). The
  * providers module checks a provider is live before saving it.
  */
 @Injectable()
@@ -17,7 +18,14 @@ export class CustomerDirectory {
     @Inject(ADDRESS_BOOK_REPOSITORY) private readonly books: AddressBookRepository,
     @Inject(SAVED_PROVIDER_REPOSITORY) private readonly saved: SavedProviderRepository,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(USER_ACCOUNT_REPOSITORY) private readonly accounts: UserAccountRepository,
   ) {}
+
+  /** Banned by Sernus (13.3): no booking, quote requests or chat. A deleted account counts as banned (it can do nothing). */
+  async isBanned(userId: string): Promise<boolean> {
+    const user = await this.accounts.findById(userId);
+    return !user || user.isBanned;
+  }
 
   /** The customer's own saved address with this id; null for anyone else's or a removed one. */
   async addressOf(userId: string, addressId: string): Promise<{ label: string; address: string; lat: number; lng: number } | null> {

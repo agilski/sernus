@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SendQuoteRequest } from '@sernus/contracts';
-import { FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingCustomers, FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -28,6 +28,7 @@ let send: SendQuoteUseCase;
 let terms: QuoteTermsUseCase;
 let slots: FakeBookingSlots;
 let accept: AcceptQuoteUseCase;
+let customers: FakeBookingCustomers;
 
 beforeEach(() => {
   now = new Date('2027-01-02T03:00:00Z');
@@ -53,7 +54,8 @@ beforeEach(() => {
   send = new SendQuoteUseCase(store, providers, teamTime, savedTerms, uow, clock);
   terms = new QuoteTermsUseCase(savedTerms, clock);
   slots = new FakeBookingSlots();
-  accept = new AcceptQuoteUseCase(store, providers, slots, uow, clock);
+  customers = new FakeBookingCustomers();
+  accept = new AcceptQuoteUseCase(store, providers, slots, uow, clock, customers);
 
   const b = Booking.requestQuote({
     id: B1,
@@ -232,6 +234,16 @@ describe('A suspended business (13.3)', () => {
     now = new Date('2027-01-03T03:00:00Z');
     providers.suspended.add(ORG);
     await expect(accept.execute({ userId: CUSTOMER, kind: 'customer', sessionId: 's1' }, B1, { version: 1, revision: 1, termsAccepted: true })).rejects.toMatchObject({ code: 'PROVIDER_SUSPENDED' });
+    expect(bookings.rows.get(B1)!.snapshot().status).toBe('quote_sent');
+  });
+});
+
+describe('A banned customer (13.3)', () => {
+  it('can’t accept a quote (it is being cancelled)', async () => {
+    await send.execute(admin, B1, body());
+    now = new Date('2027-01-03T03:00:00Z');
+    customers.banned.add(CUSTOMER);
+    await expect(accept.execute({ userId: CUSTOMER, kind: 'customer', sessionId: 's1' }, B1, { version: 1, revision: 1, termsAccepted: true })).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
     expect(bookings.rows.get(B1)!.snapshot().status).toBe('quote_sent');
   });
 });

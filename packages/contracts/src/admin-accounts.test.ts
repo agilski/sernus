@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AdminAccountQuery, AdminAccountView, AdminChangeEmailRequest, AdminResendLinkRequest, AdminSupportRequest, maskEmail, maskPhone, supportCheckAllowed } from './admin-accounts.js';
+import { AdminAccountQuery, AdminAccountView, AdminBanRequest, AdminWarnRequest, AdminChangeEmailRequest, AdminResendLinkRequest, AdminSupportRequest, maskEmail, maskPhone, supportCheckAllowed } from './admin-accounts.js';
+import { BookingCancellation } from './booking-reads.js';
+import { Profile } from './identity.js';
 
 describe('masked contacts (S01 Accounts)', () => {
   it('a phone keeps its first digits and last 4; an email its first letter and domain', () => {
@@ -57,7 +59,36 @@ describe('account support requests (13.3)', () => {
       logInLockedUntil: null,
       team: { orgId: '0190a000-0000-7000-8000-0000000000aa', role: 'admin' },
       deletionBlocker: 'in_team',
+      ban: null,
+      warnings: [],
     };
     expect(AdminAccountView.parse(view)).toEqual(view);
+  });
+});
+
+describe('warnings and bans (13.3)', () => {
+  it('a reason code and an optional note of up to 500 characters', () => {
+    expect(AdminWarnRequest.parse({ reason: 'no_shows' })).toEqual({ reason: 'no_shows', note: null });
+    expect(AdminBanRequest.parse({ reason: 'abusive_behaviour', note: '  Repeated threats in chat ' })).toEqual({ reason: 'abusive_behaviour', note: 'Repeated threats in chat' });
+    expect(AdminBanRequest.parse({ reason: 'other', note: '   ' }).note).toBeNull();
+    expect(AdminWarnRequest.safeParse({ reason: 'rude' }).success).toBe(false);
+    expect(AdminWarnRequest.safeParse({ reason: 'other', note: 'x'.repeat(501) }).success).toBe(false);
+  });
+
+  it('a banned customer sees the reason and note on their profile; bookings cancelled for it read as their own kind', () => {
+    const profile = Profile.parse({
+      userId: '0190a000-0000-7000-8000-0000000000b1',
+      kind: 'customer',
+      name: 'Siti',
+      phone: '+6281234567890',
+      email: 's@example.com',
+      emailConfirmed: true,
+      pendingEmail: null,
+      locale: 'en',
+      ban: { reason: 'paying_outside', note: null, at: '2026-12-23T00:00:00.000Z' },
+      warnings: [{ id: '0190a000-0000-7000-8000-0000000000c1', reason: 'no_shows', note: 'Two no-shows in November', at: '2026-12-01T00:00:00.000Z' }],
+    });
+    expect(profile.ban?.reason).toBe('paying_outside');
+    expect(BookingCancellation.parse('customer_banned')).toBe('customer_banned');
   });
 });

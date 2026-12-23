@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBookingProviders, FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingCustomers, FakeBookingProviders, FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
@@ -24,6 +24,8 @@ let confirm: ConfirmBookingUseCase;
 let providers: FakeBookingProviders;
 let decline: DeclineBookingUseCase;
 
+let customers: FakeBookingCustomers;
+
 beforeEach(() => {
   bookings = new InMemoryBookings();
   slots = new FakeBookingSlots();
@@ -33,7 +35,8 @@ beforeEach(() => {
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => names }, uow);
   const clock = { now: () => now };
   providers = new FakeBookingProviders();
-  confirm = new ConfirmBookingUseCase(store, providers, uow, clock);
+  customers = new FakeBookingCustomers();
+  confirm = new ConfirmBookingUseCase(store, providers, uow, clock, customers);
   decline = new DeclineBookingUseCase(store, slots, uow, clock);
   const b = Booking.create({
     id: B1,
@@ -160,6 +163,14 @@ describe('A suspended business (13.3)', () => {
   it('can’t confirm a Pending booking (it is being cancelled); it can still decline', async () => {
     providers.suspended.add(ORG);
     expect(await codeOf(confirm.execute(member('admin'), B1, { version: 0 }))).toBe('PROVIDER_SUSPENDED');
+    expect(row().status).toBe('pending');
+  });
+});
+
+describe('A banned customer (13.3)', () => {
+  it('their Pending booking can’t be confirmed (it is being cancelled)', async () => {
+    customers.banned.add(row().customerId);
+    await expect(confirm.execute(member('admin'), B1, { version: 0 })).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
     expect(row().status).toBe('pending');
   });
 });

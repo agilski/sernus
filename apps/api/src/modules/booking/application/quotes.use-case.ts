@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { assertCustomerNotBanned } from './customer-ban.js';
 import { QUOTE_HORIZON_DAYS, quoteDeadline, type AcceptQuoteRequest, type AcceptedQuote, type QuoteTermsOptions, type SaveQuoteTermsRequest, type SendQuoteRequest, type SentQuote } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
@@ -8,7 +9,7 @@ import { addDays, localDate, utcAt } from '../../../shared/domain/zoned-time.js'
 import { BookingStore } from './booking-store.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { depositView, quoteView } from './create-booking.use-case.js';
-import { BOOKING_PROVIDERS, BOOKING_SLOTS, BOOKING_TEAM_TIME, SAVED_TERMS, type BookingProviders, type BookingSlots, type BookingTeamTime, type SavedTermsStore } from './ports/booking-sources.port.js';
+import { BOOKING_CUSTOMERS, BOOKING_PROVIDERS, BOOKING_SLOTS, BOOKING_TEAM_TIME, SAVED_TERMS, type BookingCustomers, type BookingProviders, type BookingSlots, type BookingTeamTime, type SavedTermsStore } from './ports/booking-sources.port.js';
 import { assertNotSuspended } from './provider-suspension.js';
 import { QUOTE_TERMS_TEMPLATES } from './quote-terms-templates.js';
 
@@ -75,6 +76,7 @@ export class AcceptQuoteUseCase {
     @Inject(BOOKING_SLOTS) private readonly slots: BookingSlots,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BOOKING_CUSTOMERS) private readonly customers: BookingCustomers,
   ) {}
 
   async execute(user: AuthUser, bookingId: string, body: AcceptQuoteRequest): Promise<AcceptedQuote> {
@@ -83,6 +85,7 @@ export class AcceptQuoteUseCase {
       const b = await this.store.forCustomerChange(bookingId, user.userId, body.version);
       const { orgId, quote } = b.snapshot();
       await assertNotSuspended(this.providers, orgId);
+      await assertCustomerNotBanned(this.customers, user.userId);
       const timeZone = (await this.providers.summariesOf([orgId])).get(orgId)?.timeZone ?? 'Asia/Jakarta';
       const first = quote?.schedule[0]?.date;
       b.acceptQuote({ actor: { kind: 'customer', userId: user.userId }, now, revision: body.revision, latestDeposit: quoteDeadline(utcAt(first ?? localDate(now, timeZone), 0, timeZone)) });

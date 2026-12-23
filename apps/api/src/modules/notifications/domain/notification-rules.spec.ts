@@ -537,3 +537,31 @@ describe('suspension (13.3)', () => {
     expect(quote.add[0]).toMatchObject({ category: 'quote' });
   });
 });
+
+describe('customer warnings and bans (13.3)', () => {
+  const account = { type: 'account', id: ids.customer };
+
+  it('a warning, a ban and its lifting each reach the customer, naming the reason; Sernus’s note stays in the app', () => {
+    const warned = plan({ type: 'CustomerWarned', userId: ids.customer, warningId: ids.booking, reason: 'no_shows', hasNote: true });
+    expect(warned.add.map(short)).toEqual([[`u:${ids.customer}`, 'account_warned', 'update']]);
+    expect(warned.add[0]).toMatchObject({ orgId: ids.customer, tone: 'problem', link: account, facts: { sanctionReason: 'no_shows', hasNote: true }, key: null });
+    const banned = plan({ type: 'CustomerBanned', userId: ids.customer, reason: 'abusive_behaviour', hasNote: false });
+    expect(banned.add.map(short)).toEqual([[`u:${ids.customer}`, 'account_banned', 'update']]);
+    expect(banned.add[0]).toMatchObject({ tone: 'problem', link: account, facts: { sanctionReason: 'abusive_behaviour', hasNote: false } });
+    const lifted = plan({ type: 'CustomerUnbanned', userId: ids.customer });
+    expect(lifted.add.map(short)).toEqual([[`u:${ids.customer}`, 'account_unbanned', 'update']]);
+    expect(lifted.add[0]).toMatchObject({ tone: 'done', link: account });
+  });
+
+  it('a booking cancelled because of a ban: the customer gets the usual line, the Owner and Admins are told it was a ban; the accept item closes', () => {
+    const p = status('pending', 'cancelled', { actorKind: 'system', actorId: null, actorName: null, cancellation: 'customer_banned', operatorUserId: null, operatorName: null });
+    expect(p.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'booking_cancelled_ban', 'update'],
+      [`m:${ids.org}`, 'team_booking_customer_banned', 'update'],
+    ]);
+    expect(p.add[1]).toMatchObject({ tone: 'info', category: 'booking' });
+    expect(p.resolve).toEqual([{ key: `accept:${ids.booking}` }]);
+    const quote = status('quote_requested', 'cancelled', { bookingType: 'quote', actorKind: 'system', actorId: null, actorName: null, cancellation: 'customer_banned', operatorUserId: null, operatorName: null });
+    expect(quote.add.map((a) => a.category)).toEqual(['quote', 'quote']);
+  });
+});

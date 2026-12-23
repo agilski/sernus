@@ -23,6 +23,7 @@ export class UserBuilder {
     signUpTokenHash: null,
     failedLogIns: 0,
     logInLockedUntil: null,
+    ban: null,
     createdAt: NOW,
   };
 

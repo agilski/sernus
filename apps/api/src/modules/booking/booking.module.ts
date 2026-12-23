@@ -68,6 +68,7 @@ import { PrismaBookingRepository } from './infrastructure/prisma-booking.reposit
 import { CustomerBookingReadsController, MyJobsController, ProviderBookingReadsController } from './presentation/booking-reads.controller.js';
 import { BookingsController } from './presentation/bookings.controller.js';
 import { CancelForSuspensionUseCase } from './application/provider-suspension.js';
+import { CancelForBanUseCase } from './application/customer-ban.js';
 import { ProviderBookingsController } from './presentation/provider-bookings.controller.js';
 
 const MINUTE = 60_000;
@@ -103,7 +104,8 @@ const MINUTE = 60_000;
  * booking's auto-cancel and reminders follow its new time), QuoteBriefEdited ('booking.brief-timers': new
  * dates move a quote request's auto-cancel and add its reminder), QuoteSent ('booking.quote-expiry-timer': the
  * quote's expiry job; a 5-minute sweep catches any missed), DepositDue ('booking.deposit-timers': the deposit
- * deadline job and the customer's reminders; a 5-minute sweep catches missed deadlines).
+ * deadline job and the customer's reminders; a 5-minute sweep catches missed deadlines), ProviderSuspended
+ * ('booking.cancel-on-suspension') and CustomerBanned ('booking.cancel-on-ban', 13.3): unconfirmed work cancelled.
  * Postgres schema: booking.* (bookings, booking_status_history with the customer's cancel reason_code,
  * reschedule_requests, reference_counters, job_evidence_photos, job_notes, quotes (every revision) and
  * saved_terms (one per business); no other module reads them).
@@ -148,6 +150,7 @@ const MINUTE = 60_000;
     RemindDepositUseCase,
     SweepDepositsUseCase,
     CancelForSuspensionUseCase,
+    CancelForBanUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
     CustomerCancelBookingUseCase,
@@ -219,6 +222,7 @@ export class BookingModule implements OnModuleInit {
     private readonly depositTimers: DepositTimersUseCase,
     private readonly sweepDeposits: SweepDepositsUseCase,
     private readonly cancelForSuspension: CancelForSuspensionUseCase,
+    private readonly cancelForBan: CancelForBanUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -234,6 +238,10 @@ export class BookingModule implements OnModuleInit {
     // Sernus suspended a business (13.3): its unconfirmed work is cancelled, customers told.
     this.handlers.on<{ orgId: string }>('ProviderSuspended', 'booking.cancel-on-suspension', async ({ payload }) => {
       await this.cancelForSuspension.execute(payload.orgId);
+    });
+    // Sernus banned a customer (13.3): their unconfirmed work is cancelled, providers told it was a ban.
+    this.handlers.on<{ userId: string }>('CustomerBanned', 'booking.cancel-on-ban', async ({ payload }) => {
+      await this.cancelForBan.execute(payload.userId);
     });
     this.handlers.on<QuoteBriefEdited['payload']>('QuoteBriefEdited', 'booking.brief-timers', ({ payload, occurredAt }) => this.briefTimers.onEdited(payload, new Date(occurredAt)));
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.clear-timers', ({ payload }) => this.clearTimers.execute(payload));

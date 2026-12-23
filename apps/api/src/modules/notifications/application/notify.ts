@@ -67,6 +67,9 @@ export const NOTIFY_EVENTS = [
   'StatementProofSent',
   'StatementProofRejected',
   'StatementPaid',
+  'CustomerWarned',
+  'CustomerBanned',
+  'CustomerUnbanned',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -334,6 +337,16 @@ export class NotifyUseCase {
         return { type, statement: this.statement(p), overdue: p.overdue };
       case 'StatementPaid':
         return { type, statement: this.statement(p), amountDue: p.amountDue };
+      case 'CustomerWarned': {
+        const d = p as unknown as { warningId: string; reason: string; hasNote: boolean };
+        return { type, userId: p.userId, warningId: d.warningId, reason: d.reason, hasNote: d.hasNote };
+      }
+      case 'CustomerBanned': {
+        const d = p as unknown as { reason: string; hasNote: boolean };
+        return { type, userId: p.userId, reason: d.reason, hasNote: d.hasNote };
+      }
+      case 'CustomerUnbanned':
+        return { type, userId: p.userId };
       default:
         return null;
     }

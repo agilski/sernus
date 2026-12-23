@@ -7,6 +7,8 @@ import {
   type AdminAccountQuery,
   type AdminAccountSummary,
   type AdminAccountView,
+  type AdminBanRequest,
+  type AdminWarnRequest,
   type AdminChangeEmailRequest,
   type AdminResendLinkRequest,
   type AdminSupportRequest,
@@ -24,6 +26,8 @@ import { EMAIL_LINK_REPOSITORY, type EmailLinkRepository } from './ports/email-l
 import { USER_ACCOUNT_REPOSITORY, type SupportSearch, type UserAccountRepository } from './ports/user-account.repository.js';
 
 const SEARCH_LIMIT = 50;
+/** How many warnings the account page shows, newest first. */
+const ACCOUNT_WARNINGS = 50;
 
 type SupportKind = 'customer' | 'staff';
 
@@ -122,6 +126,32 @@ export class AccountSupportUseCase {
     await this.accounts.delete(user, [this.#audit(adminId, 'account.deleted', id, { check }, now)]);
   }
 
+  /** Warn a customer (13.3): kept on the account, told to them (reason in the line, the note in the app only). */
+  async warn(adminId: string, id: string, { reason, note }: AdminWarnRequest): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    const now = this.clock.now();
+    const warning = user.warn({ warningId: newId(), reason, note, now });
+    await this.accounts.saveWarning(user, warning, adminId, [this.#audit(adminId, 'account.warned', id, { reason, warningId: warning.id }, now)]);
+    return this.get(id);
+  }
+
+  /** Ban a customer (13.3): read-only; booking cancels their unconfirmed work on `CustomerBanned`. */
+  async ban(adminId: string, id: string, { reason, note }: AdminBanRequest): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    const now = this.clock.now();
+    user.ban({ reason, note, now });
+    await this.accounts.saveBan(user, [this.#audit(adminId, 'account.banned', id, { reason }, now)]);
+    return this.get(id);
+  }
+
+  async unban(adminId: string, id: string): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    const now = this.clock.now();
+    user.unban(now);
+    await this.accounts.saveBan(user, [this.#audit(adminId, 'account.unbanned', id, {}, now)]);
+    return this.get(id);
+  }
+
   /** An active customer or staff account; a Sernus admin is never helped here. */
   async #account(id: string): Promise<User> {
     const user = await this.accounts.findById(id);
@@ -143,11 +173,12 @@ export class AccountSupportUseCase {
   }
 
   async #view(user: User): Promise<AdminAccountView> {
-    const { id, kind, emailConfirmedAt, pendingEmail, logInLockedUntil } = user.props();
+    const { id, kind, emailConfirmedAt, pendingEmail, logInLockedUntil, ban } = user.props();
     const now = this.clock.now();
-    const [team, deletionBlocker] = await Promise.all([
+    const [team, deletionBlocker, warnings] = await Promise.all([
       kind === 'staff' ? this.memberships.findActive(id) : null,
       this.checks.blockerFor({ userId: id, kind }),
+      kind === 'customer' ? this.accounts.warningsOf(id, ACCOUNT_WARNINGS) : [],
     ]);
     return {
       ...summaryOf(user),
@@ -156,6 +187,8 @@ export class AccountSupportUseCase {
       logInLockedUntil: logInLockedUntil && logInLockedUntil > now ? logInLockedUntil.toISOString() : null,
       team,
       deletionBlocker,
+      ban: ban && { reason: ban.reason, note: ban.note, at: ban.at.toISOString() },
+      warnings: warnings.map((w) => ({ id: w.id, reason: w.reason, note: w.note, at: w.at.toISOString() })),
     };
   }
 }

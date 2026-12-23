@@ -1,4 +1,4 @@
-import { FakeClock, InMemoryAddressBooks, InMemorySavedProviders } from '../../../../test/fakes/identity.fakes.js';
+import { FakeClock, InMemoryAddressBooks, InMemorySavedProviders, InMemoryUserAccounts } from '../../../../test/fakes/identity.fakes.js';
 import { CustomerDirectory } from './customer-directory.js';
 
 const T0 = new Date('2026-12-11T03:00:00.000Z');
@@ -12,8 +12,15 @@ const setup = () => {
   const books = new InMemoryAddressBooks();
   const saved = new InMemorySavedProviders();
   const clock = new FakeClock(T0);
-  return { books, saved, clock, directory: new CustomerDirectory(books, saved, clock) };
+  return { books, saved, clock, directory: new CustomerDirectory(books, saved, clock, new InMemoryUserAccounts()) };
 };
+
+describe('Banned for booking and chat (roadmap 13.3)', () => {
+  it('an account that is gone counts as banned: it can do nothing', async () => {
+    const { directory } = setup();
+    expect(await directory.isBanned(ANA)).toBe(true);
+  });
+});
 
 describe('A saved address for search (roadmap 4.1)', () => {
   it("gives the customer's own address, never another customer's", async () => {

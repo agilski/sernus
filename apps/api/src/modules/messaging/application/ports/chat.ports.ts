@@ -84,6 +84,8 @@ export interface ChatPeople {
   namesOf(userIds: readonly string[]): Promise<Map<string, string | null>>;
   providerNamesOf(orgIds: readonly string[]): Promise<Map<string, string | null>>;
   isLive(orgId: string): Promise<boolean>;
+  /** Banned by Sernus (13.3): the customer can read their chats but not start or write in one. */
+  isBanned(userId: string): Promise<boolean>;
   userIdOf(orgId: string, memberId: string): Promise<string | null>;
   /** The account's active membership in this team, else null (live delivery only to current members). */
   memberIdOf(orgId: string, userId: string): Promise<string | null>;

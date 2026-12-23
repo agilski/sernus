@@ -343,3 +343,38 @@ describe('Account support by Sernus (13.3)', () => {
     expect(user.pullEvents()).toEqual([{ type: 'PasswordResetRequested', occurredAt: LATER, payload: { userId: user.id } }]);
   });
 });
+
+describe('Sernus warns and bans customers (13.3, GAP-19)', () => {
+  it('a warning is kept with its reason and note, and the customer is told (the note never in the event)', () => {
+    const user = aUser().verified().build();
+    const warning = user.warn({ warningId: 'w1', reason: 'no_shows', note: 'Two no-shows', now: LATER });
+    expect(warning).toEqual({ id: 'w1', userId: user.id, reason: 'no_shows', note: 'Two no-shows', at: LATER });
+    expect(user.pullEvents()).toEqual([
+      { type: 'CustomerWarned', occurredAt: LATER, payload: { userId: user.id, warningId: 'w1', reason: 'no_shows', hasNote: true } },
+    ]);
+  });
+
+  it('a ban makes the account read-only; banning twice or a staff account is refused', () => {
+    const user = aUser().verified().build();
+    user.ban({ reason: 'abusive_behaviour', note: null, now: LATER });
+    expect(user.props().ban).toEqual({ reason: 'abusive_behaviour', note: null, at: LATER });
+    expect(user.isBanned).toBe(true);
+    expect(user.pullEvents()).toEqual([
+      { type: 'CustomerBanned', occurredAt: LATER, payload: { userId: user.id, reason: 'abusive_behaviour', hasNote: false } },
+    ]);
+    expect(ruleCode(() => user.ban({ reason: 'other', note: null, now: LATER }))).toBe('ALREADY_BANNED');
+    const staff = aUser().withKind('staff').verified().build();
+    expect(ruleCode(() => staff.ban({ reason: 'other', note: null, now: LATER }))).toBe('NOT_A_CUSTOMER');
+    expect(ruleCode(() => staff.warn({ warningId: 'w2', reason: 'other', note: null, now: LATER }))).toBe('NOT_A_CUSTOMER');
+  });
+
+  it('unbanning lifts it; unbanning someone not banned is refused', () => {
+    const user = aUser().verified().build();
+    expect(ruleCode(() => user.unban(LATER))).toBe('NOT_BANNED');
+    user.ban({ reason: 'paying_outside', note: 'Asked providers for cash outside', now: NOW });
+    user.pullEvents();
+    user.unban(LATER);
+    expect(user.props().ban).toBeNull();
+    expect(user.pullEvents()).toEqual([{ type: 'CustomerUnbanned', occurredAt: LATER, payload: { userId: user.id } }]);
+  });
+});

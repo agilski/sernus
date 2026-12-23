@@ -112,7 +112,23 @@ describe('Profile (PA-04)', () => {
       emailConfirmed: true,
       pendingEmail: null,
       locale: 'en',
+      ban: null,
+      warnings: [],
     });
+  });
+
+  it('a banned, warned customer sees the ban and Sernus’s warnings, newest first (13.3)', async () => {
+    const t = setup();
+    const user = (await t.accounts.findById(t.user.id))!;
+    const first = user.warn({ warningId: 'w1', reason: 'no_shows', note: null, now: T0 });
+    await t.accounts.saveWarning(user, first, null, []);
+    const second = user.warn({ warningId: 'w2', reason: 'abusive_behaviour', note: 'Rude to the technician', now: new Date(T0.getTime() + 60_000) });
+    await t.accounts.saveWarning(user, second, null, []);
+    user.ban({ reason: 'abusive_behaviour', note: 'Repeated threats', now: T0 });
+    await t.accounts.saveBan(user, []);
+    const profile = await t.getProfile.execute(t.auth.userId);
+    expect(profile.ban).toEqual({ reason: 'abusive_behaviour', note: 'Repeated threats', at: T0.toISOString() });
+    expect(profile.warnings.map((w) => w.id)).toEqual(['w2', 'w1']);
   });
 
   it('edits the name and the language', async () => {

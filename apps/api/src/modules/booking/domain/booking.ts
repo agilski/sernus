@@ -41,7 +41,7 @@ export type BookingActor =
 type Member = Extract<BookingActor, { kind: 'member' }>;
 
 /** How a booking ended up Cancelled; null for any other status change. */
-export type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'provider_suspended' | NoShowCode;
+export type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'provider_suspended' | 'customer_banned' | NoShowCode;
 
 /** Where the job is, as given at Submit (a saved address is copied, so later edits don't move it). */
 export interface BookingAddress {
@@ -222,8 +222,11 @@ export interface StatusChange {
 export type CancelReason = { code: CustomerCancelReason; note?: string | null } | { text: string };
 
 /** What a history row's reason_code holds. */
-/** `provider_suspended`: the system cancelled it because Sernus suspended the business (13.3). */
-export type CancelCode = CustomerCancelReason | NoShowCode | 'provider_suspended';
+/**
+ * `provider_suspended`: the system cancelled it because Sernus suspended the business (13.3);
+ * `customer_banned`: because Sernus banned the customer (13.3).
+ */
+export type CancelCode = CustomerCancelReason | NoShowCode | 'provider_suspended' | 'customer_banned';
 
 export type BookingCreated = DomainEvent<
   'BookingCreated',
@@ -683,10 +686,19 @@ export class Booking extends AggregateRoot {
    * stays (money may have moved: the business still confirms or rejects it). False when nothing changes.
    */
   cancelForSuspension({ now }: { now: Date }): boolean {
+    return this.cancelUnconfirmed(now, 'provider_suspended');
+  }
+
+  /** Sernus banned the customer (13.3): the same unconfirmed work is cancelled; booked work goes ahead. */
+  cancelForBan({ now }: { now: Date }): boolean {
+    return this.cancelUnconfirmed(now, 'customer_banned');
+  }
+
+  private cancelUnconfirmed(now: Date, code: 'provider_suspended' | 'customer_banned'): boolean {
     const { status, deposit } = this.props;
     const open = status === 'pending' || status === 'quote_requested' || status === 'quote_sent' || (status === 'deposit_due' && !deposit?.proofAt);
     if (!open) return false;
-    this.move('cancelled', { kind: 'system' }, now, null, 'provider_suspended', 'provider_suspended');
+    this.move('cancelled', { kind: 'system' }, now, null, code, code);
     return true;
   }
 

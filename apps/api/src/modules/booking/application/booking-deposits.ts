@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { assertCustomerNotBanned } from './customer-ban.js';
 import type { BookingChange, BookingStatus, CancelWithRefundRequest, RefundAskedBy } from '@sernus/contracts';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
@@ -7,7 +8,7 @@ import { NotFoundError } from '../../../shared/domain/errors.js';
 import type { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
-import { BOOKING_PROVIDERS, BOOKING_SLOTS, type BookingProviders, type BookingSlots } from './ports/booking-sources.port.js';
+import { BOOKING_CUSTOMERS, BOOKING_PROVIDERS, BOOKING_SLOTS, type BookingCustomers, type BookingProviders, type BookingSlots } from './ports/booking-sources.port.js';
 import { assertNotSuspended } from './provider-suspension.js';
 
 /** A booking's deposit as billing needs it; `dueBy` is null while a proof waits or once paid. */
@@ -50,6 +51,7 @@ export class BookingDeposits {
     @Inject(BOOKING_PROVIDERS) private readonly providers: BookingProviders,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BOOKING_CUSTOMERS) private readonly customers: BookingCustomers,
   ) {}
 
   async of(bookingId: string): Promise<DepositFacts | null> {
@@ -61,11 +63,12 @@ export class BookingDeposits {
     return { bookingId: b.id, orgId: b.orgId, customerId: b.customerId, status: b.status, amount: d.amount, dueBy: due ? d.dueBy : null, proofWaiting, paidAt: d.paidAt, latest: d.latest };
   }
 
-  /** The customer's proof: the deadline pauses until the provider decides. None while the business is suspended (13.3). */
+  /** The customer's proof: the deadline pauses until the provider decides. None while the business is suspended or the customer banned (13.3). */
   proofSubmitted(customerId: string, bookingId: string, record: () => Promise<void>): Promise<void> {
     return this.uow.run(async () => {
       const booking = await this.load(bookingId, (b) => b.customerId === customerId);
       await assertNotSuspended(this.providers, booking.snapshot().orgId);
+      await assertCustomerNotBanned(this.customers, customerId);
       booking.depositProofSubmitted({ actor: { kind: 'customer', userId: customerId }, now: this.clock.now() });
       await this.store.save(booking);
       await record();

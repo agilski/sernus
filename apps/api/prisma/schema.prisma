@@ -99,30 +99,35 @@ enum EmailLinkPurpose {
 /// Active = phone verified. An email is reserved only once confirmed (one confirmed email per
 /// kind): a partial unique index added by hand in a migration (users_confirmed_email_key).
 model User {
-  id               String    @id @db.Uuid
+  id               String                  @id @db.Uuid
   kind             UserKind
   /// E.164, e.g. +6281234567890. Null once the account is deleted (the number can sign up again).
   phone            String?
-  phoneVerifiedAt  DateTime? @map("phone_verified_at") @db.Timestamptz(3)
+  phoneVerifiedAt  DateTime?               @map("phone_verified_at") @db.Timestamptz(3)
   name             String
   /// Lower-case. Null once the account is deleted.
   email            String?
-  emailConfirmedAt DateTime? @map("email_confirmed_at") @db.Timestamptz(3)
+  emailConfirmedAt DateTime?               @map("email_confirmed_at") @db.Timestamptz(3)
   /// A new email waiting for its link; the confirmed `email` stays in use until then.
-  pendingEmail     String?   @map("pending_email")
+  pendingEmail     String?                 @map("pending_email")
   /// sha256 of the current sign-up attempt's secret token; null once the phone is verified.
-  signUpTokenHash  String?   @unique @map("sign_up_token_hash")
+  signUpTokenHash  String?                 @unique @map("sign_up_token_hash")
   /// Null once the account is deleted.
-  passwordHash     String?   @map("password_hash")
+  passwordHash     String?                 @map("password_hash")
   /// Wrong passwords in a row; 5 → log in paused until log_in_locked_until (15 minutes).
-  failedLogIns     Int       @default(0) @map("failed_log_ins")
-  logInLockedUntil DateTime? @map("log_in_locked_until") @db.Timestamptz(3)
-  locale           String    @default("en")
-  termsAcceptedAt  DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
+  failedLogIns     Int                     @default(0) @map("failed_log_ins")
+  logInLockedUntil DateTime?               @map("log_in_locked_until") @db.Timestamptz(3)
+  locale           String                  @default("en")
+  termsAcceptedAt  DateTime                @map("terms_accepted_at") @db.Timestamptz(3)
   /// Set when the account is deleted: personal data is removed, the id stays for past bookings.
-  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
-  createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?               @map("deleted_at") @db.Timestamptz(3)
+  /// A Sernus ban (customers only, 13.3): read-only account. Reason and note set with it (check users_ban_check).
+  bannedAt         DateTime?               @map("banned_at") @db.Timestamptz(3)
+  banReason        CustomerSanctionReason? @map("ban_reason")
+  /// Sernus's own words for the customer's banner (1–500 characters), never in a notification line.
+  banNote          String?                 @map("ban_note")
+  createdAt        DateTime                @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   verificationCodes  VerificationCode[]
   sessions           Session[]
@@ -131,6 +136,7 @@ model User {
   savedProviders     SavedProvider[]
   pushTokens         PushToken[]
   emailChangeNotices EmailChangeNotice[]
+  warnings           CustomerWarning[]
 
   @@unique([kind, phone])
   @@map("users")
@@ -216,6 +222,32 @@ model EmailLink {
   @@index([userId, purpose, createdAt])
   @@index([eventId])
   @@map("email_links")
+  @@schema("identity")
+}
+
+enum CustomerSanctionReason {
+  abusive_behaviour
+  no_shows
+  paying_outside
+  other
+
+  @@map("customer_sanction_reason")
+  @@schema("identity")
+}
+
+/// Sernus's warnings to a customer (13.3); the note (1–500 characters) shows in the app, never in a line.
+model CustomerWarning {
+  id        String                 @id @db.Uuid
+  userId    String                 @map("user_id") @db.Uuid
+  reason    CustomerSanctionReason
+  note      String?
+  adminId   String?                @map("admin_id") @db.Uuid
+  createdAt DateTime               @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("customer_warnings")
   @@schema("identity")
 }
 

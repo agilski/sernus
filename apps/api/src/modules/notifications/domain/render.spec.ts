@@ -80,9 +80,10 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'business_suspended', 'business_reinstated', 'booking_provider_unavailable',
       'review_asked', 'review_hidden', 'review_kept', 'review_unhidden', 'review_flag_asked', 'review_flag_hidden', 'review_flag_kept', 'review_flag_unhidden',
       'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
+      'account_warned', 'account_banned', 'account_unbanned', 'booking_cancelled_ban', 'team_booking_customer_banned',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', hasNote: false }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', sanctionReason: 'other', hasNote: false }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
@@ -112,6 +113,23 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('business_suspended', { reason: 'Customers paid outside Sernus' }, 'en')).toEqual({ title: 'Business suspended', body: 'Sernus suspended your business: Customers paid outside Sernus. Confirmed bookings go ahead; contact Sernus support.' });
     expect(render('business_reinstated', {}, 'en')).toEqual({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' });
     expect(render('booking_provider_unavailable', booking, 'en')).toEqual({ title: 'Booking cancelled', body: 'AC Teknik Jaya can’t take SRN-2611-4821 right now, so it was cancelled. Try another provider.' });
+  });
+
+  it('warnings and bans (13.3): the reason in words, only a mention of Sernus’s note, and the cancelled bookings', () => {
+    expect(render('account_warned', { sanctionReason: 'no_shows', hasNote: true }, 'en')).toEqual({
+      title: 'A warning from Sernus',
+      body: 'Sernus warned you about missed bookings. Sernus left you a note.',
+    });
+    expect(render('account_banned', { sanctionReason: 'paying_outside', hasNote: false }, 'en')).toEqual({
+      title: 'Your account is suspended',
+      body: 'Sernus suspended your account for paying providers outside Sernus. You can’t book or chat; bookings already confirmed go ahead.',
+    });
+    expect(render('account_unbanned', {}, 'en')).toEqual({ title: 'Your account is active again', body: 'Sernus lifted the suspension. You can book and chat again.' });
+    expect(render('booking_cancelled_ban', booking, 'en')).toEqual({ title: 'Booking cancelled', body: 'SRN-2611-4821 with AC Teknik Jaya was cancelled because your account is suspended.' });
+    expect(render('team_booking_customer_banned', { ...booking, customer: 'Tara' }, 'en')).toEqual({
+      title: 'Booking cancelled by Sernus',
+      body: 'Sernus banned Tara, so SRN-2611-4821 was cancelled. The time is free again.',
+    });
   });
 
   it('review decisions (13.3): the flag’s reason in words, the ask deadline, and only a mention of Sernus’s note', () => {

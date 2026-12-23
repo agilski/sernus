@@ -163,6 +163,19 @@ export const ResendVerificationCodeRequest = z.object({
 export type ResendVerificationCodeRequest = z.infer<typeof ResendVerificationCodeRequest>;
 
 /** The logged-in account (`GET /user`, Profile → Account details). */
+/** Why Sernus warned or banned a customer (13.3, GAP-19): a code the apps translate. */
+export const CustomerSanctionReason = z.enum(['abusive_behaviour', 'no_shows', 'paying_outside', 'other']);
+export type CustomerSanctionReason = z.infer<typeof CustomerSanctionReason>;
+
+export const SANCTION_NOTE_MAX = 500;
+
+/** A Sernus ban: the account is read-only (no booking, quote requests or chat). The note is Sernus's own words. */
+export const CustomerBan = z.object({ reason: CustomerSanctionReason, note: z.string().nullable(), at: UtcTimestamp });
+export type CustomerBan = z.infer<typeof CustomerBan>;
+
+export const CustomerWarning = z.object({ id: Id, reason: CustomerSanctionReason, note: z.string().nullable(), at: UtcTimestamp });
+export type CustomerWarning = z.infer<typeof CustomerWarning>;
+
 export const Profile = z.object({
   userId: Id,
   kind: UserKind,
@@ -175,6 +188,10 @@ export const Profile = z.object({
   /** A new email waiting for its link; `email` stays in use until then. */
   pendingEmail: z.string().nullable(),
   locale: Locale,
+  /** Customers only: a Sernus ban (read-only banner), else null. */
+  ban: CustomerBan.nullable(),
+  /** Customers only: Sernus's warnings, newest first. */
+  warnings: CustomerWarning.array(),
 });
 export type Profile = z.infer<typeof Profile>;
 

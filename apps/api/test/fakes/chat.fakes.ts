@@ -124,6 +124,12 @@ export class FakeChatPeople implements ChatPeople {
     return this.live.has(orgId);
   }
 
+  banned = new Set<string>();
+
+  async isBanned(userId: string) {
+    return this.banned.has(userId);
+  }
+
   async userIdOf(orgId: string, memberId: string) {
     return this.members.get(`${orgId}:${memberId}`) ?? null;
   }

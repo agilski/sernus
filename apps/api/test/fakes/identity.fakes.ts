@@ -31,7 +31,7 @@ import type {
   VerificationMessage,
   VerificationSender,
 } from '../../src/modules/identity/application/ports/verification-sender.port.js';
-import { User } from '../../src/modules/identity/domain/user.js';
+import { User, type CustomerWarningRecord } from '../../src/modules/identity/domain/user.js';
 import { EmailLink, type EmailLinkPurpose } from '../../src/modules/identity/domain/email-link.js';
 import type { EmailLinkRepository } from '../../src/modules/identity/application/ports/email-link.repository.js';
 import type {
@@ -125,6 +125,27 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     this.audits.push(...audit);
   }
 
+  readonly warnings: (CustomerWarningRecord & { adminId: string | null })[] = [];
+
+  async saveBan(user: User, audit: readonly AdminAuditRecord[]) {
+    this.#update(user, ['ban']);
+    this.audits.push(...audit);
+  }
+
+  async saveWarning(user: User, warning: CustomerWarningRecord, adminId: string | null, audit: readonly AdminAuditRecord[]) {
+    this.warnings.push({ ...warning, adminId });
+    this.outbox.push(...user.pullEvents());
+    this.audits.push(...audit);
+  }
+
+  async warningsOf(userId: string, limit: number) {
+    return this.warnings
+      .filter((w) => w.userId === userId)
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))
+      .slice(0, limit)
+      .map(({ adminId: _adminId, ...w }) => w);
+  }
+
   async saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
     const stored = this.users.get(user.id);
     const same = stored && stored.email === seen.email && stored.emailConfirmedAt?.getTime() === seen.emailConfirmedAt?.getTime() && stored.pendingEmail === seen.pendingEmail;
@@ -178,6 +199,7 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     const events = user.pullEvents();
     this.audits.push(...audit);
     for (const [id, n] of this.notices) if (n.userId === user.id) this.notices.delete(id);
+    for (let i = this.warnings.length - 1; i >= 0; i--) if (this.warnings[i]!.userId === user.id) this.warnings.splice(i, 1);
     await this.sessions?.endAllForUser(user.id, 'account_deleted', events[0]!.occurredAt);
     this.users.delete(user.id);
     this.deleted.add(user.id);

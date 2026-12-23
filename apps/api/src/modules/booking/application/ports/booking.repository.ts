@@ -67,6 +67,8 @@ export interface BookingRepository {
   /** A service's bookings waiting for the provider's answer (Pending, a quote request, or a reschedule request), oldest first, at most `limit`. */
   awaitingAnswer(serviceId: string, limit: number): Promise<string[]>;
   /** A business's work not confirmed yet (Pending, a quote request, a sent quote, Deposit due), oldest first (13.3). */
+  /** The customer's Pending bookings, quote requests, sent quotes and unpaid deposits, oldest first (a ban, 13.3). */
+  unconfirmedOfCustomer(customerId: string): Promise<string[]>;
   unconfirmedOf(orgId: string): Promise<string[]>;
   /** Pending bookings and quote requests whose auto-cancel time has passed (the safety sweep), oldest start first. */
   pendingPastDeadline(now: Date, limit: number): Promise<string[]>;

@@ -69,6 +69,11 @@ export type NotificationType =
   | 'review_hidden'
   | 'review_kept'
   | 'review_unhidden'
+  // Warnings and bans (13.3)
+  | 'account_warned'
+  | 'account_banned'
+  | 'account_unbanned'
+  | 'booking_cancelled_ban'
   | 'review_flag_asked'
   | 'review_flag_hidden'
   | 'review_flag_kept'
@@ -86,6 +91,7 @@ export type NotificationType =
   | 'refund_due'
   | 'refund_requested'
   | 'invoice_to_fix'
+  | 'team_booking_customer_banned'
   // Suspension (13.3)
   | 'business_suspended'
   | 'business_reinstated'
@@ -169,7 +175,7 @@ export interface ReportFacts {
   businessName: string | null;
 }
 
-type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come' | 'provider_suspended';
+type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come' | 'provider_suspended' | 'customer_banned';
 
 export type NotifyInput =
   | { type: 'BookingCreated'; booking: BookingFacts; bookingType: 'standard' | 'quote' }
@@ -248,6 +254,9 @@ export type NotifyInput =
   | { type: 'DayOffRequested'; orgId: string; requestId: string; memberUserId: string | null; memberName: string | null; dates: readonly string[] }
   | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] }
   | { type: 'ProviderSuspended'; orgId: string; reason: string | null }
+  | { type: 'CustomerWarned'; userId: string; warningId: string; reason: string; hasNote: boolean }
+  | { type: 'CustomerBanned'; userId: string; reason: string; hasNote: boolean }
+  | { type: 'CustomerUnbanned'; userId: string }
   | { type: 'ProviderReinstated'; orgId: string }
   | { type: 'StatementIssued'; statement: StatementFacts; month: string; amountDue: number; dueOn: string; waived: boolean }
   | { type: 'StatementReminderDue' | 'StatementProofSent' | 'StatementBookingsPaused'; statement: StatementFacts }
@@ -647,6 +656,30 @@ export function plan(input: NotifyInput): Plan {
         resolve: [],
       };
     }
+    case 'CustomerWarned':
+    case 'CustomerBanned':
+    case 'CustomerUnbanned': {
+      // 13.3: about the account, not a business; the user id stands in for the business (no team reads it).
+      const types = { CustomerWarned: 'account_warned', CustomerBanned: 'account_banned', CustomerUnbanned: 'account_unbanned' } as const;
+      const facts: Facts = input.type === 'CustomerUnbanned' ? {} : { sanctionReason: input.reason, hasNote: input.hasNote };
+      return {
+        add: [
+          {
+            recipient: user(input.userId),
+            orgId: input.userId,
+            kind: 'update',
+            type: types[input.type],
+            category: 'booking',
+            tone: input.type === 'CustomerUnbanned' ? 'done' : 'problem',
+            link: { type: 'account', id: input.userId },
+            facts,
+            key: null,
+            actorUserId: null,
+          },
+        ],
+        resolve: [],
+      };
+    }
     case 'StatementIssued':
     case 'StatementReminderDue':
     case 'StatementOverdue':
@@ -698,6 +731,13 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
   // Sernus suspended the business (13.3): its unconfirmed work is cancelled; the customer is told.
   if (input.to === 'cancelled' && input.cancellation === 'provider_suspended') {
     add.push(line(b, user(b.customerId), 'booking_provider_unavailable', input.bookingType === 'quote' ? 'quote' : 'booking', 'problem'));
+    return { add, resolve };
+  }
+  // Sernus banned the customer (13.3): the customer gets the cancel line, the Owner and Admins learn it was a ban.
+  if (input.to === 'cancelled' && input.cancellation === 'customer_banned') {
+    const category = input.bookingType === 'quote' ? 'quote' : 'booking';
+    add.push(line(b, user(b.customerId), 'booking_cancelled_ban', category, 'problem'));
+    add.push(line(b, managers(b.orgId), 'team_booking_customer_banned', category, 'info'));
     return { add, resolve };
   }
   // A quote request ending before a quote was accepted (12.1): its own words, under Quotes.

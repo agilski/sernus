@@ -16,6 +16,12 @@ export const en: Catalog = {
     someone: 'Someone',
     range: (first, last, n) => `${first} to ${last} (${n} days)`,
     roles: { owner: 'Owner', admin: 'Admin', operator: 'Operator' },
+    sanctionReasons: {
+      abusive_behaviour: 'abusive behaviour',
+      no_shows: 'missed bookings',
+      paying_outside: 'paying providers outside Sernus',
+      other: 'breaking the Sernus rules',
+    },
     flagReasons: { rude_or_threatening: 'it’s rude or threatening', not_a_real_booking: 'it isn’t about a real booking', personal_details: 'it shares personal details', other: 'it breaks the review rules' },
   },
   types: {
@@ -86,6 +92,14 @@ export const en: Catalog = {
     team_booking_cancelled: (f) => ({ title: 'Booking cancelled', body: `${f.ref} for ${f.customer} was cancelled. Refund: ${f.amount}.` }),
     refund_requested: (f) => ({ title: 'Refund requested', body: `Sernus asks you to refund ${f.amount} to ${f.customer} for ${f.ref} by ${f.day}. Upload the transfer proof.` }),
     business_suspended: (f) => ({ title: 'Business suspended', body: `Sernus suspended your business: ${f.reason}. Confirmed bookings go ahead; contact Sernus support.` }),
+    account_warned: (f) => ({ title: 'A warning from Sernus', body: `Sernus warned you about ${f.sanctionReason}.${sernusNote(f)}` }),
+    account_banned: (f) => ({
+      title: 'Your account is suspended',
+      body: `Sernus suspended your account for ${f.sanctionReason}. You can’t book or chat; bookings already confirmed go ahead.${sernusNote(f)}`,
+    }),
+    account_unbanned: () => ({ title: 'Your account is active again', body: 'Sernus lifted the suspension. You can book and chat again.' }),
+    booking_cancelled_ban: (f) => ({ title: 'Booking cancelled', body: `${f.ref} with ${f.business} was cancelled because your account is suspended.` }),
+    team_booking_customer_banned: (f) => ({ title: 'Booking cancelled by Sernus', body: `Sernus banned ${f.customer}, so ${f.ref} was cancelled. The time is free again.` }),
     business_reinstated: () => ({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' }),
     booking_provider_unavailable: (f) => ({ title: 'Booking cancelled', body: `${f.business} can’t take ${f.ref} right now, so it was cancelled. Try another provider.` }),
     statement_to_pay: (f) => ({ title: 'Admin fee due', body: `Your ${f.month} statement ${f.ref}: pay ${f.amount} to Sernus by ${f.day}.` }),

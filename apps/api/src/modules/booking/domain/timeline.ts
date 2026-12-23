@@ -36,8 +36,8 @@ const actorOf = (row: StatusChange): StepActorRef => ({ kind: row.actorKind, id:
  */
 export const cancellationOf = (row: StatusChange): CancellationRecord | null => {
   if (row.to !== 'cancelled') return null;
-  if (row.reasonCode === 'provider_suspended') {
-    return { kind: 'provider_suspended', at: row.at, actor: actorOf(row), reasonCode: null, reason: null, photoMediaId: null };
+  if (row.reasonCode === 'provider_suspended' || row.reasonCode === 'customer_banned') {
+    return { kind: row.reasonCode, at: row.at, actor: actorOf(row), reasonCode: null, reason: null, photoMediaId: null };
   }
   if (row.reasonCode === 'customer_not_there' || row.reasonCode === 'technician_didnt_come') {
     return { kind: row.reasonCode, at: row.at, actor: actorOf(row), reasonCode: null, reason: row.reason, photoMediaId: row.mediaId };

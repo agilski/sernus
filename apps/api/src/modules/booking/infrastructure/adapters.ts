@@ -107,10 +107,7 @@ export class BookingTeamAdapter implements BookingTeam {
   }
 }
 
-/**
- * Identity's customer directory. Nobody is banned yet: bans come with the Sernus admin backend (Phase 13),
- * which will answer `isBanned` here.
- */
+/** Identity's customer directory: saved addresses, and whether Sernus banned the customer (13.3). */
 @Injectable()
 export class BookingCustomersAdapter implements BookingCustomers {
   constructor(private readonly directory: CustomerDirectory) {}
@@ -124,8 +121,8 @@ export class BookingCustomersAdapter implements BookingCustomers {
     return this.directory.saveAddress(userId, address);
   }
 
-  async isBanned() {
-    return false;
+  isBanned(userId: string) {
+    return this.directory.isBanned(userId);
   }
 }
 

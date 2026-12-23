@@ -365,3 +365,15 @@ describe('who may open a chat photo', () => {
     expect(await chats.canSeeMessage(operator(), same.id)).toBe(false);
   });
 });
+
+describe('a banned customer (13.3)', () => {
+  it('can’t start or write in a chat; their thread reads as closed for sending; the business can still write', async () => {
+    const opened = await chats.open(customer(), ORG);
+    people.banned.add(CUST);
+    await expect(chats.open(customer(), ORG)).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+    await expect(send(customer(), 'Halo?')).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+    expect((await chats.thread(customer(), opened.id)).canSend).toBe(false);
+    expect(repo.events).toEqual([]);
+    expect((await send(admin, 'Teknisi kami tetap datang besok')).body).toBe('Teknisi kami tetap datang besok');
+  });
+});

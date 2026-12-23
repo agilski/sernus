@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingCustomers, FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
 import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -18,6 +18,7 @@ let bookings: InMemoryBookings;
 let slots: FakeBookingSlots;
 let providers: FakeBookingProviders;
 let deposits: BookingDeposits;
+let customers: FakeBookingCustomers;
 let now: Date;
 let recorded: string[];
 
@@ -29,7 +30,8 @@ beforeEach(() => {
   now = hoursBefore(40);
   const uow = new FakeUnitOfWork();
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
-  deposits = new BookingDeposits(store, bookings, slots, providers, uow, { now: () => now });
+  customers = new FakeBookingCustomers();
+  deposits = new BookingDeposits(store, bookings, slots, providers, uow, { now: () => now }, customers);
   const b = Booking.requestQuote({
     id: B1,
     referenceNo: 'SRN-2701-0001',
@@ -138,5 +140,13 @@ describe('cancel after the deposit, with a refund (12.5)', () => {
     await expect(deposits.cancelWithRefund({ ...owner, orgId: '0190a000-0000-7000-8000-0000000000bb' }, B1, { version, askedBy: 'provider', reason: 'x' }, async () => undefined)).rejects.toBeInstanceOf(NotFoundError);
     expect(status()).toBe('booked');
     expect(slots.released).toEqual([]);
+  });
+});
+
+describe('a banned customer (13.3)', () => {
+  it('sends no new deposit proof (the deposit is being cancelled), and billing’s write does not run', async () => {
+    customers.banned.add(CUSTOMER);
+    await expect(deposits.proofSubmitted(CUSTOMER, B1, async () => void recorded.push('payment'))).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+    expect(recorded).toEqual([]);
   });
 });

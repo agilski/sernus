@@ -1,4 +1,4 @@
-import type { Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
+import type { CustomerSanctionReason, Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
 import type { DomainEvent } from '../../../shared/domain/index.js';
 
 /** The account is active: its phone was verified at sign-up. Ids only, never contact details. */
@@ -28,3 +28,12 @@ export type UserDeleted = DomainEvent<'UserDeleted', { userId: string; kind: Use
  * notice row only until it is sent. Ids only.
  */
 export type EmailChangedBySupport = DomainEvent<'EmailChangedBySupport', { userId: string; noticeId: string }>;
+
+/** Sernus warned a customer (13.3): they get a line and push naming the reason. Ids and codes only. */
+export type CustomerWarned = DomainEvent<'CustomerWarned', { userId: string; warningId: string; reason: CustomerSanctionReason; hasNote: boolean }>;
+
+/** Sernus banned a customer (13.3): booking cancels their unconfirmed work; they are told. */
+export type CustomerBanned = DomainEvent<'CustomerBanned', { userId: string; reason: CustomerSanctionReason; hasNote: boolean }>;
+
+/** Sernus lifted a ban. */
+export type CustomerUnbanned = DomainEvent<'CustomerUnbanned', { userId: string }>;

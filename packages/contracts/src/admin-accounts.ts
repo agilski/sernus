@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
-import { AccountDeletionBlocker, Email } from './identity.js';
+import { AccountDeletionBlocker, CustomerBan, CustomerSanctionReason, CustomerWarning, Email, SANCTION_NOTE_MAX } from './identity.js';
 import { ProviderMemberRole } from './roles.js';
 
 /**
@@ -70,6 +70,21 @@ export type SupportLink = z.infer<typeof SupportLink>;
 export const AdminResendLinkRequest = z.object({ check: SupportCheck, link: SupportLink });
 export type AdminResendLinkRequest = z.infer<typeof AdminResendLinkRequest>;
 
+const SanctionNote = z
+  .string()
+  .trim()
+  .max(SANCTION_NOTE_MAX)
+  .nullish()
+  .transform((note) => (note ? note : null));
+
+/** Warn a customer (13.3): they get a line and push naming the reason; the note shows in the app only. */
+export const AdminWarnRequest = z.object({ reason: CustomerSanctionReason, note: SanctionNote });
+export type AdminWarnRequest = z.infer<typeof AdminWarnRequest>;
+
+/** Ban a customer (13.3): read-only account; unconfirmed bookings cancelled; booked ones go ahead. */
+export const AdminBanRequest = z.object({ reason: CustomerSanctionReason, note: SanctionNote });
+export type AdminBanRequest = z.infer<typeof AdminBanRequest>;
+
 const SupportKind = z.enum(['customer', 'staff']);
 
 /** One search hit. Contacts are masked: Sernus never reads a full phone or email here. */
@@ -90,5 +105,8 @@ export const AdminAccountView = AdminAccountSummary.extend({
   team: z.object({ orgId: Id, role: ProviderMemberRole }).nullable(),
   /** Why deleting would be refused now, or null. */
   deletionBlocker: AccountDeletionBlocker.nullable(),
+  /** Customers only. */
+  ban: CustomerBan.nullable(),
+  warnings: CustomerWarning.array(),
 });
 export type AdminAccountView = z.infer<typeof AdminAccountView>;

@@ -124,6 +124,21 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(store.rows[0]!.facts).toMatchObject({ reason: 'Fake reviews' });
   });
 
+  it('customer sanctions (13.3): warned, banned, unbanned reach the customer; the note stays off the line', async () => {
+    const WARNING = '0190a000-0000-7000-8000-0000000000ad';
+    await notify.handle(event('CustomerWarned', { userId: CUSTOMER, warningId: WARNING, reason: 'no_shows', hasNote: false }));
+    await notify.handle(event('CustomerBanned', { userId: CUSTOMER, reason: 'abusive_behaviour', hasNote: true }));
+    await notify.handle(event('CustomerUnbanned', { userId: CUSTOMER }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type, r.link.id])).toEqual([
+      [`u:${CUSTOMER}`, 'account_warned', 'account', CUSTOMER],
+      [`u:${CUSTOMER}`, 'account_banned', 'account', CUSTOMER],
+      [`u:${CUSTOMER}`, 'account_unbanned', 'account', CUSTOMER],
+    ]);
+    expect(store.rows[0]!.facts).toEqual({ sanctionReason: 'no_shows', hasNote: false });
+    expect(store.rows[1]!.facts).toEqual({ sanctionReason: 'abusive_behaviour', hasNote: true });
+    expect(queued.map((q) => q.type)).toEqual(['account_warned', 'account_banned', 'account_unbanned']);
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

@@ -1,6 +1,6 @@
-import { normalizeIndonesianPhone, type Locale, type UserKind } from '@sernus/contracts';
+import { normalizeIndonesianPhone, type CustomerSanctionReason, type Locale, type UserKind } from '@sernus/contracts';
 import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
-import type { EmailChangedBySupport, EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
+import type { CustomerBanned, CustomerUnbanned, CustomerWarned, EmailChangedBySupport, EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
 
 /** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
 export const MAX_WRONG_PASSWORDS = 5;
@@ -38,7 +38,25 @@ export interface UserProps {
   /** Wrong passwords in a row; reset by a right one or once a lockout has passed. */
   failedLogIns: number;
   logInLockedUntil: Date | null;
+  /** A Sernus ban (customers only, 13.3): the account is read-only. Null when not banned. */
+  ban: CustomerBanState | null;
   createdAt: Date;
+}
+
+export interface CustomerBanState {
+  reason: CustomerSanctionReason;
+  /** Sernus's own words, shown on the customer's banner; never in a notification line. */
+  note: string | null;
+  at: Date;
+}
+
+/** A Sernus warning to a customer (13.3); kept for the account page and the customer's profile. */
+export interface CustomerWarningRecord {
+  id: string;
+  userId: string;
+  reason: CustomerSanctionReason;
+  note: string | null;
+  at: Date;
 }
 
 export interface SignUpDetails {
@@ -85,6 +103,7 @@ export class User extends AggregateRoot {
       signUpTokenHash: input.signUpTokenHash,
       failedLogIns: 0,
       logInLockedUntil: null,
+      ban: null,
       createdAt: input.now,
     });
   }
@@ -109,6 +128,7 @@ export class User extends AggregateRoot {
       signUpTokenHash: null,
       failedLogIns: 0,
       logInLockedUntil: null,
+      ban: null,
       createdAt: input.now,
     });
   }
@@ -282,6 +302,44 @@ export class User extends AggregateRoot {
   requestPasswordResetBySupport(now: Date): void {
     if (!this.state.emailConfirmedAt) throw new RuleViolationError('EMAIL_NOT_CONFIRMED', 'The email is not confirmed');
     this.requestPasswordReset(now);
+  }
+
+  get isBanned(): boolean {
+    return this.state.ban !== null;
+  }
+
+  /** Sernus warns a customer (13.3): the warning is kept and the customer told (the note only in the app). */
+  warn(input: { warningId: string; reason: CustomerSanctionReason; note: string | null; now: Date }): CustomerWarningRecord {
+    this.assertCustomer();
+    const { warningId, reason, note, now } = input;
+    this.raise({
+      type: 'CustomerWarned',
+      occurredAt: now,
+      payload: { userId: this.id, warningId, reason, hasNote: note !== null },
+    } satisfies CustomerWarned);
+    return { id: warningId, userId: this.id, reason, note, at: now };
+  }
+
+  /**
+   * Sernus bans a customer (13.3, GAP-19): they can still log in, read, pay, review and report, but not
+   * book, request quotes or chat. Booking cancels their unconfirmed work on `CustomerBanned`.
+   */
+  ban(input: { reason: CustomerSanctionReason; note: string | null; now: Date }): void {
+    this.assertCustomer();
+    if (this.state.ban) throw new RuleViolationError('ALREADY_BANNED', 'This customer is already banned');
+    const { reason, note, now } = input;
+    this.state = { ...this.state, ban: { reason, note, at: now } };
+    this.raise({ type: 'CustomerBanned', occurredAt: now, payload: { userId: this.id, reason, hasNote: note !== null } } satisfies CustomerBanned);
+  }
+
+  unban(now: Date): void {
+    if (!this.state.ban) throw new RuleViolationError('NOT_BANNED', 'This customer is not banned');
+    this.state = { ...this.state, ban: null };
+    this.raise({ type: 'CustomerUnbanned', occurredAt: now, payload: { userId: this.id } } satisfies CustomerUnbanned);
+  }
+
+  private assertCustomer(): void {
+    if (this.state.kind !== 'customer') throw new RuleViolationError('NOT_A_CUSTOMER', 'Only customer accounts can be warned or banned');
   }
 
   /** A new password from a reset link; it also ends a log-in lockout. End the sessions too. */

@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Id, type ChatMessage, type ChatMessagePage, type ChatMessagesQuery, type ChatThread, type ChatThreadPage, type ChatThreadsQuery, type SendMessageRequest } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
-import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { chatAccess, type ChatAccess, type ChatViewer } from '../domain/chat-access.js';
 import { writeMessage, type MessageRecord } from '../domain/message.js';
@@ -52,13 +52,22 @@ export class Chats {
   /** Ask a question: the customer's thread with a live business, made the first time. */
   async open(viewer: ChatViewer, orgId: string): Promise<ChatThread> {
     if (!(await this.people.isLive(orgId))) throw new NotFoundError('No such provider');
+    await this.assertNotBanned(viewer);
     const thread = await this.chats.ensureThread(viewer.userId, orgId, this.clock.now());
     return this.threadView(thread, { role: 'customer', canSend: true, readUntil: null, readUpTo: null });
   }
 
   async thread(viewer: ChatViewer, threadId: string): Promise<ChatThread> {
     const { thread, access } = await this.access(viewer, threadId);
-    return this.threadView(thread, access);
+    const banned = access.role === 'customer' && (await this.people.isBanned(viewer.userId));
+    return this.threadView(thread, banned ? { ...access, canSend: false } : access);
+  }
+
+  /** A banned customer (13.3) reads but doesn't write; staff are never banned. */
+  private async assertNotBanned(viewer: ChatViewer): Promise<void> {
+    if (viewer.member === null && (await this.people.isBanned(viewer.userId))) {
+      throw new ForbiddenError('This account can’t send messages', 'CUSTOMER_BANNED');
+    }
   }
 
   async messages(viewer: ChatViewer, threadId: string, q: ChatMessagesQuery): Promise<ChatMessagePage> {
@@ -74,6 +83,7 @@ export class Chats {
     const thread = await this.chats.thread(threadId);
     const access = thread ? chatAccess(viewer, thread, await this.chats.periods(thread.id)) : null;
     if (!thread || !access) throw notFound();
+    await this.assertNotBanned(viewer);
     const { message, event } = writeMessage({ id: newId(), thread, senderId: viewer.userId, access, request, now: this.clock.now() });
     await this.uow.run(async () => {
       if (request.kind === 'photo') await this.photos.attach(request.mediaId, viewer.userId, message.id);

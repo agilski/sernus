@@ -1,7 +1,7 @@
 import type { UserKind, VerificationPurpose } from '@sernus/contracts';
 import type { AdminAuditRecord } from '../../../../shared/application/admin-audit.port.js';
 import type { DomainEvent } from '../../../../shared/domain/index.js';
-import type { User } from '../../domain/user.js';
+import type { CustomerWarningRecord, User } from '../../domain/user.js';
 import type { VerificationCode } from '../../domain/verification-code.js';
 
 /** How Sernus looks an account up (13.3): an E.164 phone, an exact lower-case email (or one waiting), or part of a name. */
@@ -64,6 +64,12 @@ export interface UserAccountRepository {
    * ConflictError and nothing is written.
    */
   saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]): Promise<void>;
+  /** A ban set or lifted (13.3), its events and the admin log entry, in one transaction; on a deleted account: NotFoundError. */
+  saveBan(user: User, audit: readonly AdminAuditRecord[]): Promise<void>;
+  /** A new warning (13.3), its events and the admin log entry, in one transaction. */
+  saveWarning(user: User, warning: CustomerWarningRecord, adminId: string | null, audit: readonly AdminAuditRecord[]): Promise<void>;
+  /** The customer's warnings, newest first. */
+  warningsOf(userId: string, limit: number): Promise<CustomerWarningRecord[]>;
   /** Only the new password hash. */
   savePassword(user: User): Promise<void>;
   /** Only the code (a new code, or a guess counted), not the user. */
@@ -75,7 +81,7 @@ export interface UserAccountRepository {
   savePhoneChange(user: User, code: VerificationCode): Promise<void>;
   /**
    * Deletes the account: removes its personal data (name, phone, email, password, addresses, push
-   * tokens, codes, links, email change notices), ends every session and writes its events, in one transaction. The row
+   * tokens, codes, links, email change notices, warnings, the ban), ends every session and writes its events, in one transaction. The row
    * and id stay (`deleted_at`) so past bookings still point at it; the phone can sign up again.
    */
   delete(user: User, audit?: readonly AdminAuditRecord[]): Promise<void>;

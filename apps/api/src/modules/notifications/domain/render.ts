@@ -1,4 +1,4 @@
-import type { Locale, ProviderMemberRole, ReviewFlagReason } from '@sernus/contracts';
+import type { Locale, ProviderMemberRole, ReviewFlagReason, CustomerSanctionReason } from '@sernus/contracts';
 import { formatRupiah } from '@sernus/ui-tokens';
 import { en } from './messages/en.js';
 import type { Facts, NotificationType } from './notification-rules.js';
@@ -24,6 +24,8 @@ export interface Catalog {
     roles: Record<ProviderMemberRole, string>;
     /** A review flag's reason, as it reads after a colon (13.3). */
     flagReasons: Record<ReviewFlagReason, string>;
+    /** Why Sernus warned or banned a customer, as it reads after "about" or "for" (13.3). */
+    sanctionReasons: Record<CustomerSanctionReason, string>;
   };
   types: Record<NotificationType, (w: Words) => Rendered>;
 }
@@ -73,5 +75,8 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (Array.isArray(facts.dates)) w.dates = dates(c, facts.dates as readonly string[]);
   if (typeof facts.role === 'string' && facts.role in c.words.roles) w.role = c.words.roles[facts.role as ProviderMemberRole];
   if (typeof facts.flagReason === 'string' && facts.flagReason in c.words.flagReasons) w.flagReason = c.words.flagReasons[facts.flagReason as ReviewFlagReason];
+  if (typeof facts.sanctionReason === 'string' && facts.sanctionReason in c.words.sanctionReasons) {
+    w.sanctionReason = c.words.sanctionReasons[facts.sanctionReason as CustomerSanctionReason];
+  }
   return c.types[type](w);
 }
