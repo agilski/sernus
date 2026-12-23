@@ -26,7 +26,8 @@ export type NotificationTone = z.infer<typeof NotificationTone>;
 /** Where tapping it leads. */
 export const NotificationLink = z.object({
   /** `account`: the customer's own account (a Sernus warning or ban, 13.3), id = their user id. */
-  type: z.enum(['booking', 'conversation', 'day_off_request', 'team', 'review', 'report', 'statement', 'business', 'account']),
+  /** `payment_methods`: the business's Payment methods (a Sernus re-review, 13.3), id = the business id. */
+  type: z.enum(['booking', 'conversation', 'day_off_request', 'team', 'review', 'report', 'statement', 'business', 'account', 'payment_methods']),
   id: Id,
 });
 export type NotificationLink = z.infer<typeof NotificationLink>;

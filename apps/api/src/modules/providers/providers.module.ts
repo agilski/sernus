@@ -77,6 +77,12 @@ import {
   SubmitForReviewUseCase,
 } from './application/review.use-case.js';
 import {
+  ApprovePaymentMethodUseCase,
+  ForgetPaymentRejectionsUseCase,
+  RecentPaymentRejectionsUseCase,
+  RejectPaymentMethodUseCase,
+} from './application/payment-review.js';
+import {
   AddClosedDateUseCase,
   GetProfileUseCase,
   RemoveClosedDateUseCase,
@@ -116,7 +122,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  * Providers bounded context.
  * Owns: provider businesses (provider_orgs) and their members (provider_members, one active team
  *   per staff account); setup data: served areas, photos, working hours, closed dates, payment
- *   methods (bank accounts, one main; one QRIS), the Owner's KTP (owner_ids); the review history
+ *   methods (bank accounts, one main; one QRIS; once live a new one is `pending` until Sernus
+ *   approves it, 13.3) and recent rejections (payment_method_rejections, 30 days), the Owner's KTP (owner_ids); the review history
  *   (provider_reviews, append-only); invites (code sealed and hashed, never stored readable) and
  *   each member's activity log (member_activity, append-only); days off (day_off_requests and
  *   day_off_dates: a date is held by one request per member at most). One active Owner per business.
@@ -129,7 +136,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   GET /provider/schedule (one day for the team: Admins and the Owner),
  *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
  *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
- *   Sernus admin: /admin/providers (tabs, review detail, approve / request-changes / reject / reopen).
+ *   Sernus admin: /admin/providers (tabs incl. payment_review, review detail, approve / request-changes /
+ *   reject / reopen / suspend / reinstate, approve or reject a payment method a live business added).
  *   Customers (open to guests): GET /providers (search: live only; nearest first from a saved
  *   address, else A–Z; ordered free, quote-only, full by availability), /providers/suggestions,
  *   /providers/:id (public profile, 404 unless live), /providers/:id/availability (free slots by day),
@@ -145,9 +153,10 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  * Exports: ProviderBookingGate (booking's Book Now: live, taking bookings, and whether it serves a map point);
  * ProviderBookingsPause (billing, 13.2: `bookings_paused` while an admin fee statement is unpaid 7 days past its due date).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
- *   ProviderReopened, MemberJoined, MemberRemoved, DayOffRequested, DaysOffSet, DayOffDeclined,
- *   DaysOffCancelled.
- * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval.
+ *   ProviderReopened, ProviderSuspended, ProviderReinstated, PaymentMethodApproved, PaymentMethodRejected,
+ *   MemberJoined, MemberRemoved, DayOffRequested, DaysOffSet, DayOffDeclined, DaysOffCancelled.
+ * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval;
+ *   providers.payment-rejections-clean-up deletes payment method rejections after 30 days.
  * Provides: the member guard (org and role from the membership on every provider request, for
  *   `@MemberRoute()` / `@MemberCan()` routes); registers its membership lookup as the source of
  *   the shared MEMBERSHIP_LOOKUP (so identity needn't import providers).
@@ -225,6 +234,10 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     SuspendProviderUseCase,
     ReinstateProviderUseCase,
     ForgetOwnerIdsUseCase,
+    ApprovePaymentMethodUseCase,
+    RejectPaymentMethodUseCase,
+    RecentPaymentRejectionsUseCase,
+    ForgetPaymentRejectionsUseCase,
     CreateInviteUseCase,
     ListInvitesUseCase,
     RevokeInviteUseCase,
@@ -256,6 +269,7 @@ export class ProvidersModule implements OnModuleInit {
   constructor(
     private readonly tasks: HousekeepingTasks,
     private readonly forgetOwnerIds: ForgetOwnerIdsUseCase,
+    private readonly forgetPaymentRejections: ForgetPaymentRejectionsUseCase,
     private readonly memberships: MembershipRegistry,
     private readonly membershipSource: PrismaMembershipLookup,
     private readonly handlers: OutboxHandlers,
@@ -290,5 +304,7 @@ export class ProvidersModule implements OnModuleInit {
       this.jobSteps.execute({ ...payload, kind: 'evidence_added' }, new Date(occurredAt)),
     );
     this.tasks.every('providers.owner-id-clean-up', 6 * 60 * 60 * 1000, () => this.forgetOwnerIds.execute());
+    // Payment methods → Recently rejected keeps 30 days (13.3).
+    this.tasks.every('providers.payment-rejections-clean-up', 6 * 60 * 60 * 1000, () => this.forgetPaymentRejections.execute());
   }
 }

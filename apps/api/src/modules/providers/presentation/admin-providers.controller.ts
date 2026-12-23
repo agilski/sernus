@@ -6,6 +6,7 @@ import {
   AdminProviderSummary,
   ChangesRequest,
   Id,
+  RejectPaymentMethodRequest,
   RejectRequest,
   ReopenRequest,
   SuspendRequest,
@@ -21,6 +22,7 @@ import {
   RequestChangesUseCase,
   SuspendProviderUseCase,
 } from '../application/review.use-case.js';
+import { ApprovePaymentMethodUseCase, RejectPaymentMethodUseCase } from '../application/payment-review.js';
 
 const NOT_IN_REVIEW = 'NOT_IN_REVIEW: not waiting for review';
 const CONFLICT = 'Another admin decided first; reload';
@@ -40,6 +42,8 @@ export class AdminProvidersController {
     private readonly reopenProvider: ReopenProviderUseCase,
     private readonly suspendProvider: SuspendProviderUseCase,
     private readonly reinstateProvider: ReinstateProviderUseCase,
+    private readonly approveMethod: ApprovePaymentMethodUseCase,
+    private readonly rejectMethod: RejectPaymentMethodUseCase,
   ) {}
 
   @ApiOperation({ summary: 'List providers by review tab' })
@@ -117,5 +121,39 @@ export class AdminProvidersController {
   @ApiResponse({ status: 422, description: 'NOT_SUSPENDED: the provider isn’t suspended' })
   reinstate(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string): Promise<AdminProviderReview> {
     return this.reinstateProvider.execute(admin, id);
+  }
+
+  @ApiOperation({ summary: 'Approve a payment method a live provider added', description: 'Customers can pay into it now; a bank account becomes main if none is.' })
+  @Post(':id/payment-methods/:methodId/approve')
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: 'Approved', standardSchema: AdminProviderReview })
+  @ApiResponse({ status: 404, description: 'No such provider or payment method' })
+  @ApiResponse({ status: 409, description: CONFLICT })
+  @ApiResponse({ status: 422, description: 'PAYMENT_METHOD_NOT_PENDING: already approved' })
+  approvePaymentMethod(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: Id }) id: string,
+    @Param('methodId', { schema: Id }) methodId: string,
+  ): Promise<AdminProviderReview> {
+    return this.approveMethod.execute(admin, id, methodId);
+  }
+
+  @ApiOperation({
+    summary: 'Reject a payment method a live provider added',
+    description: 'It is removed. The reason goes in the team’s notification; the optional note shows only in Payment methods → Recently rejected (30 days).',
+  })
+  @Post(':id/payment-methods/:methodId/reject')
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: 'Rejected and removed', standardSchema: AdminProviderReview })
+  @ApiResponse({ status: 404, description: 'No such provider or payment method' })
+  @ApiResponse({ status: 409, description: CONFLICT })
+  @ApiResponse({ status: 422, description: 'PAYMENT_METHOD_NOT_PENDING: already approved' })
+  rejectPaymentMethod(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', { schema: Id }) id: string,
+    @Param('methodId', { schema: Id }) methodId: string,
+    @Body({ schema: RejectPaymentMethodRequest }) body: RejectPaymentMethodRequest,
+  ): Promise<AdminProviderReview> {
+    return this.rejectMethod.execute(admin, id, methodId, body);
   }
 }

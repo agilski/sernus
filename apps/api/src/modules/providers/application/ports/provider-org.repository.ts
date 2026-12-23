@@ -1,6 +1,6 @@
 import type { ProviderOrgStatus } from '@sernus/contracts';
 import type { AdminAuditRecord } from '../../../../shared/application/admin-audit.port.js';
-import type { MemberProps, ProviderOrg } from '../../domain/provider-org.js';
+import type { MemberProps, PaymentRejection, ProviderOrg } from '../../domain/provider-org.js';
 
 export interface ProviderOrgRepository {
   /**
@@ -12,7 +12,8 @@ export interface ProviderOrgRepository {
   /**
    * Saves the business and its setup data if nobody saved it since it was loaded (its `version`),
    * bumping the version. In the same transaction: its events go to the outbox, review events to
-   * the review history, and `audit` (a Sernus admin's decision) to the admin log. Returns false,
+   * the review history, payment method rejections to theirs (13.3), and `audit` (a Sernus admin's
+   * decision) to the admin log. Returns false,
    * saving nothing, when someone saved it first.
    */
   save(org: ProviderOrg, audit?: readonly AdminAuditRecord[]): Promise<boolean>;
@@ -27,6 +28,12 @@ export interface ProviderOrgRepository {
   list(statuses: readonly ProviderOrgStatus[] | null, limit: number): Promise<ProviderOrg[]>;
   /** Businesses first approved before `cutoff` that still hold a KTP. */
   withOwnerIdApprovedBefore(cutoff: Date): Promise<string[]>;
+  /** S01 Providers → Payment review (13.3): businesses with a payment method waiting, the longest waiting first; at most `limit`. */
+  withPendingPaymentMethods(limit: number): Promise<ProviderOrg[]>;
+  /** Payment methods → Recently rejected: the business's rejections since `since`, newest first. */
+  paymentRejectionsSince(orgId: string, since: Date): Promise<PaymentRejection[]>;
+  /** Housekeeping: deletes rejections older than `cutoff`; returns how many. */
+  deletePaymentRejectionsBefore(cutoff: Date): Promise<number>;
 }
 
 export const PROVIDER_ORG_REPOSITORY = Symbol('ProviderOrgRepository');

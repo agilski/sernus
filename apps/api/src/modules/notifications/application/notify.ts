@@ -70,6 +70,8 @@ export const NOTIFY_EVENTS = [
   'CustomerWarned',
   'CustomerBanned',
   'CustomerUnbanned',
+  'PaymentMethodApproved',
+  'PaymentMethodRejected',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -347,6 +349,13 @@ export class NotifyUseCase {
       }
       case 'CustomerUnbanned':
         return { type, userId: p.userId };
+      case 'PaymentMethodApproved':
+      case 'PaymentMethodRejected': {
+        const d = p as unknown as { kind: 'bank' | 'qris'; reason: string; hasNote: boolean };
+        return type === 'PaymentMethodApproved'
+          ? { type, orgId: p.orgId, kind: d.kind }
+          : { type, orgId: p.orgId, kind: d.kind, reason: d.reason, hasNote: d.hasNote };
+      }
       default:
         return null;
     }

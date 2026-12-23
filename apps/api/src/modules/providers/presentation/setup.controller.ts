@@ -13,6 +13,7 @@ import {
   PhotosRequest,
   ProviderPaymentMethod,
   ProviderProfile,
+  RejectedPaymentMethod,
   SetOwnerIdRequest,
   SetQrisRequest,
   WorkingHoursRequest,
@@ -20,6 +21,7 @@ import {
 import { z } from 'zod';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
 import { GetOwnerIdUseCase, SetOwnerIdUseCase } from '../application/owner-id.use-case.js';
+import { RecentPaymentRejectionsUseCase } from '../application/payment-review.js';
 import {
   AddBankAccountUseCase,
   ListPaymentMethodsUseCase,
@@ -135,16 +137,30 @@ export class PaymentMethodsController {
     private readonly setQris: SetQrisUseCase,
     private readonly makeMain: MakeMainAccountUseCase,
     private readonly removeMethod: RemovePaymentMethodUseCase,
+    private readonly rejections: RecentPaymentRejectionsUseCase,
   ) {}
 
-  @ApiOperation({ summary: 'List bank accounts and QRIS' })
+  @ApiOperation({ summary: 'List bank accounts and QRIS', description: 'Once live, a new one is `pending` until Sernus approves it; customers never see a pending one.' })
   @Get()
   @ApiResponse({ status: 200, description: 'Bank accounts (one main) and QRIS', standardSchema: PaymentMethods })
   methods(@CurrentMember() member: Member): Promise<ProviderPaymentMethod[]> {
     return this.list.execute(member);
   }
 
-  @ApiOperation({ summary: 'Add a bank account (Owner)', description: 'Up to 5. The first one becomes the main account customers pay into.' })
+  @ApiOperation({
+    summary: 'Recently rejected payment methods',
+    description: 'What Sernus turned down in the last 30 days (the method itself was removed): reason and note, newest first.',
+  })
+  @Get('rejected')
+  @ApiResponse({ status: 200, description: 'Rejections of the last 30 days, newest first', standardSchema: RejectedPaymentMethod.array() })
+  rejected(@CurrentMember() member: Member): Promise<RejectedPaymentMethod[]> {
+    return this.rejections.execute(member);
+  }
+
+  @ApiOperation({
+    summary: 'Add a bank account (Owner)',
+    description: 'Up to 5. The first one becomes the main account customers pay into. Once live it waits for Sernus (`pending`) and the old main stays main until approved.',
+  })
   @Post('bank-accounts')
   @Idempotent()
   @ApiResponse({ status: 201, description: 'Added; the first one is the main account', standardSchema: PaymentMethods })
@@ -153,9 +169,13 @@ export class PaymentMethodsController {
     return this.addBank.execute(member, body);
   }
 
-  @ApiOperation({ summary: 'Set the QRIS image (Owner)', description: 'An uploaded media id; a new one replaces the old.' })
+  @ApiOperation({
+    summary: 'Set the QRIS image (Owner)',
+    description: 'An uploaded media id; a new one replaces the old. Once live the old one goes at once and the new one waits for Sernus (`pending`).',
+  })
   @Put('qris')
   @ApiResponse({ status: 200, description: 'The QRIS image (a new one replaces the old)', standardSchema: PaymentMethods })
+  @ApiResponse({ status: 422, description: `LAST_PAYMENT_METHOD (live, the old QRIS is the only approved method), ${LOCKED}` })
   qris(@CurrentMember() member: Member, @Body({ schema: SetQrisRequest }) body: SetQrisRequest): Promise<ProviderPaymentMethod[]> {
     return this.setQris.execute(member, body);
   }
@@ -164,6 +184,7 @@ export class PaymentMethodsController {
   @Post(':id/main')
   @HttpCode(200)
   @ApiResponse({ status: 200, description: 'Now the account customers pay into', standardSchema: PaymentMethods })
+  @ApiResponse({ status: 422, description: `PAYMENT_METHOD_PENDING (Sernus checks it first), ${LOCKED}` })
   main(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string): Promise<ProviderPaymentMethod[]> {
     return this.makeMain.execute(member, id);
   }
@@ -171,7 +192,7 @@ export class PaymentMethodsController {
   @ApiOperation({ summary: 'Remove a bank account or the QRIS (Owner)', description: 'The last payment method can\'t be removed once the business is live.' })
   @Delete(':id')
   @ApiResponse({ status: 200, description: 'Removed', standardSchema: PaymentMethods })
-  @ApiResponse({ status: 422, description: `MAIN_ACCOUNT_REMOVAL, LAST_PAYMENT_METHOD (live), ${LOCKED}` })
+  @ApiResponse({ status: 422, description: `MAIN_ACCOUNT_REMOVAL, LAST_PAYMENT_METHOD (live: the last approved one), ${LOCKED}` })
   remove(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string): Promise<ProviderPaymentMethod[]> {
     return this.removeMethod.execute(member, id);
   }

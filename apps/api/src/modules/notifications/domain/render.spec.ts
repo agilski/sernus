@@ -81,9 +81,10 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'review_asked', 'review_hidden', 'review_kept', 'review_unhidden', 'review_flag_asked', 'review_flag_hidden', 'review_flag_kept', 'review_flag_unhidden',
       'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
       'account_warned', 'account_banned', 'account_unbanned', 'booking_cancelled_ban', 'team_booking_customer_banned',
+      'payment_method_approved', 'payment_method_rejected',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', sanctionReason: 'other', hasNote: false }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', sanctionReason: 'other', hasNote: false, methodKind: 'bank', paymentRejectReason: 'other' }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
@@ -125,6 +126,18 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       body: 'Sernus suspended your account for paying providers outside Sernus. You can’t book or chat; bookings already confirmed go ahead.',
     });
     expect(render('account_unbanned', {}, 'en')).toEqual({ title: 'Your account is active again', body: 'Sernus lifted the suspension. You can book and chat again.' });
+  });
+
+  it('payment method re-review (13.3): which method, why it was turned down, and only that a note exists', () => {
+    expect(render('payment_method_approved', { methodKind: 'bank' }, 'en')).toEqual({ title: 'Payment method approved', body: 'Sernus approved your new bank account. Customers can pay into it now.' });
+    expect(render('payment_method_approved', { methodKind: 'qris' }, 'en').body).toBe('Sernus approved your new QRIS. Customers can pay into it now.');
+    expect(render('payment_method_rejected', { methodKind: 'bank', paymentRejectReason: 'name_mismatch', hasNote: true }, 'en')).toEqual({
+      title: 'Payment method not approved',
+      body: 'Sernus didn’t approve your new bank account: the account isn’t in your or your business’s name. It was removed. Sernus left you a note.',
+    });
+    expect(render('payment_method_rejected', { methodKind: 'qris', paymentRejectReason: 'qris_unreadable', hasNote: false }, 'en').body).toBe(
+      'Sernus didn’t approve your new QRIS: the QRIS can’t be read. It was removed.',
+    );
     expect(render('booking_cancelled_ban', booking, 'en')).toEqual({ title: 'Booking cancelled', body: 'SRN-2611-4821 with AC Teknik Jaya was cancelled because your account is suspended.' });
     expect(render('team_booking_customer_banned', { ...booking, customer: 'Tara' }, 'en')).toEqual({
       title: 'Booking cancelled by Sernus',

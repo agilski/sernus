@@ -6,6 +6,8 @@ import {
   type FlaggedStep,
   type ReviewAction,
   type OpenDay,
+  type PaymentMethodRejectReason,
+  type PaymentMethodReview,
   type ProviderMemberRole,
   type ProviderOrgStatus,
   type RejectionReason,
@@ -34,9 +36,31 @@ export interface Photos {
   galleryMediaIds: string[];
 }
 
+/** `review`: what a live business adds waits for Sernus (13.3) and is never shown to customers meanwhile. */
 export type PaymentMethod =
-  | { id: string; kind: 'bank'; bank: Bank; accountNumber: string; accountHolder: string; isMain: boolean }
-  | { id: string; kind: 'qris'; mediaId: string };
+  | { id: string; kind: 'bank'; bank: Bank; accountNumber: string; accountHolder: string; isMain: boolean; review: PaymentMethodReview }
+  | { id: string; kind: 'qris'; mediaId: string; review: PaymentMethodReview };
+
+/** What Sernus said when it turned a new payment method down (13.3): shown to the team for 30 days. */
+export interface PaymentRejection {
+  id: string;
+  orgId: string;
+  kind: 'bank' | 'qris';
+  bank: Bank | null;
+  accountNumberLast4: string | null;
+  reason: PaymentMethodRejectReason;
+  note: string | null;
+  adminId: string;
+  at: Date;
+}
+
+/** Sernus approved a payment method a live business added: customers can pay into it now. */
+export type PaymentMethodApproved = DomainEvent<'PaymentMethodApproved', { orgId: string; methodId: string; kind: 'bank' | 'qris'; by: string }>;
+/** Sernus turned it down; it is gone. The note stays off the event. */
+export type PaymentMethodRejected = DomainEvent<
+  'PaymentMethodRejected',
+  { orgId: string; methodId: string; kind: 'bank' | 'qris'; reason: PaymentMethodRejectReason; hasNote: boolean; by: string }
+>;
 
 /** The Owner submitted the business for Sernus review (again, after changes were asked for). */
 export type ProviderSubmitted = DomainEvent<'ProviderSubmitted', { orgId: string; by: string; resubmitted: boolean }>;
@@ -143,6 +167,7 @@ const rule = (code: string, message: string) => new RuleViolationError(code, mes
  */
 export class ProviderOrg extends AggregateRoot {
   #reviewRecords: ReviewRecord[] = [];
+  #paymentRejections: PaymentRejection[] = [];
 
   private constructor(private props: ProviderOrgProps) {
     super();
@@ -153,6 +178,13 @@ export class ProviderOrg extends AggregateRoot {
     const records = this.#reviewRecords;
     this.#reviewRecords = [];
     return records;
+  }
+
+  /** Payment method rejections since the last pull; the repository saves them with the events. */
+  pullPaymentRejections(): PaymentRejection[] {
+    const rejections = this.#paymentRejections;
+    this.#paymentRejections = [];
+    return rejections;
   }
 
   /** A staff account starts a business: a nameless draft, with the starter as its Owner. */
@@ -281,7 +313,10 @@ export class ProviderOrg extends AggregateRoot {
     this.props.areaIds = [...input.areaIds];
   }
 
-  /** Step 4. The first bank account becomes the main one customers pay into. */
+  /**
+   * Step 4. The first bank account becomes the main one customers pay into. Once live, a new one
+   * waits for Sernus (13.3, GAP-23) and the old main stays main until it is approved.
+   */
   addBankAccount(id: string, input: { bank: Bank; accountNumber: string; accountHolder: string }): void {
     this.assertEditable();
     const banks = this.banks();
@@ -291,19 +326,36 @@ export class ProviderOrg extends AggregateRoot {
     if (banks.length >= MAX_BANK_ACCOUNTS) {
       throw rule('TOO_MANY_BANK_ACCOUNTS', `At most ${MAX_BANK_ACCOUNTS} bank accounts`);
     }
-    this.props.paymentMethods.push({ id, kind: 'bank', ...input, isMain: banks.length === 0 });
+    if (this.isLive) {
+      this.props.paymentMethods.push({ id, kind: 'bank', ...input, isMain: false, review: 'pending' });
+      return;
+    }
+    this.props.paymentMethods.push({ id, kind: 'bank', ...input, isMain: banks.length === 0, review: 'approved' });
   }
 
-  /** Step 4. One QRIS per business: returns the replaced image's media id, to delete. */
+  /**
+   * Step 4. One QRIS per business: returns the replaced image's media id, to delete. Once live the
+   * old QRIS goes at once and the new one waits for Sernus (13.3: customers see no QRIS meanwhile),
+   * unless the old one is the only approved method left.
+   */
   setQris(id: string, mediaId: string): string | null {
     this.assertEditable();
     const current = this.props.paymentMethods.find((m) => m.kind === 'qris');
+    if (this.isLive) {
+      if (current?.kind === 'qris' && current.mediaId === mediaId) return null;
+      if (current?.review === 'approved' && this.approved().length === 1) {
+        throw rule('LAST_PAYMENT_METHOD', 'A live business keeps at least one approved payment method');
+      }
+      this.props.paymentMethods = this.props.paymentMethods.filter((m) => m.kind !== 'qris');
+      this.props.paymentMethods.push({ id, kind: 'qris', mediaId, review: 'pending' });
+      return current?.kind === 'qris' ? current.mediaId : null;
+    }
     if (current?.kind === 'qris') {
       const replaced = current.mediaId;
       current.mediaId = mediaId;
       return replaced === mediaId ? null : replaced;
     }
-    this.props.paymentMethods.push({ id, kind: 'qris', mediaId });
+    this.props.paymentMethods.push({ id, kind: 'qris', mediaId, review: 'approved' });
     return null;
   }
 
@@ -311,6 +363,7 @@ export class ProviderOrg extends AggregateRoot {
     this.assertEditable();
     const target = this.banks().find((b) => b.id === id);
     if (!target) throw new NotFoundError('No such bank account');
+    if (target.review === 'pending') throw rule('PAYMENT_METHOD_PENDING', 'Sernus checks this account first');
     for (const b of this.banks()) b.isMain = b.id === id;
   }
 
@@ -319,13 +372,48 @@ export class ProviderOrg extends AggregateRoot {
     this.assertEditable();
     const target = this.props.paymentMethods.find((m) => m.id === id);
     if (!target) throw new NotFoundError('No such payment method');
-    if (target.kind === 'bank' && target.isMain && this.banks().length > 1) {
+    const approvedBanks = this.banks().filter((b) => b.review === 'approved');
+    if (target.kind === 'bank' && target.isMain && approvedBanks.length > 1) {
       throw rule('MAIN_ACCOUNT_REMOVAL', 'Make another bank account the main one first');
     }
-    if (this.isLive && this.props.paymentMethods.length === 1) {
-      throw rule('LAST_PAYMENT_METHOD', 'A live business keeps at least one payment method');
+    if (this.isLive && target.review === 'approved' && this.approved().length === 1) {
+      throw rule('LAST_PAYMENT_METHOD', 'A live business keeps at least one approved payment method');
     }
     this.props.paymentMethods = this.props.paymentMethods.filter((m) => m.id !== id);
+    return target.kind === 'qris' ? target.mediaId : null;
+  }
+
+  /** Sernus approves a payment method a live business added (13.3); a bank account becomes main if none is. */
+  approvePaymentMethod(id: string, act: Act): void {
+    const target = this.pendingMethod(id);
+    target.review = 'approved';
+    if (target.kind === 'bank' && !this.banks().some((b) => b.isMain)) target.isMain = true;
+    this.raise({ type: 'PaymentMethodApproved', occurredAt: act.now, payload: { orgId: this.id, methodId: id, kind: target.kind, by: act.by } } satisfies PaymentMethodApproved);
+  }
+
+  /**
+   * Sernus turns a waiting payment method down (13.3): it is removed, and what Sernus said is kept
+   * for the team (`pullPaymentRejections`). Returns a QRIS image's media id, to delete.
+   */
+  rejectPaymentMethod(id: string, input: { rejectionId: string; reason: PaymentMethodRejectReason; note: string | null }, act: Act): string | null {
+    const target = this.pendingMethod(id);
+    this.props.paymentMethods = this.props.paymentMethods.filter((m) => m.id !== id);
+    this.#paymentRejections.push({
+      id: input.rejectionId,
+      orgId: this.id,
+      kind: target.kind,
+      bank: target.kind === 'bank' ? target.bank : null,
+      accountNumberLast4: target.kind === 'bank' ? target.accountNumber.slice(-4) : null,
+      reason: input.reason,
+      note: input.note,
+      adminId: act.by,
+      at: act.now,
+    });
+    this.raise({
+      type: 'PaymentMethodRejected',
+      occurredAt: act.now,
+      payload: { orgId: this.id, methodId: id, kind: target.kind, reason: input.reason, hasNote: input.note !== null, by: act.by },
+    } satisfies PaymentMethodRejected);
     return target.kind === 'qris' ? target.mediaId : null;
   }
 
@@ -457,6 +545,17 @@ export class ProviderOrg extends AggregateRoot {
 
   private emit<E extends ReviewEvent>(type: E['type'], occurredAt: Date, payload: E['payload']): void {
     this.raise({ type, occurredAt, payload });
+  }
+
+  private pendingMethod(id: string): PaymentMethod {
+    const target = this.props.paymentMethods.find((m) => m.id === id);
+    if (!target) throw new NotFoundError('No such payment method');
+    if (target.review !== 'pending') throw rule('PAYMENT_METHOD_NOT_PENDING', 'Sernus already approved this payment method');
+    return target;
+  }
+
+  private approved() {
+    return this.props.paymentMethods.filter((m) => m.review === 'approved');
   }
 
   private banks() {

@@ -527,6 +527,15 @@ describe('suspension (13.3)', () => {
     expect(back.add[0]).toMatchObject({ tone: 'done', link: { type: 'business', id: ids.org } });
   });
 
+  it('payment method re-review (13.3): the Owner and Admins hear Sernus approved or turned down a new method; the note stays off the line', () => {
+    const approved = plan({ type: 'PaymentMethodApproved', orgId: ids.org, kind: 'qris' });
+    expect(approved.add.map(short)).toEqual([[`m:${ids.org}`, 'payment_method_approved', 'update']]);
+    expect(approved.add[0]).toMatchObject({ orgId: ids.org, tone: 'done', link: { type: 'payment_methods', id: ids.org }, facts: { methodKind: 'qris' }, key: null });
+    const rejected = plan({ type: 'PaymentMethodRejected', orgId: ids.org, kind: 'bank', reason: 'name_mismatch', hasNote: true });
+    expect(rejected.add.map(short)).toEqual([[`m:${ids.org}`, 'payment_method_rejected', 'update']]);
+    expect(rejected.add[0]).toMatchObject({ tone: 'problem', link: { type: 'payment_methods', id: ids.org }, facts: { methodKind: 'bank', paymentRejectReason: 'name_mismatch', hasNote: true } });
+  });
+
   it('a booking or quote cancelled because of it: the customer is told the provider can’t take it; the accept item closes', () => {
     const p = status('pending', 'cancelled', { actorKind: 'system', actorId: null, actorName: null, cancellation: 'provider_suspended', operatorUserId: null, operatorName: null });
     expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_provider_unavailable', 'update']]);

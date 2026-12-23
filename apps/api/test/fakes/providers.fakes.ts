@@ -10,7 +10,7 @@ import type { ListedProvider, MapPoint, ProviderSearch, SearchFilter } from '../
 import type { ProviderOrgRepository } from '../../src/modules/providers/application/ports/provider-org.repository.js';
 import type { ReviewHistory } from '../../src/modules/providers/application/ports/review-history.port.js';
 import type { SetupFacts } from '../../src/modules/providers/application/ports/setup-facts.port.js';
-import { ProviderOrg, type MemberProps } from '../../src/modules/providers/domain/provider-org.js';
+import { ProviderOrg, type MemberProps, type PaymentRejection } from '../../src/modules/providers/domain/provider-org.js';
 import type { ReviewRecord } from '../../src/modules/providers/domain/review-history.js';
 
 /**
@@ -23,6 +23,10 @@ export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLo
   readonly events: DomainEvent[] = [];
   readonly reviews: ReviewRecord[] = [];
   readonly audit: AdminAuditRecord[] = [];
+  readonly paymentRejections: PaymentRejection[] = [];
+  /** When each payment method was first saved (the Prisma `created_at`), for the Payment review order. */
+  readonly methodAddedAt = new Map<string, number>();
+  #saves = 0;
 
   async start(org: ProviderOrg, owner: MemberProps) {
     if (await this.findActive(owner.userId)) return false;
@@ -43,8 +47,33 @@ export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLo
     const events = org.pullEvents();
     this.events.push(...events);
     this.reviews.push(...org.pullReviewRecords());
+    this.paymentRejections.push(...org.pullPaymentRejections());
+    this.#saves += 1;
+    for (const m of org.paymentMethods) if (!this.methodAddedAt.has(m.id)) this.methodAddedAt.set(m.id, this.#saves);
     this.audit.push(...audit.map((a) => ({ ...a })));
     return true;
+  }
+
+  async withPendingPaymentMethods(limit: number) {
+    const oldest = (o: ProviderOrg) => Math.min(...o.paymentMethods.filter((m) => m.review === 'pending').map((m) => this.methodAddedAt.get(m.id) ?? 0));
+    return [...this.orgs.values()]
+      .filter((o) => o.paymentMethods.some((m) => m.review === 'pending'))
+      .sort((a, b) => oldest(a) - oldest(b))
+      .slice(0, limit)
+      .map((o) => ProviderOrg.restore(o.snapshot()));
+  }
+
+  async paymentRejectionsSince(orgId: string, since: Date) {
+    return this.paymentRejections
+      .filter((r) => r.orgId === orgId && r.at >= since)
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))
+      .map((r) => ({ ...r }));
+  }
+
+  async deletePaymentRejectionsBefore(cutoff: Date) {
+    const before = this.paymentRejections.length;
+    for (let i = this.paymentRejections.length - 1; i >= 0; i--) if (this.paymentRejections[i]!.at < cutoff) this.paymentRejections.splice(i, 1);
+    return before - this.paymentRejections.length;
   }
 
   async ownerOf(orgId: string) {

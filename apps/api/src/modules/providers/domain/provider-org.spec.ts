@@ -152,7 +152,7 @@ describe('Step 4: payment methods', () => {
     expect(org.setQris(media(1), media(50))).toBeNull();
     expect(org.setupFacts().payment).toBe(true);
     expect(org.setQris(media(2), media(51))).toBe(media(50));
-    expect(org.paymentMethods).toEqual([{ id: media(1), kind: 'qris', mediaId: media(51) }]);
+    expect(org.paymentMethods).toEqual([{ id: media(1), kind: 'qris', mediaId: media(51), review: 'approved' }]);
   });
 
   it('the main account goes only after another is made main', () => {
@@ -173,6 +173,7 @@ describe('Step 4: payment methods', () => {
 
     const live = withStatus('live', later);
     live.addBankAccount(media(1), bank());
+    live.approvePaymentMethod(media(1), { by: userId, now: later });
     expect(() => live.removePaymentMethod(media(1))).toThrow(expect.objectContaining({ code: 'LAST_PAYMENT_METHOD' }));
   });
 
@@ -183,6 +184,119 @@ describe('Step 4: payment methods', () => {
     expect(org.removePaymentMethod(media(2))).toBe(media(50));
     expect(() => org.removePaymentMethod(media(3))).toThrow(expect.objectContaining({ name: 'NotFoundError' }));
     expect(() => org.makeMainAccount(media(3))).toThrow(expect.objectContaining({ name: 'NotFoundError' }));
+  });
+});
+
+describe('Payment method re-review (13.3, GAP-23)', () => {
+  const sernus = { by: '0193a1b2-0000-7000-8000-0000000000ee', now: later };
+  /** Live, with an approved main account (and a QRIS when asked). */
+  const liveWith = (qris = false) => {
+    const org = draft();
+    org.addBankAccount(media(1), bank());
+    if (qris) org.setQris(media(2), media(50));
+    return ProviderOrg.restore({ ...org.snapshot(), status: 'live', approvedAt: now });
+  };
+  const methods = (org: ProviderOrg) => org.paymentMethods.map((m) => [m.id, m.review, m.kind === 'bank' ? m.isMain : null]);
+
+  it('what is there before going live counts as approved', () => {
+    expect(methods(liveWith(true))).toEqual([
+      [media(1), 'approved', true],
+      [media(2), 'approved', null],
+    ]);
+  });
+
+  it('a bank account added once live waits for Sernus and is never main meanwhile; the old main stays', () => {
+    const org = liveWith();
+    org.addBankAccount(media(3), bank('9876543210'));
+    expect(methods(org)).toEqual([
+      [media(1), 'approved', true],
+      [media(3), 'pending', false],
+    ]);
+    expect(() => org.makeMainAccount(media(3))).toThrow(expect.objectContaining({ code: 'PAYMENT_METHOD_PENDING' }));
+    org.approvePaymentMethod(media(3), sernus);
+    expect(methods(org)).toEqual([
+      [media(1), 'approved', true],
+      [media(3), 'approved', false],
+    ]);
+    expect(org.pullEvents()).toEqual([expect.objectContaining({ type: 'PaymentMethodApproved', payload: { orgId, methodId: media(3), kind: 'bank', by: sernus.by } })]);
+    org.makeMainAccount(media(3));
+  });
+
+  it('suspended counts as live: new methods still wait', () => {
+    const org = ProviderOrg.restore({ ...liveWith().snapshot(), status: 'suspended' });
+    org.addBankAccount(media(3), bank('9876543210'));
+    expect(org.paymentMethods[1]).toMatchObject({ review: 'pending' });
+  });
+
+  it('a new QRIS once live: the old one goes at once (its file handed back) and the new one waits', () => {
+    const org = liveWith(true);
+    expect(org.setQris(media(4), media(51))).toBe(media(50));
+    expect(methods(org)).toEqual([
+      [media(1), 'approved', true],
+      [media(4), 'pending', null],
+    ]);
+    // Another new one replaces the waiting one.
+    expect(org.setQris(media(5), media(52))).toBe(media(51));
+    expect(org.paymentMethods.map((m) => m.id)).toEqual([media(1), media(5)]);
+  });
+
+  it('a QRIS that is the only approved method can’t be swapped out: nothing would be left to pay into', () => {
+    const only = draft();
+    only.setQris(media(2), media(50));
+    const org = ProviderOrg.restore({ ...only.snapshot(), status: 'live', approvedAt: now });
+    expect(() => org.setQris(media(4), media(51))).toThrow(expect.objectContaining({ code: 'LAST_PAYMENT_METHOD' }));
+    expect(org.paymentMethods).toEqual([{ id: media(2), kind: 'qris', mediaId: media(50), review: 'approved' }]);
+  });
+
+  it('the last approved method stays even with others waiting; a waiting one can always go', () => {
+    const org = liveWith();
+    org.addBankAccount(media(3), bank('9876543210'));
+    expect(() => org.removePaymentMethod(media(1))).toThrow(expect.objectContaining({ code: 'LAST_PAYMENT_METHOD' }));
+    org.removePaymentMethod(media(3));
+    expect(org.paymentMethods.map((m) => m.id)).toEqual([media(1)]);
+  });
+
+  it('the main account can go when only a QRIS and waiting accounts are left; the next approved account becomes main', () => {
+    const org = liveWith(true);
+    org.addBankAccount(media(3), bank('9876543210'));
+    org.removePaymentMethod(media(1));
+    expect(methods(org)).toEqual([
+      [media(2), 'approved', null],
+      [media(3), 'pending', false],
+    ]);
+    org.approvePaymentMethod(media(3), sernus);
+    expect(methods(org)).toEqual([
+      [media(2), 'approved', null],
+      [media(3), 'approved', true],
+    ]);
+  });
+
+  it('rejecting removes it, keeps what Sernus said for the Owner, and hands back a QRIS file', () => {
+    const org = liveWith(true);
+    org.addBankAccount(media(3), bank('9876543210'));
+    org.rejectPaymentMethod(media(3), { rejectionId: media(90), reason: 'name_mismatch', note: 'Holder is someone else' }, sernus);
+    expect(org.paymentMethods.map((m) => m.id)).toEqual([media(1), media(2)]);
+    expect(org.pullPaymentRejections()).toEqual([
+      { id: media(90), orgId, kind: 'bank', bank: 'bca', accountNumberLast4: '3210', reason: 'name_mismatch', note: 'Holder is someone else', adminId: sernus.by, at: later },
+    ]);
+    expect(org.pullPaymentRejections()).toEqual([]);
+    expect(org.pullEvents()).toEqual([
+      expect.objectContaining({ type: 'PaymentMethodRejected', payload: { orgId, methodId: media(3), kind: 'bank', reason: 'name_mismatch', hasNote: true, by: sernus.by } }),
+    ]);
+
+    org.setQris(media(4), media(51));
+    expect(org.rejectPaymentMethod(media(4), { rejectionId: media(91), reason: 'qris_unreadable', note: null }, sernus)).toBe(media(51));
+    expect(org.pullPaymentRejections()).toEqual([expect.objectContaining({ kind: 'qris', bank: null, accountNumberLast4: null, note: null })]);
+  });
+
+  it('only a waiting method can be approved or rejected', () => {
+    const org = liveWith();
+    expect(() => org.approvePaymentMethod(media(1), sernus)).toThrow(expect.objectContaining({ code: 'PAYMENT_METHOD_NOT_PENDING' }));
+    expect(() => org.rejectPaymentMethod(media(1), { rejectionId: media(90), reason: 'other', note: null }, sernus)).toThrow(
+      expect.objectContaining({ code: 'PAYMENT_METHOD_NOT_PENDING' }),
+    );
+    expect(() => org.approvePaymentMethod(media(9), sernus)).toThrow(expect.objectContaining({ name: 'NotFoundError' }));
+    expect(org.paymentMethods).toHaveLength(1);
   });
 });
 

@@ -95,6 +95,9 @@ export type NotificationType =
   // Suspension (13.3)
   | 'business_suspended'
   | 'business_reinstated'
+  // Payment method re-review (13.3)
+  | 'payment_method_approved'
+  | 'payment_method_rejected'
   // Admin fee statements (13.2)
   | 'statement_to_pay'
   | 'statement_waived'
@@ -258,6 +261,8 @@ export type NotifyInput =
   | { type: 'CustomerBanned'; userId: string; reason: string; hasNote: boolean }
   | { type: 'CustomerUnbanned'; userId: string }
   | { type: 'ProviderReinstated'; orgId: string }
+  | { type: 'PaymentMethodApproved'; orgId: string; kind: 'bank' | 'qris' }
+  | { type: 'PaymentMethodRejected'; orgId: string; kind: 'bank' | 'qris'; reason: string; hasNote: boolean }
   | { type: 'StatementIssued'; statement: StatementFacts; month: string; amountDue: number; dueOn: string; waived: boolean }
   | { type: 'StatementReminderDue' | 'StatementProofSent' | 'StatementBookingsPaused'; statement: StatementFacts }
   | { type: 'StatementOverdue'; statement: StatementFacts; dueOn: string }
@@ -649,6 +654,28 @@ export function plan(input: NotifyInput): Plan {
             tone: suspended ? 'problem' : 'done',
             link: { type: 'business', id: input.orgId },
             facts: suspended ? { reason: input.reason } : {},
+            key: null,
+            actorUserId: null,
+          },
+        ],
+        resolve: [],
+      };
+    }
+    case 'PaymentMethodApproved':
+    case 'PaymentMethodRejected': {
+      // 13.3: who sees the payment methods and can act on them; Sernus's note stays in the app.
+      const approved = input.type === 'PaymentMethodApproved';
+      return {
+        add: [
+          {
+            recipient: managers(input.orgId),
+            orgId: input.orgId,
+            kind: 'update',
+            type: approved ? 'payment_method_approved' : 'payment_method_rejected',
+            category: 'booking',
+            tone: approved ? 'done' : 'problem',
+            link: { type: 'payment_methods', id: input.orgId },
+            facts: approved ? { methodKind: input.kind } : { methodKind: input.kind, paymentRejectReason: input.reason, hasNote: input.hasNote },
             key: null,
             actorUserId: null,
           },

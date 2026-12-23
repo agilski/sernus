@@ -117,6 +117,7 @@ describe('Sernus admin: the providers list', () => {
       areaIds: [],
       status: 'in_review',
       submittedAt: new Date(T0.getTime() + DAY).toISOString(),
+      pendingPaymentMethods: 0,
     });
   });
 });
@@ -125,7 +126,7 @@ describe('Sernus admin: the review detail', () => {
   it('shows what to check: profile, services, payment (account number masked), KTP, Owner, history', async () => {
     const s = await submitted();
     s.orgs.update(ORG, {
-      paymentMethods: [{ id: id(50), kind: 'bank', bank: 'bca', accountNumber: '1234567890', accountHolder: 'Budi Santoso', isMain: true }],
+      paymentMethods: [{ id: id(50), kind: 'bank', bank: 'bca', accountNumber: '1234567890', accountHolder: 'Budi Santoso', isMain: true, review: 'approved' }],
       ownerId: { mediaId: id(60), uploadedAt: T0 },
     });
     const service = { id: id(70), serviceType: 'standard', title: 'AC cleaning' } as unknown as ProviderListing;
@@ -136,7 +137,7 @@ describe('Sernus admin: the review detail', () => {
       ownerUserId: users.owner,
       ownerName: 'Budi Santoso',
       services: [service],
-      paymentMethods: [{ id: id(50), kind: 'bank', bank: 'bca', accountNumberLast4: '7890', accountHolder: 'Budi Santoso', isMain: true }],
+      paymentMethods: [{ id: id(50), kind: 'bank', bank: 'bca', accountNumberLast4: '7890', accountHolder: 'Budi Santoso', isMain: true, review: 'approved' }],
       ownerId: { mediaId: id(60), uploadedAt: T0.toISOString() },
       submittedAt: T0.toISOString(),
       approvedAt: null,

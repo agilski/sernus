@@ -1,4 +1,4 @@
-import type { Locale, ProviderMemberRole, ReviewFlagReason, CustomerSanctionReason } from '@sernus/contracts';
+import type { Locale, ProviderMemberRole, ReviewFlagReason, CustomerSanctionReason, PaymentMethodRejectReason } from '@sernus/contracts';
 import { formatRupiah } from '@sernus/ui-tokens';
 import { en } from './messages/en.js';
 import type { Facts, NotificationType } from './notification-rules.js';
@@ -26,6 +26,10 @@ export interface Catalog {
     flagReasons: Record<ReviewFlagReason, string>;
     /** Why Sernus warned or banned a customer, as it reads after "about" or "for" (13.3). */
     sanctionReasons: Record<CustomerSanctionReason, string>;
+    /** A payment method's kind, as it reads after "your new" (13.3). */
+    methodKinds: Record<'bank' | 'qris', string>;
+    /** Why Sernus turned down a payment method, as it reads after a colon (13.3). */
+    paymentRejectReasons: Record<PaymentMethodRejectReason, string>;
   };
   types: Record<NotificationType, (w: Words) => Rendered>;
 }
@@ -77,6 +81,10 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (typeof facts.flagReason === 'string' && facts.flagReason in c.words.flagReasons) w.flagReason = c.words.flagReasons[facts.flagReason as ReviewFlagReason];
   if (typeof facts.sanctionReason === 'string' && facts.sanctionReason in c.words.sanctionReasons) {
     w.sanctionReason = c.words.sanctionReasons[facts.sanctionReason as CustomerSanctionReason];
+  }
+  if (facts.methodKind === 'bank' || facts.methodKind === 'qris') w.methodKind = c.words.methodKinds[facts.methodKind];
+  if (typeof facts.paymentRejectReason === 'string' && facts.paymentRejectReason in c.words.paymentRejectReasons) {
+    w.paymentRejectReason = c.words.paymentRejectReasons[facts.paymentRejectReason as PaymentMethodRejectReason];
   }
   return c.types[type](w);
 }

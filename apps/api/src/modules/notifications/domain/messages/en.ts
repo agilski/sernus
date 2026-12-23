@@ -22,6 +22,13 @@ export const en: Catalog = {
       paying_outside: 'paying providers outside Sernus',
       other: 'breaking the Sernus rules',
     },
+    methodKinds: { bank: 'bank account', qris: 'QRIS' },
+    paymentRejectReasons: {
+      name_mismatch: 'the account isn’t in your or your business’s name',
+      wrong_details: 'the details are wrong',
+      qris_unreadable: 'the QRIS can’t be read',
+      other: 'it doesn’t meet the Sernus rules',
+    },
     flagReasons: { rude_or_threatening: 'it’s rude or threatening', not_a_real_booking: 'it isn’t about a real booking', personal_details: 'it shares personal details', other: 'it breaks the review rules' },
   },
   types: {
@@ -100,6 +107,11 @@ export const en: Catalog = {
     account_unbanned: () => ({ title: 'Your account is active again', body: 'Sernus lifted the suspension. You can book and chat again.' }),
     booking_cancelled_ban: (f) => ({ title: 'Booking cancelled', body: `${f.ref} with ${f.business} was cancelled because your account is suspended.` }),
     team_booking_customer_banned: (f) => ({ title: 'Booking cancelled by Sernus', body: `Sernus banned ${f.customer}, so ${f.ref} was cancelled. The time is free again.` }),
+    payment_method_approved: (f) => ({ title: 'Payment method approved', body: `Sernus approved your new ${f.methodKind}. Customers can pay into it now.` }),
+    payment_method_rejected: (f) => ({
+      title: 'Payment method not approved',
+      body: `Sernus didn’t approve your new ${f.methodKind}: ${f.paymentRejectReason}. It was removed.${sernusNote(f)}`,
+    }),
     business_reinstated: () => ({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' }),
     booking_provider_unavailable: (f) => ({ title: 'Booking cancelled', body: `${f.business} can’t take ${f.ref} right now, so it was cancelled. Try another provider.` }),
     statement_to_pay: (f) => ({ title: 'Admin fee due', body: `Your ${f.month} statement ${f.ref}: pay ${f.amount} to Sernus by ${f.day}.` }),

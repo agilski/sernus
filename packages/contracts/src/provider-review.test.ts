@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AdminProviderFilter, ChangesRequest, RejectRequest, ReopenRequest, SuspendRequest } from './provider-review.js';
-import { SETUP_STEPS, SetupChecklist } from './providers.js';
+import { AdminProviderFilter, ChangesRequest, RejectPaymentMethodRequest, RejectRequest, ReopenRequest, SuspendRequest } from './provider-review.js';
+import { ProviderPaymentMethod, RejectedPaymentMethod, SETUP_STEPS, SetupChecklist } from './providers.js';
 
 describe('Ask for changes', () => {
   it('flags at least one step, each once, with a note; the general note is optional', () => {
@@ -57,5 +57,33 @@ describe('Suspend (roadmap 13.3)', () => {
     expect(SuspendRequest.safeParse({ reason: '   ' }).success).toBe(false);
     expect(SuspendRequest.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
     expect(SuspendRequest.safeParse({ reason: 'ok', note: 'extra' }).success).toBe(false);
+  });
+});
+
+describe('Payment method re-review (13.3)', () => {
+  const id = '0193a1b2-0000-7000-8000-0000000000a1';
+
+  it('a method says whether Sernus approved it or it still waits', () => {
+    expect(ProviderPaymentMethod.parse({ id, kind: 'qris', mediaId: id, review: 'pending' }).review).toBe('pending');
+    expect(ProviderPaymentMethod.safeParse({ id, kind: 'qris', mediaId: id, review: 'rejected' }).success).toBe(false);
+  });
+
+  it('a rejection takes a reason and an optional note (blank is none, at most 500 characters)', () => {
+    expect(RejectPaymentMethodRequest.parse({ reason: 'name_mismatch' })).toEqual({ reason: 'name_mismatch', note: null });
+    expect(RejectPaymentMethodRequest.parse({ reason: 'other', note: '  ' })).toEqual({ reason: 'other', note: null });
+    expect(RejectPaymentMethodRequest.parse({ reason: 'qris_unreadable', note: ' Blurry ' })).toEqual({ reason: 'qris_unreadable', note: 'Blurry' });
+    expect(RejectPaymentMethodRequest.safeParse({ reason: 'other', note: 'x'.repeat(501) }).success).toBe(false);
+    expect(RejectPaymentMethodRequest.safeParse({ reason: 'spam' }).success).toBe(false);
+    expect(RejectPaymentMethodRequest.safeParse({ reason: 'other', extra: 1 }).success).toBe(false);
+  });
+
+  it('a recently rejected method keeps only the bank and the last 4 digits', () => {
+    const at = '2026-12-24T03:00:00.000Z';
+    expect(RejectedPaymentMethod.parse({ id, kind: 'bank', bank: 'bca', accountNumberLast4: '7890', reason: 'wrong_details', note: null, at })).toMatchObject({ accountNumberLast4: '7890' });
+    expect(RejectedPaymentMethod.safeParse({ id, kind: 'bank', bank: 'bca', accountNumber: '1234567890', reason: 'wrong_details', note: null, at }).success).toBe(false);
+  });
+
+  it('S01 has a tab for businesses with a method waiting', () => {
+    expect(AdminProviderFilter.parse({ status: 'payment_review' })).toEqual({ status: 'payment_review' });
   });
 });

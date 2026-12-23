@@ -9,7 +9,7 @@ import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.write
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import type { ProviderOrgRepository } from '../application/ports/provider-org.repository.js';
 import type { ReviewHistory } from '../application/ports/review-history.port.js';
-import { ProviderOrg, type Links, type MemberProps, type PaymentMethod } from '../domain/provider-org.js';
+import { ProviderOrg, type Links, type MemberProps, type PaymentMethod, type PaymentRejection } from '../domain/provider-org.js';
 import type { ReviewRecord } from '../domain/review-history.js';
 
 type Tx = Prisma.TransactionClient;
@@ -50,8 +50,8 @@ const toDomain = (row: Row): ProviderOrg => {
     links: ProviderProfile.shape.links.parse({ ...NO_LINKS, ...(row.links as object) }),
     paymentMethods: row.paymentMethods.map((m): PaymentMethod =>
       m.kind === 'bank'
-        ? { id: m.id, kind: 'bank', bank: Bank.parse(m.bank), accountNumber: m.accountNumber!, accountHolder: m.accountHolder!, isMain: m.isMain }
-        : { id: m.id, kind: 'qris', mediaId: m.qrisMediaId! },
+        ? { id: m.id, kind: 'bank', bank: Bank.parse(m.bank), accountNumber: m.accountNumber!, accountHolder: m.accountHolder!, isMain: m.isMain, review: m.review }
+        : { id: m.id, kind: 'qris', mediaId: m.qrisMediaId!, review: m.review },
     ),
     ownerId: row.ownerId ? { mediaId: row.ownerId.ktpMediaId, uploadedAt: row.ownerId.uploadedAt } : null,
     timeZone: row.timeZone,
@@ -117,6 +117,7 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
   async save(org: ProviderOrg, audit: readonly AdminAuditRecord[] = []): Promise<boolean> {
     const events = org.pullEvents();
     const reviews = org.pullReviewRecords();
+    const rejections = org.pullPaymentRejections();
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.providerOrg.updateMany({
         where: { id: org.id, version: org.version },
@@ -136,6 +137,21 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
             note: r.note,
             steps: r.steps as unknown as Prisma.InputJsonValue,
             at: r.at,
+          })),
+        });
+      }
+      if (rejections.length > 0) {
+        await tx.paymentMethodRejection.createMany({
+          data: rejections.map((r) => ({
+            id: r.id,
+            orgId: r.orgId,
+            kind: r.kind,
+            bank: r.bank,
+            accountNumberLast4: r.accountNumberLast4,
+            reason: r.reason,
+            note: r.note,
+            adminId: r.adminId,
+            rejectedAt: r.at,
           })),
         });
       }
@@ -161,6 +177,40 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
       include: WITH_SETUP,
     });
     return rows.map(toDomain);
+  }
+
+  async withPendingPaymentMethods(limit: number): Promise<ProviderOrg[]> {
+    // The oldest waiting method per business decides the order.
+    const waiting = await this.prisma.providerPaymentMethod.groupBy({
+      by: ['orgId'],
+      where: { review: 'pending' },
+      _min: { createdAt: true },
+      orderBy: { _min: { createdAt: 'asc' } },
+      take: limit,
+    });
+    const rows = await this.prisma.providerOrg.findMany({ where: { id: { in: waiting.map((w) => w.orgId) } }, include: WITH_SETUP });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return waiting.flatMap((w) => (byId.has(w.orgId) ? [toDomain(byId.get(w.orgId)!)] : []));
+  }
+
+  async paymentRejectionsSince(orgId: string, since: Date): Promise<PaymentRejection[]> {
+    const rows = await this.prisma.paymentMethodRejection.findMany({ where: { orgId, rejectedAt: { gte: since } }, orderBy: [{ rejectedAt: 'desc' }, { id: 'desc' }] });
+    return rows.map((r) => ({
+      id: r.id,
+      orgId: r.orgId,
+      kind: r.kind,
+      bank: r.bank === null ? null : Bank.parse(r.bank),
+      accountNumberLast4: r.accountNumberLast4,
+      reason: r.reason,
+      note: r.note,
+      adminId: r.adminId,
+      at: r.rejectedAt,
+    }));
+  }
+
+  async deletePaymentRejectionsBefore(cutoff: Date): Promise<number> {
+    const { count } = await this.prisma.paymentMethodRejection.deleteMany({ where: { rejectedAt: { lt: cutoff } } });
+    return count;
   }
 
   async withOwnerIdApprovedBefore(cutoff: Date): Promise<string[]> {
@@ -205,8 +255,8 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     for (const m of paymentMethods) {
       const fields =
         m.kind === 'bank'
-          ? { kind: 'bank' as const, bank: m.bank, accountNumber: m.accountNumber, accountHolder: m.accountHolder, qrisMediaId: null, isMain: m.isMain }
-          : { kind: 'qris' as const, bank: null, accountNumber: null, accountHolder: null, qrisMediaId: m.mediaId, isMain: false };
+          ? { kind: 'bank' as const, bank: m.bank, accountNumber: m.accountNumber, accountHolder: m.accountHolder, qrisMediaId: null, isMain: m.isMain, review: m.review }
+          : { kind: 'qris' as const, bank: null, accountNumber: null, accountHolder: null, qrisMediaId: m.mediaId, isMain: false, review: m.review };
       await tx.providerPaymentMethod.upsert({ where: { id: m.id }, create: { id: m.id, orgId, createdAt: new Date(), ...fields }, update: fields });
     }
 

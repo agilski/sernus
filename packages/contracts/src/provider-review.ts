@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
 import { ProviderListing } from './listings.js';
-import { Bank, FlaggedStep, ProviderProfile, RejectionReason } from './providers.js';
+import { Bank, FlaggedStep, PAYMENT_REJECT_NOTE_MAX, PaymentMethodRejectReason, PaymentMethodReview, ProviderProfile, RejectionReason } from './providers.js';
 import { ProviderOrgStatus } from './roles.js';
 
 /**
@@ -36,8 +36,20 @@ export type ReopenRequest = z.infer<typeof ReopenRequest>;
 export const SuspendRequest = z.strictObject({ reason: z.string().trim().min(1).max(500) });
 export type SuspendRequest = z.infer<typeof SuspendRequest>;
 
-/** S01 Providers tabs. */
-export const AdminProviderTab = z.enum(['to_review', 'live', 'suspended', 'all']);
+/** Turn down a payment method a live business added (13.3): it is removed; the note shows only in the app. */
+export const RejectPaymentMethodRequest = z.strictObject({
+  reason: PaymentMethodRejectReason,
+  note: z
+    .string()
+    .trim()
+    .max(PAYMENT_REJECT_NOTE_MAX)
+    .nullish()
+    .transform((value) => (value ? value : null)),
+});
+export type RejectPaymentMethodRequest = z.infer<typeof RejectPaymentMethodRequest>;
+
+/** S01 Providers tabs. `payment_review`: live or suspended businesses with a payment method waiting (13.3). */
+export const AdminProviderTab = z.enum(['to_review', 'live', 'suspended', 'payment_review', 'all']);
 export type AdminProviderTab = z.infer<typeof AdminProviderTab>;
 export const AdminProviderFilter = z.object({ status: AdminProviderTab.default('to_review') });
 export type AdminProviderFilter = z.infer<typeof AdminProviderFilter>;
@@ -50,13 +62,15 @@ export const AdminProviderSummary = z.object({
   areaIds: z.array(Id),
   status: ProviderOrgStatus,
   submittedAt: UtcTimestamp.nullable(),
+  /** Payment methods waiting for Sernus (13.3). */
+  pendingPaymentMethods: z.number().int().nonnegative(),
 });
 export type AdminProviderSummary = z.infer<typeof AdminProviderSummary>;
 
 /** A payment method as Sernus checks it: the holder in full, the account number masked to its last 4 digits. */
 export const AdminPaymentMethod = z.discriminatedUnion('kind', [
-  z.object({ id: Id, kind: z.literal('bank'), bank: Bank, accountNumberLast4: z.string(), accountHolder: z.string(), isMain: z.boolean() }),
-  z.object({ id: Id, kind: z.literal('qris'), mediaId: Id }),
+  z.object({ id: Id, kind: z.literal('bank'), bank: Bank, accountNumberLast4: z.string(), accountHolder: z.string(), isMain: z.boolean(), review: PaymentMethodReview }),
+  z.object({ id: Id, kind: z.literal('qris'), mediaId: Id, review: PaymentMethodReview }),
 ]);
 export type AdminPaymentMethod = z.infer<typeof AdminPaymentMethod>;
 

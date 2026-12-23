@@ -169,11 +169,38 @@ export type AddBankAccountRequest = z.infer<typeof AddBankAccountRequest>;
 export const SetQrisRequest = z.object({ mediaId: Id });
 export type SetQrisRequest = z.infer<typeof SetQrisRequest>;
 
+/**
+ * Sernus's check of a payment method (13.3): what a live business adds waits (`pending`, never shown
+ * to customers) until Sernus approves it; what was there at approval is `approved`. A rejected one is removed.
+ */
+export const PaymentMethodReview = z.enum(['approved', 'pending']);
+export type PaymentMethodReview = z.infer<typeof PaymentMethodReview>;
+
 export const ProviderPaymentMethod = z.discriminatedUnion('kind', [
-  z.object({ id: Id, kind: z.literal('bank'), bank: Bank, accountNumber: z.string(), accountHolder: z.string(), isMain: z.boolean() }),
-  z.object({ id: Id, kind: z.literal('qris'), mediaId: Id }),
+  z.object({ id: Id, kind: z.literal('bank'), bank: Bank, accountNumber: z.string(), accountHolder: z.string(), isMain: z.boolean(), review: PaymentMethodReview }),
+  z.object({ id: Id, kind: z.literal('qris'), mediaId: Id, review: PaymentMethodReview }),
 ]);
 export type ProviderPaymentMethod = z.infer<typeof ProviderPaymentMethod>;
+
+/** Why Sernus turned down a new payment method (13.3). */
+export const PaymentMethodRejectReason = z.enum(['name_mismatch', 'wrong_details', 'qris_unreadable', 'other']);
+export type PaymentMethodRejectReason = z.infer<typeof PaymentMethodRejectReason>;
+export const PAYMENT_REJECT_NOTE_MAX = 500;
+/** How long a rejection stays in Payment methods → Recently rejected. */
+export const PAYMENT_REJECTION_KEEP_DAYS = 30;
+
+/** Payment methods → Recently rejected: the method is gone; this is what Sernus said, kept 30 days. */
+export const RejectedPaymentMethod = z.strictObject({
+  id: Id,
+  kind: z.enum(['bank', 'qris']),
+  bank: Bank.nullable(),
+  accountNumberLast4: z.string().nullable(),
+  reason: PaymentMethodRejectReason,
+  /** Sernus's note, shown only here (never in a notification). */
+  note: z.string().nullable(),
+  at: UtcTimestamp,
+});
+export type RejectedPaymentMethod = z.infer<typeof RejectedPaymentMethod>;
 
 /** Step 5: the Owner's KTP photo (an uploaded `ktp`). Only Sernus sees it; deleted 30 days after approval. */
 export const SetOwnerIdRequest = z.object({ mediaId: Id });

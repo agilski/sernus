@@ -51,6 +51,7 @@ const TABS: Record<AdminProviderTab, readonly ProviderOrgStatus[] | null> = {
   to_review: ['in_review'],
   live: ['live'],
   suspended: ['suspended'],
+  payment_review: null,
   all: null,
 };
 /** Paging comes with the full admin (roadmap 17). */
@@ -62,13 +63,15 @@ export class ListProvidersUseCase {
   constructor(@Inject(PROVIDER_ORG_REPOSITORY) private readonly orgs: ProviderOrgRepository) {}
 
   async execute(tab: AdminProviderTab): Promise<AdminProviderSummary[]> {
-    return (await this.orgs.list(TABS[tab], LIST_LIMIT)).map((org) => ({
+    const orgs = tab === 'payment_review' ? await this.orgs.withPendingPaymentMethods(LIST_LIMIT) : await this.orgs.list(TABS[tab], LIST_LIMIT);
+    return orgs.map((org) => ({
       id: org.id,
       name: org.name,
       categoryId: org.categoryId,
       areaIds: org.areaIds,
       status: org.status,
       submittedAt: org.submittedAt?.toISOString() ?? null,
+      pendingPaymentMethods: org.paymentMethods.filter((m) => m.review === 'pending').length,
     }));
   }
 }
@@ -77,7 +80,7 @@ export class ListProvidersUseCase {
 const adminPaymentMethods = (org: ProviderOrg): AdminPaymentMethod[] =>
   org.paymentMethods.map((m) =>
     m.kind === 'bank'
-      ? { id: m.id, kind: 'bank', bank: m.bank, accountNumberLast4: m.accountNumber.slice(-4), accountHolder: m.accountHolder, isMain: m.isMain }
+      ? { id: m.id, kind: 'bank', bank: m.bank, accountNumberLast4: m.accountNumber.slice(-4), accountHolder: m.accountHolder, isMain: m.isMain, review: m.review }
       : { ...m },
   );
 

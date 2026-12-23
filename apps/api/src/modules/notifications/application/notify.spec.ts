@@ -139,6 +139,18 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(queued.map((q) => q.type)).toEqual(['account_warned', 'account_banned', 'account_unbanned']);
   });
 
+  it('payment method re-review (13.3): approved and rejected reach the Owner and Admins, pushed', async () => {
+    await notify.handle(event('PaymentMethodApproved', { orgId: ORG, methodId: PAYMENT, kind: 'bank', by: ADMIN }));
+    await notify.handle(event('PaymentMethodRejected', { orgId: ORG, methodId: PAYMENT, kind: 'qris', reason: 'qris_unreadable', hasNote: true, by: ADMIN }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type])).toEqual([
+      [`m:${ORG}`, 'payment_method_approved', 'payment_methods'],
+      [`m:${ORG}`, 'payment_method_rejected', 'payment_methods'],
+    ]);
+    expect(store.rows[0]!.facts).toEqual({ methodKind: 'bank' });
+    expect(store.rows[1]!.facts).toEqual({ methodKind: 'qris', paymentRejectReason: 'qris_unreadable', hasNote: true });
+    expect(queued.map((q) => q.type)).toEqual(['payment_method_approved', 'payment_method_rejected']);
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

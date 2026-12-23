@@ -18,7 +18,8 @@ export class ProviderPaymentDetails {
     bank: { bank: Bank; accountNumber: string; accountHolder: string } | null;
     qris: { url: string; urlExpiresAt: string | null } | null;
   }> {
-    const methods = (await this.orgs.get(orgId))?.paymentMethods ?? [];
+    // Only what Sernus approved: a method a live business added waits for its re-review (13.3).
+    const methods = ((await this.orgs.get(orgId))?.paymentMethods ?? []).filter((m) => m.review === 'approved');
     const main = methods.find((m) => m.kind === 'bank' && m.isMain);
     const qris = methods.find((m) => m.kind === 'qris');
     return {

@@ -583,37 +583,37 @@ enum ProviderMemberStatus {
 /// A provider business. Starts as a draft its Owner sets up; only `live` is visible to customers.
 /// Its setup data lives here and in the tables below; every save checks and bumps `version`.
 model ProviderOrg {
-  id                  String                  @id @db.Uuid
+  id                  String                   @id @db.Uuid
   /// Setup step 1 (business basics).
   name                String?
   details             String?
-  yearsExperience     Int?                    @map("years_experience")
-  status              ProviderOrgStatus       @default(draft)
+  yearsExperience     Int?                     @map("years_experience")
+  status              ProviderOrgStatus        @default(draft)
   /// Catalog category id (no relation across schemas); locked once approved.
-  categoryId          String?                 @map("category_id") @db.Uuid
+  categoryId          String?                  @map("category_id") @db.Uuid
   /// What the provider typed under Other, for Sernus to check.
-  suggestedCategory   String?                 @map("suggested_category")
+  suggestedCategory   String?                  @map("suggested_category")
   /// Setup step 2: the base picked on the map.
   address             String?
   lat                 Float?
   lng                 Float?
   /// Setup step 8: { website, instagram, facebook, googleMaps }, each { value, on } or null.
-  links               Json                    @default("{}")
+  links               Json                     @default("{}")
   /// Setup step 7 counts once the hours were saved.
-  workingHoursSavedAt DateTime?               @map("working_hours_saved_at") @db.Timestamptz(3)
+  workingHoursSavedAt DateTime?                @map("working_hours_saved_at") @db.Timestamptz(3)
   /// IANA zone of the hours and closed dates.
-  timeZone            String                  @default("Asia/Jakarta") @map("time_zone")
+  timeZone            String                   @default("Asia/Jakarta") @map("time_zone")
   /// An admin fee statement unpaid 7 days past its due date (13.2): hidden from search, no new bookings or quote requests. Set and cleared by billing.
-  bookingsPaused      Boolean                 @default(false) @map("bookings_paused")
+  bookingsPaused      Boolean                  @default(false) @map("bookings_paused")
   /// Suspended by Sernus (13.3): the reason the Owner and Admins see, and when. Set only while suspended.
-  suspendedReason     String?                 @map("suspended_reason")
-  suspendedAt         DateTime?               @map("suspended_at") @db.Timestamptz(3)
-  createdAt           DateTime                @map("created_at") @db.Timestamptz(3)
+  suspendedReason     String?                  @map("suspended_reason")
+  suspendedAt         DateTime?                @map("suspended_at") @db.Timestamptz(3)
+  createdAt           DateTime                 @map("created_at") @db.Timestamptz(3)
   /// Last submitted for Sernus review.
-  submittedAt         DateTime?               @map("submitted_at") @db.Timestamptz(3)
+  submittedAt         DateTime?                @map("submitted_at") @db.Timestamptz(3)
   /// First approved: the category locks; the KTP is deleted 30 days later.
-  approvedAt          DateTime?               @map("approved_at") @db.Timestamptz(3)
-  version             Int                     @default(1)
+  approvedAt          DateTime?                @map("approved_at") @db.Timestamptz(3)
+  version             Int                      @default(1)
   members             ProviderMember[]
   reviews             ProviderReview[]
   invites             ProviderInvite[]
@@ -624,6 +624,7 @@ model ProviderOrg {
   closedDates         ClosedDate[]
   dayOffRequests      DayOffRequest[]
   paymentMethods      ProviderPaymentMethod[]
+  paymentRejections   PaymentMethodRejection[]
   ownerId             OwnerId?
 
   @@index([categoryId])
@@ -788,22 +789,63 @@ enum PaymentMethodKind {
   @@schema("providers")
 }
 
+/// Sernus's check of a payment method a live business adds (13.3); a rejected one is removed.
+enum PaymentMethodReview {
+  approved
+  pending
+
+  @@map("payment_method_review")
+  @@schema("providers")
+}
+
+enum PaymentMethodRejectReason {
+  name_mismatch
+  wrong_details
+  qris_unreadable
+  other
+
+  @@map("payment_method_reject_reason")
+  @@schema("providers")
+}
+
 /// Where customers pay: bank accounts (one main) and at most one QRIS image (media id).
 /// Partial unique indexes and a check on the fields per kind are added by hand in the migration.
+/// Only `approved` methods are shown to customers; a waiting one is never main (a check).
 model ProviderPaymentMethod {
-  id            String            @id @db.Uuid
-  orgId         String            @map("org_id") @db.Uuid
-  org           ProviderOrg       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id            String              @id @db.Uuid
+  orgId         String              @map("org_id") @db.Uuid
+  org           ProviderOrg         @relation(fields: [orgId], references: [id], onDelete: Cascade)
   kind          PaymentMethodKind
   bank          String?
-  accountNumber String?           @map("account_number")
-  accountHolder String?           @map("account_holder")
-  qrisMediaId   String?           @map("qris_media_id") @db.Uuid
-  isMain        Boolean           @default(false) @map("is_main")
-  createdAt     DateTime          @map("created_at") @db.Timestamptz(3)
+  accountNumber String?             @map("account_number")
+  accountHolder String?             @map("account_holder")
+  qrisMediaId   String?             @map("qris_media_id") @db.Uuid
+  isMain        Boolean             @default(false) @map("is_main")
+  review        PaymentMethodReview @default(approved)
+  createdAt     DateTime            @map("created_at") @db.Timestamptz(3)
 
   @@index([orgId])
   @@map("payment_methods")
+  @@schema("providers")
+}
+
+/// What Sernus said when it turned a new payment method down (13.3): the method is gone; this is
+/// shown in Payment methods → Recently rejected for 30 days, then deleted by housekeeping.
+model PaymentMethodRejection {
+  id                 String                    @id @db.Uuid
+  orgId              String                    @map("org_id") @db.Uuid
+  org                ProviderOrg               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind               PaymentMethodKind
+  bank               String?
+  accountNumberLast4 String?                   @map("account_number_last4")
+  reason             PaymentMethodRejectReason
+  note               String?
+  adminId            String                    @map("admin_id") @db.Uuid
+  rejectedAt         DateTime                  @map("rejected_at") @db.Timestamptz(3)
+
+  @@index([orgId, rejectedAt])
+  @@index([rejectedAt])
+  @@map("payment_method_rejections")
   @@schema("providers")
 }
 
