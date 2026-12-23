@@ -1,0 +1,156 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  maskEmail,
+  maskPhone,
+  normalizeIndonesianPhone,
+  supportCheckAllowed,
+  type AdminAccountQuery,
+  type AdminAccountSummary,
+  type AdminAccountView,
+  type AdminChangeEmailRequest,
+  type AdminResendLinkRequest,
+  type AdminSupportRequest,
+  type SupportAction,
+  type SupportCheck,
+} from '@sernus/contracts';
+import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
+import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
+import { CLOCK, type Clock } from '../../../shared/application/clock.js';
+import { NotFoundError, RuleViolationError, newId } from '../../../shared/domain/index.js';
+import type { User } from '../domain/user.js';
+import { assertCanSendLink } from './email-link-limits.js';
+import { ACCOUNT_DELETION_CHECKS, type AccountDeletionChecks } from './ports/account-deletion-checks.port.js';
+import { EMAIL_LINK_REPOSITORY, type EmailLinkRepository } from './ports/email-link.repository.js';
+import { USER_ACCOUNT_REPOSITORY, type SupportSearch, type UserAccountRepository } from './ports/user-account.repository.js';
+
+const SEARCH_LIMIT = 50;
+
+type SupportKind = 'customer' | 'staff';
+
+const searchFor = (q: string): SupportSearch => {
+  const phone = normalizeIndonesianPhone(q);
+  if (phone) return { phone };
+  if (q.includes('@')) return { email: q.toLowerCase() };
+  return { name: q };
+};
+
+const summaryOf = (user: User): AdminAccountSummary => {
+  const { id, kind, name, phone, email, createdAt } = user.props();
+  return {
+    id,
+    kind: kind as SupportKind,
+    name,
+    phone: phone && maskPhone(phone),
+    email: maskEmail(email),
+    createdAt: createdAt.toISOString(),
+  };
+};
+
+/**
+ * Account support (S01 Accounts, 13.3): Sernus finds a customer or staff account and helps someone
+ * who can't help themselves: unlock log in, move the email, send a link again, delete the account.
+ * Contacts are only ever shown masked. Every action needs a check code (how Sernus knew who was
+ * asking) and is written to the admin log with the change.
+ */
+@Injectable()
+export class AccountSupportUseCase {
+  constructor(
+    @Inject(USER_ACCOUNT_REPOSITORY) private readonly accounts: UserAccountRepository,
+    @Inject(EMAIL_LINK_REPOSITORY) private readonly links: EmailLinkRepository,
+    @Inject(ACCOUNT_DELETION_CHECKS) private readonly checks: AccountDeletionChecks,
+    @Inject(MEMBERSHIP_LOOKUP) private readonly memberships: MembershipLookup,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async search({ q }: AdminAccountQuery): Promise<AdminAccountSummary[]> {
+    return (await this.accounts.searchForSupport(searchFor(q), SEARCH_LIMIT)).map(summaryOf);
+  }
+
+  async get(id: string): Promise<AdminAccountView> {
+    return this.#view(await this.#account(id));
+  }
+
+  async unlock(adminId: string, id: string, { check }: AdminSupportRequest): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    this.#assertCheck(user, check, 'unlock');
+    const now = this.clock.now();
+    user.unlockLogIn(now);
+    await this.accounts.clearLogInAttempts(id, [this.#audit(adminId, 'account.unlocked', id, { check }, now)]);
+    return this.get(id);
+  }
+
+  async changeEmail(adminId: string, id: string, { check, email }: AdminChangeEmailRequest): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    this.#assertCheck(user, check, 'change_email');
+    const { kind, email: current } = user.props();
+    if (email !== current && (await this.accounts.findByConfirmedEmail(kind, email))) {
+      throw new RuleViolationError('EMAIL_TAKEN', 'This email already has an account');
+    }
+    const now = this.clock.now();
+    if (email !== current) await assertCanSendLink(this.links, id, 'confirm_email', now);
+    const noticeId = newId();
+    const oldEmail = user.changeEmailBySupport(email, noticeId, now);
+    const notice = oldEmail ? { id: noticeId, userId: id, oldEmail, createdAt: now } : null;
+    const audit = this.#audit(adminId, 'account.email_changed', id, { check, oldEmailNotified: notice !== null }, now);
+    await this.accounts.saveSupportEmailChange(user, notice, [audit]);
+    return this.get(id);
+  }
+
+  async resendLink(adminId: string, id: string, { check, link }: AdminResendLinkRequest): Promise<AdminAccountView> {
+    const user = await this.#account(id);
+    this.#assertCheck(user, check, 'resend_link');
+    const now = this.clock.now();
+    if (link === 'reset_password') user.requestPasswordResetBySupport(now);
+    else user.requestEmailConfirmation(now);
+    await assertCanSendLink(this.links, id, link, now);
+    const action = link === 'reset_password' ? 'account.reset_link_sent' : 'account.confirmation_resent';
+    // Only the event and the log entry: the account row isn't rewritten (a log-in attempt counted meanwhile is kept).
+    await this.accounts.appendEvents(user.pullEvents(), [this.#audit(adminId, action, id, { check }, now)]);
+    return this.get(id);
+  }
+
+  async delete(adminId: string, id: string, { check }: AdminSupportRequest): Promise<void> {
+    const user = await this.#account(id);
+    this.#assertCheck(user, check, 'delete');
+    const { kind } = user.props();
+    const reason = await this.checks.blockerFor({ userId: id, kind });
+    if (reason) throw new RuleViolationError('ACCOUNT_DELETION_BLOCKED', 'The account cannot be deleted yet', { reason });
+    const now = this.clock.now();
+    user.delete(now);
+    await this.accounts.delete(user, [this.#audit(adminId, 'account.deleted', id, { check }, now)]);
+  }
+
+  /** An active customer or staff account; a Sernus admin is never helped here. */
+  async #account(id: string): Promise<User> {
+    const user = await this.accounts.findById(id);
+    if (!user?.isActive || user.props().kind === 'admin') throw new NotFoundError('Account not found');
+    return user;
+  }
+
+  #assertCheck(user: User, check: SupportCheck, action: SupportAction): void {
+    if (!supportCheckAllowed(check, user.props().kind as SupportKind, action)) {
+      throw new RuleViolationError('SUPPORT_CHECK_NOT_ENOUGH', 'This check is not enough for this account and action', { check });
+    }
+  }
+
+  #audit(adminId: string, action: string, id: string, details: AdminAuditRecord['details'], at: Date): AdminAuditRecord {
+    return { adminId, action, targetType: 'user', targetId: id, details, at };
+  }
+
+  async #view(user: User): Promise<AdminAccountView> {
+    const { id, kind, emailConfirmedAt, pendingEmail, logInLockedUntil } = user.props();
+    const now = this.clock.now();
+    const [team, deletionBlocker] = await Promise.all([
+      kind === 'staff' ? this.memberships.findActive(id) : null,
+      this.checks.blockerFor({ userId: id, kind }),
+    ]);
+    return {
+      ...summaryOf(user),
+      emailConfirmed: emailConfirmedAt !== null,
+      pendingEmail: pendingEmail && maskEmail(pendingEmail),
+      logInLockedUntil: logInLockedUntil && logInLockedUntil > now ? logInLockedUntil.toISOString() : null,
+      team,
+      deletionBlocker,
+    };
+  }
+}

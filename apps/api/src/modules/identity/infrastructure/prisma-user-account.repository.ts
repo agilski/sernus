@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { Prisma, type User as UserRow, type VerificationCode as CodeRow } from '../../../generated/prisma/client.js';
+import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
 import { ConflictError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
+import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import type { UserAccountRepository } from '../application/ports/user-account.repository.js';
+import type { EmailChangeNotice, SupportSearch, UserAccountRepository } from '../application/ports/user-account.repository.js';
 import { User } from '../domain/user.js';
 import { VerificationCode } from '../domain/verification-code.js';
 
@@ -68,6 +70,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxWriter,
+    private readonly audit: AdminAuditWriter,
   ) {}
 
   async findById(id: string) {
@@ -88,6 +91,21 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
   async findByPhone(kind: UserKind, phone: string) {
     const row = await this.prisma.user.findUnique({ where: { kind_phone: { kind, phone } } });
     return row ? toUser(row) : null;
+  }
+
+  async searchForSupport(search: SupportSearch, limit: number) {
+    const match: Prisma.UserWhereInput =
+      'phone' in search
+        ? { phone: search.phone }
+        : 'email' in search
+          ? { OR: [{ email: search.email }, { pendingEmail: search.email }] }
+          : { name: { contains: search.name, mode: 'insensitive' } };
+    const rows = await this.prisma.user.findMany({
+      where: { ...match, kind: { in: ['customer', 'staff'] }, phoneVerifiedAt: { not: null }, deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.map(toUser);
   }
 
   async latestCode(userId: string, purpose: VerificationPurpose) {
@@ -112,12 +130,28 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     if (count === 0) throw new ConflictError('Another log-in attempt was just made: try again');
   }
 
-  async clearLogInAttempts(userId: string) {
-    await this.prisma.user.update({ where: { id: userId }, data: { failedLogIns: 0, logInLockedUntil: null } });
+  async clearLogInAttempts(userId: string, audit: readonly AdminAuditRecord[] = []) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { failedLogIns: 0, logInLockedUntil: null } });
+      await this.audit.append(tx, audit);
+    });
   }
 
-  async appendEvents(events: readonly DomainEvent[]) {
-    await this.prisma.$transaction(async (tx) => this.outbox.append(tx, events));
+  async appendEvents(events: readonly DomainEvent[], audit: readonly AdminAuditRecord[] = []) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.outbox.append(tx, events);
+      await this.audit.append(tx, audit);
+    });
+  }
+
+  async saveSupportEmailChange(user: User, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
+    const { id, email, emailConfirmedAt, pendingEmail } = user.props();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { email, emailConfirmedAt, pendingEmail } });
+      if (notice) await tx.emailChangeNotice.create({ data: { ...notice, sentAt: null } });
+      await this.outbox.append(tx, user.pullEvents());
+      await this.audit.append(tx, audit);
+    });
   }
 
   async saveProfile(user: User) {
@@ -155,7 +189,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     }
   }
 
-  async delete(user: User) {
+  async delete(user: User, audit: readonly AdminAuditRecord[] = []) {
     const { id } = user.props();
     const events = user.pullEvents();
     const now = events[0]?.occurredAt ?? new Date();
@@ -166,6 +200,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
       await tx.savedProvider.deleteMany({ where: { userId: id } });
       await tx.verificationCode.deleteMany({ where: { userId: id } });
       await tx.emailLink.deleteMany({ where: { userId: id } });
+      await tx.emailChangeNotice.deleteMany({ where: { userId: id } });
       await tx.user.update({
         where: { id },
         data: {
@@ -182,6 +217,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
         },
       });
       await this.outbox.append(tx, events);
+      await this.audit.append(tx, audit);
     });
   }
 

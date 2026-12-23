@@ -22,3 +22,9 @@ export type PasswordResetRequested = DomainEvent<'PasswordResetRequested', { use
  * point at it. Other modules drop what they keep only for the person (saved providers, push).
  */
 export type UserDeleted = DomainEvent<'UserDeleted', { userId: string; kind: UserKind }>;
+
+/**
+ * Sernus moved the account's email (13.3): the worker tells the old confirmed address, kept on the
+ * notice row only until it is sent. Ids only.
+ */
+export type EmailChangedBySupport = DomainEvent<'EmailChangedBySupport', { userId: string; noticeId: string }>;

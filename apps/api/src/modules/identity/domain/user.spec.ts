@@ -294,3 +294,52 @@ describe('Sernus admin account (SA-01)', () => {
     expect(admin().pullEvents()).toEqual([]);
   });
 });
+
+describe('Account support by Sernus (13.3)', () => {
+  it('unlocks a paused log in, and says so when nothing is paused', () => {
+    const user = aUser().verified().build();
+    for (let i = 0; i < 5; i++) user.startLogInAttempt(NOW);
+    user.unlockLogIn(LATER);
+    expect(user.props()).toMatchObject({ failedLogIns: 0, logInLockedUntil: null });
+    expect(ruleCode(() => user.unlockLogIn(LATER))).toBe('NOT_LOCKED');
+  });
+
+  it('a lockout that already ran out is not locked', () => {
+    const user = aUser().verified().build();
+    for (let i = 0; i < 5; i++) user.startLogInAttempt(NOW);
+    expect(ruleCode(() => user.unlockLogIn(new Date(NOW.getTime() + 15 * 60_000)))).toBe('NOT_LOCKED');
+  });
+
+  it('a new email applies at once, unconfirmed, with a link to it and a notice to the old confirmed email', () => {
+    const user = aUser().verified().withEmail('old@example.com').emailConfirmed().build();
+    const notified = user.changeEmailBySupport('new@example.com', 'notice-1', LATER);
+    expect(notified).toBe('old@example.com');
+    expect(user.props()).toMatchObject({ email: 'new@example.com', emailConfirmedAt: null, pendingEmail: null });
+    expect(user.emailToConfirm).toBe('new@example.com');
+    expect(user.pullEvents()).toEqual([
+      { type: 'EmailConfirmationRequested', occurredAt: LATER, payload: { userId: user.id } },
+      { type: 'EmailChangedBySupport', occurredAt: LATER, payload: { userId: user.id, noticeId: 'notice-1' } },
+    ]);
+  });
+
+  it('an unconfirmed old email gets no notice (it may be a typo someone else owns)', () => {
+    const user = aUser().verified().withEmail('typo@example.com').build();
+    expect(user.changeEmailBySupport('right@example.com', 'notice-1', LATER)).toBeNull();
+    expect(user.pullEvents().map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
+  });
+
+  it('a pending change is dropped, and the same email is refused', () => {
+    const user = aUser().verified().withEmail('old@example.com').emailConfirmed().build();
+    user.changeEmail('pending@example.com', NOW);
+    user.changeEmailBySupport('new@example.com', 'notice-1', LATER);
+    expect(user.props().pendingEmail).toBeNull();
+    expect(ruleCode(() => user.changeEmailBySupport('new@example.com', 'notice-2', LATER))).toBe('EMAIL_UNCHANGED');
+  });
+
+  it('a reset link only goes to a confirmed email', () => {
+    expect(ruleCode(() => aUser().verified().build().requestPasswordResetBySupport(LATER))).toBe('EMAIL_NOT_CONFIRMED');
+    const user = aUser().verified().emailConfirmed().build();
+    user.requestPasswordResetBySupport(LATER);
+    expect(user.pullEvents()).toEqual([{ type: 'PasswordResetRequested', occurredAt: LATER, payload: { userId: user.id } }]);
+  });
+});

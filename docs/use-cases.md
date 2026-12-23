@@ -24,7 +24,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-10 | 5 wrong passwords | Negative | Log in paused 15 minutes | Rule only |
 | CA-11 | Forgot password | Positive | Email link (30 min) → new password | C08 Forgot password |
 | CA-12 | Reset link expired or already used | Negative | Ask for a new link | Rule only |
-| CA-13 | Customer can't reach their email | Edge | Contact support (Sernus admin changes email after checks) | S01 Account support |
+| CA-13 | Customer can't reach their email | Edge | Contact support: Sernus changes the email after a check (see SA-09); it applies at once, unconfirmed, a link goes to it and the old confirmed address is told | S01 Account support |
 | CA-14 | Email not confirmed yet | Edge | Nothing blocked; Profile shows a reminder and resend | C08 Email not confirmed |
 | CA-15 | Change phone number | Positive | Code sent to the new number | C08 Account details |
 | CA-16 | Manage saved addresses and default address | Positive | Default prefilled in the booking form | C08 Saved addresses |
@@ -468,6 +468,12 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | SA-05 | Reveal contact details | Edge | Logged in the admin log | S01 Account Detail |
 | SA-06 | Category suggestion: add, merge or decline; hide an area | Edge | Lists updated | S01 Categories and areas |
 | SA-07 | Paying outside Sernus | Negative | Warning, then suspension on repeats | Rule only |
+| SA-08 | Find an account by phone (any form), exact email or part of a name | Positive | Active customer and staff accounts, contacts masked; never a Sernus admin or an unverified sign-up | S01 Accounts |
+| SA-08a | Unlock log in after 5 wrong passwords; unlock when nothing is paused | Positive / Negative | Unlocked, in the admin log with the check code; `NOT_LOCKED` | S01 Account Detail |
+| SA-09 | Change a customer's email (check: phone call, WhatsApp, ID or other) | Positive | Applies at once, unconfirmed; link to the new email; notice to the old one only if it was confirmed; old reset links stop working; in the admin log | S01 Account Detail |
+| SA-09a | Change a staff email with only a phone call; use "Owner confirmed" for a customer; an email another account confirmed; the same email; too soon after a link | Negative | `SUPPORT_CHECK_NOT_ENOUGH`; `SUPPORT_CHECK_NOT_ENOUGH`; `EMAIL_TAKEN`; `EMAIL_UNCHANGED`; `EMAIL_RESEND_TOO_SOON` | S01 Account Detail |
+| SA-10 | Send a confirmation or reset link again | Positive / Negative | Worker sends it (same limits as the apps); reset to an unconfirmed email: `EMAIL_NOT_CONFIRMED`; confirmation when confirmed: `EMAIL_ALREADY_CONFIRMED` | S01 Account Detail |
+| SA-11 | Delete an account | Positive / Negative | Deleted like self-delete (data gone, sessions ended), no password; refused with `ACCOUNT_DELETION_BLOCKED` while a service is going or a staff account is in a team | S01 Account Detail |
 
 ## Gaps found on 2026-11-30 (all decided)
 

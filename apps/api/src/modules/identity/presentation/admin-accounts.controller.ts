@@ -1,0 +1,85 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  AdminAccountQuery,
+  AdminAccountSummary,
+  AdminAccountView,
+  AdminChangeEmailRequest,
+  AdminResendLinkRequest,
+  AdminSupportRequest,
+  Id,
+} from '@sernus/contracts';
+import { AdminRoute, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AccountSupportUseCase } from '../application/account-support.js';
+
+const NOT_FOUND = 'No active customer or staff account with this id';
+const CHECK = 'SUPPORT_CHECK_NOT_ENOUGH (Owner confirmed is for staff; a staff email change needs the Owner or an ID document)';
+
+/** S01 Accounts: find an account and help its holder. Contacts masked; every action in the admin log. */
+@ApiTags('admin')
+@ApiBearerAuth()
+@AdminRoute()
+@Controller('admin/accounts')
+export class AdminAccountsController {
+  constructor(private readonly support: AccountSupportUseCase) {}
+
+  @ApiOperation({ summary: 'Find accounts', description: 'A phone in any form, an exact email, or part of a name. Active customer and staff accounts, newest first, at most 50.' })
+  @Get()
+  @ApiResponse({ status: 200, description: 'Matches, contacts masked', standardSchema: AdminAccountSummary.array() })
+  search(@Query({ schema: AdminAccountQuery }) query: AdminAccountQuery): Promise<AdminAccountSummary[]> {
+    return this.support.search(query);
+  }
+
+  @ApiOperation({ summary: 'An account: email state, log-in pause, team, deletion blocker' })
+  @Get(':id')
+  @ApiResponse({ status: 200, description: 'The account', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  get(@Param('id', { schema: Id }) id: string): Promise<AdminAccountView> {
+    return this.support.get(id);
+  }
+
+  @ApiOperation({ summary: 'Unlock log in after too many wrong passwords' })
+  @Post(':id/unlock')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Unlocked', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: `NOT_LOCKED, ${CHECK}` })
+  unlock(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminSupportRequest }) body: AdminSupportRequest): Promise<AdminAccountView> {
+    return this.support.unlock(admin.userId, id, body);
+  }
+
+  @ApiOperation({ summary: 'Change the email', description: 'Applies at once, unconfirmed; a confirmation link goes to it and a notice to the old confirmed email.' })
+  @Post(':id/email')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Changed', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: `EMAIL_UNCHANGED, EMAIL_TAKEN, EMAIL_RESEND_TOO_SOON, EMAIL_SEND_LIMIT, ${CHECK}` })
+  changeEmail(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminChangeEmailRequest }) body: AdminChangeEmailRequest): Promise<AdminAccountView> {
+    return this.support.changeEmail(admin.userId, id, body);
+  }
+
+  @ApiOperation({ summary: 'Send a confirmation or password reset link again', description: 'A reset link only to a confirmed email. Same send limits as the apps.' })
+  @Post(':id/resend-link')
+  @HttpCode(200)
+  @Idempotent()
+  @ApiResponse({ status: 200, description: 'Asked; the worker sends it', standardSchema: AdminAccountView })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: `EMAIL_ALREADY_CONFIRMED, EMAIL_NOT_CONFIRMED, EMAIL_RESEND_TOO_SOON, EMAIL_SEND_LIMIT, ${CHECK}` })
+  resendLink(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminResendLinkRequest }) body: AdminResendLinkRequest): Promise<AdminAccountView> {
+    return this.support.resendLink(admin.userId, id, body);
+  }
+
+  @ApiOperation({ summary: 'Delete the account', description: 'Same blockers as deleting it yourself (a service going, still in a team); no password.' })
+  @Post(':id/delete')
+  @HttpCode(204)
+  @Idempotent()
+  @ApiResponse({ status: 204, description: 'Deleted' })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 422, description: `ACCOUNT_DELETION_BLOCKED (details.reason), ${CHECK}` })
+  async delete(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminSupportRequest }) body: AdminSupportRequest): Promise<void> {
+    await this.support.delete(admin.userId, id, body);
+  }
+}

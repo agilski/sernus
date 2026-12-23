@@ -1,5 +1,5 @@
 import type { EmailLinkMessage } from '../../application/ports/email-sender.port.js';
-import { renderEmailLink } from './render-email-link.js';
+import { renderEmailChangeNotice, renderEmailLink } from './render-email-link.js';
 
 const base: EmailLinkMessage = {
   userId: 'user-1',
@@ -35,5 +35,15 @@ describe('renderEmailLink', () => {
 
   it('falls back to English for a language without translations yet', () => {
     expect(renderEmailLink({ ...base, locale: 'id' }, 'https://sernus.id').subject).toBe('Reset your Sernus password');
+  });
+});
+
+describe('renderEmailChangeNotice (13.3)', () => {
+  it('tells the old address that Sernus support moved the email, with no link', () => {
+    const email = renderEmailChangeNotice({ userId: 'user-1', to: 'old@example.com', name: 'Siti', locale: 'en', kind: 'customer' });
+    expect(email.subject).toBe('Your Sernus email was changed');
+    expect(email.text).toContain('Hi Siti');
+    expect(email.text).toContain('Sernus support');
+    expect(email.text).not.toContain('http');
   });
 });

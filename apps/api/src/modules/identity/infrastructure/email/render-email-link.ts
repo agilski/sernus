@@ -1,5 +1,5 @@
-import type { EmailLinkMessage } from '../../application/ports/email-sender.port.js';
-import { EMAIL_LINK_MESSAGES } from './messages.js';
+import type { EmailChangeNoticeMessage, EmailLinkMessage } from '../../application/ports/email-sender.port.js';
+import { EMAIL_CHANGE_NOTICE_MESSAGES, EMAIL_LINK_MESSAGES } from './messages.js';
 
 const PATHS = { confirm_email: 'confirm-email', reset_password: 'reset-password' } as const;
 
@@ -14,4 +14,10 @@ export const renderEmailLink = (message: EmailLinkMessage, webAppUrl: string): {
   const link = `${webAppUrl.replace(/\/+$/, '')}${app}/${PATHS[message.purpose]}#token=${encodeURIComponent(message.token)}`;
   const text = [copy.greeting(message.name), '', copy.body, '', `${copy.action}: ${link}`, '', copy.validFor, copy.ignore].join('\n');
   return { subject: copy.subject, text, link };
+};
+
+/** Subject and plain text of the notice to an old email (no link: nothing to click). */
+export const renderEmailChangeNotice = (message: EmailChangeNoticeMessage): { subject: string; text: string } => {
+  const copy = EMAIL_CHANGE_NOTICE_MESSAGES[message.locale] ?? EMAIL_CHANGE_NOTICE_MESSAGES.en!;
+  return { subject: copy.subject, text: [copy.greeting(message.name), '', copy.body, '', copy.help].join('\n') };
 };

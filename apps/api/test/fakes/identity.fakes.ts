@@ -1,4 +1,4 @@
-import type { AccountDeletionBlocker, UserKind, VerificationPurpose } from '@sernus/contracts';
+import type { AccountDeletionBlocker, ProviderMemberRole, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { AddressBook, type SavedAddressProps } from '../../src/modules/identity/domain/address-book.js';
 import type { AddressBookRepository } from '../../src/modules/identity/application/ports/address-book.repository.js';
 import type { SavedProviderRepository } from '../../src/modules/identity/application/ports/saved-provider.repository.js';
@@ -12,7 +12,13 @@ import type { AdminAuditLog, AdminAuditRecord } from '../../src/shared/applicati
 import type { Clock } from '../../src/shared/application/clock.js';
 import type { CodeGenerator } from '../../src/modules/identity/application/ports/code-generator.port.js';
 import type { PasswordHasher } from '../../src/modules/identity/application/ports/password-hasher.port.js';
-import type { UserAccountRepository } from '../../src/modules/identity/application/ports/user-account.repository.js';
+import type {
+  EmailChangeNotice,
+  SupportSearch,
+  UserAccountRepository,
+} from '../../src/modules/identity/application/ports/user-account.repository.js';
+import type { EmailChangeNoticeRepository } from '../../src/modules/identity/application/ports/email-change-notice.repository.js';
+import type { MembershipLookup } from '../../src/shared/application/access/membership-lookup.port.js';
 import type {
   AccessTokenClaims,
   AccessTokenSigner,
@@ -27,7 +33,11 @@ import type {
 import { User } from '../../src/modules/identity/domain/user.js';
 import { EmailLink, type EmailLinkPurpose } from '../../src/modules/identity/domain/email-link.js';
 import type { EmailLinkRepository } from '../../src/modules/identity/application/ports/email-link.repository.js';
-import type { EmailLinkMessage, EmailSender } from '../../src/modules/identity/application/ports/email-sender.port.js';
+import type {
+  EmailChangeNoticeMessage,
+  EmailLinkMessage,
+  EmailSender,
+} from '../../src/modules/identity/application/ports/email-sender.port.js';
 import { VerificationCode } from '../../src/modules/identity/domain/verification-code.js';
 
 /** In-memory UserAccountRepository: stores snapshots, so tests see only what was saved. */
@@ -35,6 +45,9 @@ export class InMemoryUserAccounts implements UserAccountRepository {
   readonly users = new Map<string, ReturnType<User['props']>>();
   readonly codes = new Map<string, ReturnType<VerificationCode['props']>>();
   readonly outbox: DomainEvent[] = [];
+  /** Admin log entries written with a change (same transaction in Postgres). */
+  readonly audits: AdminAuditRecord[] = [];
+  readonly notices = new Map<string, Omit<EmailChangeNotice, 'oldEmail'> & { oldEmail: string | null; sentAt: Date | null }>();
 
   add(user: User, ...codes: VerificationCode[]): this {
     this.users.set(user.id, user.props());
@@ -62,6 +75,20 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     return props ? User.restore(props) : null;
   }
 
+  async searchForSupport(search: SupportSearch, limit: number) {
+    const matches = (u: ReturnType<User['props']>) =>
+      'phone' in search
+        ? u.phone === search.phone
+        : 'email' in search
+          ? u.email === search.email || u.pendingEmail === search.email
+          : u.name.toLowerCase().includes(search.name.toLowerCase());
+    return [...this.users.values()]
+      .filter((u) => u.kind !== 'admin' && u.phoneVerifiedAt && matches(u))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((props) => User.restore(props));
+  }
+
   #codesFor(userId: string, purpose: VerificationPurpose) {
     return [...this.codes.values()]
       .filter((c) => c.userId === userId && c.purpose === purpose)
@@ -86,13 +113,21 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     this.users.set(user.id, { ...stored, failedLogIns, logInLockedUntil });
   }
 
-  async clearLogInAttempts(userId: string) {
+  async clearLogInAttempts(userId: string, audit: readonly AdminAuditRecord[] = []) {
     const stored = this.users.get(userId);
     if (stored) this.users.set(userId, { ...stored, failedLogIns: 0, logInLockedUntil: null });
+    this.audits.push(...audit);
   }
 
-  async appendEvents(events: readonly DomainEvent[]) {
+  async appendEvents(events: readonly DomainEvent[], audit: readonly AdminAuditRecord[] = []) {
     this.outbox.push(...events);
+    this.audits.push(...audit);
+  }
+
+  async saveSupportEmailChange(user: User, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
+    if (notice) this.notices.set(notice.id, { ...notice, sentAt: null });
+    this.#update(user, ['email', 'emailConfirmedAt', 'pendingEmail']);
+    this.audits.push(...audit);
   }
 
   async save(user: User, code?: VerificationCode) {
@@ -135,8 +170,10 @@ export class InMemoryUserAccounts implements UserAccountRepository {
   /** Set to see sessions end with the account, as they do in the same Postgres transaction. */
   sessions?: InMemorySessions;
 
-  async delete(user: User) {
+  async delete(user: User, audit: readonly AdminAuditRecord[] = []) {
     const events = user.pullEvents();
+    this.audits.push(...audit);
+    for (const [id, n] of this.notices) if (n.userId === user.id) this.notices.delete(id);
     await this.sessions?.endAllForUser(user.id, 'account_deleted', events[0]!.occurredAt);
     this.users.delete(user.id);
     this.deleted.add(user.id);
@@ -327,6 +364,16 @@ export class FakeEmailSender implements EmailSender {
     this.sent.push(message);
   }
 
+  readonly notices: EmailChangeNoticeMessage[] = [];
+
+  async sendNotice(message: EmailChangeNoticeMessage) {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('provider refused');
+    }
+    this.notices.push(message);
+  }
+
   lastTokenTo(email: string, purpose: EmailLinkMessage['purpose']): string | undefined {
     return [...this.sent].reverse().find((m) => m.to === email && m.purpose === purpose)?.token;
   }
@@ -417,5 +464,32 @@ export class InMemoryAdminAuditLog implements AdminAuditLog {
 
   actions() {
     return this.entries.map((e) => e.action);
+  }
+}
+
+/** Notices kept on `accounts.notices`, as they share the identity schema's transaction. */
+export class InMemoryEmailChangeNotices implements EmailChangeNoticeRepository {
+  constructor(private readonly accounts: InMemoryUserAccounts) {}
+
+  async find(id: string) {
+    const n = this.accounts.notices.get(id);
+    return n ? { id: n.id, userId: n.userId, oldEmail: n.oldEmail, sentAt: n.sentAt } : null;
+  }
+
+  async markSent(id: string, now: Date) {
+    const n = this.accounts.notices.get(id);
+    if (n) this.accounts.notices.set(id, { ...n, oldEmail: null, sentAt: now });
+  }
+}
+
+export class FakeMemberships implements MembershipLookup {
+  readonly #rows = new Map<string, { orgId: string; role: ProviderMemberRole }>();
+
+  set(userId: string, membership: { orgId: string; role: ProviderMemberRole }) {
+    this.#rows.set(userId, membership);
+  }
+
+  async findActive(userId: string) {
+    return this.#rows.get(userId) ?? null;
   }
 }

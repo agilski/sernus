@@ -35,3 +35,20 @@ export const EMAIL_LINK_MESSAGES: Partial<Record<Locale, Record<EmailLinkPurpose
     },
   },
 };
+
+export interface EmailChangeNoticeCopy {
+  subject: string;
+  greeting: (name: string) => string;
+  body: string;
+  help: string;
+}
+
+/** Sent to the old address after Sernus support moved the email (13.3). Same fallback as above. */
+export const EMAIL_CHANGE_NOTICE_MESSAGES: Partial<Record<Locale, EmailChangeNoticeCopy>> = {
+  en: {
+    subject: 'Your Sernus email was changed',
+    greeting: (name) => `Hi ${name},`,
+    body: 'Sernus support changed the email of your Sernus account at your request. Receipts and password reset links now go to the new email.',
+    help: "If you didn't ask for this, reply to this email or contact Sernus support right away.",
+  },
+};

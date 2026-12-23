@@ -435,7 +435,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 13.3 Admin operations
 - [x] Suspend and reinstate a provider with a reason; banners data (`POST /admin/providers/:id/suspend|reinstate`; `ProviderBusiness.suspension`; Pending work cancelled by `booking.cancel-on-suspension`; confirm, send and accept quote refused with `PROVIDER_SUSPENDED`; decided 2026-12-23)
 - [x] Review flag decisions: hide, keep, ask the customer; both sides told (`/admin/reviews`; ask = 7 days to edit or delete; show again; a note for each side, never in a line; `ReviewFlagDecided`; decided 2026-12-23)
-- [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
+- [x] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service) (`/admin/accounts`; contacts masked; a check code on every action, staff email changes need the Owner or an ID; the email applies at once and the old confirmed address is told by `EmailChangedBySupport`; decided 2026-12-23)
 - [ ] Ban customers; payment-method re-review after approval
 - [ ] Masked contacts with logged reveal; chats visible only inside a report
 - [ ] Categories and areas management, including each category's rules and its brief fields (add, edit, reorder, remove questions); "Other" suggestions (add, merge, decline)

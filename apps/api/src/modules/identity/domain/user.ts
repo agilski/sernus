@@ -1,6 +1,6 @@
 import { normalizeIndonesianPhone, type Locale, type UserKind } from '@sernus/contracts';
 import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
-import type { EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
+import type { EmailChangedBySupport, EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
 
 /** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
 export const MAX_WRONG_PASSWORDS = 5;
@@ -254,6 +254,34 @@ export class User extends AggregateRoot {
   /** Asks for a reset link to the confirmed email (the worker sends it). */
   requestPasswordReset(now: Date): void {
     this.raise({ type: 'PasswordResetRequested', occurredAt: now, payload: { userId: this.id } } satisfies PasswordResetRequested);
+  }
+
+  /** Sernus ends a log-in pause (13.3): only while one runs. */
+  unlockLogIn(now: Date): void {
+    const { logInLockedUntil } = this.state;
+    if (!logInLockedUntil || now >= logInLockedUntil) throw new RuleViolationError('NOT_LOCKED', 'Log in is not paused');
+    this.state = { ...this.state, failedLogIns: 0, logInLockedUntil: null };
+  }
+
+  /**
+   * Sernus moves the email (13.3), for someone who lost the old one: it applies at once, unconfirmed,
+   * and a confirmation link goes to it. Returns the old email if it was confirmed (a notice goes
+   * there, `EmailChangedBySupport`), else null: an unconfirmed address may be a typo someone else owns.
+   */
+  changeEmailBySupport(email: string, noticeId: string, now: Date): string | null {
+    const { email: current, emailConfirmedAt } = this.state;
+    if (email === current) throw new RuleViolationError('EMAIL_UNCHANGED', 'This is already the account email');
+    this.state = { ...this.state, email, emailConfirmedAt: null, pendingEmail: null };
+    this.raise({ type: 'EmailConfirmationRequested', occurredAt: now, payload: { userId: this.id } } satisfies EmailConfirmationRequested);
+    if (!emailConfirmedAt) return null;
+    this.raise({ type: 'EmailChangedBySupport', occurredAt: now, payload: { userId: this.id, noticeId } } satisfies EmailChangedBySupport);
+    return current;
+  }
+
+  /** Sernus sends a reset link (13.3): only to a confirmed email. */
+  requestPasswordResetBySupport(now: Date): void {
+    if (!this.state.emailConfirmedAt) throw new RuleViolationError('EMAIL_NOT_CONFIRMED', 'The email is not confirmed');
+    this.requestPasswordReset(now);
   }
 
   /** A new password from a reset link; it also ends a log-in lockout. End the sessions too. */

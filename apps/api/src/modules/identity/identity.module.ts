@@ -65,17 +65,24 @@ import { PUSH_TOKEN_REPOSITORY } from './application/ports/push-token.repository
 import { ModuleAccountDeletionChecks } from './infrastructure/account-deletion-checks.js';
 import { PrismaAddressBookRepository } from './infrastructure/prisma-address-book.repository.js';
 import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.repository.js';
+import { AccountSupportUseCase } from './application/account-support.js';
+import { SendEmailChangeNoticeUseCase } from './application/send-email-change-notice.use-case.js';
+import { EMAIL_CHANGE_NOTICE_REPOSITORY } from './application/ports/email-change-notice.repository.js';
+import { PrismaEmailChangeNoticeRepository } from './infrastructure/prisma-email-change-notice.repository.js';
+import { AdminAccountsController } from './presentation/admin-accounts.controller.js';
 
 /**
  * Identity bounded context.
  * Owns: users (customer, staff and Sernus admin accounts, phone + password, log-in lockout, profile, deletion),
  *   verification codes (WhatsApp with SMS fallback), sessions and rotating refresh tokens, email
- *   links (confirm email, reset password), push tokens (one per session), saved addresses and saved
+ *   links (confirm email, reset password), email change notices, push tokens (one per session), saved addresses and saved
  *   providers (the heart; org ids from providers, no foreign key).
  * Publishes: UserRegistered, PhoneVerified, EmailConfirmationRequested, PasswordResetRequested,
- *   UserDeleted (outbox).
+ *   UserDeleted, EmailChangedBySupport (outbox).
  * Reacts to: its own UserRegistered / EmailConfirmationRequested / PasswordResetRequested by
- *   emailing a confirmation or reset link (worker, `identity.send-email-link`).
+ *   emailing a confirmation or reset link (worker, `identity.send-email-link`), and its own
+ *   EmailChangedBySupport by telling the old address (`identity.send-email-change-notice`).
+ * Sernus admin: account support at /admin/accounts (13.3), each action in the admin log.
  * Exports: AccountDirectory (display names for team lists and the Sernus review) and
  *   CustomerDirectory (a customer's own saved address, their saved providers). Asks
  *   MEMBERSHIP_LOOKUP (filled in by providers) whether a staff account is still in a team.
@@ -102,7 +109,7 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
       }),
     }),
   ],
-  controllers: [AuthController, AdminAuthController, ProfileController],
+  controllers: [AuthController, AdminAuthController, AdminAccountsController, ProfileController],
   providers: [
     AccountDirectory,
     PushDevices,
@@ -137,6 +144,9 @@ import { PrismaPushTokenRepository } from './infrastructure/prisma-push-token.re
     DeleteAccountUseCase,
     SavedAddressesUseCase,
     PushTokensUseCase,
+    AccountSupportUseCase,
+    SendEmailChangeNoticeUseCase,
+    { provide: EMAIL_CHANGE_NOTICE_REPOSITORY, useClass: PrismaEmailChangeNoticeRepository },
     { provide: ADDRESS_BOOK_REPOSITORY, useClass: PrismaAddressBookRepository },
     { provide: PUSH_TOKEN_REPOSITORY, useClass: PrismaPushTokenRepository },
     { provide: ACCOUNT_DELETION_CHECKS, useClass: ModuleAccountDeletionChecks },
@@ -172,6 +182,7 @@ export class IdentityModule implements OnModuleInit {
   constructor(
     private readonly handlers: OutboxHandlers,
     private readonly sendEmailLink: SendEmailLinkUseCase,
+    private readonly sendEmailChangeNotice: SendEmailChangeNoticeUseCase,
   ) {}
 
   /** The worker sends email links for these events; the token is made there, never stored readable. */
@@ -187,5 +198,8 @@ export class IdentityModule implements OnModuleInit {
         if (payload.userId) await this.sendEmailLink.execute({ eventId, userId: payload.userId, purpose });
       });
     }
+    this.handlers.on<{ userId: string; noticeId: string }>('EmailChangedBySupport', 'identity.send-email-change-notice', async ({ payload }) => {
+      await this.sendEmailChangeNotice.execute(payload.noticeId);
+    });
   }
 }

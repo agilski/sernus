@@ -124,12 +124,13 @@ model User {
   createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  verificationCodes VerificationCode[]
-  sessions          Session[]
-  emailLinks        EmailLink[]
-  addresses         SavedAddress[]
-  savedProviders    SavedProvider[]
-  pushTokens        PushToken[]
+  verificationCodes  VerificationCode[]
+  sessions           Session[]
+  emailLinks         EmailLink[]
+  addresses          SavedAddress[]
+  savedProviders     SavedProvider[]
+  pushTokens         PushToken[]
+  emailChangeNotices EmailChangeNotice[]
 
   @@unique([kind, phone])
   @@map("users")
@@ -215,6 +216,23 @@ model EmailLink {
   @@index([userId, purpose, createdAt])
   @@index([eventId])
   @@map("email_links")
+  @@schema("identity")
+}
+
+/// After Sernus support moved an account's email (13.3): the old confirmed address is told once by
+/// the worker, then cleared (check email_change_notices_sent_check: sent ⇒ old_email is null).
+model EmailChangeNotice {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// Null once sent.
+  oldEmail  String?   @map("old_email")
+  createdAt DateTime  @map("created_at") @db.Timestamptz(3)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_change_notices")
   @@schema("identity")
 }
 
@@ -1794,19 +1812,19 @@ model Review {
 
 /// Flags of a review by the Owner or an Admin, newest last; Sernus decides them (13.3).
 model ReviewFlag {
-  id         String              @id @db.Uuid
-  reviewId   String              @map("review_id") @db.Uuid
-  review     Review              @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  orgId      String              @map("org_id") @db.Uuid
+  id         String                @id @db.Uuid
+  reviewId   String                @map("review_id") @db.Uuid
+  review     Review                @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  orgId      String                @map("org_id") @db.Uuid
   reason     ReviewFlagReason
   note       String?
-  flaggedBy  String              @map("flagged_by") @db.Uuid
-  createdAt  DateTime            @map("created_at") @db.Timestamptz(3)
+  flaggedBy  String                @map("flagged_by") @db.Uuid
+  createdAt  DateTime              @map("created_at") @db.Timestamptz(3)
   decision   ReviewFlagDecision?
-  decidedAt  DateTime?           @map("decided_at") @db.Timestamptz(3)
+  decidedAt  DateTime?             @map("decided_at") @db.Timestamptz(3)
   /// Sernus asked the customer: they may edit or delete it until asked_until while the flag waits.
-  askedAt    DateTime?           @map("asked_at") @db.Timestamptz(3)
-  askedUntil DateTime?           @map("asked_until") @db.Timestamptz(3)
+  askedAt    DateTime?             @map("asked_at") @db.Timestamptz(3)
+  askedUntil DateTime?             @map("asked_until") @db.Timestamptz(3)
   actions    ReviewFlagActionRow[]
 
   @@index([reviewId, createdAt])

@@ -41,6 +41,11 @@ export class UserBuilder {
     return this;
   }
 
+  withName(name: string): this {
+    this.#props.name = name;
+    return this;
+  }
+
   withEmail(email: string): this {
     this.#props.email = email;
     return this;
