@@ -167,8 +167,14 @@ describe('Admin fee statements (e2e, roadmap 13.2)', () => {
     const resent = StatementView.parse((await post(`/provider/statements/${summary.id}/proof`, s.owner.auth, { version: rejected.version, proofMediaId: second }).expect(200)).body);
     expect(resent).toMatchObject({ status: 'proof_sent', rejection: null, proof: { id: second } });
 
-    const paid = AdminStatementView.parse((await post(`/admin/statements/${summary.id}/mark-paid`, admin.auth, { version: resent.version }).expect(200)).body);
+    // A proof sent after a rejection doesn't hold off the pause: still waiting on the 22nd, bookings pause.
+    await app.get(StatementTimersUseCase).run(statementPauseAt(month()));
+    expect((await prisma.providerOrg.findUniqueOrThrow({ where: { id: s.orgId } })).bookingsPaused).toBe(true);
+    expect(await view(s.owner.auth, summary.id)).toMatchObject({ status: 'proof_sent', bookingsPaused: true });
+
+    const paid = AdminStatementView.parse((await post(`/admin/statements/${summary.id}/mark-paid`, admin.auth, { version: (await adminView(admin.auth, summary.id)).version }).expect(200)).body);
     expect(paid).toMatchObject({ status: 'paid', payTo: null });
+    expect((await prisma.providerOrg.findUniqueOrThrow({ where: { id: s.orgId } })).bookingsPaused).toBe(false);
     expect(paid.paidAt).not.toBeNull();
 
     const log = await prisma.adminAuditEntry.findMany({ where: { adminId: admin.userId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
@@ -179,6 +185,7 @@ describe('Admin fee statements (e2e, roadmap 13.2)', () => {
       ['StatementProofSent', 0],
       ['StatementProofRejected', 1],
       ['StatementProofSent', 1],
+      ['StatementBookingsPaused', 1],
       ['StatementPaid', 1],
     ]);
     expect(JSON.stringify(events.map((e) => e.payload))).not.toContain('Rp 500');

@@ -15,9 +15,11 @@ export interface StatementRepository {
   linesOf(statementId: string): Promise<StatementLineRecord[]>;
   /** A business's statements, newest month first. */
   ofOrg(orgId: string, limit: number): Promise<Statement[]>;
+  /** Holds the business's statement lock until the caller's transaction ends (taken before `pausesBookings`). */
+  lockOrg(orgId: string): Promise<void>;
   /** Whether any of the business's statements keeps its bookings paused (overdue past the pause date), as the caller's transaction sees it. */
   pausesBookings(orgId: string): Promise<boolean>;
-  /** Due or overdue: the ones the timers may move (reminders, overdue, pause). */
+  /** Due, overdue, or a proof sent after a rejection: the ones the timers may move (reminders, overdue, pause). */
   open(): Promise<Statement[]>;
   /** S01: newest month first, then reference. */
   list(filter: { status?: StatementStatus; month?: string }, limit: number): Promise<Statement[]>;

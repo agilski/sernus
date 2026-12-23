@@ -186,6 +186,41 @@ describe('P12 Admin fees (the Owner and Admins)', () => {
     await expect(provider.submitProof(operator, id, { version: 1, proofMediaId: PROOF })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it('every pause recompute holds the business’s lock first (the timer too), so two changes can’t cross', async () => {
+    const s = await january();
+    await timers.run(wib('2027-02-22T00:05:00'));
+    clock.set(wib('2027-02-22T08:00:00'));
+    await provider.submitProof(owner, s.snapshot().id, { version: 1, proofMediaId: PROOF });
+    await sernus.markPaid(SERNUS, s.snapshot().id, { version: 2 });
+    expect(statements.calls).toEqual([`lock:${ORG}`, `pauses:${ORG}`, `lock:${ORG}`, `pauses:${ORG}`, `lock:${ORG}`, `pauses:${ORG}`]);
+  });
+
+  it('a proof after a rejection keeps bookings paused, with the paused banner', async () => {
+    const s = await january();
+    const id = s.snapshot().id;
+    await timers.run(wib('2027-02-22T00:05:00'));
+    clock.set(wib('2027-02-22T08:00:00'));
+    await provider.submitProof(owner, id, { version: 1, proofMediaId: PROOF });
+    await sernus.rejectProof(SERNUS, id, { version: 2, reason: 'Not received' });
+    expect(pause.paused.get(ORG)).toBe(true);
+    await provider.submitProof(owner, id, { version: 3, proofMediaId: PROOF });
+    expect(pause.paused.get(ORG)).toBe(true);
+    expect((await provider.list(owner)).banner).toMatchObject({ kind: 'paused', statementId: id });
+
+  });
+
+  it('the timer pauses a statement whose proof after a rejection is still waiting on the 22nd', async () => {
+    const s = await january();
+    const id = s.snapshot().id;
+    clock.set(wib('2027-02-10T08:00:00'));
+    await provider.submitProof(owner, id, { version: 0, proofMediaId: PROOF });
+    await sernus.rejectProof(SERNUS, id, { version: 1, reason: 'Amount short' });
+    await provider.submitProof(owner, id, { version: 2, proofMediaId: PROOF });
+    await timers.run(wib('2027-02-22T00:05:00'));
+    expect(pause.paused.get(ORG)).toBe(true);
+    expect((await statements.get(id))!.snapshot()).toMatchObject({ status: 'proof_sent' });
+  });
+
   it('a proof on a paused statement lifts the pause while Sernus checks it', async () => {
     const s = await january();
     await timers.run(wib('2027-02-22T00:05:00'));

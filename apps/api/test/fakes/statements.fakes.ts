@@ -52,11 +52,17 @@ export class InMemoryStatements implements StatementRepository {
   async ofOrg(orgId: string, limit: number) {
     return this.sorted(this.all().filter((s) => s.snapshot().orgId === orgId)).slice(0, limit);
   }
+  /** `lock:<org>` and `pauses:<org>`, in the order they ran. */
+  calls: string[] = [];
+  async lockOrg(orgId: string) {
+    this.calls.push(`lock:${orgId}`);
+  }
   async pausesBookings(orgId: string) {
+    this.calls.push(`pauses:${orgId}`);
     return this.all().some((s) => s.snapshot().orgId === orgId && s.pausesBookings);
   }
   async open() {
-    return this.all().filter((s) => ['due', 'overdue'].includes(s.snapshot().status));
+    return this.all().filter((s) => ['due', 'overdue'].includes(s.snapshot().status) || (s.snapshot().status === 'proof_sent' && s.snapshot().proofRejections > 0));
   }
   async list(filter: { status?: StatementStatus; month?: string }, limit: number) {
     return this.sorted(this.all().filter((s) => (!filter.status || s.snapshot().status === filter.status) && (!filter.month || s.snapshot().month === filter.month))).slice(0, limit);

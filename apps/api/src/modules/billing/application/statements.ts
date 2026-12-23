@@ -176,7 +176,7 @@ export class StatementTimersUseCase {
       const saved = await this.uow.run(async () => {
         // Moved by someone else meanwhile (a proof, Sernus): the next run looks again.
         if (!(await this.statements.save(statement, version))) return false;
-        if (paused) await this.pause.set(orgId, true);
+        if (paused) await syncPause(this.statements, this.pause, orgId);
         return true;
       });
       if (saved) moved += 1;
@@ -302,8 +302,15 @@ export class AdminStatementsUseCase {
   }
 }
 
-/** The business's `bookings_paused` follows its statements, in the same transaction. */
-const syncPause = async (statements: StatementRepository, pause: BookingsPause, orgId: string) => pause.set(orgId, await statements.pausesBookings(orgId));
+/**
+ * The business's `bookings_paused` follows its statements, in the same transaction. The business's lock
+ * comes first: two changes to different statements of one business at once (the timer pausing one, a
+ * proof on another) would each read the other's change as not yet made, and the last write would win.
+ */
+const syncPause = async (statements: StatementRepository, pause: BookingsPause, orgId: string) => {
+  await statements.lockOrg(orgId);
+  await pause.set(orgId, await statements.pausesBookings(orgId));
+};
 
 const summaryOf = (statement: Statement): StatementSummary => {
   const s = statement.snapshot();

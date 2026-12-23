@@ -98,6 +98,38 @@ describe('Statement (admin fee statements, 13.2)', () => {
     expect(later.pullEvents().map((e) => e.type)).toEqual(['StatementProofRejected', 'StatementBookingsPaused']);
   });
 
+  it('only the first proof lifts a pause: one sent after a rejection keeps it until paid (decided 2026-12-23)', () => {
+    const s = due();
+    s.markOverdue(wib('2027-02-16T00:00:00'));
+    s.pauseBookings(wib('2027-02-22T00:00:00'));
+    s.submitProof({ by: OWNER, role: 'owner', proofMediaId: PROOF, now: wib('2027-02-22T08:00:00') });
+    expect(s.pausesBookings).toBe(false);
+    s.rejectProof({ by: SERNUS, reason: 'Not received', now: wib('2027-02-22T10:00:00') });
+    expect(s.pausesBookings).toBe(true);
+    s.submitProof({ by: OWNER, role: 'owner', proofMediaId: PROOF, now: wib('2027-02-22T11:00:00') });
+    expect(s.snapshot().status).toBe('proof_sent');
+    expect(s.pausesBookings).toBe(true);
+    s.markPaid({ by: SERNUS, now: wib('2027-02-23T09:00:00') });
+    expect(s.pausesBookings).toBe(false);
+  });
+
+  it('a proof sent after a rejection doesn’t hold off the pause on the 22nd; a first one does', () => {
+    const resent = due();
+    resent.submitProof({ by: OWNER, role: 'owner', proofMediaId: PROOF, now: wib('2027-02-10T08:00:00') });
+    resent.rejectProof({ by: SERNUS, reason: 'Amount short', now: wib('2027-02-10T10:00:00') });
+    resent.submitProof({ by: OWNER, role: 'owner', proofMediaId: PROOF, now: wib('2027-02-10T11:00:00') });
+    resent.pullEvents();
+    expect(resent.pauseBookings(wib('2027-02-21T23:59:59'))).toBe(false);
+    expect(resent.pauseBookings(wib('2027-02-22T00:00:00'))).toBe(true);
+    expect(resent.snapshot()).toMatchObject({ status: 'proof_sent', bookingsPausedAt: wib('2027-02-22T00:00:00') });
+    expect(resent.pausesBookings).toBe(true);
+    expect(resent.pullEvents().map((e) => e.type)).toEqual(['StatementBookingsPaused']);
+
+    const first = due();
+    first.submitProof({ by: OWNER, role: 'owner', proofMediaId: PROOF, now: wib('2027-02-10T08:00:00') });
+    expect(first.pauseBookings(wib('2027-02-22T00:00:00'))).toBe(false);
+  });
+
   it('overdue from 00:00 WIB on the 16th, only while due (a proof waiting stops it)', () => {
     const s = due();
     expect(s.markOverdue(wib('2027-02-15T23:59:59'))).toBe(false);

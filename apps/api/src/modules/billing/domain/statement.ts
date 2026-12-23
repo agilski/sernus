@@ -104,7 +104,7 @@ export class Statement extends AggregateRoot {
 
   /** Overdue and past the pause date: the business takes no new bookings while this stays unpaid. */
   get pausesBookings(): boolean {
-    return this.props.status === 'overdue' && this.props.bookingsPausedAt !== null;
+    return this.props.bookingsPausedAt !== null && this.pausable();
   }
 
   /** The Owner or an Admin: the transfer proof, waiting for Sernus's check (no overdue clock meanwhile). */
@@ -162,7 +162,7 @@ export class Statement extends AggregateRoot {
   /** From 00:00 WIB 7 days after the due date, while overdue: the business's bookings pause (once). */
   pauseBookings(now: Date): boolean {
     const p = this.props;
-    if (p.status !== 'overdue' || p.bookingsPausedAt || now < statementPauseAt(p.month)) return false;
+    if (!this.pausable() || p.bookingsPausedAt || now < statementPauseAt(p.month)) return false;
     p.bookingsPausedAt = now;
     this.raise({ type: 'StatementBookingsPaused', occurredAt: now, payload: { ...this.ids(), reference: p.reference } } satisfies StatementBookingsPaused);
     return true;
@@ -170,6 +170,15 @@ export class Statement extends AggregateRoot {
 
   snapshot(): StatementProps {
     return structuredClone(this.props);
+  }
+
+  /**
+   * Overdue keeps bookings paused, and so does a proof sent after Sernus rejected one: only the first proof
+   * holds off or lifts the pause while Sernus checks it (decided 2026-12-23), so junk proofs can't loop.
+   */
+  private pausable(): boolean {
+    const p = this.props;
+    return p.status === 'overdue' || (p.status === 'proof_sent' && p.proofRejections > 0);
   }
 
   private ids(): Ids {

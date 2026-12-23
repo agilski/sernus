@@ -41,6 +41,8 @@ const toStatement = (r: StatementRow) =>
   });
 
 const NEWEST_FIRST = [{ month: 'desc' as const }, { reference: 'asc' as const }];
+/** As `Statement.pausesBookings`: overdue, or a proof sent after a rejection. */
+const PAUSABLE = [{ status: 'overdue' as const }, { status: 'proof_sent' as const, proofRejections: { gt: 0 } }];
 
 /** billing.admin_fee_statements and their lines; events to the outbox, Sernus's actions to the admin log, in the same transaction. */
 @Injectable()
@@ -112,12 +114,16 @@ export class PrismaStatementRepository implements StatementRepository {
     return (await this.tx.client.adminFeeStatement.findMany({ where: { orgId }, orderBy: NEWEST_FIRST, take: limit })).map(toStatement);
   }
 
+  async lockOrg(orgId: string) {
+    await this.tx.client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`billing.statements:${orgId}`}, 0))`;
+  }
+
   async pausesBookings(orgId: string) {
-    return (await this.tx.client.adminFeeStatement.count({ where: { orgId, status: 'overdue', bookingsPausedAt: { not: null } } })) > 0;
+    return (await this.tx.client.adminFeeStatement.count({ where: { orgId, bookingsPausedAt: { not: null }, OR: PAUSABLE } })) > 0;
   }
 
   async open() {
-    return (await this.tx.client.adminFeeStatement.findMany({ where: { status: { in: ['due', 'overdue'] } }, orderBy: { issuedAt: 'asc' } })).map(toStatement);
+    return (await this.tx.client.adminFeeStatement.findMany({ where: { OR: [{ status: 'due' }, ...PAUSABLE] }, orderBy: { issuedAt: 'asc' } })).map(toStatement);
   }
 
   async list(filter: { status?: StatementStatus; month?: string }, limit: number) {
