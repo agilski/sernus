@@ -1,4 +1,5 @@
 import type { ReviewStarsFilter } from '@sernus/contracts';
+import type { AdminAuditRecord } from '../../../../shared/application/admin-audit.port.js';
 import type { Review, ReviewableBooking } from '../../domain/review.js';
 
 /** A page of a business's reviews, newest first (posted time, then id), after the previous page's last one. */
@@ -20,8 +21,12 @@ export interface ReviewRepository {
   create(review: Review): Promise<boolean>;
   get(id: string): Promise<Review | null>;
   ofBooking(bookingId: string): Promise<Review | null>;
-  /** The change, only if the review is still at the version loaded; false otherwise. A new flag is added. */
-  save(review: Review): Promise<boolean>;
+  /**
+   * The change, only if the review is still at the version loaded; false otherwise. A new flag is
+   * added, the latest flag's decision written and Sernus's new actions added, with `audit` (the
+   * admin log) in the same transaction.
+   */
+  save(review: Review, audit?: readonly AdminAuditRecord[]): Promise<boolean>;
   /** Deletes it with its flags, only if still at the version loaded; false otherwise. */
   remove(review: Review): Promise<boolean>;
   page(query: ReviewPageQuery): Promise<Review[]>;
@@ -29,6 +34,11 @@ export interface ReviewRepository {
   starCounts(orgIds: readonly string[]): Promise<Map<string, StarCounts>>;
   /** The stars of these bookings' reviews (hidden ones too: the customer still sees what they gave). */
   bookingRatings(bookingIds: readonly string[]): Promise<Map<string, number>>;
+  /**
+   * S01's queue (13.3): reviews whose latest flag waits for Sernus, oldest flag first; or whose
+   * latest flag Sernus decided, newest decision first. At most `limit`.
+   */
+  flagged(query: { status: 'waiting' | 'decided'; limit: number }): Promise<Review[]>;
 }
 export const REVIEW_REPOSITORY = Symbol('ReviewRepository');
 
@@ -44,8 +54,9 @@ export interface ReviewPeople {
 }
 export const REVIEW_PEOPLE = Symbol('ReviewPeople');
 
-/** Providers' directory: only a live business shows its reviews to customers. */
+/** Providers' directory: only a live business shows its reviews to customers; names for S01. */
 export interface ReviewProviders {
   isLive(orgId: string): Promise<boolean>;
+  namesOf(orgIds: readonly string[]): Promise<Map<string, string | null>>;
 }
 export const REVIEW_PROVIDERS = Symbol('ReviewProviders');

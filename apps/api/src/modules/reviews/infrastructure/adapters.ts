@@ -32,4 +32,9 @@ export class ReviewProvidersAdapter implements ReviewProviders {
   isLive(orgId: string) {
     return this.directory.isLive(orgId);
   }
+
+  async namesOf(orgIds: readonly string[]) {
+    const found = await this.directory.summariesOf(orgIds);
+    return new Map(orgIds.map((id) => [id, found.get(id)?.name ?? null] as const));
+  }
 }

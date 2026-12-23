@@ -16,13 +16,14 @@ import {
   type PublicReviewPage,
   type RatingSummary,
   type ReviewReplyRequest,
+  type ReviewFlagStatus,
   type ReviewSummary,
 } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
-import { Review, type ReviewMember, type ReviewProps } from '../domain/review.js';
+import { Review, type ReviewFlag, type ReviewMember, type ReviewProps } from '../domain/review.js';
 import {
   REVIEW_BOOKINGS,
   REVIEW_PEOPLE,
@@ -58,6 +59,9 @@ export function summaryOf(stars: StarCounts | undefined): ReviewSummary {
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** Sernus's decision, or waiting (asked while the customer has their 7 days). */
+export const flagStatus = (flag: ReviewFlag): ReviewFlagStatus => flag.decision ?? (flag.askedAt ? 'asked' : 'waiting');
 const conflict = () => new ConflictError('This review changed meanwhile; reload it');
 
 /**
@@ -80,7 +84,7 @@ export class ReviewsUseCase {
   async mine(user: AuthUser, bookingId: string): Promise<MyReviewState> {
     const booking = await this.ownBooking(user, bookingId);
     const review = await this.reviews.ofBooking(bookingId);
-    if (review) return { openUntil: null, review: this.myView(review.snapshot()) };
+    if (review) return { openUntil: null, review: this.myView(review) };
     const until = booking.status === 'completed' && booking.completedAt ? reviewOpenUntil(booking.completedAt) : null;
     return { openUntil: until && this.clock.now() <= until ? until.toISOString() : null, review: null };
   }
@@ -90,14 +94,14 @@ export class ReviewsUseCase {
     if (await this.reviews.ofBooking(bookingId)) throw exists();
     const review = Review.post({ id: newId(), booking, by: user.userId, rating: body.rating, comment: body.comment, now: this.clock.now() });
     if (!(await this.reviews.create(review))) throw exists();
-    return this.myView(review.snapshot());
+    return this.myView(review);
   }
 
   async edit(user: AuthUser, bookingId: string, body: EditReviewRequest): Promise<MyReview> {
     const review = await this.ownReview(user, bookingId);
     review.edit({ by: user.userId, rating: body.rating, comment: body.comment, now: this.clock.now() });
     if (!(await this.reviews.save(review))) throw conflict();
-    return this.myView((await this.reviews.get(review.snapshot().id))!.snapshot());
+    return this.myView((await this.reviews.get(review.snapshot().id))!);
   }
 
   async remove(user: AuthUser, bookingId: string): Promise<void> {
@@ -202,7 +206,15 @@ export class ReviewsUseCase {
   private teamView(review: Review, member: ReviewMember, names: Map<string, string | null>): ProviderReview {
     const r = review.snapshot();
     const manager = MANAGERS.has(member.role);
-    const flag = r.flag ? { reason: r.flag.reason, at: r.flag.at.toISOString(), status: r.flag.decision ?? ('waiting' as const) } : null;
+    const flag = r.flag
+      ? {
+          reason: r.flag.reason,
+          at: r.flag.at.toISOString(),
+          status: flagStatus(r.flag),
+          askedUntil: r.flag.decision === null ? iso(r.flag.askedUntil) : null,
+          sernusNote: r.flag.actions.at(-1)?.providerNote ?? null,
+        }
+      : null;
     return {
       ...this.publicView(r, names),
       bookingId: r.bookingId,
@@ -214,7 +226,9 @@ export class ReviewsUseCase {
     };
   }
 
-  private myView(r: ReviewProps): MyReview {
+  private myView(review: Review): MyReview {
+    const r = review.snapshot();
+    const last = r.flag?.actions.at(-1);
     return {
       id: r.id,
       bookingId: r.bookingId,
@@ -222,9 +236,13 @@ export class ReviewsUseCase {
       comment: r.comment,
       postedAt: r.postedAt.toISOString(),
       editedAt: iso(r.editedAt),
-      editableUntil: reviewEditableUntil(r.postedAt).toISOString(),
+      editableUntil: review.editableUntil().toISOString(),
       hidden: r.hiddenAt !== null,
       reply: r.reply ? { text: r.reply.text, at: r.reply.at.toISOString(), editedAt: iso(r.reply.editedAt) } : null,
+      sernus:
+        r.flag && last
+          ? { action: last.action, reason: r.flag.reason, note: last.customerNote, at: last.at.toISOString(), askedUntil: r.flag.decision === null ? iso(r.flag.askedUntil) : null }
+          : null,
     };
   }
 }

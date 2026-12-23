@@ -1,5 +1,6 @@
 import type { RatingSummary } from '@sernus/contracts';
 import type { ReviewFacts } from '../../src/shared/application/access/review-facts.port.js';
+import type { AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
 import type { ReviewBookings, ReviewPageQuery, ReviewPeople, ReviewProviders, ReviewRepository, StarCounts } from '../../src/modules/reviews/application/ports/review.ports.js';
 import { Review, type ReviewableBooking, type ReviewProps } from '../../src/modules/reviews/domain/review.js';
@@ -22,6 +23,7 @@ export class FakeReviewFacts implements ReviewFacts {
 export class InMemoryReviews implements ReviewRepository {
   rows = new Map<string, ReviewProps>();
   events: DomainEvent[] = [];
+  audits: AdminAuditRecord[] = [];
 
   async create(review: Review) {
     const r = review.snapshot();
@@ -41,13 +43,21 @@ export class InMemoryReviews implements ReviewRepository {
     return r ? Review.restore(r) : null;
   }
 
-  async save(review: Review) {
+  async save(review: Review, audit: readonly AdminAuditRecord[] = []) {
     const r = review.snapshot();
     if (this.rows.get(r.id)?.version !== r.version) return false;
     this.rows.set(r.id, { ...r, version: r.version + 1 });
     this.events.push(...review.pullEvents());
+    this.audits.push(...audit);
     return true;
   }
+
+  async flagged(q: { status: 'waiting' | 'decided'; limit: number }) {
+    const rows = [...this.rows.values()].filter((r) => r.flag && (q.status === 'waiting' ? r.flag.decision === null : r.flag.decision !== null));
+    const key = (r: ReviewProps) => (q.status === 'waiting' ? r.flag!.at.getTime() : -r.flag!.decidedAt!.getTime());
+    return rows.sort((a, b) => key(a) - key(b)).slice(0, q.limit).map((r) => Review.restore(r));
+  }
+
 
   async remove(review: Review) {
     const r = review.snapshot();
@@ -101,8 +111,13 @@ export class FakeReviewPeople implements ReviewPeople {
 
 export class FakeReviewProviders implements ReviewProviders {
   live = new Set<string>();
+  names = new Map<string, string | null>();
 
   async isLive(orgId: string) {
     return this.live.has(orgId);
+  }
+
+  async namesOf(orgIds: readonly string[]) {
+    return new Map(orgIds.map((id) => [id, this.names.get(id) ?? null] as const));
   }
 }

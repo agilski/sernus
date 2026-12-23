@@ -1,4 +1,4 @@
-import { reviewEditableUntil, reviewOpenUntil, type BookingStatus, type ProviderMemberRole, type ReviewFlagReason } from '@sernus/contracts';
+import { reviewAskedUntil, reviewEditableUntil, reviewOpenUntil, type BookingStatus, type ProviderMemberRole, type ReviewFlagAction, type ReviewFlagReason } from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
@@ -28,7 +28,17 @@ export interface ReviewReply {
   editedAt: Date | null;
 }
 
-/** The latest flag; Sernus's decision comes in 13.3. */
+/** Something Sernus did about a flag (13.3), with its optional note for each side. */
+export interface ReviewFlagActionRecord {
+  id: string;
+  action: ReviewFlagAction;
+  adminId: string;
+  customerNote: string | null;
+  providerNote: string | null;
+  at: Date;
+}
+
+/** The latest flag and what Sernus did about it (13.3). */
 export interface ReviewFlag {
   id: string;
   reason: ReviewFlagReason;
@@ -37,6 +47,20 @@ export interface ReviewFlag {
   at: Date;
   decision: 'kept' | 'hidden' | null;
   decidedAt: Date | null;
+  /** Sernus asked the customer; they may edit or delete it until `askedUntil` while it still waits. */
+  askedAt: Date | null;
+  askedUntil: Date | null;
+  /** Oldest first. */
+  actions: ReviewFlagActionRecord[];
+}
+
+/** A Sernus decision: who, when, and an optional note for each side. */
+export interface SernusDecision {
+  actionId: string;
+  adminId: string;
+  customerNote: string | null;
+  providerNote: string | null;
+  now: Date;
 }
 
 export interface ReviewProps {
@@ -65,14 +89,26 @@ export type ReviewEdited = DomainEvent<'ReviewEdited', Ids & { rating: number; r
 export type ReviewDeleted = DomainEvent<'ReviewDeleted', Ids>;
 export type ReviewReplied = DomainEvent<'ReviewReplied', Ids & { by: string }>;
 export type ReviewFlagged = DomainEvent<'ReviewFlagged', { reviewId: string; flagId: string; bookingId: string; orgId: string; reason: ReviewFlagReason }>;
+/**
+ * Sernus asked, hid, kept or showed it again. The notes stay in the review (shown on its screens,
+ * never in a notification): the event only says whether each side has one.
+ */
+export type ReviewFlagDecided = DomainEvent<
+  'ReviewFlagDecided',
+  Ids & { flagId: string; actionId: string; action: ReviewFlagAction; reason: ReviewFlagReason; askedUntil: string | null; customerNote: boolean; providerNote: boolean }
+>;
 
 const MANAGERS: ReadonlySet<ProviderMemberRole> = new Set(['owner', 'admin']);
+
+const copyFlag = (flag: ReviewFlag | null): ReviewFlag | null => (flag ? { ...flag, actions: flag.actions.map((a) => ({ ...a })) } : null);
 
 /**
  * A customer's review of a booking (11.1): stars and an optional comment, once the booking is
  * Completed and for 30 days after. The customer edits or deletes it within 1 day of posting. The
  * business's Owner or an Admin writes one public reply (edit or delete within 1 day of writing it)
- * and flags it for Sernus; it stays visible meanwhile.
+ * and flags it for Sernus; it stays visible meanwhile. Sernus (13.3) hides it, keeps it, or asks the
+ * customer, who may then edit or delete it for 7 days before Sernus hides or keeps it; a hidden
+ * review is locked for the customer and Sernus can show it again.
  */
 export class Review extends AggregateRoot {
   private constructor(private props: ReviewProps) {
@@ -104,16 +140,19 @@ export class Review extends AggregateRoot {
   }
 
   static restore(props: ReviewProps): Review {
-    return new Review({ ...props, reply: props.reply ? { ...props.reply } : null, flag: props.flag ? { ...props.flag } : null });
+    return new Review({ ...props, reply: props.reply ? { ...props.reply } : null, flag: copyFlag(props.flag) });
   }
 
   snapshot(): Readonly<ReviewProps> {
-    return { ...this.props, reply: this.props.reply ? { ...this.props.reply } : null, flag: this.props.flag ? { ...this.props.flag } : null };
+    return { ...this.props, reply: this.props.reply ? { ...this.props.reply } : null, flag: copyFlag(this.props.flag) };
   }
 
-  /** The last moment the customer can edit or delete it. */
+  /** The last moment the customer can edit or delete it: a day after posting, or the end of Sernus's ask while the flag waits. */
   editableUntil(): Date {
-    return reviewEditableUntil(this.props.postedAt);
+    const day = reviewEditableUntil(this.props.postedAt);
+    const flag = this.props.flag;
+    const asked = flag && flag.decision === null ? flag.askedUntil : null;
+    return asked && asked > day ? asked : day;
   }
 
   edit(input: { by: string; rating: number; comment: string | null; now: Date }): void {
@@ -167,9 +206,61 @@ export class Review extends AggregateRoot {
       if (this.props.flag?.decision === null) throw new RuleViolationError('FLAG_WAITING', 'Sernus is already looking at this review');
       throw new RuleViolationError('REVIEW_KEPT', 'Sernus kept this review; it can be flagged again if the customer edits it');
     }
-    this.props.flag = { id: input.id, reason: input.reason, note: input.note, by: input.member.userId, at: input.now, decision: null, decidedAt: null };
+    this.props.flag = { id: input.id, reason: input.reason, note: input.note, by: input.member.userId, at: input.now, decision: null, decidedAt: null, askedAt: null, askedUntil: null, actions: [] };
     const { id: reviewId, bookingId, orgId } = this.props;
     this.raise({ type: 'ReviewFlagged', occurredAt: input.now, payload: { reviewId, flagId: input.id, bookingId, orgId, reason: input.reason } } satisfies ReviewFlagged);
+  }
+
+  /** Sernus asks the customer to look at it (once per flag): 7 days to edit or delete; the flag keeps waiting. */
+  ask(input: SernusDecision): void {
+    const flag = this.waitingFlag();
+    if (flag.askedAt) throw new RuleViolationError('ALREADY_ASKED', 'Sernus already asked the customer about this review');
+    flag.askedAt = input.now;
+    flag.askedUntil = reviewAskedUntil(input.now);
+    this.decided(flag, 'asked', input);
+  }
+
+  /** Off the profile and out of the rating; locked for the customer. */
+  hide(input: SernusDecision): void {
+    const flag = this.waitingFlag();
+    flag.decision = 'hidden';
+    flag.decidedAt = input.now;
+    this.props.hiddenAt = input.now;
+    this.decided(flag, 'hidden', input);
+  }
+
+  /** It stays up; flagged again only after the customer edits it. */
+  keep(input: SernusDecision): void {
+    const flag = this.waitingFlag();
+    flag.decision = 'kept';
+    flag.decidedAt = input.now;
+    this.decided(flag, 'kept', input);
+  }
+
+  /** A hidden review shows and counts again; its flag reads as kept from now. */
+  unhide(input: SernusDecision): void {
+    const flag = this.props.flag;
+    if (!this.props.hiddenAt || !flag) throw new RuleViolationError('NOT_HIDDEN', 'This review is not hidden');
+    this.props.hiddenAt = null;
+    flag.decision = 'kept';
+    flag.decidedAt = input.now;
+    this.decided(flag, 'unhidden', input);
+  }
+
+  private waitingFlag(): ReviewFlag {
+    const flag = this.props.flag;
+    if (!flag || flag.decision !== null) throw new RuleViolationError('NO_FLAG_WAITING', 'No flag on this review is waiting for Sernus');
+    return flag;
+  }
+
+  private decided(flag: ReviewFlag, action: ReviewFlagAction, input: SernusDecision): void {
+    flag.actions.push({ id: input.actionId, action, adminId: input.adminId, customerNote: input.customerNote, providerNote: input.providerNote, at: input.now });
+    const askedUntil = action === 'asked' && flag.askedUntil ? flag.askedUntil.toISOString() : null;
+    this.raise({
+      type: 'ReviewFlagDecided',
+      occurredAt: input.now,
+      payload: { ...this.ids(), flagId: flag.id, actionId: input.actionId, action, reason: flag.reason, askedUntil, customerNote: input.customerNote !== null, providerNote: input.providerNote !== null },
+    } satisfies ReviewFlagDecided);
   }
 
   private ids(): Ids {

@@ -155,7 +155,7 @@ describe('flags', () => {
     const review = post();
     review.pullEvents();
     review.flag({ id: 'f1', member: owner, reason: 'rude_or_threatening', note: null, now: at(2 * HOUR) });
-    expect(review.snapshot().flag).toEqual({ id: 'f1', reason: 'rude_or_threatening', note: null, by: 'u-owner', at: at(2 * HOUR), decision: null, decidedAt: null });
+    expect(review.snapshot().flag).toEqual({ id: 'f1', reason: 'rude_or_threatening', note: null, by: 'u-owner', at: at(2 * HOUR), decision: null, decidedAt: null, askedAt: null, askedUntil: null, actions: [] });
     expect(review.snapshot().hiddenAt).toBeNull();
     expect(review.pullEvents()).toEqual([
       expect.objectContaining({ type: 'ReviewFlagged', payload: { reviewId: 'r1', flagId: 'f1', bookingId: 'b1', orgId: 'org1', reason: 'rude_or_threatening' } }),
@@ -169,7 +169,7 @@ describe('flags', () => {
   });
 
   it('once Sernus kept it, flags again only after the customer edits it', () => {
-    const kept = { id: 'f1', reason: 'other' as const, note: null, by: 'u-owner', at: at(2 * HOUR), decision: 'kept' as const, decidedAt: at(5 * HOUR) };
+    const kept = { id: 'f1', reason: 'other' as const, note: null, by: 'u-owner', at: at(2 * HOUR), decision: 'kept' as const, decidedAt: at(5 * HOUR), askedAt: null, askedUntil: null, actions: [] };
     const review = Review.restore({ ...post().snapshot(), flag: kept });
     expect(review.canFlag()).toBe(false);
     expect(code(() => review.flag({ id: 'f2', member: owner, reason: 'other', note: null, now: at(6 * HOUR) }))).toBe('rule_violation:REVIEW_KEPT');
@@ -190,3 +190,81 @@ describe('flags', () => {
     expect(code(() => review.reply({ member: owner, text: 'x', now: at(3 * HOUR) }))).toBe('rule_violation:REVIEW_HIDDEN');
   });
 });
+
+describe('Sernus decides a flag (13.3)', () => {
+  const notes = { customerNote: 'Please take out the phone number', providerNote: 'We asked the customer' };
+  /** Flagged by the Owner 2 hours after it was posted. */
+  const flagged = () => {
+    const review = post();
+    review.flag({ id: 'f1', member: owner, reason: 'personal_details', note: 'Our phone number', now: at(2 * HOUR) });
+    review.pullEvents();
+    return review;
+  };
+  const decided = (review: Review) => review.pullEvents().filter((e) => e.type === 'ReviewFlagDecided');
+
+  it('hides it: off the profile, locked for the customer, both sides told (ids and codes only)', () => {
+    const review = flagged();
+    review.hide({ actionId: 'a1', adminId: 'sernus', ...notes, now: at(3 * HOUR) });
+    expect(review.snapshot()).toMatchObject({ hiddenAt: at(3 * HOUR), flag: { decision: 'hidden', decidedAt: at(3 * HOUR) } });
+    expect(review.snapshot().flag!.actions).toEqual([{ id: 'a1', action: 'hidden', adminId: 'sernus', ...notes, at: at(3 * HOUR) }]);
+    expect(decided(review)).toEqual([
+      expect.objectContaining({ payload: { reviewId: 'r1', flagId: 'f1', actionId: 'a1', bookingId: 'b1', orgId: 'org1', customerId: 'c1', action: 'hidden', reason: 'personal_details', askedUntil: null, customerNote: true, providerNote: true } }),
+    ]);
+    expect(code(() => review.edit({ by: 'c1', rating: 5, comment: null, now: at(4 * HOUR) }))).toBe('rule_violation:REVIEW_HIDDEN');
+    expect(code(() => review.delete({ by: 'c1', now: at(4 * HOUR) }))).toBe('rule_violation:REVIEW_HIDDEN');
+    expect(code(() => review.keep({ actionId: 'a2', adminId: 'sernus', customerNote: null, providerNote: null, now: at(4 * HOUR) }))).toBe('rule_violation:NO_FLAG_WAITING');
+  });
+
+  it('keeps it: it stays up, and is flagged again only after the customer edits it', () => {
+    const review = flagged();
+    review.keep({ actionId: 'a1', adminId: 'sernus', customerNote: null, providerNote: null, now: at(3 * HOUR) });
+    expect(review.snapshot()).toMatchObject({ hiddenAt: null, flag: { decision: 'kept', decidedAt: at(3 * HOUR) } });
+    expect(decided(review)[0]!.payload).toMatchObject({ action: 'kept', askedUntil: null, customerNote: false, providerNote: false });
+    expect(review.canFlag()).toBe(false);
+    review.edit({ by: 'c1', rating: 3, comment: 'Fine', now: at(4 * HOUR) });
+    expect(review.canFlag()).toBe(true);
+  });
+
+  it('asks the customer: 7 days to edit or delete past their usual day; the flag keeps waiting for Sernus', () => {
+    const review = flagged();
+    review.ask({ actionId: 'a1', adminId: 'sernus', ...notes, now: at(30 * HOUR) });
+    expect(review.snapshot().flag).toMatchObject({ decision: null, askedAt: at(30 * HOUR), askedUntil: at(30 * HOUR + 7 * DAY) });
+    expect(decided(review)[0]!.payload).toMatchObject({ action: 'asked', askedUntil: at(30 * HOUR + 7 * DAY).toISOString(), customerNote: true, providerNote: true });
+    expect(review.editableUntil()).toEqual(at(30 * HOUR + 7 * DAY));
+    expect(code(() => review.ask({ actionId: 'a2', adminId: 'sernus', customerNote: null, providerNote: null, now: at(31 * HOUR) }))).toBe('rule_violation:ALREADY_ASKED');
+    expect(review.canFlag()).toBe(false);
+
+    review.edit({ by: 'c1', rating: 4, comment: 'Good service', now: at(30 * HOUR + 7 * DAY) });
+    expect(review.snapshot()).toMatchObject({ comment: 'Good service', flag: { decision: null } });
+    expect(code(() => review.edit({ by: 'c1', rating: 4, comment: 'Later', now: at(30 * HOUR + 7 * DAY + 1) }))).toBe('rule_violation:REVIEW_LOCKED');
+
+    // Sernus then decides; the window closes with the decision.
+    review.keep({ actionId: 'a2', adminId: 'sernus', customerNote: null, providerNote: null, now: at(40 * HOUR) });
+    expect(review.editableUntil()).toEqual(at(HOUR + DAY));
+    expect(review.snapshot().flag!.actions.map((a) => a.action)).toEqual(['asked', 'kept']);
+  });
+
+  it('asked, the customer may delete it within the 7 days', () => {
+    const review = flagged();
+    review.ask({ actionId: 'a1', adminId: 'sernus', customerNote: null, providerNote: null, now: at(30 * HOUR) });
+    review.delete({ by: 'c1', now: at(5 * DAY) });
+    expect(review.pullEvents().at(-1)).toMatchObject({ type: 'ReviewDeleted' });
+  });
+
+  it('shows a hidden review again: it counts again and the flag reads as kept', () => {
+    const review = flagged();
+    review.hide({ actionId: 'a1', adminId: 'sernus', customerNote: null, providerNote: null, now: at(3 * HOUR) });
+    review.unhide({ actionId: 'a2', adminId: 'sernus', customerNote: null, providerNote: 'Sorry, our mistake', now: at(5 * HOUR) });
+    expect(review.snapshot()).toMatchObject({ hiddenAt: null, flag: { decision: 'kept', decidedAt: at(5 * HOUR) } });
+    expect(decided(review).map((e) => (e.payload as { action: string }).action)).toEqual(['hidden', 'unhidden']);
+    expect(code(() => review.unhide({ actionId: 'a3', adminId: 'sernus', customerNote: null, providerNote: null, now: at(6 * HOUR) }))).toBe('rule_violation:NOT_HIDDEN');
+  });
+
+  it('needs a waiting flag to hide, keep or ask', () => {
+    const review = post();
+    for (const act of ['hide', 'keep', 'ask'] as const) {
+      expect(code(() => review[act]({ actionId: 'a1', adminId: 'sernus', customerNote: null, providerNote: null, now: at(3 * HOUR) }))).toBe('rule_violation:NO_FLAG_WAITING');
+    }
+  });
+});
+

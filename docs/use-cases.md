@@ -188,7 +188,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | RV-03 | Second review on the same booking | Negative | Not offered; rating shown instead | C04 Past |
 | RV-04 | Provider posts one public reply | Positive | Reply shows under the review | P11 Reply |
 | RV-05 | Provider flags a review | Edge | Stays visible, marked waiting for Sernus | P11 Flag |
-| RV-06 | Sernus hides, keeps or asks the customer | Edge | Hidden reviews stop counting; both sides told | S01 Reviews |
+| RV-06 | Sernus hides, keeps or asks the customer | Edge | Hidden reviews stop counting and are locked for the customer; both sides told (a note only mentioned in the line) | S01 Reviews |
+| RV-06a | Sernus asks the customer | Edge | Customer told the reason and may edit or delete for 7 days past their day; the flag waits; asking twice is refused (`ALREADY_ASKED`); the queue shows an edit since the ask | S01 Reviews, C03 |
+| RV-06b | Sernus shows a hidden review again | Edge | Counts again; the flag reads as kept; both sides told | S01 Reviews |
+| RV-06c | A decision at an old version, with no flag waiting, or by a provider member | Negative | 409; `NO_FLAG_WAITING` / `NOT_HIDDEN`; 403 | S01 Reviews |
 | RV-07 | Review more than 30 days after completion | Negative | Not offered; `REVIEW_WINDOW_CLOSED` (decided 2026-12-27) | Rule only |
 | RV-08 | Customer edits or deletes within 1 day of posting | Positive | Edit shows "Edited", the reply stays and the provider is told; delete removes it and its reply, and Leave a review comes back while the 30 days last | C03 Leave a review |
 | RV-09 | Customer edits or deletes after 1 day | Negative | Refused, `REVIEW_LOCKED` | Rule only |

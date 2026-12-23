@@ -1,4 +1,4 @@
-import type { Locale, ProviderMemberRole } from '@sernus/contracts';
+import type { Locale, ProviderMemberRole, ReviewFlagReason } from '@sernus/contracts';
 import { formatRupiah } from '@sernus/ui-tokens';
 import { en } from './messages/en.js';
 import type { Facts, NotificationType } from './notification-rules.js';
@@ -22,6 +22,8 @@ export interface Catalog {
     /** Days off: "Sun 20 Dec to Tue 22 Dec (3 days)". */
     range: (first: string, last: string, n: number) => string;
     roles: Record<ProviderMemberRole, string>;
+    /** A review flag's reason, as it reads after a colon (13.3). */
+    flagReasons: Record<ReviewFlagReason, string>;
   };
   types: Record<NotificationType, (w: Words) => Rendered>;
 }
@@ -70,5 +72,6 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (typeof facts.month === 'string' && /^\d{4}-\d{2}$/.test(facts.month)) w.month = month(c, facts.month);
   if (Array.isArray(facts.dates)) w.dates = dates(c, facts.dates as readonly string[]);
   if (typeof facts.role === 'string' && facts.role in c.words.roles) w.role = c.words.roles[facts.role as ProviderMemberRole];
+  if (typeof facts.flagReason === 'string' && facts.flagReason in c.words.flagReasons) w.flagReason = c.words.flagReasons[facts.flagReason as ReviewFlagReason];
   return c.types[type](w);
 }

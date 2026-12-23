@@ -4,6 +4,9 @@ import type { Catalog } from '../render.js';
  * English notification copy (the design's words where it has them: design.md → Reminder copy and the
  * handoff lines). Provider-written names (business, service) are shown as they were written.
  */
+/** Sernus's note itself shows on the review (13.3); the line only says there is one. */
+const sernusNote = (f: Record<string, string>) => (f.hasNote === 'true' ? ' Sernus left you a note.' : '');
+
 export const en: Catalog = {
   intlLocale: 'en-GB',
   words: {
@@ -13,6 +16,7 @@ export const en: Catalog = {
     someone: 'Someone',
     range: (first, last, n) => `${first} to ${last} (${n} days)`,
     roles: { owner: 'Owner', admin: 'Admin', operator: 'Operator' },
+    flagReasons: { rude_or_threatening: 'it’s rude or threatening', not_a_real_booking: 'it isn’t about a real booking', personal_details: 'it shares personal details', other: 'it breaks the review rules' },
   },
   types: {
     appointment_soon: (f) => ({ title: 'Your booking starts soon', body: `${f.business} comes at ${f.when} (${f.ref}).` }),
@@ -63,6 +67,10 @@ export const en: Catalog = {
     refund_sent: (f) => ({ title: 'Refund sent', body: `${f.business} sent your ${f.amount} refund for ${f.ref}. Open it to see the proof.` }),
     review_request: (f) => ({ title: 'How was the service?', body: `Rate ${f.business} for your ${f.service}.` }),
     review_replied: (f) => ({ title: `${f.business} replied to your review`, body: `About your ${f.service}.` }),
+    review_asked: (f) => ({ title: 'Please check your review', body: `Sernus got a concern about your review of ${f.business}: ${f.flagReason}. You can edit or delete it until ${f.until}.${sernusNote(f)}` }),
+    review_hidden: (f) => ({ title: 'Sernus hid your review', body: `Your review of ${f.business} was hidden because ${f.flagReason}.${sernusNote(f)}` }),
+    review_kept: (f) => ({ title: 'Your review stays up', body: `Sernus checked a concern about your review of ${f.business} and kept it.${sernusNote(f)}` }),
+    review_unhidden: (f) => ({ title: 'Your review is back', body: `Sernus showed your review of ${f.business} again.${sernusNote(f)}` }),
     quote_request_declined: (f) => ({ title: 'Quote request declined', body: `${f.business} can’t take ${f.ref}. You can ask another provider.` }),
     quote_request_expired: (f) => ({ title: 'No quote in time', body: `${f.business} didn’t send a quote for ${f.ref} in time, so the request was cancelled.` }),
     quote_received: (f) => ({ title: 'Quote received', body: `${f.business} quoted ${f.amount} for ${f.ref}. Reply by ${f.until}.` }),
@@ -106,6 +114,10 @@ export const en: Catalog = {
     }),
     new_review: (f) => ({ title: `New ${f.rating}-star review`, body: `${f.customer} reviewed ${f.service} (${f.ref}).` }),
     review_edited: (f) => ({ title: `${f.customer} edited their review`, body: `Now ${f.rating} stars. Check your reply still fits.` }),
+    review_flag_asked: (f) => ({ title: 'Sernus asked the customer', body: `${f.customer} can edit or delete their review until ${f.until}.${sernusNote(f)}` }),
+    review_flag_hidden: (f) => ({ title: 'Sernus hid the review you flagged', body: `${f.customer}’s review no longer counts toward your rating.${sernusNote(f)}` }),
+    review_flag_kept: (f) => ({ title: 'Sernus kept the review you flagged', body: `${f.customer}’s review stays on your profile.${sernusNote(f)}` }),
+    review_flag_unhidden: (f) => ({ title: 'Sernus showed a review again', body: `${f.customer}’s review counts toward your rating again.${sernusNote(f)}` }),
     member_joined: (f) => ({ title: `${f.name} joined the team`, body: `As ${f.role}.` }),
     job_soon: (f) => ({ title: 'Job starting soon', body: `${f.service} for ${f.customer} at ${f.when} (${f.ref}). You can start the trip now.` }),
     new_job: (f) => ({ title: 'New job assigned', body: `${f.service} for ${f.customer} on ${f.when} (${f.ref}).` }),

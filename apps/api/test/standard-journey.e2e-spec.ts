@@ -82,10 +82,14 @@ describe('A standard booking from sign-up to Completed (e2e, Phase 9 done when)'
     await app.close();
   });
 
+  // Outbox ids are UUIDv7 (real time, whatever the test clock says): events of this run sort after this one.
+  const since = newId();
+
   /** Runs one outbox handler on the committed events of `type` whose payload `key` is `value` (what the worker does). */
   const runHandler = async (type: string, handler: string, key: string, value: string) => {
     const fn = app.get(OutboxHandlers).get(type, handler)!;
-    const rows = await prisma.outboxEvent.findMany({ where: { type, payload: { path: [key], equals: value } }, orderBy: { id: 'asc' } });
+    // The id range keeps this to the run's events: payloads aren't indexed, and a local outbox keeps growing.
+    const rows = await prisma.outboxEvent.findMany({ where: { id: { gte: since }, type, payload: { path: [key], equals: value } }, orderBy: { id: 'asc' } });
     for (const row of rows) await fn({ eventId: row.id, type: row.type, payload: row.payload, occurredAt: row.occurredAt.toISOString() });
   };
 

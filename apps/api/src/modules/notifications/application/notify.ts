@@ -50,6 +50,7 @@ export const NOTIFY_EVENTS = [
   'ReviewPosted',
   'ReviewEdited',
   'ReviewReplied',
+  'ReviewFlagDecided',
   'ReportMessageSent',
   'ReportResolved',
   'ReportPaymentAction',
@@ -238,6 +239,20 @@ export class NotifyUseCase {
         return this.withBooking(p, (booking) => ({ type, booking, reviewId: p.reviewId, rating: p.rating, replied: p.replied }));
       case 'ReviewReplied':
         return this.withBooking(p, (booking) => ({ type, booking, by: p.by }));
+      case 'ReviewFlagDecided': {
+        // reviews' event (13.3), typed here: ids, codes, the ask deadline and whether each side has a note.
+        const d = p as unknown as Omit<Extract<NotifyInput, { type: 'ReviewFlagDecided' }>, 'type' | 'booking'>;
+        return this.withBooking(p, (booking) => ({
+          type,
+          booking,
+          reviewId: d.reviewId,
+          action: d.action,
+          reason: d.reason,
+          askedUntil: d.askedUntil,
+          customerNote: d.customerNote,
+          providerNote: d.providerNote,
+        }));
+      }
       case 'BookingPendingReminder':
         return { type, bookingId: p.bookingId };
       case 'PaymentConfirmReminderDue':

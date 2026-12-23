@@ -78,10 +78,11 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'booking_cancelled_refund', 'booking_cancelled_no_refund', 'refund_sent', 'team_booking_cancelled', 'refund_due',
       'report_reply', 'report_action', 'report_resolved', 'refund_requested', 'report_refund_sent', 'pay_by_transfer', 'invoice_reopened', 'invoice_to_fix',
       'business_suspended', 'business_reinstated', 'booking_provider_unavailable',
+      'review_asked', 'review_hidden', 'review_kept', 'review_unhidden', 'review_flag_asked', 'review_flag_hidden', 'review_flag_kept', 'review_flag_unhidden',
       'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', hasNote: false }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
@@ -111,5 +112,16 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('business_suspended', { reason: 'Customers paid outside Sernus' }, 'en')).toEqual({ title: 'Business suspended', body: 'Sernus suspended your business: Customers paid outside Sernus. Confirmed bookings go ahead; contact Sernus support.' });
     expect(render('business_reinstated', {}, 'en')).toEqual({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' });
     expect(render('booking_provider_unavailable', booking, 'en')).toEqual({ title: 'Booking cancelled', body: 'AC Teknik Jaya can’t take SRN-2611-4821 right now, so it was cancelled. Try another provider.' });
+  });
+
+  it('review decisions (13.3): the flag’s reason in words, the ask deadline, and only a mention of Sernus’s note', () => {
+    const until = '2027-01-12T03:00:00.000Z';
+    expect(render('review_asked', { ...booking, flagReason: 'personal_details', until, hasNote: true }, 'en')).toEqual({
+      title: 'Please check your review',
+      body: 'Sernus got a concern about your review of AC Teknik Jaya: it shares personal details. You can edit or delete it until Tue 12 Jan, 10:00. Sernus left you a note.',
+    });
+    expect(render('review_hidden', { ...booking, flagReason: 'rude_or_threatening', hasNote: false }, 'en').body).toBe('Your review of AC Teknik Jaya was hidden because it’s rude or threatening.');
+    expect(render('review_flag_asked', { ...booking, until, hasNote: false }, 'en').body).toBe('Tara can edit or delete their review until Tue 12 Jan, 10:00.');
+    expect(render('review_flag_kept', { ...booking, hasNote: true }, 'en')).toEqual({ title: 'Sernus kept the review you flagged', body: 'Tara’s review stays on your profile. Sernus left you a note.' });
   });
 });

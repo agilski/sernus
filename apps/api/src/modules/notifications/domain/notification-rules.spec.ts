@@ -444,6 +444,35 @@ describe('who gets what (roadmap 10.1)', () => {
     expect(replied.add[0]).toMatchObject({ category: 'review', tone: 'info', link: { type: 'booking', id: ids.booking }, facts: { business: 'AC Teknik Jaya' }, actorUserId: ids.admin });
   });
 
+  it('Sernus’s decision on a flag reaches the customer and the Owner and Admins; the notes stay on the review (13.3)', () => {
+    const review = '01936a7e-0000-7000-8000-00000000a009';
+    const until = '2027-01-12T03:00:00.000Z';
+    const decided = (action: 'asked' | 'hidden' | 'kept' | 'unhidden', notes = { customerNote: false, providerNote: false }) =>
+      plan({ type: 'ReviewFlagDecided', booking, reviewId: review, action, reason: 'personal_details', askedUntil: action === 'asked' ? until : null, ...notes });
+
+    const asked = decided('asked', { customerNote: true, providerNote: false });
+    expect(asked.add.map(short)).toEqual([
+      [`u:${ids.customer}`, 'review_asked', 'update'],
+      [`m:${ids.org}`, 'review_flag_asked', 'update'],
+    ]);
+    expect(asked.add[0]).toMatchObject({ category: 'review', tone: 'action', link: { type: 'booking', id: ids.booking }, facts: { business: 'AC Teknik Jaya', flagReason: 'personal_details', until, timeZone: 'Asia/Jakarta', hasNote: true } });
+    expect(asked.add[1]).toMatchObject({ category: 'review', tone: 'info', link: { type: 'review', id: review }, facts: { customer: 'Tara', until, hasNote: false } });
+
+    expect(decided('hidden').add.map((p) => [p.type, p.tone])).toEqual([
+      ['review_hidden', 'problem'],
+      ['review_flag_hidden', 'done'],
+    ]);
+    expect(decided('kept').add.map((p) => [p.type, p.tone])).toEqual([
+      ['review_kept', 'info'],
+      ['review_flag_kept', 'info'],
+    ]);
+    expect(decided('unhidden').add.map((p) => [p.type, p.tone])).toEqual([
+      ['review_unhidden', 'done'],
+      ['review_flag_unhidden', 'info'],
+    ]);
+    expect(decided('hidden').add[0]!.facts).not.toHaveProperty('until');
+  });
+
   it('recipient keys', () => {
     expect(recipientKey(customer)).toBe(`u:${ids.customer}`);
     expect(recipientKey(managers)).toBe(`m:${ids.org}`);

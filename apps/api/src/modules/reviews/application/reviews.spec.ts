@@ -70,6 +70,7 @@ describe('the customer’s review of a booking (RV-01 to RV-03)', () => {
       editableUntil: new Date(now.getTime() + DAY).toISOString(),
       hidden: false,
       reply: null,
+      sernus: null,
     });
     expect(reviews.events.map((e) => e.type)).toEqual(['ReviewPosted']);
     expect(await useCase.mine(customer(), b)).toEqual({ openUntil: null, review: posted });

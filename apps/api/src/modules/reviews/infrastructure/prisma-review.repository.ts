@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
+import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
+import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { ReviewPageQuery, ReviewRepository, StarCounts } from '../application/ports/review.ports.js';
 import { Review } from '../domain/review.js';
 
-const withLatestFlag = { flags: { orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], take: 1 } };
+const withLatestFlag = {
+  flags: { orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], take: 1, include: { actions: { orderBy: [{ at: 'asc' as const }, { id: 'asc' as const }] } } },
+};
 type Row = Prisma.ReviewGetPayload<{ include: typeof withLatestFlag }>;
 
 /** reviews_booking_id_key: the booking already has a review (a concurrent post). */
@@ -24,7 +28,20 @@ const toReview = (r: Row) => {
     postedAt: r.postedAt,
     editedAt: r.editedAt,
     reply: r.reply !== null && r.replyBy !== null && r.repliedAt !== null ? { text: r.reply, by: r.replyBy, at: r.repliedAt, editedAt: r.replyEditedAt } : null,
-    flag: flag ? { id: flag.id, reason: flag.reason, note: flag.note, by: flag.flaggedBy, at: flag.createdAt, decision: flag.decision, decidedAt: flag.decidedAt } : null,
+    flag: flag
+      ? {
+          id: flag.id,
+          reason: flag.reason,
+          note: flag.note,
+          by: flag.flaggedBy,
+          at: flag.createdAt,
+          decision: flag.decision,
+          decidedAt: flag.decidedAt,
+          askedAt: flag.askedAt,
+          askedUntil: flag.askedUntil,
+          actions: flag.actions.map((a) => ({ id: a.id, action: a.action, adminId: a.adminId, customerNote: a.customerNote, providerNote: a.providerNote, at: a.at })),
+        }
+      : null,
     hiddenAt: r.hiddenAt,
     version: r.version,
   });
@@ -32,12 +49,13 @@ const toReview = (r: Row) => {
 
 const STARS: Record<Exclude<ReviewPageQuery['stars'], 'all'>, Prisma.IntFilter> = { 5: { equals: 5 }, 4: { equals: 4 }, '3_and_below': { lte: 3 } };
 
-/** reviews.reviews and reviews.review_flags; each write and its events (outbox) in one transaction. */
+/** reviews.reviews, review_flags and review_flag_actions; each write, its events (outbox) and any admin log entry in one transaction. */
 @Injectable()
 export class PrismaReviewRepository implements ReviewRepository {
   constructor(
     private readonly tx: PrismaTransactions,
     private readonly outbox: OutboxWriter,
+    private readonly audit: AdminAuditWriter,
   ) {}
 
   async create(review: Review) {
@@ -76,7 +94,7 @@ export class PrismaReviewRepository implements ReviewRepository {
     return row ? toReview(row) : null;
   }
 
-  async save(review: Review) {
+  async save(review: Review, audit: readonly AdminAuditRecord[] = []) {
     const s = review.snapshot();
     return this.tx.run(async () => {
       const moved = await this.tx.client.review.updateMany({
@@ -89,18 +107,28 @@ export class PrismaReviewRepository implements ReviewRepository {
           replyBy: s.reply?.by ?? null,
           repliedAt: s.reply?.at ?? null,
           replyEditedAt: s.reply?.editedAt ?? null,
+          hiddenAt: s.hiddenAt,
           version: { increment: 1 },
         },
       });
       if (moved.count !== 1) return false;
-      // A new flag (flags never change here; Sernus decides them in 13.3).
+      // A new flag, then the latest flag's state and Sernus's new actions (13.3; actions are never changed).
       if (s.flag) {
+        const f = s.flag;
         await this.tx.client.reviewFlag.createMany({
-          data: [{ id: s.flag.id, reviewId: s.id, orgId: s.orgId, reason: s.flag.reason, note: s.flag.note, flaggedBy: s.flag.by, createdAt: s.flag.at }],
+          data: [{ id: f.id, reviewId: s.id, orgId: s.orgId, reason: f.reason, note: f.note, flaggedBy: f.by, createdAt: f.at }],
           skipDuplicates: true,
         });
+        await this.tx.client.reviewFlag.update({ where: { id: f.id }, data: { decision: f.decision, decidedAt: f.decidedAt, askedAt: f.askedAt, askedUntil: f.askedUntil } });
+        if (f.actions.length > 0) {
+          await this.tx.client.reviewFlagActionRow.createMany({
+            data: f.actions.map((a) => ({ id: a.id, flagId: f.id, action: a.action, adminId: a.adminId, customerNote: a.customerNote, providerNote: a.providerNote, at: a.at })),
+            skipDuplicates: true,
+          });
+        }
       }
       await this.outbox.append(this.tx.client, review.pullEvents());
+      await this.audit.append(this.tx.client, audit);
       return true;
     });
   }
@@ -136,6 +164,21 @@ export class PrismaReviewRepository implements ReviewRepository {
       out.set(g.orgId, counts);
     }
     return out;
+  }
+
+  async flagged(q: { status: 'waiting' | 'decided'; limit: number }) {
+    // One waiting flag at a time is always the latest; a decided flag counts only while it is still the latest.
+    const flags =
+      q.status === 'waiting'
+        ? await this.tx.client.reviewFlag.findMany({ where: { decision: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: q.limit, select: { id: true, reviewId: true } })
+        : await this.tx.client.reviewFlag.findMany({ where: { decision: { not: null } }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }], take: q.limit, select: { id: true, reviewId: true } });
+    if (flags.length === 0) return [];
+    const rows = await this.tx.client.review.findMany({ where: { id: { in: flags.map((f) => f.reviewId) } }, include: withLatestFlag });
+    const byId = new Map(rows.map((r) => [r.id, r] as const));
+    return flags.flatMap((f) => {
+      const row = byId.get(f.reviewId);
+      return row && row.flags[0]?.id === f.id ? [toReview(row)] : [];
+    });
   }
 
   async bookingRatings(bookingIds: readonly string[]) {

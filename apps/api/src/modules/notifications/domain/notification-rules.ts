@@ -65,6 +65,14 @@ export type NotificationType =
   | 'member_joined'
   | 'new_review'
   | 'review_edited'
+  | 'review_asked'
+  | 'review_hidden'
+  | 'review_kept'
+  | 'review_unhidden'
+  | 'review_flag_asked'
+  | 'review_flag_hidden'
+  | 'review_flag_kept'
+  | 'review_flag_unhidden'
   | 'quote_to_send'
   | 'quote_request_withdrawn'
   | 'quote_brief_edited'
@@ -223,6 +231,17 @@ export type NotifyInput =
   | { type: 'ReviewPosted'; booking: BookingFacts; reviewId: string; rating: number }
   | { type: 'ReviewEdited'; booking: BookingFacts; reviewId: string; rating: number; replied: boolean }
   | { type: 'ReviewReplied'; booking: BookingFacts; by: string }
+  | {
+      type: 'ReviewFlagDecided';
+      booking: BookingFacts;
+      reviewId: string;
+      action: 'asked' | 'hidden' | 'kept' | 'unhidden';
+      reason: string;
+      askedUntil: string | null;
+      /** Whether Sernus left each side a note (shown on the review, never in a line). */
+      customerNote: boolean;
+      providerNote: boolean;
+    }
   | { type: 'BookingPendingReminder'; bookingId: string }
   | { type: 'PaymentConfirmReminderDue'; paymentId: string }
   | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
@@ -408,6 +427,21 @@ export function plan(input: NotifyInput): Plan {
     }
     case 'ReviewReplied':
       return { add: [line(input.booking, user(input.booking.customerId), 'review_replied', 'review', 'info', { actorUserId: input.by })], resolve: [] };
+    case 'ReviewFlagDecided': {
+      // 13.3: both sides are told the outcome; Sernus's notes stay on the review screens.
+      const b = input.booking;
+      const until: Facts = input.askedUntil ? { until: input.askedUntil, timeZone: b.timeZone } : {};
+      const tones = { asked: ['action', 'info'], hidden: ['problem', 'done'], kept: ['info', 'info'], unhidden: ['done', 'info'] } as const;
+      const [customerTone, teamTone] = tones[input.action];
+      const forTeam = line(b, managers(b.orgId), `review_flag_${input.action}`, 'review', teamTone, { facts: { ...until, hasNote: input.providerNote } });
+      return {
+        add: [
+          line(b, user(b.customerId), `review_${input.action}`, 'review', customerTone, { facts: { flagReason: input.reason, ...until, hasNote: input.customerNote } }),
+          { ...forTeam, link: { type: 'review', id: input.reviewId } },
+        ],
+        resolve: [],
+      };
+    }
     case 'BookingPendingReminder':
       return { add: [], resolve: [], nudge: [{ key: keys.accept(input.bookingId) }] };
     case 'PaymentConfirmReminderDue':

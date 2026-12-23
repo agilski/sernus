@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AdminReviewDecisionRequest,
+  AdminReviewFilter,
+  REVIEW_ASK_DAYS,
+  reviewAskedUntil,
   EditReviewRequest,
   FlagReviewRequest,
   MyReviewState,
@@ -104,7 +108,7 @@ describe('lists', () => {
       bookingId: ID,
       hidden: false,
       reply: { text: 'Thanks', at: AT, editedAt: null, editableUntil: AT },
-      flag: { reason: 'other', at: AT, status: 'waiting' },
+      flag: { reason: 'other', at: AT, status: 'waiting', askedUntil: null, sernusNote: null },
       canReply: false,
       canFlag: false,
     };
@@ -113,7 +117,28 @@ describe('lists', () => {
 
   it('gives the customer the review of a booking and until when it can be posted or changed', () => {
     expect(MyReviewState.parse({ openUntil: AT, review: null }).review).toBeNull();
-    const mine = { id: ID, bookingId: ID, rating: 4, comment: 'Ok', postedAt: AT, editedAt: AT, editableUntil: AT, hidden: false, reply: null };
+    const mine = { id: ID, bookingId: ID, rating: 4, comment: 'Ok', postedAt: AT, editedAt: AT, editableUntil: AT, hidden: false, reply: null, sernus: null };
     expect(MyReviewState.parse({ openUntil: null, review: mine }).review!.rating).toBe(4);
+  });
+});
+
+describe('Sernus decisions on flags (13.3)', () => {
+  it('asking the customer gives them 7 days', () => {
+    expect(REVIEW_ASK_DAYS).toBe(7);
+    expect(reviewAskedUntil(new Date(AT)).toISOString()).toBe('2026-12-29T03:00:00.000Z');
+  });
+
+  it('takes the version seen and an optional note of up to 500 characters for each side', () => {
+    expect(AdminReviewDecisionRequest.parse({ version: 3 })).toEqual({ version: 3, customerNote: null, providerNote: null });
+    expect(AdminReviewDecisionRequest.parse({ version: 3, customerNote: '  Please remove the phone number ', providerNote: '   ' })).toEqual({ version: 3, customerNote: 'Please remove the phone number', providerNote: null });
+    expect(AdminReviewDecisionRequest.safeParse({ version: 3, customerNote: 'x'.repeat(501) }).success).toBe(false);
+    expect(AdminReviewDecisionRequest.safeParse({ customerNote: 'hi' }).success).toBe(false);
+    expect(AdminReviewDecisionRequest.safeParse({ version: 3, reason: 'other' }).success).toBe(false);
+  });
+
+  it('the queue shows waiting flags unless asked for decided ones', () => {
+    expect(AdminReviewFilter.parse({})).toEqual({ status: 'waiting' });
+    expect(AdminReviewFilter.parse({ status: 'decided' })).toEqual({ status: 'decided' });
+    expect(AdminReviewFilter.safeParse({ status: 'kept' }).success).toBe(false);
   });
 });

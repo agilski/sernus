@@ -1754,6 +1754,17 @@ enum ReviewFlagDecision {
   @@schema("reviews")
 }
 
+/// What Sernus did about a flag (13.3).
+enum ReviewFlagAction {
+  asked
+  hidden
+  kept
+  unhidden
+
+  @@map("review_flag_action")
+  @@schema("reviews")
+}
+
 /// A customer's review of a Completed booking, one per booking (deleting it frees the booking to be
 /// reviewed again within its 30 days). The provider's one reply lives on the row.
 model Review {
@@ -1781,22 +1792,42 @@ model Review {
   @@schema("reviews")
 }
 
-/// Flags of a review by the Owner or an Admin, newest last; Sernus decides them in 13.3.
+/// Flags of a review by the Owner or an Admin, newest last; Sernus decides them (13.3).
 model ReviewFlag {
-  id        String              @id @db.Uuid
-  reviewId  String              @map("review_id") @db.Uuid
-  review    Review              @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  orgId     String              @map("org_id") @db.Uuid
-  reason    ReviewFlagReason
-  note      String?
-  flaggedBy String              @map("flagged_by") @db.Uuid
-  createdAt DateTime            @map("created_at") @db.Timestamptz(3)
-  decision  ReviewFlagDecision?
-  decidedAt DateTime?           @map("decided_at") @db.Timestamptz(3)
+  id         String              @id @db.Uuid
+  reviewId   String              @map("review_id") @db.Uuid
+  review     Review              @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  orgId      String              @map("org_id") @db.Uuid
+  reason     ReviewFlagReason
+  note       String?
+  flaggedBy  String              @map("flagged_by") @db.Uuid
+  createdAt  DateTime            @map("created_at") @db.Timestamptz(3)
+  decision   ReviewFlagDecision?
+  decidedAt  DateTime?           @map("decided_at") @db.Timestamptz(3)
+  /// Sernus asked the customer: they may edit or delete it until asked_until while the flag waits.
+  askedAt    DateTime?           @map("asked_at") @db.Timestamptz(3)
+  askedUntil DateTime?           @map("asked_until") @db.Timestamptz(3)
+  actions    ReviewFlagActionRow[]
 
   @@index([reviewId, createdAt])
   @@index([decision, createdAt])
   @@map("review_flags")
+  @@schema("reviews")
+}
+
+/// Sernus's decisions on a flag (13.3), oldest first, each with an optional note for each side.
+model ReviewFlagActionRow {
+  id           String           @id @db.Uuid
+  flagId       String           @map("flag_id") @db.Uuid
+  flag         ReviewFlag       @relation(fields: [flagId], references: [id], onDelete: Cascade)
+  action       ReviewFlagAction
+  adminId      String           @map("admin_id") @db.Uuid
+  customerNote String?          @map("customer_note")
+  providerNote String?          @map("provider_note")
+  at           DateTime         @db.Timestamptz(3)
+
+  @@index([flagId, at])
+  @@map("review_flag_actions")
   @@schema("reviews")
 }
 

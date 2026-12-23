@@ -9,6 +9,11 @@ import { Id, UtcTimestamp } from './common.js';
  * posts one public reply (edit or delete within 1 day of it; a deleted reply can be written again)
  * and may flag a review once; it stays visible until Sernus decides (13.3), and a kept review is
  * flagged again only after the customer edits it. Hidden reviews don't count toward the rating.
+ *
+ * Sernus decides a waiting flag (13.3, owner decided 2026-12-23): hide it, keep it, or ask the
+ * customer, who may then edit or delete it for 7 days (past their usual day) before Sernus hides or
+ * keeps it. A hidden review is locked for the customer; Sernus can show it again. Each decision may
+ * carry a note for the customer and one for the business; both sides are told.
  */
 
 export const REVIEW_WINDOW_DAYS = 30;
@@ -18,6 +23,8 @@ export const REVIEW_REPLY_MAX = 1000;
 export const REVIEW_FLAG_NOTE_MAX = 500;
 export const REVIEWS_PAGE_DEFAULT = 20;
 export const REVIEWS_PAGE_MAX = 50;
+export const REVIEW_ASK_DAYS = 7;
+export const REVIEW_SERNUS_NOTE_MAX = 500;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -26,6 +33,9 @@ export const reviewOpenUntil = (completedAt: Date): Date => new Date(completedAt
 
 /** The last moment a review (from its posting) or a reply (from its writing) can be edited or deleted. */
 export const reviewEditableUntil = (writtenAt: Date): Date => new Date(writtenAt.getTime() + REVIEW_EDIT_HOURS * 60 * 60 * 1000);
+
+/** Until when a customer Sernus asked about their review may edit or delete it. */
+export const reviewAskedUntil = (askedAt: Date): Date => new Date(askedAt.getTime() + REVIEW_ASK_DAYS * DAY_MS);
 
 /** How a reviewer is shown: first name and the initial of the last ("Tara W."); null without a name. */
 export function reviewAuthorName(fullName: string | null): string | null {
@@ -104,8 +114,8 @@ export type PublicReview = z.infer<typeof PublicReview>;
 export const PublicReviewPage = z.object({ summary: ReviewSummary, items: z.array(PublicReview), nextCursor: z.string().nullable() });
 export type PublicReviewPage = z.infer<typeof PublicReviewPage>;
 
-/** Waiting for Sernus, or its decision (13.3). */
-export const ReviewFlagStatus = z.enum(['waiting', 'kept', 'hidden']);
+/** Waiting for Sernus, waiting while the customer was asked to look at it, or Sernus's decision (13.3). */
+export const ReviewFlagStatus = z.enum(['waiting', 'asked', 'kept', 'hidden']);
 export type ReviewFlagStatus = z.infer<typeof ReviewFlagStatus>;
 
 /** A review as the provider's team sees it (P11): with the flag and what the Owner or an Admin may still do. */
@@ -114,8 +124,8 @@ export const ProviderReview = PublicReview.extend({
   /** Hidden by Sernus: no longer on the profile or in the rating. */
   hidden: z.boolean(),
   reply: ReviewReplyView.extend({ editableUntil: UtcTimestamp }).nullable(),
-  /** The latest flag; the customer never sees it. */
-  flag: z.object({ reason: ReviewFlagReason, at: UtcTimestamp, status: ReviewFlagStatus }).nullable(),
+  /** The latest flag; the customer never sees it. `askedUntil` while the customer was asked; `sernusNote` from Sernus's latest decision. */
+  flag: z.object({ reason: ReviewFlagReason, at: UtcTimestamp, status: ReviewFlagStatus, askedUntil: UtcTimestamp.nullable(), sernusNote: z.string().nullable() }).nullable(),
   /** For the Owner and Admins: no reply yet. */
   canReply: z.boolean(),
   /** For the Owner and Admins: not flagged, or kept by Sernus and edited by the customer since. */
@@ -134,10 +144,12 @@ export const MyReview = z.object({
   comment: z.string().nullable(),
   postedAt: UtcTimestamp,
   editedAt: UtcTimestamp.nullable(),
-  /** Edit and Delete show until then. */
+  /** Edit and Delete show until then (a day after posting, or the end of Sernus's ask while it waits). Hidden: locked. */
   editableUntil: UtcTimestamp,
   hidden: z.boolean(),
   reply: ReviewReplyView.nullable(),
+  /** What Sernus last did about it (13.3); null before Sernus acts (a waiting flag stays unseen). */
+  sernus: z.object({ action: z.enum(['asked', 'hidden', 'kept', 'unhidden']), reason: ReviewFlagReason, note: z.string().nullable(), at: UtcTimestamp, askedUntil: UtcTimestamp.nullable() }).nullable(),
 });
 export type MyReview = z.infer<typeof MyReview>;
 
@@ -148,3 +160,64 @@ export type MyReviewState = z.infer<typeof MyReviewState>;
 /** On a My Bookings card and the detail (Completed only): the stars given, or until when Leave a review shows. */
 export const BookingCardReview = z.object({ rating: Stars.nullable(), openUntil: UtcTimestamp.nullable() });
 export type BookingCardReview = z.infer<typeof BookingCardReview>;
+
+// Sernus admin (S01 Reviews, 13.3)
+
+export const ReviewFlagAction = z.enum(['asked', 'hidden', 'kept', 'unhidden']);
+export type ReviewFlagAction = z.infer<typeof ReviewFlagAction>;
+
+/** A decision at the review version seen, with an optional note for each side. */
+export const AdminReviewDecisionRequest = z.strictObject({
+  version: z.number().int().nonnegative(),
+  customerNote: optionalText(REVIEW_SERNUS_NOTE_MAX),
+  providerNote: optionalText(REVIEW_SERNUS_NOTE_MAX),
+});
+export type AdminReviewDecisionRequest = z.infer<typeof AdminReviewDecisionRequest>;
+
+/** Waiting (oldest flag first, asked ones included) or decided (newest decision first). */
+export const AdminReviewFilter = z.strictObject({ status: z.enum(['waiting', 'decided']).default('waiting') });
+export type AdminReviewFilter = z.infer<typeof AdminReviewFilter>;
+
+export const AdminReviewActionView = z.object({
+  action: ReviewFlagAction,
+  adminId: Id,
+  customerNote: z.string().nullable(),
+  providerNote: z.string().nullable(),
+  at: UtcTimestamp,
+});
+export type AdminReviewActionView = z.infer<typeof AdminReviewActionView>;
+
+/** A flagged review in the queue: the review, who wrote and flagged it, and where Sernus is. */
+export const AdminFlaggedReview = z.object({
+  reviewId: Id,
+  version: z.number().int(),
+  bookingId: Id,
+  orgId: Id,
+  businessName: z.string().nullable(),
+  customerId: Id,
+  customerName: z.string().nullable(),
+  rating: Stars,
+  comment: z.string().nullable(),
+  serviceTitle: z.string(),
+  postedAt: UtcTimestamp,
+  editedAt: UtcTimestamp.nullable(),
+  hidden: z.boolean(),
+  reply: ReviewReplyView.nullable(),
+  flag: z.object({
+    id: Id,
+    reason: ReviewFlagReason,
+    /** The business's note for Sernus; never shown to the customer. */
+    note: z.string().nullable(),
+    flaggedBy: Id,
+    at: UtcTimestamp,
+    status: ReviewFlagStatus,
+    askedUntil: UtcTimestamp.nullable(),
+    /** The customer edited it after Sernus asked. */
+    editedSinceAsked: z.boolean(),
+    decidedAt: UtcTimestamp.nullable(),
+  }),
+  /** What Sernus did about this flag, oldest first. */
+  actions: z.array(AdminReviewActionView),
+});
+export type AdminFlaggedReview = z.infer<typeof AdminFlaggedReview>;
+
