@@ -482,12 +482,18 @@ export class Booking extends AggregateRoot {
 
   /**
    * Billing rejected the proof: the customer pays again by the later of the old deadline and 6 hours
-   * from now, never past the cap; if that leaves no time it is cancelled (system) at once.
+   * from now, never past the cap; if that leaves no time it is cancelled (system) at once. While the
+   * business is suspended (13.3) it is cancelled instead: the customer isn't asked to pay it again.
    */
-  depositRejected({ now }: { now: Date }): 'due' | 'cancelled' {
+  depositRejected({ now, suspended = false }: { now: Date; suspended?: boolean }): 'due' | 'cancelled' {
     const d = this.dueDeposit();
     if (!d.proofAt) throw this.transitionError('booked');
     d.proofAt = null;
+    if (suspended) {
+      this.#depositChanged = true;
+      this.move('cancelled', { kind: 'system' }, now, null, 'provider_suspended', 'provider_suspended');
+      return 'cancelled';
+    }
     d.dueBy = depositRetryDueBy(now, d.dueBy, d.latest);
     this.#depositChanged = true;
     if (d.dueBy <= now) {

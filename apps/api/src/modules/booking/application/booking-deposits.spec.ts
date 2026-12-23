@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingProviders, FakeBookingSlots, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import type { MemberContext } from '../../../shared/application/access/provider-policy.js';
-import { ConflictError, NotFoundError } from '../../../shared/domain/errors.js';
+import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
 import { BookingDeposits } from './booking-deposits.js';
 import { BookingStore } from './booking-store.js';
@@ -16,6 +16,7 @@ const hoursBefore = (h: number) => new Date(start.getTime() - h * 3_600_000);
 
 let bookings: InMemoryBookings;
 let slots: FakeBookingSlots;
+let providers: FakeBookingProviders;
 let deposits: BookingDeposits;
 let now: Date;
 let recorded: string[];
@@ -23,11 +24,12 @@ let recorded: string[];
 beforeEach(() => {
   bookings = new InMemoryBookings();
   slots = new FakeBookingSlots();
+  providers = new FakeBookingProviders();
   recorded = [];
   now = hoursBefore(40);
   const uow = new FakeUnitOfWork();
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
-  deposits = new BookingDeposits(store, bookings, slots, uow, { now: () => now });
+  deposits = new BookingDeposits(store, bookings, slots, providers, uow, { now: () => now });
   const b = Booking.requestQuote({
     id: B1,
     referenceNo: 'SRN-2701-0001',
@@ -85,6 +87,25 @@ describe('BookingDeposits (billing’s way in, 12.3)', () => {
     expect(await deposits.rejected(owner, B1, async () => undefined)).toBe('cancelled');
     expect(status()).toBe('cancelled');
     expect(slots.released).toEqual([{ bookingId: B1, reason: 'auto_cancelled' }]);
+  });
+});
+
+describe('a suspended business (13.3)', () => {
+  it('no new proof is taken, and billing’s write does not run', async () => {
+    providers.suspended.add(ORG);
+    await expect(deposits.proofSubmitted(CUSTOMER, B1, async () => void recorded.push('payment'))).rejects.toMatchObject({ code: 'PROVIDER_SUSPENDED' });
+    expect(recorded).toEqual([]);
+    expect(await deposits.of(B1)).toMatchObject({ proofWaiting: false });
+  });
+
+  it('a proof waiting from before can still be confirmed, but rejecting it cancels the booking and frees the days', async () => {
+    await deposits.proofSubmitted(CUSTOMER, B1, async () => undefined);
+    providers.suspended.add(ORG);
+    expect(await deposits.rejected(owner, B1, async () => void recorded.push('rejected'))).toBe('cancelled');
+    expect(recorded).toEqual(['rejected']);
+    expect(status()).toBe('cancelled');
+    expect(slots.released).toEqual([{ bookingId: B1, reason: 'cancelled' }]);
+    await expect(deposits.proofSubmitted(CUSTOMER, B1, async () => undefined)).rejects.toBeInstanceOf(RuleViolationError);
   });
 });
 

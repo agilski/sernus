@@ -7,7 +7,8 @@ import { NotFoundError } from '../../../shared/domain/errors.js';
 import type { Booking } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
-import { BOOKING_SLOTS, type BookingSlots } from './ports/booking-sources.port.js';
+import { BOOKING_PROVIDERS, BOOKING_SLOTS, type BookingProviders, type BookingSlots } from './ports/booking-sources.port.js';
+import { assertNotSuspended } from './provider-suspension.js';
 
 /** A booking's deposit as billing needs it; `dueBy` is null while a proof waits or once paid. */
 export interface DepositFacts {
@@ -46,6 +47,7 @@ export class BookingDeposits {
     private readonly store: BookingStore,
     @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
     @Inject(BOOKING_SLOTS) private readonly slots: BookingSlots,
+    @Inject(BOOKING_PROVIDERS) private readonly providers: BookingProviders,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -59,10 +61,11 @@ export class BookingDeposits {
     return { bookingId: b.id, orgId: b.orgId, customerId: b.customerId, status: b.status, amount: d.amount, dueBy: due ? d.dueBy : null, proofWaiting, paidAt: d.paidAt, latest: d.latest };
   }
 
-  /** The customer's proof: the deadline pauses until the provider decides. */
+  /** The customer's proof: the deadline pauses until the provider decides. None while the business is suspended (13.3). */
   proofSubmitted(customerId: string, bookingId: string, record: () => Promise<void>): Promise<void> {
     return this.uow.run(async () => {
       const booking = await this.load(bookingId, (b) => b.customerId === customerId);
+      await assertNotSuspended(this.providers, booking.snapshot().orgId);
       booking.depositProofSubmitted({ actor: { kind: 'customer', userId: customerId }, now: this.clock.now() });
       await this.store.save(booking);
       await record();
@@ -81,13 +84,17 @@ export class BookingDeposits {
     });
   }
 
-  /** The proof was rejected: due again, or cancelled with its days freed when no time is left. */
+  /**
+   * The proof was rejected: due again, or cancelled with its days freed when no time is left. While
+   * the business is suspended (13.3) it is cancelled, so the customer can't pay a suspended business again.
+   */
   rejected(member: MemberContext, bookingId: string, record: () => Promise<void>): Promise<'due' | 'cancelled'> {
     return this.uow.run(async () => {
       const booking = await this.load(bookingId, (b) => b.orgId === member.orgId);
-      const outcome = booking.depositRejected({ now: this.clock.now() });
+      const suspended = await this.providers.isSuspended(member.orgId);
+      const outcome = booking.depositRejected({ now: this.clock.now(), suspended });
       await this.store.save(booking);
-      if (outcome === 'cancelled') await this.slots.release(bookingId, 'auto_cancelled');
+      if (outcome === 'cancelled') await this.slots.release(bookingId, suspended ? 'cancelled' : 'auto_cancelled');
       await record();
       return outcome;
     });

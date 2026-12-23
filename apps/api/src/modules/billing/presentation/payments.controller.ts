@@ -47,7 +47,7 @@ export class PaymentsController {
   @ApiResponse({ status: 409, description: 'A payment was just submitted; reload' })
   @ApiResponse({
     status: 422,
-    description: 'INVOICE_NOT_DUE, PAYMENT_OPEN, PAYMENT_UNDER_REVIEW, METHOD_NOT_OFFERED (details.offered), PROOF_REQUIRED, PROOF_NOT_ALLOWED, INVALID_PROOF',
+    description: 'INVOICE_NOT_DUE, PAYMENT_OPEN, PAYMENT_UNDER_REVIEW, METHOD_NOT_OFFERED (details.offered), PROOF_REQUIRED, PROOF_NOT_ALLOWED, INVALID_PROOF, PROVIDER_SUSPENDED (a deposit)',
   })
   submit(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: SubmitPaymentRequest }) body: SubmitPaymentRequest): Promise<PaymentScreen> {
     return this.payments.submit(user, id, body);

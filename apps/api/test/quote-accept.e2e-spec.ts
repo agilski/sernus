@@ -181,6 +181,28 @@ describe('Accept and deposit (e2e, roadmap 12.3)', () => {
     expect((await holds(s.bookingId)).length).toBe(2);
   });
 
+  it('SA-02b (13.3): a proof waiting at suspension can still be decided, but rejecting it cancels the quote; no new proof while suspended', async () => {
+    const s = await quoted();
+    await accept(s).expect(200);
+    const first = await transfer(s);
+    const suspend = () => prisma.providerOrg.update({ where: { id: s.orgId }, data: { status: 'suspended', suspendedReason: 'Test suspension', suspendedAt: new Date() } });
+    await suspend();
+    await post(`/provider/bookings/${s.bookingId}/payment/reject`, s.owner.auth, { paymentId: first.payments[0]!.id, reason: 'amount_mismatch', note: null }).expect(200);
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: s.bookingId } });
+    expect(booking.status).toBe('cancelled');
+    expect(await prisma.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: s.bookingId, to: 'cancelled' } })).toMatchObject({ actorKind: 'system', reasonCode: 'provider_suspended' });
+    expect((await holds(s.bookingId)).length).toBe(0);
+    await post(`/bookings/${s.bookingId}/payments`, s.customer.auth, { method: 'bank_transfer', proofMediaId: await proof(s.customer.userId) }).expect(422);
+
+    // Another quote of a suspended business, still Deposit due with no proof: none is taken.
+    const t = await quoted();
+    await accept(t).expect(200);
+    await prisma.providerOrg.update({ where: { id: t.orgId }, data: { status: 'suspended', suspendedReason: 'Test suspension', suspendedAt: new Date() } });
+    const refused = await post(`/bookings/${t.bookingId}/payments`, t.customer.auth, { method: 'bank_transfer', proofMediaId: await proof(t.customer.userId) }).expect(422);
+    expect(errorOf(refused.body).code).toBe('PROVIDER_SUSPENDED');
+    expect(await prisma.payment.count({ where: { bookingId: t.bookingId } })).toBe(0);
+  });
+
   it('QT-10: a rejected proof gives a fresh deadline; the customer pays again by transfer', async () => {
     const s = await quoted();
     await accept(s).expect(200);

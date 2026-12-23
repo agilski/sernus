@@ -458,7 +458,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | SA-01 | Admin log in, errors, lockout | Positive / Negative | Logged in; every log in recorded | S01 Log in |
 | SA-02 | Suspend a live provider with a reason | Negative | Hidden; no new bookings; confirmed bookings continue; Pending bookings and open quote requests cancelled (kind `provider_suspended`) and each customer told; Owner and Admins told with the reason | S01 – Suspend |
 | SA-02a | Suspend with no reason, a blank one or over 500 characters; suspend a business that isn't live; a provider member tries | Negative | Refused (`VALIDATION_FAILED`; `NOT_LIVE`; 403) | S01 – Suspend |
-| SA-02b | A Deposit due quote whose proof is already sent when the business is suspended | Edge | Not cancelled; the business still confirms or rejects the proof | Rule only |
+| SA-02b | A Deposit due quote whose proof is already sent when the business is suspended | Edge | Not cancelled; the business still confirms or rejects the proof; rejecting it cancels the booking. A Deposit due customer can't send a new proof while suspended (`PROVIDER_SUSPENDED`) | Rule only |
 | SA-02c | The business tries to confirm, send a quote, or the customer accepts one, while suspended (before or after the cancel runs) | Negative | Refused (`PROVIDER_SUSPENDED`); declining still works | Rule only |
 | SA-03 | Suspended provider's view | Edge | Red banner with the reason for Owner/Admin; short banner without it for operators | P01, P02 Suspended |
 | SA-04 | Reinstate | Positive | Live again; Owner and Admins told; a late suspension event cancels nothing. Reinstating one that isn't suspended: `NOT_SUSPENDED` | S01 |

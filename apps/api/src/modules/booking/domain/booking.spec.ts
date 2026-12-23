@@ -266,6 +266,17 @@ describe('cancelForSuspension (system, 13.3)', () => {
       expect(b.pullEvents()).toEqual([]);
     }
   });
+
+  it('a proof rejected while the business is suspended cancels the booking instead of asking to pay again', () => {
+    const b = as('deposit_due', hoursBefore(5));
+    expect(b.depositRejected({ now: hoursBefore(4), suspended: true })).toBe('cancelled');
+    expect(b.snapshot().status).toBe('cancelled');
+    expect(b.snapshot().deposit).toMatchObject({ proofAt: null, paidAt: null });
+    expect(b.pullHistory().at(-1)).toMatchObject({ actorKind: 'system', reasonCode: 'provider_suspended' });
+    const events = b.pullEvents();
+    expect(events.map((e) => e.type)).not.toContain('DepositDue');
+    expect(events.at(-1)!.payload).toMatchObject({ to: 'cancelled', cancellation: 'provider_suspended' });
+  });
 });
 
 describe('remindPending (system)', () => {
