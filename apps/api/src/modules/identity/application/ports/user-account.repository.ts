@@ -7,6 +7,13 @@ import type { VerificationCode } from '../../domain/verification-code.js';
 /** How Sernus looks an account up (13.3): an E.164 phone, an exact lower-case email (or one waiting), or part of a name. */
 export type SupportSearch = { phone: string } | { email: string } | { name: string };
 
+/** An account's email fields as they were read, for a write that must not overwrite a change made since. */
+export interface SeenEmail {
+  email: string;
+  emailConfirmedAt: Date | null;
+  pendingEmail: string | null;
+}
+
 /** The old confirmed email to tell after Sernus moved it (13.3); kept only until the notice is sent. */
 export interface EmailChangeNotice {
   id: string;
@@ -52,9 +59,11 @@ export interface UserAccountRepository {
   saveProfile(user: User): Promise<void>;
   /**
    * Sernus moved the email (13.3): the email, its confirmation and any pending change, the notice
-   * for the old address, the events and the admin log entry, in one transaction.
+   * for the old address, the events and the admin log entry, in one transaction. Written only while
+   * the account isn't deleted and its email fields are still `seen` (as Sernus read them), else
+   * ConflictError and nothing is written.
    */
-  saveSupportEmailChange(user: User, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]): Promise<void>;
+  saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]): Promise<void>;
   /** Only the new password hash. */
   savePassword(user: User): Promise<void>;
   /** Only the code (a new code, or a guess counted), not the user. */

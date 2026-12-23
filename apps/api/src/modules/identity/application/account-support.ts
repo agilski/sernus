@@ -72,7 +72,7 @@ export class AccountSupportUseCase {
 
   async unlock(adminId: string, id: string, { check }: AdminSupportRequest): Promise<AdminAccountView> {
     const user = await this.#account(id);
-    this.#assertCheck(user, check, 'unlock');
+    await this.#assertCheck(user, check, 'unlock');
     const now = this.clock.now();
     user.unlockLogIn(now);
     await this.accounts.clearLogInAttempts(id, [this.#audit(adminId, 'account.unlocked', id, { check }, now)]);
@@ -81,24 +81,26 @@ export class AccountSupportUseCase {
 
   async changeEmail(adminId: string, id: string, { check, email }: AdminChangeEmailRequest): Promise<AdminAccountView> {
     const user = await this.#account(id);
-    this.#assertCheck(user, check, 'change_email');
+    await this.#assertCheck(user, check, 'change_email');
     const { kind, email: current } = user.props();
     if (email !== current && (await this.accounts.findByConfirmedEmail(kind, email))) {
       throw new RuleViolationError('EMAIL_TAKEN', 'This email already has an account');
     }
     const now = this.clock.now();
     if (email !== current) await assertCanSendLink(this.links, id, 'confirm_email', now);
+    const { emailConfirmedAt, pendingEmail } = user.props();
+    const seen = { email: current, emailConfirmedAt, pendingEmail };
     const noticeId = newId();
     const oldEmail = user.changeEmailBySupport(email, noticeId, now);
     const notice = oldEmail ? { id: noticeId, userId: id, oldEmail, createdAt: now } : null;
     const audit = this.#audit(adminId, 'account.email_changed', id, { check, oldEmailNotified: notice !== null }, now);
-    await this.accounts.saveSupportEmailChange(user, notice, [audit]);
+    await this.accounts.saveSupportEmailChange(user, seen, notice, [audit]);
     return this.get(id);
   }
 
   async resendLink(adminId: string, id: string, { check, link }: AdminResendLinkRequest): Promise<AdminAccountView> {
     const user = await this.#account(id);
-    this.#assertCheck(user, check, 'resend_link');
+    await this.#assertCheck(user, check, 'resend_link');
     const now = this.clock.now();
     if (link === 'reset_password') user.requestPasswordResetBySupport(now);
     else user.requestEmailConfirmation(now);
@@ -111,7 +113,7 @@ export class AccountSupportUseCase {
 
   async delete(adminId: string, id: string, { check }: AdminSupportRequest): Promise<void> {
     const user = await this.#account(id);
-    this.#assertCheck(user, check, 'delete');
+    await this.#assertCheck(user, check, 'delete');
     const { kind } = user.props();
     const reason = await this.checks.blockerFor({ userId: id, kind });
     if (reason) throw new RuleViolationError('ACCOUNT_DELETION_BLOCKED', 'The account cannot be deleted yet', { reason });
@@ -127,8 +129,11 @@ export class AccountSupportUseCase {
     return user;
   }
 
-  #assertCheck(user: User, check: SupportCheck, action: SupportAction): void {
-    if (!supportCheckAllowed(check, user.props().kind as SupportKind, action)) {
+  async #assertCheck(user: User, check: SupportCheck, action: SupportAction): Promise<void> {
+    const kind = user.props().kind as SupportKind;
+    // The team role is read now, not from the screen, so a member removed or promoted meanwhile counts as they are.
+    const teamRole = kind === 'staff' ? ((await this.memberships.findActive(user.id))?.role ?? null) : null;
+    if (!supportCheckAllowed(check, { kind, teamRole }, action)) {
       throw new RuleViolationError('SUPPORT_CHECK_NOT_ENOUGH', 'This check is not enough for this account and action', { check });
     }
   }

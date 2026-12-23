@@ -6,7 +6,7 @@ import { ConflictError, RuleViolationError, type DomainEvent } from '../../../sh
 import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import type { EmailChangeNotice, SupportSearch, UserAccountRepository } from '../application/ports/user-account.repository.js';
+import type { EmailChangeNotice, SeenEmail, SupportSearch, UserAccountRepository } from '../application/ports/user-account.repository.js';
 import { User } from '../domain/user.js';
 import { VerificationCode } from '../domain/verification-code.js';
 
@@ -144,10 +144,15 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     });
   }
 
-  async saveSupportEmailChange(user: User, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
+  async saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
     const { id, email, emailConfirmedAt, pendingEmail } = user.props();
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id }, data: { email, emailConfirmedAt, pendingEmail } });
+      // Only over what Sernus read: a change made since (or a deletion) wins, and nothing is written.
+      const { count } = await tx.user.updateMany({
+        where: { id, deletedAt: null, email: seen.email, emailConfirmedAt: seen.emailConfirmedAt, pendingEmail: seen.pendingEmail },
+        data: { email, emailConfirmedAt, pendingEmail },
+      });
+      if (count === 0) throw new ConflictError('The account changed meanwhile; reload it');
       if (notice) await tx.emailChangeNotice.create({ data: { ...notice, sentAt: null } });
       await this.outbox.append(tx, user.pullEvents());
       await this.audit.append(tx, audit);

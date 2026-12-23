@@ -136,6 +136,7 @@ describe('Change the email (13.3)', () => {
 
   it('a staff email needs the Owner or an ID document', async () => {
     const t = setup();
+    t.memberships.set(t.staff.id, { orgId: '0193b6f2-7c1e-7000-8000-0000000000aa', role: 'operator' });
     expect((await rejection(t.support.changeEmail(ADMIN, t.staff.id, { check: 'phone_call', email: 'b2@example.com' }))).code).toBe(
       'SUPPORT_CHECK_NOT_ENOUGH',
     );
@@ -162,6 +163,20 @@ describe('Change the email (13.3)', () => {
   });
 });
 
+describe('Owner confirmed (security review of 13.3)', () => {
+  it('is refused for the Owner themselves and for staff with no team; an ID document still works', async () => {
+    const t = setup();
+    // Budi has no team yet.
+    expect((await rejection(t.support.unlock(ADMIN, t.staff.id, { check: 'owner_confirmed' }))).code).toBe('SUPPORT_CHECK_NOT_ENOUGH');
+    t.memberships.set(t.staff.id, { orgId: '0193b6f2-7c1e-7000-8000-0000000000aa', role: 'owner' });
+    expect((await rejection(t.support.changeEmail(ADMIN, t.staff.id, { check: 'owner_confirmed', email: 'b2@example.com' }))).code).toBe(
+      'SUPPORT_CHECK_NOT_ENOUGH',
+    );
+    await t.support.changeEmail(ADMIN, t.staff.id, { check: 'id_document', email: 'b2@example.com' });
+    expect(t.accounts.users.get(t.staff.id)!.email).toBe('b2@example.com');
+  });
+});
+
 describe('Send a link again (13.3)', () => {
   it('a reset link to the confirmed email', async () => {
     const t = setup();
@@ -172,6 +187,7 @@ describe('Send a link again (13.3)', () => {
 
   it('no reset link to an unconfirmed email; no confirmation link to a confirmed one', async () => {
     const t = setup();
+    t.memberships.set(t.staff.id, { orgId: '0193b6f2-7c1e-7000-8000-0000000000aa', role: 'operator' });
     expect((await rejection(t.support.resendLink(ADMIN, t.staff.id, { check: 'owner_confirmed', link: 'reset_password' }))).code).toBe(
       'EMAIL_NOT_CONFIRMED',
     );
@@ -182,6 +198,7 @@ describe('Send a link again (13.3)', () => {
 
   it('a confirmation link to the email waiting for it', async () => {
     const t = setup();
+    t.memberships.set(t.staff.id, { orgId: '0193b6f2-7c1e-7000-8000-0000000000aa', role: 'operator' });
     await t.support.resendLink(ADMIN, t.staff.id, { check: 'owner_confirmed', link: 'confirm_email' });
     expect(t.accounts.outbox.map((e) => e.type)).toEqual(['EmailConfirmationRequested']);
     expect(t.accounts.audits[0]).toMatchObject({ action: 'account.confirmation_resent', details: { check: 'owner_confirmed' } });

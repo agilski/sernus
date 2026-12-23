@@ -10,6 +10,7 @@ import { EMAIL_SENDER } from '../src/modules/identity/application/ports/email-se
 import { USER_ACCOUNT_REPOSITORY, type UserAccountRepository } from '../src/modules/identity/application/ports/user-account.repository.js';
 import { SessionIssuer } from '../src/modules/identity/application/session-issuer.js';
 import { newId } from '../src/shared/domain/id.js';
+import { ConflictError } from '../src/shared/domain/errors.js';
 import { OutboxHandlers } from '../src/shared/infrastructure/outbox/outbox-handlers.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { aUser } from './builders/user.builder.js';
@@ -132,7 +133,10 @@ describe('Account support (e2e, roadmap 13.3)', () => {
     const weak = await post(`/admin/accounts/${budi.userId}/email`, admin.auth, { check: 'phone_call', email: `b.${budi.digits}@example.com` }).expect(422);
     expect(errorOf(weak.body).code).toBe('SUPPORT_CHECK_NOT_ENOUGH');
 
-    const blocked = await post(`/admin/accounts/${budi.userId}/delete`, admin.auth, { check: 'owner_confirmed' }).expect(422);
+    // An Owner can't be vouched for by "Owner confirmed".
+    const selfVouched = await post(`/admin/accounts/${budi.userId}/delete`, admin.auth, { check: 'owner_confirmed' }).expect(422);
+    expect(errorOf(selfVouched.body).code).toBe('SUPPORT_CHECK_NOT_ENOUGH');
+    const blocked = await post(`/admin/accounts/${budi.userId}/delete`, admin.auth, { check: 'id_document' }).expect(422);
     expect(errorOf(blocked.body)).toMatchObject({ code: 'ACCOUNT_DELETION_BLOCKED', details: { reason: 'in_team' } });
 
     const tari = await account('customer', { confirmed: true });
@@ -143,5 +147,33 @@ describe('Account support (e2e, roadmap 13.3)', () => {
     expect((await auditOf(tari.userId)).map((a) => a.action)).toEqual(['account.reset_link_sent', 'account.deleted']);
     // Ended with the account: its session no longer works.
     await http().get('/user').set('authorization', tari.auth).expect(401);
+  });
+
+  it('a support email change loses to a change made meanwhile, and never writes onto a deleted account', async () => {
+    const repo = app.get<UserAccountRepository>(USER_ACCOUNT_REPOSITORY);
+    const changeLoaded = async (userId: string) => {
+      const user = (await repo.findById(userId))!;
+      const seen = user.props();
+      return { user, seen };
+    };
+
+    // The customer confirms another email between Sernus's read and write.
+    const siti = await account('customer', { confirmed: true });
+    const a = await changeLoaded(siti.userId);
+    await prisma.user.update({ where: { id: siti.userId }, data: { email: `other.${siti.digits}@example.com` } });
+    const oldA = a.user.changeEmailBySupport(`support.${siti.digits}@example.com`, newId(), new Date());
+    await expect(repo.saveSupportEmailChange(a.user, a.seen, oldA ? { id: newId(), userId: siti.userId, oldEmail: oldA, createdAt: new Date() } : null, [])).rejects.toThrow(ConflictError);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: siti.userId } })).email).toBe(`other.${siti.digits}@example.com`);
+    expect(await prisma.emailChangeNotice.count({ where: { userId: siti.userId } })).toBe(0);
+
+    // The account is deleted meanwhile.
+    const tari = await account('customer', { confirmed: true });
+    const b = await changeLoaded(tari.userId);
+    const doomed = (await repo.findById(tari.userId))!;
+    doomed.delete(new Date());
+    await repo.delete(doomed);
+    b.user.changeEmailBySupport(`support.${tari.digits}@example.com`, newId(), new Date());
+    await expect(repo.saveSupportEmailChange(b.user, b.seen, null, [])).rejects.toThrow(ConflictError);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: tari.userId } })).toMatchObject({ email: null, deletedAt: expect.any(Date) });
   });
 });

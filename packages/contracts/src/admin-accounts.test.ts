@@ -20,15 +20,23 @@ describe('account support requests (13.3)', () => {
     expect(AdminResendLinkRequest.safeParse({ check: 'whatsapp', link: 'magic' }).success).toBe(false);
   });
 
-  it('Owner confirmed is for staff only; a staff email change needs the Owner or an ID document', () => {
-    expect(supportCheckAllowed('owner_confirmed', 'customer', 'unlock')).toBe(false);
-    expect(supportCheckAllowed('owner_confirmed', 'staff', 'unlock')).toBe(true);
-    expect(supportCheckAllowed('phone_call', 'staff', 'change_email')).toBe(false);
-    expect(supportCheckAllowed('whatsapp', 'staff', 'change_email')).toBe(false);
-    expect(supportCheckAllowed('owner_confirmed', 'staff', 'change_email')).toBe(true);
-    expect(supportCheckAllowed('id_document', 'staff', 'change_email')).toBe(true);
-    expect(supportCheckAllowed('phone_call', 'customer', 'change_email')).toBe(true);
-    expect(supportCheckAllowed('other', 'customer', 'delete')).toBe(true);
+  it('Owner confirmed is only for an Admin or Operator in a team; a staff email change needs the Owner or an ID document', () => {
+    const customer = { kind: 'customer', teamRole: null } as const;
+    const operator = { kind: 'staff', teamRole: 'operator' } as const;
+    const owner = { kind: 'staff', teamRole: 'owner' } as const;
+    const teamless = { kind: 'staff', teamRole: null } as const;
+    expect(supportCheckAllowed('owner_confirmed', customer, 'unlock')).toBe(false);
+    expect(supportCheckAllowed('owner_confirmed', operator, 'unlock')).toBe(true);
+    expect(supportCheckAllowed('owner_confirmed', { kind: 'staff', teamRole: 'admin' }, 'change_email')).toBe(true);
+    // An Owner can't vouch for themselves; a staff account with no team has no Owner to ask.
+    expect(supportCheckAllowed('owner_confirmed', owner, 'change_email')).toBe(false);
+    expect(supportCheckAllowed('owner_confirmed', owner, 'unlock')).toBe(false);
+    expect(supportCheckAllowed('owner_confirmed', teamless, 'delete')).toBe(false);
+    expect(supportCheckAllowed('id_document', owner, 'change_email')).toBe(true);
+    expect(supportCheckAllowed('phone_call', operator, 'change_email')).toBe(false);
+    expect(supportCheckAllowed('whatsapp', teamless, 'change_email')).toBe(false);
+    expect(supportCheckAllowed('phone_call', customer, 'change_email')).toBe(true);
+    expect(supportCheckAllowed('other', customer, 'delete')).toBe(true);
   });
 
   it('search needs at least 2 characters', () => {

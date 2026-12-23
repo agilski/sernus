@@ -14,7 +14,7 @@ export const SupportCheck = z.enum([
   'whatsapp',
   /** The person showed an ID document matching the account's name. */
   'id_document',
-  /** The business's Owner confirmed the staff member (staff accounts only). */
+  /** The business's Owner confirmed an Admin or Operator of their team (never for the Owner themselves). */
   'owner_confirmed',
   'other',
 ]);
@@ -23,17 +23,22 @@ export type SupportCheck = z.infer<typeof SupportCheck>;
 export const SupportAction = z.enum(['unlock', 'change_email', 'resend_link', 'delete']);
 export type SupportAction = z.infer<typeof SupportAction>;
 
+/** The account a check is for: its kind and, for staff, its role in their team (null without one). */
+export interface SupportAccount {
+  kind: 'customer' | 'staff';
+  teamRole: ProviderMemberRole | null;
+}
+
 /**
- * Whether a check is enough for an action: `owner_confirmed` exists only for staff, and moving a
- * staff account's email (where its password reset links go) needs the Owner or an ID document.
+ * Whether a check is enough for an action. `owner_confirmed` counts only for an Admin or Operator
+ * in a team: an Owner can't vouch for themselves, and staff with no team have no Owner to ask. A
+ * staff account's email (where its reset links go) moves only with the Owner or an ID document.
  */
-export const supportCheckAllowed = (
-  check: SupportCheck,
-  kind: 'customer' | 'staff',
-  action: SupportAction,
-): boolean => {
-  if (check === 'owner_confirmed' && kind !== 'staff') return false;
-  if (kind === 'staff' && action === 'change_email') return check === 'owner_confirmed' || check === 'id_document';
+export const supportCheckAllowed = (check: SupportCheck, account: SupportAccount, action: SupportAction): boolean => {
+  if (check === 'owner_confirmed' && (account.kind !== 'staff' || account.teamRole === null || account.teamRole === 'owner')) {
+    return false;
+  }
+  if (account.kind === 'staff' && action === 'change_email') return check === 'owner_confirmed' || check === 'id_document';
   return true;
 };
 

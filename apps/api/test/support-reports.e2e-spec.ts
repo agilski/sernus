@@ -152,8 +152,9 @@ describe('Reports and disputes (e2e, roadmap 13.1)', () => {
     await get(`/media/${photo}`, s.owner.auth).expect(404);
     await get(`/media/${photo}`, admin.auth).expect(200);
 
-    const queue = AdminReportSummary.array().parse((await get('/admin/reports', admin.auth).expect(200)).body);
-    expect(queue.find((r) => r.id === sent.id)).toMatchObject({ reporterSide: 'customer', status: 'sent', about: { referenceNo: expect.stringMatching(/^SRN-/) } });
+    // The detail, not the open queue: that one is oldest first and capped at 200, and the local database keeps every earlier run's open reports.
+    const view = await adminView(admin.auth, sent.id);
+    expect(view).toMatchObject({ reporterSide: 'customer', status: 'sent', about: { referenceNo: expect.stringMatching(/^SRN-/) } });
 
     await act(admin.auth, sent.id, 'review', { version: 0 });
     const asked = await act(admin.auth, sent.id, 'refund-request', { version: 1, amount: 50_000, payBy: day(2), text: 'Please refund Rp 50.000 for the drip.' });

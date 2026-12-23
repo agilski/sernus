@@ -14,7 +14,7 @@ import { AdminRoute, CurrentUser, type AuthUser } from '../../../shared/presenta
 import { AccountSupportUseCase } from '../application/account-support.js';
 
 const NOT_FOUND = 'No active customer or staff account with this id';
-const CHECK = 'SUPPORT_CHECK_NOT_ENOUGH (Owner confirmed is for staff; a staff email change needs the Owner or an ID document)';
+const CHECK = 'SUPPORT_CHECK_NOT_ENOUGH (Owner confirmed only for an Admin or Operator in a team; a staff email change needs the Owner or an ID document)';
 
 /** S01 Accounts: find an account and help its holder. Contacts masked; every action in the admin log. */
 @ApiTags('admin')
@@ -56,6 +56,7 @@ export class AdminAccountsController {
   @Idempotent()
   @ApiResponse({ status: 200, description: 'Changed', standardSchema: AdminAccountView })
   @ApiResponse({ status: 404, description: NOT_FOUND })
+  @ApiResponse({ status: 409, description: 'The account changed meanwhile (or was deleted); reload' })
   @ApiResponse({ status: 422, description: `EMAIL_UNCHANGED, EMAIL_TAKEN, EMAIL_RESEND_TOO_SOON, EMAIL_SEND_LIMIT, ${CHECK}` })
   changeEmail(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminChangeEmailRequest }) body: AdminChangeEmailRequest): Promise<AdminAccountView> {
     return this.support.changeEmail(admin.userId, id, body);

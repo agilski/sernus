@@ -14,6 +14,7 @@ import type { CodeGenerator } from '../../src/modules/identity/application/ports
 import type { PasswordHasher } from '../../src/modules/identity/application/ports/password-hasher.port.js';
 import type {
   EmailChangeNotice,
+  SeenEmail,
   SupportSearch,
   UserAccountRepository,
 } from '../../src/modules/identity/application/ports/user-account.repository.js';
@@ -124,7 +125,10 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     this.audits.push(...audit);
   }
 
-  async saveSupportEmailChange(user: User, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
+  async saveSupportEmailChange(user: User, seen: SeenEmail, notice: EmailChangeNotice | null, audit: readonly AdminAuditRecord[]) {
+    const stored = this.users.get(user.id);
+    const same = stored && stored.email === seen.email && stored.emailConfirmedAt?.getTime() === seen.emailConfirmedAt?.getTime() && stored.pendingEmail === seen.pendingEmail;
+    if (!same) throw new ConflictError('The account changed meanwhile; reload it');
     if (notice) this.notices.set(notice.id, { ...notice, sentAt: null });
     this.#update(user, ['email', 'emailConfirmedAt', 'pendingEmail']);
     this.audits.push(...audit);
