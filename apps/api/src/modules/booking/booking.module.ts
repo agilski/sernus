@@ -67,6 +67,7 @@ import { BullBookingTimerQueue } from './infrastructure/booking-timers.queue.js'
 import { PrismaBookingRepository } from './infrastructure/prisma-booking.repository.js';
 import { CustomerBookingReadsController, MyJobsController, ProviderBookingReadsController } from './presentation/booking-reads.controller.js';
 import { BookingsController } from './presentation/bookings.controller.js';
+import { CancelForSuspensionUseCase } from './application/provider-suspension.js';
 import { ProviderBookingsController } from './presentation/provider-bookings.controller.js';
 
 const MINUTE = 60_000;
@@ -146,6 +147,7 @@ const MINUTE = 60_000;
     ExpireDepositUseCase,
     RemindDepositUseCase,
     SweepDepositsUseCase,
+    CancelForSuspensionUseCase,
     ConfirmBookingUseCase,
     DeclineBookingUseCase,
     CustomerCancelBookingUseCase,
@@ -216,6 +218,7 @@ export class BookingModule implements OnModuleInit {
     private readonly sweepQuotes: SweepExpiredQuotesUseCase,
     private readonly depositTimers: DepositTimersUseCase,
     private readonly sweepDeposits: SweepDepositsUseCase,
+    private readonly cancelForSuspension: CancelForSuspensionUseCase,
   ) {}
 
   onModuleInit(): void {
@@ -228,6 +231,10 @@ export class BookingModule implements OnModuleInit {
     this.handlers.on<BookingCreated['payload']>('BookingCreated', 'booking.schedule-timers', ({ payload, occurredAt }) =>
       this.scheduleTimers.execute({ bookingId: payload.bookingId, type: payload.type, startsAt: new Date(payload.startsAt), submittedAt: new Date(occurredAt) }),
     );
+    // Sernus suspended a business (13.3): its unconfirmed work is cancelled, customers told.
+    this.handlers.on<{ orgId: string }>('ProviderSuspended', 'booking.cancel-on-suspension', async ({ payload }) => {
+      await this.cancelForSuspension.execute(payload.orgId);
+    });
     this.handlers.on<QuoteBriefEdited['payload']>('QuoteBriefEdited', 'booking.brief-timers', ({ payload, occurredAt }) => this.briefTimers.onEdited(payload, new Date(occurredAt)));
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.clear-timers', ({ payload }) => this.clearTimers.execute(payload));
     this.handlers.on<BookingStatusChanged['payload']>('BookingStatusChanged', 'booking.live-status', async ({ payload, occurredAt }) => this.live.statusChanged(payload, new Date(occurredAt)));

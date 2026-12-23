@@ -64,6 +64,10 @@ export class NotificationFactsAdapter implements NotificationFacts {
     return (await this.providers.summariesOf([orgId])).get(orgId)?.name ?? null;
   }
 
+  suspensionReason(orgId: string) {
+    return this.providers.suspensionReason(orgId);
+  }
+
   async localeOf(userId: string): Promise<Locale> {
     return (await this.accounts.localesOf([userId])).get(userId) ?? 'en';
   }

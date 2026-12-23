@@ -77,6 +77,7 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'pic_assigned', 'pic_changed', 'team_pic_assigned', 'team_pic_changed', 'pic_missing', 'pic_new', 'pic_removed',
       'booking_cancelled_refund', 'booking_cancelled_no_refund', 'refund_sent', 'team_booking_cancelled', 'refund_due',
       'report_reply', 'report_action', 'report_resolved', 'refund_requested', 'report_refund_sent', 'pay_by_transfer', 'invoice_reopened', 'invoice_to_fix',
+      'business_suspended', 'business_reinstated', 'booking_provider_unavailable',
       'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
     ];
     for (const type of types) {
@@ -104,5 +105,11 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('statement_bookings_paused', f, 'en').body).toBe('ADM-2612-0001 is still unpaid, so customers can’t book you. Pay it to take bookings again.');
     expect(render('statement_proof_rejected', { ...f, overdue: false }, 'en').body).toBe('Sernus couldn’t match your proof for ADM-2612-0001. Open it to see why and send it again.');
     expect(render('statement_paid', f, 'en')).toEqual({ title: 'Admin fee paid', body: 'Sernus received Rp25.000 for ADM-2612-0001. Thank you.' });
+  });
+
+  it('suspension (13.3): Sernus’s reason, and the customer’s cancelled booking', () => {
+    expect(render('business_suspended', { reason: 'Customers paid outside Sernus' }, 'en')).toEqual({ title: 'Business suspended', body: 'Sernus suspended your business: Customers paid outside Sernus. Confirmed bookings go ahead; contact Sernus support.' });
+    expect(render('business_reinstated', {}, 'en')).toEqual({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' });
+    expect(render('booking_provider_unavailable', booking, 'en')).toEqual({ title: 'Booking cancelled', body: 'AC Teknik Jaya can’t take SRN-2611-4821 right now, so it was cancelled. Try another provider.' });
   });
 });

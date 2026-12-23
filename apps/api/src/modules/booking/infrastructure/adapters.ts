@@ -87,6 +87,10 @@ export class BookingProvidersAdapter implements BookingProviders {
   summariesOf(orgIds: readonly string[]) {
     return this.directory.summariesOf(orgIds);
   }
+
+  isSuspended(orgId: string) {
+    return this.directory.isSuspended(orgId);
+  }
 }
 
 /** Providers' exported TeamRoster: operator names, and a user's membership (My jobs). */

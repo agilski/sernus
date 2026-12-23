@@ -65,7 +65,7 @@ export class QuoteRequestsController {
   @ApiResponse({ status: 200, description: 'Booked, or Deposit due with the deposit', standardSchema: AcceptedQuote })
   @ApiResponse({ status: 404, description: 'Not one of your bookings' })
   @ApiResponse({ status: 409, description: 'Changed meanwhile (details.changedBy.name when known); reload' })
-  @ApiResponse({ status: 422, description: 'INVALID_TRANSITION, QUOTE_REVISION_STALE (details.latest), QUOTE_EXPIRED, QUOTE_DAYS_TAKEN (details.dates)' })
+  @ApiResponse({ status: 422, description: 'INVALID_TRANSITION, PROVIDER_SUSPENDED, QUOTE_REVISION_STALE (details.latest), QUOTE_EXPIRED, QUOTE_DAYS_TAKEN (details.dates)' })
   accept(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AcceptQuoteRequest }) body: AcceptQuoteRequest): Promise<AcceptedQuote> {
     return this.acceptQuote.execute(user, id, body);
   }

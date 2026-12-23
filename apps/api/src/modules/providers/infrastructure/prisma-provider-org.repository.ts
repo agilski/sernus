@@ -56,6 +56,7 @@ const toDomain = (row: Row): ProviderOrg => {
     ownerId: row.ownerId ? { mediaId: row.ownerId.ktpMediaId, uploadedAt: row.ownerId.uploadedAt } : null,
     timeZone: row.timeZone,
     bookingsPaused: row.bookingsPaused,
+    suspension: row.suspendedReason !== null && row.suspendedAt !== null ? { reason: row.suspendedReason, at: row.suspendedAt } : null,
     createdAt: row.createdAt,
     submittedAt: row.submittedAt,
     approvedAt: row.approvedAt,
@@ -79,6 +80,8 @@ const columns = (org: ProviderOrg) => ({
   timeZone: org.timeZone,
   submittedAt: org.submittedAt,
   approvedAt: org.approvedAt,
+  suspendedReason: org.suspension?.reason ?? null,
+  suspendedAt: org.suspension?.at ?? null,
 });
 
 @Injectable()

@@ -46,7 +46,7 @@ export class DispatchController {
   @ApiResponse({ status: 403, description: 'Only the Owner or an Admin confirms' })
   @ApiResponse({ status: 404, description: 'No such booking in this business' })
   @ApiResponse({ status: 409, description: CHANGED })
-  @ApiResponse({ status: 422, description: `CONFIRM_TOO_LATE, INVALID_TRANSITION (details.status), ${REFUSED}` })
+  @ApiResponse({ status: 422, description: `CONFIRM_TOO_LATE, INVALID_TRANSITION (details.status), PROVIDER_SUSPENDED, ${REFUSED}` })
   confirm(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: ConfirmBookingRequest }) body: ConfirmBookingRequest): Promise<BookingChange> {
     return this.confirmWithOperator.execute(member, id, body);
   }

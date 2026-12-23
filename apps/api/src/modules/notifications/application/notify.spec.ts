@@ -113,6 +113,17 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(queued.filter((q) => q.type === 'statement_to_pay').map((q) => q.nudge)).toEqual([false, true]);
   });
 
+  it('suspension (13.3): the reason is looked up when the line is written (it stays off the event)', async () => {
+    facts.suspensions.set(ORG, 'Fake reviews');
+    await notify.handle(event('ProviderSuspended', { orgId: ORG, by: ADMIN }));
+    await notify.handle(event('ProviderReinstated', { orgId: ORG, by: ADMIN }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type])).toEqual([
+      [`m:${ORG}`, 'business_suspended', 'business'],
+      [`m:${ORG}`, 'business_reinstated', 'business'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ reason: 'Fake reviews' });
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

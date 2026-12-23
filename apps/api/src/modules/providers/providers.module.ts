@@ -71,6 +71,8 @@ import {
   ListProvidersUseCase,
   RejectProviderUseCase,
   ReopenProviderUseCase,
+  SuspendProviderUseCase,
+  ReinstateProviderUseCase,
   RequestChangesUseCase,
   SubmitForReviewUseCase,
 } from './application/review.use-case.js';
@@ -220,6 +222,8 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     RequestChangesUseCase,
     RejectProviderUseCase,
     ReopenProviderUseCase,
+    SuspendProviderUseCase,
+    ReinstateProviderUseCase,
     ForgetOwnerIdsUseCase,
     CreateInviteUseCase,
     ListInvitesUseCase,

@@ -93,6 +93,8 @@ export interface NotificationFacts {
   operatorOf(bookingId: string, orgId: string): Promise<{ userId: string; name: string | null } | null>;
   memberUserId(orgId: string, memberId: string): Promise<string | null>;
   businessName(orgId: string): Promise<string | null>;
+  /** Sernus's reason while the business is suspended (13.3); null otherwise. */
+  suspensionReason(orgId: string): Promise<string | null>;
   localeOf(userId: string): Promise<Locale>;
 }
 

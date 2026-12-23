@@ -240,6 +240,34 @@ describe('autoCancel (system)', () => {
   });
 });
 
+describe('cancelForSuspension (system, 13.3)', () => {
+  const as = (status: 'quote_requested' | 'quote_sent' | 'deposit_due', proofAt: Date | null = null) =>
+    Booking.restore({
+      ...pending().snapshot(),
+      type: 'quote',
+      status,
+      deposit: status === 'deposit_due' ? { amount: 300_000, dueBy: start, latest: start, proofAt, paidAt: null } : null,
+    });
+
+  it('cancels Pending bookings, quote requests, sent quotes and unpaid deposits, any time before the start', () => {
+    for (const b of [pending(), as('quote_requested'), as('quote_sent'), as('deposit_due')]) {
+      expect(b.cancelForSuspension({ now: hoursBefore(0.5) })).toBe(true);
+      expect(b.snapshot().status).toBe('cancelled');
+      expect(b.pullHistory().at(-1)).toMatchObject({ actorKind: 'system', actorId: null, reason: null, reasonCode: 'provider_suspended' });
+      expect(b.pullEvents().at(-1)!.payload).toMatchObject({ to: 'cancelled', cancellation: 'provider_suspended', actorKind: 'system' });
+    }
+  });
+
+  it('leaves confirmed work alone, and a deposit whose proof waits for the business (money may have moved)', () => {
+    for (const b of [at('booked'), at('on_the_way'), at('on_progress'), at('finished'), as('deposit_due', hoursBefore(5))]) {
+      const before = b.snapshot().status;
+      expect(b.cancelForSuspension({ now: hoursBefore(0.5) })).toBe(false);
+      expect(b.snapshot().status).toBe(before);
+      expect(b.pullEvents()).toEqual([]);
+    }
+  });
+});
+
 describe('remindPending (system)', () => {
   it('raises a reminder for the provider while Pending and before the auto-cancel time', () => {
     const b = pending();

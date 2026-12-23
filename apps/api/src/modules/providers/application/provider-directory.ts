@@ -20,4 +20,14 @@ export class ProviderDirectory {
   async isLive(orgId: string): Promise<boolean> {
     return (await this.orgs.get(orgId))?.isPublic ?? false;
   }
+
+  /** Suspended by Sernus right now (13.3: booking cancels its unconfirmed work and refuses new answers). */
+  async isSuspended(orgId: string): Promise<boolean> {
+    return (await this.orgs.get(orgId))?.status === 'suspended';
+  }
+
+  /** Sernus's reason while suspended (the Owner's and Admins' notification); null otherwise. */
+  async suspensionReason(orgId: string): Promise<string | null> {
+    return (await this.orgs.get(orgId))?.suspension?.reason ?? null;
+  }
 }

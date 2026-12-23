@@ -47,7 +47,10 @@ export type ProviderChangesRequested = DomainEvent<'ProviderChangesRequested', {
 export type ProviderRejected = DomainEvent<'ProviderRejected', { orgId: string; by: string; reason: RejectionReason }>;
 /** Support reopened a rejected business: back to changes requested. */
 export type ProviderReopened = DomainEvent<'ProviderReopened', { orgId: string; by: string }>;
-export type ReviewEvent = ProviderSubmitted | ProviderApproved | ProviderChangesRequested | ProviderRejected | ProviderReopened;
+/** Sernus suspended a live business (13.3): hidden, no new bookings; its unconfirmed bookings get cancelled. The reason stays off the event. */
+export type ProviderSuspended = DomainEvent<'ProviderSuspended', { orgId: string; by: string }>;
+export type ProviderReinstated = DomainEvent<'ProviderReinstated', { orgId: string; by: string }>;
+export type ReviewEvent = ProviderSubmitted | ProviderApproved | ProviderChangesRequested | ProviderRejected | ProviderReopened | ProviderSuspended | ProviderReinstated;
 
 /** One line of a business's review history (`provider_reviews`), with the notes the events leave out. */
 export interface ReviewRecord {
@@ -92,6 +95,8 @@ export interface ProviderOrgProps {
   timeZone: string;
   /** An admin fee statement unpaid 7 days past its due date (13.2): no new bookings or quote requests. Billing sets it. */
   bookingsPaused: boolean;
+  /** Suspended by Sernus (13.3): the reason the Owner and Admins see on the banner. */
+  suspension: { reason: string; at: Date } | null;
   createdAt: Date;
   /** Last submitted for review. */
   submittedAt: Date | null;
@@ -170,6 +175,7 @@ export class ProviderOrg extends AggregateRoot {
       ownerId: null,
       timeZone: 'Asia/Jakarta',
       bookingsPaused: false,
+      suspension: null,
       createdAt: input.now,
       submittedAt: null,
       approvedAt: null,
@@ -206,6 +212,7 @@ export class ProviderOrg extends AggregateRoot {
   get timeZone() { return this.props.timeZone; }
   /** Live and not paused for an unpaid admin fee statement: Book now and quote requests are open. */
   get acceptsBookings() { return this.isPublic && !this.props.bookingsPaused; }
+  get suspension() { return this.props.suspension; }
   get createdAt() { return this.props.createdAt; }
   get submittedAt() { return this.props.submittedAt; }
   get approvedAt() { return this.props.approvedAt; }
@@ -404,6 +411,24 @@ export class ProviderOrg extends AggregateRoot {
     this.props.status = 'changes_requested';
     this.emit<ProviderReopened>('ProviderReopened', act.now, { orgId: this.id, by: act.by });
     this.record('reopened', act, { note });
+  }
+
+  /** Sernus suspends a live business (SA-02): hidden from customers, no new bookings; the team keeps working. */
+  suspend(input: { reason: string }, act: Act): void {
+    if (this.props.status !== 'live') throw rule('NOT_LIVE', 'Only a live business can be suspended');
+    this.props.status = 'suspended';
+    this.props.suspension = { reason: input.reason, at: act.now };
+    this.emit<ProviderSuspended>('ProviderSuspended', act.now, { orgId: this.id, by: act.by });
+    this.record('suspended', act, { note: input.reason });
+  }
+
+  /** Sernus reinstates it (SA-04): live again. */
+  reinstate(act: Act): void {
+    if (this.props.status !== 'suspended') throw rule('NOT_SUSPENDED', 'This business isn’t suspended');
+    this.props.status = 'live';
+    this.props.suspension = null;
+    this.emit<ProviderReinstated>('ProviderReinstated', act.now, { orgId: this.id, by: act.by });
+    this.record('reinstated', act);
   }
 
   /** 30 days after approval the KTP goes: returns its media id to delete, or null when not due (or gone). */

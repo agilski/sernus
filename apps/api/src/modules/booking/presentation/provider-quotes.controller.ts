@@ -30,7 +30,7 @@ export class ProviderQuotesController {
   @ApiResponse({ status: 403, description: 'Only the Owner or an Admin sends quotes' })
   @ApiResponse({ status: 404, description: 'No such booking in this business' })
   @ApiResponse({ status: 409, description: 'Changed meanwhile (details.changedBy.name when known); reload' })
-  @ApiResponse({ status: 422, description: 'INVALID_TRANSITION, QUOTE_TOO_LATE, QUOTE_SCHEDULE_INVALID, QUOTE_EXPIRY_INVALID (details.latest), QUOTE_EMPTY, QUOTE_TOO_LARGE' })
+  @ApiResponse({ status: 422, description: 'INVALID_TRANSITION, PROVIDER_SUSPENDED, QUOTE_TOO_LATE, QUOTE_SCHEDULE_INVALID, QUOTE_EXPIRY_INVALID (details.latest), QUOTE_EMPTY, QUOTE_TOO_LARGE' })
   send(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: SendQuoteRequest }) body: SendQuoteRequest): Promise<SentQuote> {
     return this.sendQuote.execute(member, id, body);
   }

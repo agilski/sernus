@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdminProviderFilter, ChangesRequest, RejectRequest, ReopenRequest } from './provider-review.js';
+import { AdminProviderFilter, ChangesRequest, RejectRequest, ReopenRequest, SuspendRequest } from './provider-review.js';
 import { SETUP_STEPS, SetupChecklist } from './providers.js';
 
 describe('Ask for changes', () => {
@@ -47,5 +47,15 @@ describe('Setup checklist with Sernus feedback', () => {
     };
     expect(SetupChecklist.parse(checklist)).toEqual(checklist);
     expect(SetupChecklist.parse({ ...checklist, review: null }).review).toBeNull();
+  });
+});
+
+describe('Suspend (roadmap 13.3)', () => {
+  it('needs a trimmed reason of 1 to 500 characters', () => {
+    expect(SuspendRequest.parse({ reason: '  Repeated no-shows ' })).toEqual({ reason: 'Repeated no-shows' });
+    expect(SuspendRequest.safeParse({}).success).toBe(false);
+    expect(SuspendRequest.safeParse({ reason: '   ' }).success).toBe(false);
+    expect(SuspendRequest.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
+    expect(SuspendRequest.safeParse({ reason: 'ok', note: 'extra' }).success).toBe(false);
   });
 });

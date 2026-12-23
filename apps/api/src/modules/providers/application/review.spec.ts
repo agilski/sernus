@@ -13,8 +13,10 @@ import {
   ListProvidersUseCase,
   RejectProviderUseCase,
   ReopenProviderUseCase,
+  ReinstateProviderUseCase,
   RequestChangesUseCase,
   SubmitForReviewUseCase,
+  SuspendProviderUseCase,
 } from './review.use-case.js';
 
 const T0 = new Date('2026-12-11T03:00:00.000Z');
@@ -62,6 +64,8 @@ const setup = () => {
     requestChanges: new RequestChangesUseCase(orgs, clock, review),
     reject: new RejectProviderUseCase(orgs, clock, review),
     reopen: new ReopenProviderUseCase(orgs, clock, review),
+    suspend: new SuspendProviderUseCase(orgs, clock, review),
+    reinstate: new ReinstateProviderUseCase(orgs, clock, review),
     forget: new ForgetOwnerIdsUseCase(orgs, media, clock),
   };
 };
@@ -200,6 +204,37 @@ describe('Sernus decides', () => {
     await expect(s.approve.execute(sernus, id(404))).rejects.toBeInstanceOf(NotFoundError);
     await expect(s.approve.execute(sernus, ORG)).rejects.toMatchObject({ code: 'NOT_IN_REVIEW' });
     expect(s.orgs.audit).toEqual([]);
+  });
+});
+
+describe('Suspension (roadmap 13.3)', () => {
+  const live = async () => {
+    const s = await submitted();
+    await s.approve.execute(sernus, ORG);
+    s.orgs.audit.length = 0;
+    return s;
+  };
+
+  it('suspend with a reason, then reinstate: in the admin log (no reason there) and the review history (SA-02, SA-04)', async () => {
+    const s = await live();
+    const suspended = await s.suspend.execute(sernus, ORG, { reason: 'Customers paid outside Sernus' });
+    expect(suspended.profile.status).toBe('suspended');
+    expect(suspended.history.at(-1)).toMatchObject({ action: 'suspended', actorId: sernus.userId, note: 'Customers paid outside Sernus' });
+    s.clock.advanceMinutes(60);
+    const back = await s.reinstate.execute(sernus, ORG);
+    expect(back.profile.status).toBe('live');
+    expect(back.history.at(-1)).toMatchObject({ action: 'reinstated', note: null });
+    expect(s.orgs.audit.map((a) => [a.action, a.targetId, a.details])).toEqual([
+      ['provider.suspended', ORG, undefined],
+      ['provider.reinstated', ORG, undefined],
+    ]);
+  });
+
+  it('NOT_LIVE / NOT_SUSPENDED out of turn; 404 for an unknown business', async () => {
+    const s = await submitted();
+    await expect(s.suspend.execute(sernus, ORG, { reason: 'x' })).rejects.toMatchObject({ code: 'NOT_LIVE' });
+    await expect(s.reinstate.execute(sernus, ORG)).rejects.toMatchObject({ code: 'NOT_SUSPENDED' });
+    await expect(s.suspend.execute(sernus, id(77), { reason: 'x' })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 

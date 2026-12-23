@@ -433,7 +433,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] "Statement job missed" gauge (`sernus.billing.statements_missing`); `StatementIssued` and the other statement events, with their notifications
 
 ### 13.3 Admin operations
-- [ ] Suspend and reinstate a provider with a reason; banners data
+- [x] Suspend and reinstate a provider with a reason; banners data (`POST /admin/providers/:id/suspend|reinstate`; `ProviderBusiness.suspension`; Pending work cancelled by `booking.cancel-on-suspension`; confirm, send and accept quote refused with `PROVIDER_SUSPENDED`; decided 2026-12-23)
 - [ ] Review flag decisions: hide, keep, ask the customer; both sides told
 - [ ] Account support: find, unlock, change email, resend links, delete (blocked during an ongoing service)
 - [ ] Ban customers; payment-method re-review after approval

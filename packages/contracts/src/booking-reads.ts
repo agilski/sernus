@@ -13,7 +13,8 @@ const Limit = z.coerce.number().int().min(1).max(BOOKING_PAGE_MAX).default(BOOKI
 const Cursor = z.string().min(1).max(200);
 
 /** How a booking ended up Cancelled. */
-export const BookingCancellation = z.enum(['declined', 'by_customer', 'by_provider', 'auto_cancelled', 'customer_not_there', 'technician_didnt_come']);
+/** `provider_suspended`: Sernus suspended the business, so its unconfirmed bookings were cancelled (13.3). */
+export const BookingCancellation = z.enum(['declined', 'by_customer', 'by_provider', 'auto_cancelled', 'customer_not_there', 'technician_didnt_come', 'provider_suspended']);
 export type BookingCancellation = z.infer<typeof BookingCancellation>;
 
 /** The waiting reschedule request on a card ("Reschedule requested"). */

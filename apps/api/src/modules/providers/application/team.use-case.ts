@@ -32,6 +32,7 @@ import { INVITE_REPOSITORY, type CreateInviteResult, type InviteRepository } fro
 import { assertNoneStranded } from './held-bookings.js';
 import { HELD_BOOKINGS, type HeldBookings } from './ports/held-bookings.port.js';
 import { PROVIDER_ORG_REPOSITORY, type ProviderOrgRepository } from './ports/provider-org.repository.js';
+import { businessView } from './business.use-case.js';
 import { TEAM_REPOSITORY, type InviteRevocation, type JobLine, type JobStep, type TeamRepository } from './ports/team.repository.js';
 
 /** Expired invites stay on the Team page this long, to resend. */
@@ -222,7 +223,7 @@ export class JoinTeamUseCase {
     const result = await this.invites.join(invite, member);
     if (result === 'already_in_team') throw new RuleViolationError('ALREADY_IN_TEAM', 'This account is already in a provider team; ask its Owner to remove you first');
     if (result === 'invite_gone') throw new RuleViolationError('INVITE_USED', 'This invite was just used or cancelled');
-    return { id: org.id, name: org.name, status: org.status, categoryId: org.categoryId, role: member.role };
+    return businessView(org, member.role);
   }
 }
 

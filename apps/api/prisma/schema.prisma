@@ -555,6 +555,9 @@ model ProviderOrg {
   timeZone            String                  @default("Asia/Jakarta") @map("time_zone")
   /// An admin fee statement unpaid 7 days past its due date (13.2): hidden from search, no new bookings or quote requests. Set and cleared by billing.
   bookingsPaused      Boolean                 @default(false) @map("bookings_paused")
+  /// Suspended by Sernus (13.3): the reason the Owner and Admins see, and when. Set only while suspended.
+  suspendedReason     String?                 @map("suspended_reason")
+  suspendedAt         DateTime?               @map("suspended_at") @db.Timestamptz(3)
   createdAt           DateTime                @map("created_at") @db.Timestamptz(3)
   /// Last submitted for Sernus review.
   submittedAt         DateTime?               @map("submitted_at") @db.Timestamptz(3)
@@ -605,6 +608,8 @@ enum ProviderReviewAction {
   changes_requested
   rejected
   reopened
+  suspended
+  reinstated
 
   @@map("provider_review_action")
   @@schema("providers")

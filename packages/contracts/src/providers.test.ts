@@ -43,8 +43,16 @@ describe('Setup checklist', () => {
 
 describe('ProviderBusiness', () => {
   it('starts as a nameless draft', () => {
-    const draft = { id, name: null, status: 'draft', categoryId: null, role: 'owner' };
+    const draft = { id, name: null, status: 'draft', categoryId: null, role: 'owner', suspension: null };
     expect(ProviderBusiness.parse(draft)).toEqual(draft);
+  });
+
+  it('carries the suspension for its banner; the reason is null for an operator', () => {
+    const at = '2027-01-05T03:00:00.000Z';
+    const base = { id, name: 'AC Jaya', status: 'suspended', categoryId: id };
+    expect(ProviderBusiness.parse({ ...base, role: 'owner', suspension: { reason: 'Repeated no-shows', at } }).suspension).toEqual({ reason: 'Repeated no-shows', at });
+    expect(ProviderBusiness.parse({ ...base, role: 'operator', suspension: { reason: null, at } }).suspension).toEqual({ reason: null, at });
+    expect(ProviderBusiness.safeParse({ ...base, role: 'owner' }).success).toBe(false);
   });
 });
 

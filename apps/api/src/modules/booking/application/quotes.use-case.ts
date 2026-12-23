@@ -9,6 +9,7 @@ import { BookingStore } from './booking-store.js';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { depositView, quoteView } from './create-booking.use-case.js';
 import { BOOKING_PROVIDERS, BOOKING_SLOTS, BOOKING_TEAM_TIME, SAVED_TERMS, type BookingProviders, type BookingSlots, type BookingTeamTime, type SavedTermsStore } from './ports/booking-sources.port.js';
+import { assertNotSuspended } from './provider-suspension.js';
 import { QUOTE_TERMS_TEMPLATES } from './quote-terms-templates.js';
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -42,6 +43,7 @@ export class SendQuoteUseCase {
 
     const booking = await this.uow.run(async () => {
       const b = await this.store.forChange(bookingId, member.orgId, body.version);
+      await assertNotSuspended(this.providers, member.orgId);
       b.sendQuote({
         actor: { kind: 'member', userId: member.userId, orgId: member.orgId, role: member.role, assigned: false },
         now,
@@ -80,6 +82,7 @@ export class AcceptQuoteUseCase {
     const booking = await this.uow.run(async () => {
       const b = await this.store.forCustomerChange(bookingId, user.userId, body.version);
       const { orgId, quote } = b.snapshot();
+      await assertNotSuspended(this.providers, orgId);
       const timeZone = (await this.providers.summariesOf([orgId])).get(orgId)?.timeZone ?? 'Asia/Jakarta';
       const first = quote?.schedule[0]?.date;
       b.acceptQuote({ actor: { kind: 'customer', userId: user.userId }, now, revision: body.revision, latestDeposit: quoteDeadline(utcAt(first ?? localDate(now, timeZone), 0, timeZone)) });

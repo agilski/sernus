@@ -45,6 +45,7 @@ export type NotificationType =
   | 'report_refund_sent'
   | 'pay_by_transfer'
   | 'invoice_reopened'
+  | 'booking_provider_unavailable'
   // Reports, either side (13.1)
   | 'report_reply'
   | 'report_action'
@@ -77,6 +78,9 @@ export type NotificationType =
   | 'refund_due'
   | 'refund_requested'
   | 'invoice_to_fix'
+  // Suspension (13.3)
+  | 'business_suspended'
+  | 'business_reinstated'
   // Admin fee statements (13.2)
   | 'statement_to_pay'
   | 'statement_waived'
@@ -157,7 +161,7 @@ export interface ReportFacts {
   businessName: string | null;
 }
 
-type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come';
+type Cancellation = 'declined' | 'by_customer' | 'by_provider' | 'auto_cancelled' | 'customer_not_there' | 'technician_didnt_come' | 'provider_suspended';
 
 export type NotifyInput =
   | { type: 'BookingCreated'; booking: BookingFacts; bookingType: 'standard' | 'quote' }
@@ -224,6 +228,8 @@ export type NotifyInput =
   | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
   | { type: 'DayOffRequested'; orgId: string; requestId: string; memberUserId: string | null; memberName: string | null; dates: readonly string[] }
   | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] }
+  | { type: 'ProviderSuspended'; orgId: string; reason: string | null }
+  | { type: 'ProviderReinstated'; orgId: string }
   | { type: 'StatementIssued'; statement: StatementFacts; month: string; amountDue: number; dueOn: string; waived: boolean }
   | { type: 'StatementReminderDue' | 'StatementProofSent' | 'StatementBookingsPaused'; statement: StatementFacts }
   | { type: 'StatementOverdue'; statement: StatementFacts; dueOn: string }
@@ -586,6 +592,27 @@ export function plan(input: NotifyInput): Plan {
         ],
         resolve: [],
       };
+    case 'ProviderSuspended':
+    case 'ProviderReinstated': {
+      const suspended = input.type === 'ProviderSuspended';
+      return {
+        add: [
+          {
+            recipient: managers(input.orgId),
+            orgId: input.orgId,
+            kind: 'update',
+            type: suspended ? 'business_suspended' : 'business_reinstated',
+            category: 'booking',
+            tone: suspended ? 'problem' : 'done',
+            link: { type: 'business', id: input.orgId },
+            facts: suspended ? { reason: input.reason } : {},
+            key: null,
+            actorUserId: null,
+          },
+        ],
+        resolve: [],
+      };
+    }
     case 'StatementIssued':
     case 'StatementReminderDue':
     case 'StatementOverdue':
@@ -634,6 +661,11 @@ function statusChanged(input: Extract<NotifyInput, { type: 'BookingStatusChanged
   };
 
   if (input.from === 'pending' || input.from === 'quote_requested') resolve.push({ key: keys.accept(b.bookingId) });
+  // Sernus suspended the business (13.3): its unconfirmed work is cancelled; the customer is told.
+  if (input.to === 'cancelled' && input.cancellation === 'provider_suspended') {
+    add.push(line(b, user(b.customerId), 'booking_provider_unavailable', input.bookingType === 'quote' ? 'quote' : 'booking', 'problem'));
+    return { add, resolve };
+  }
   // A quote request ending before a quote was accepted (12.1): its own words, under Quotes.
   if (input.bookingType === 'quote' && input.to === 'cancelled' && (input.from === 'quote_requested' || input.from === 'quote_sent')) {
     if (input.cancellation === 'declined') add.push(line(b, user(b.customerId), 'quote_request_declined', 'quote', 'problem', actor));

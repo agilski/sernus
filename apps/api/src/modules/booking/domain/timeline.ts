@@ -32,10 +32,13 @@ const actorOf = (row: StatusChange): StepActorRef => ({ kind: row.actorKind, id:
 /**
  * How a booking was cancelled, from its history row: the system auto-cancels, the customer cancels,
  * and staff decline (from Pending) or cancel (from Booked); a no-show (8.3) is its own kind, by its
- * code. Null for any other change.
+ * code, and so is a cancel because Sernus suspended the business (13.3). Null for any other change.
  */
 export const cancellationOf = (row: StatusChange): CancellationRecord | null => {
   if (row.to !== 'cancelled') return null;
+  if (row.reasonCode === 'provider_suspended') {
+    return { kind: 'provider_suspended', at: row.at, actor: actorOf(row), reasonCode: null, reason: null, photoMediaId: null };
+  }
   if (row.reasonCode === 'customer_not_there' || row.reasonCode === 'technician_didnt_come') {
     return { kind: row.reasonCode, at: row.at, actor: actorOf(row), reasonCode: null, reason: row.reason, photoMediaId: row.mediaId };
   }

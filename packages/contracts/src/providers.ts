@@ -65,6 +65,11 @@ export const ProviderBusiness = z.object({
   categoryId: Id.nullable(),
   /** The caller's role there. */
   role: ProviderMemberRole,
+  /**
+   * Suspended by Sernus (13.3): the banner (red on Bookings for the Owner and Admins, short on My jobs for
+   * Operators). `reason` is null for Operators. Null when not suspended.
+   */
+  suspension: z.object({ reason: z.string().nullable(), at: UtcTimestamp }).nullable(),
 });
 export type ProviderBusiness = z.infer<typeof ProviderBusiness>;
 

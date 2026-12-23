@@ -57,6 +57,8 @@ export const NOTIFY_EVENTS = [
   'RefundRequestReminderDue',
   'RefundRequestPaid',
   'InvoiceReopened',
+  'ProviderSuspended',
+  'ProviderReinstated',
   'StatementIssued',
   'StatementReminderDue',
   'StatementOverdue',
@@ -301,6 +303,10 @@ export class NotifyUseCase {
       case 'DayOffDeclined':
       case 'DaysOffCancelled':
         return { type, orgId: p.orgId, requestId: p.requestId!, memberUserId: await this.facts.memberUserId(p.orgId, p.memberId), byUserId: p.by, dates: p.dates };
+      case 'ProviderSuspended':
+        return { type, orgId: p.orgId, reason: await this.facts.suspensionReason(p.orgId) };
+      case 'ProviderReinstated':
+        return { type, orgId: p.orgId };
       case 'StatementIssued':
         return { type, statement: this.statement(p), month: p.month, amountDue: p.amountDue, dueOn: p.dueOn, waived: p.waived };
       case 'StatementReminderDue':

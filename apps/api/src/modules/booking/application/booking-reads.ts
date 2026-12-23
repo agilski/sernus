@@ -101,6 +101,8 @@ const ENDINGS: Record<BookingCancellation, JobEnding> = {
   auto_cancelled: 'auto_cancelled',
   customer_not_there: 'customer_not_there',
   technician_didnt_come: 'technician_didnt_come',
+  // Only unconfirmed work is cancelled this way, so no operator had it: read as the system's cancel.
+  provider_suspended: 'auto_cancelled',
 };
 
 /**

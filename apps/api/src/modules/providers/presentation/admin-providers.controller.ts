@@ -8,6 +8,7 @@ import {
   Id,
   RejectRequest,
   ReopenRequest,
+  SuspendRequest,
 } from '@sernus/contracts';
 import { AdminRoute, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import {
@@ -15,8 +16,10 @@ import {
   GetProviderReviewUseCase,
   ListProvidersUseCase,
   RejectProviderUseCase,
+  ReinstateProviderUseCase,
   ReopenProviderUseCase,
   RequestChangesUseCase,
+  SuspendProviderUseCase,
 } from '../application/review.use-case.js';
 
 const NOT_IN_REVIEW = 'NOT_IN_REVIEW: not waiting for review';
@@ -35,6 +38,8 @@ export class AdminProvidersController {
     private readonly requestChanges: RequestChangesUseCase,
     private readonly rejectProvider: RejectProviderUseCase,
     private readonly reopenProvider: ReopenProviderUseCase,
+    private readonly suspendProvider: SuspendProviderUseCase,
+    private readonly reinstateProvider: ReinstateProviderUseCase,
   ) {}
 
   @ApiOperation({ summary: 'List providers by review tab' })
@@ -89,5 +94,28 @@ export class AdminProvidersController {
   @ApiResponse({ status: 422, description: 'NOT_REJECTED: only a rejected business can be reopened' })
   reopen(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: ReopenRequest }) body: ReopenRequest): Promise<AdminProviderReview> {
     return this.reopenProvider.execute(admin, id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Suspend a live provider, with a reason',
+    description: 'Hidden from customers, no new bookings; confirmed bookings go ahead and the team keeps working. Its Pending bookings and open quote requests are cancelled (customers told). The Owner and Admins see the reason on their banner.',
+  })
+  @Post(':id/suspend')
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: 'Suspended', standardSchema: AdminProviderReview })
+  @ApiResponse({ status: 409, description: CONFLICT })
+  @ApiResponse({ status: 422, description: 'NOT_LIVE: only a live provider can be suspended' })
+  suspend(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: SuspendRequest }) body: SuspendRequest): Promise<AdminProviderReview> {
+    return this.suspendProvider.execute(admin, id, body);
+  }
+
+  @ApiOperation({ summary: 'Reinstate a suspended provider: live again' })
+  @Post(':id/reinstate')
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: 'Live again', standardSchema: AdminProviderReview })
+  @ApiResponse({ status: 409, description: CONFLICT })
+  @ApiResponse({ status: 422, description: 'NOT_SUSPENDED: the provider isn’t suspended' })
+  reinstate(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string): Promise<AdminProviderReview> {
+    return this.reinstateProvider.execute(admin, id);
   }
 }

@@ -319,6 +319,38 @@ describe('Sernus decides', () => {
   });
 });
 
+describe('Suspension (roadmap 13.3)', () => {
+  const live = () => ProviderOrg.restore({ ...withStatus('live', now).snapshot(), categoryId: ac.id });
+
+  it('suspend: hidden from customers, the team keeps working, the reason kept for the banner (SA-02)', () => {
+    const org = live();
+    org.suspend({ reason: 'Customers paid outside Sernus' }, { by: adminId, now: later });
+    expect(org).toMatchObject({ status: 'suspended', isPublic: false, isLive: true, acceptsBookings: false, suspension: { reason: 'Customers paid outside Sernus', at: later } });
+    expect(org.pullEvents()).toEqual([{ type: 'ProviderSuspended', occurredAt: later, payload: { orgId, by: adminId } }]);
+    expect(org.pullReviewRecords()).toMatchObject([{ action: 'suspended', actorId: adminId, note: 'Customers paid outside Sernus' }]);
+  });
+
+  it('reinstate: live again, the reason cleared (SA-04)', () => {
+    const org = live();
+    org.suspend({ reason: 'Fake reviews' }, { by: adminId, now });
+    org.pullEvents();
+    org.pullReviewRecords();
+    org.reinstate({ by: adminId, now: later });
+    expect(org).toMatchObject({ status: 'live', isPublic: true, suspension: null });
+    expect(org.pullEvents()).toEqual([{ type: 'ProviderReinstated', occurredAt: later, payload: { orgId, by: adminId } }]);
+    expect(org.pullReviewRecords()).toMatchObject([{ action: 'reinstated', actorId: adminId, note: null }]);
+  });
+
+  it('only a live business can be suspended, and only a suspended one reinstated', () => {
+    for (const status of ['draft', 'in_review', 'changes_requested', 'rejected', 'suspended'] as const) {
+      expect(() => withStatus(status).suspend({ reason: 'x' }, { by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_LIVE' }));
+    }
+    for (const status of ['draft', 'in_review', 'changes_requested', 'rejected', 'live'] as const) {
+      expect(() => withStatus(status).reinstate({ by: adminId, now })).toThrow(expect.objectContaining({ code: 'NOT_SUSPENDED' }));
+    }
+  });
+});
+
 describe('The KTP after approval', () => {
   const approvedWithKtp = () => ProviderOrg.restore({ ...withStatus('live', now).snapshot(), ownerId: { mediaId: media(9), uploadedAt: now } });
   const days = (n: number) => new Date(now.getTime() + n * 24 * 60 * 60 * 1000);

@@ -276,6 +276,15 @@ export class PrismaBookingRepository implements BookingRepository {
     return rows.map((r) => r.id);
   }
 
+  async unconfirmedOf(orgId: string) {
+    const rows = await this.tx.client.booking.findMany({
+      where: { orgId, status: { in: ['pending', 'quote_requested', 'quote_sent', 'deposit_due'] } },
+      orderBy: { submittedAt: 'asc' },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
   async reschedulesPastAnswer(now: Date, limit: number) {
     const rows = await this.tx.client.rescheduleRequest.findMany({
       where: { status: 'pending', answerBy: { lte: now } },

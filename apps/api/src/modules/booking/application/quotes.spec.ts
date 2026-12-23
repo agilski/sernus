@@ -222,3 +222,16 @@ describe('Accept a quote (12.3)', () => {
     expect(slots.heldDays).toEqual([]);
   });
 });
+
+describe('A suspended business (13.3)', () => {
+  it('can’t send a quote, and its customer can’t accept one', async () => {
+    providers.suspended.add(ORG);
+    await expect(send.execute(admin, B1, body())).rejects.toMatchObject({ code: 'PROVIDER_SUSPENDED' });
+    providers.suspended.delete(ORG);
+    await send.execute(admin, B1, body());
+    now = new Date('2027-01-03T03:00:00Z');
+    providers.suspended.add(ORG);
+    await expect(accept.execute({ userId: CUSTOMER, kind: 'customer', sessionId: 's1' }, B1, { version: 1, revision: 1, termsAccepted: true })).rejects.toMatchObject({ code: 'PROVIDER_SUSPENDED' });
+    expect(bookings.rows.get(B1)!.snapshot().status).toBe('quote_sent');
+  });
+});

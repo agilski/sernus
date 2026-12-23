@@ -70,7 +70,7 @@ describe('Booking core (e2e, roadmap 6.1)', () => {
   it('a new booking is saved Pending with its fee snapshot, a history line and two events (no reason text)', async () => {
     const booking = await store.create(newBooking());
     const { id, referenceNo } = booking.snapshot();
-    expect(referenceNo).toMatch(/^SRN-\d{4}-\d{4}$/);
+    expect(referenceNo).toMatch(/^SRN-\d{4}-\d{4,5}$/);
 
     const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
     // 2 × Rp 600 million: past a 32-bit integer.

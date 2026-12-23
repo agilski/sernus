@@ -17,13 +17,16 @@ type Member = MemberContext & { policy: ProviderPolicy };
 
 const alreadyInTeam = () => new RuleViolationError('ALREADY_IN_TEAM', 'This account is already in a provider team');
 
-const view = (org: ProviderOrg, role: Member['role']): ProviderBusiness => ({
+/** The business as its member sees it; a suspension's reason only for the Owner and Admins (SA-03). */
+export const businessView = (org: ProviderOrg, role: Member['role']): ProviderBusiness => ({
   id: org.id,
   name: org.name,
   status: org.status,
   categoryId: org.categoryId,
   role,
+  suspension: org.suspension ? { reason: role === 'operator' ? null : org.suspension.reason, at: org.suspension.at.toISOString() } : null,
 });
+const view = businessView;
 
 /**
  * A staff account in no team starts its business (OB-01): the provider app calls this right after

@@ -125,6 +125,13 @@ export class InMemoryBookings implements BookingRepository {
     return [...this.rows.values()].some((r) => r.snapshot().listingId === serviceId && ONGOING.has(r.snapshot().status));
   }
 
+  async unconfirmedOf(orgId: string) {
+    return [...this.rows.values()]
+      .map((r) => r.snapshot())
+      .filter((b) => b.orgId === orgId && ['pending', 'quote_requested', 'quote_sent', 'deposit_due'].includes(b.status))
+      .map((b) => b.id);
+  }
+
   async awaitingAnswer(serviceId: string, limit: number) {
     return [...this.rows.values()]
       .map((r) => r.snapshot())
@@ -220,6 +227,10 @@ export class FakeBookingProviders implements BookingProviders {
   summaries = new Map<string, { name: string | null; timeZone: string }>();
   async summariesOf(orgIds: readonly string[]) {
     return new Map([...this.summaries].filter(([id]) => orgIds.includes(id)));
+  }
+  suspended = new Set<string>();
+  async isSuspended(orgId: string) {
+    return this.suspended.has(orgId);
   }
 }
 

@@ -169,6 +169,10 @@ export class FakeNotificationFacts implements NotificationFacts {
   async businessName(orgId: string) {
     return this.businesses.get(orgId) ?? null;
   }
+  suspensions = new Map<string, string>();
+  async suspensionReason(orgId: string) {
+    return this.suspensions.get(orgId) ?? null;
+  }
   async localeOf(userId: string) {
     return this.locales.get(userId) ?? 'en';
   }

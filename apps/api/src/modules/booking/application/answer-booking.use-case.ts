@@ -5,7 +5,8 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import type { Booking, BookingActor } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
-import { BOOKING_SLOTS, type BookingSlots } from './ports/booking-sources.port.js';
+import { BOOKING_PROVIDERS, BOOKING_SLOTS, type BookingProviders, type BookingSlots } from './ports/booking-sources.port.js';
+import { assertNotSuspended } from './provider-suspension.js';
 
 /** The member as the booking sees them; `assigned` matters only for job steps (6.4). */
 const asActor = ({ userId, orgId, role }: MemberContext): BookingActor => ({ kind: 'member', userId, orgId, role, assigned: false });
@@ -31,6 +32,7 @@ const changed = (booking: Booking): BookingVersion => {
 export class ConfirmBookingUseCase {
   constructor(
     private readonly store: BookingStore,
+    @Inject(BOOKING_PROVIDERS) private readonly providers: BookingProviders,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -38,6 +40,7 @@ export class ConfirmBookingUseCase {
   execute(member: MemberContext, bookingId: string, body: Pick<ConfirmBookingRequest, 'version'>, pin: () => Promise<void> = async () => {}): Promise<BookingVersion> {
     return this.uow.run(async () => {
       const booking = await this.store.forChange(bookingId, member.orgId, body.version);
+      await assertNotSuspended(this.providers, member.orgId);
       booking.confirm({ actor: asActor(member), now: this.clock.now() });
       await this.store.save(booking);
       await pin();

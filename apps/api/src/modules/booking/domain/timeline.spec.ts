@@ -62,4 +62,8 @@ describe('no-show cancellations (8.3)', () => {
     expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'technician_didnt_come' }))).toMatchObject({ kind: 'technician_didnt_come', reasonCode: null });
     expect(cancellationOf(row({ from: 'booked', actorKind: 'customer', actorRole: null, reasonCode: 'changed_plans' }))).toMatchObject({ kind: 'by_customer', reasonCode: 'changed_plans', photoMediaId: null });
   });
+
+  it('cancelled because Sernus suspended the business (13.3) is its own kind, not an auto-cancel', () => {
+    expect(cancellationOf(row({ from: 'pending', actorKind: 'system', actorId: null, actorRole: null, reasonCode: 'provider_suspended' }))).toMatchObject({ kind: 'provider_suspended', reasonCode: null });
+  });
 });

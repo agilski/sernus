@@ -8,6 +8,7 @@ import type {
   ProviderOrgStatus,
   RejectRequest,
   ReopenRequest,
+  SuspendRequest,
   SetupChecklist,
 } from '@sernus/contracts';
 import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
@@ -199,6 +200,34 @@ export class ReopenProviderUseCase extends Decision<ReopenRequest> {
 
   protected apply(org: ProviderOrg, input: ReopenRequest, act: { by: string; now: Date }) {
     org.reopen(input.note, act);
+  }
+}
+
+/** Sernus suspends a live business (SA-02). The reason may name people: review history only, not the admin log. */
+@Injectable()
+export class SuspendProviderUseCase extends Decision<SuspendRequest> {
+  protected readonly action = 'provider.suspended';
+
+  constructor(@Inject(PROVIDER_ORG_REPOSITORY) orgs: ProviderOrgRepository, @Inject(CLOCK) clock: Clock, review: GetProviderReviewUseCase) {
+    super(orgs, clock, review);
+  }
+
+  protected apply(org: ProviderOrg, input: SuspendRequest, act: { by: string; now: Date }) {
+    org.suspend(input, act);
+  }
+}
+
+/** Sernus reinstates a suspended business (SA-04). */
+@Injectable()
+export class ReinstateProviderUseCase extends Decision<void> {
+  protected readonly action = 'provider.reinstated';
+
+  constructor(@Inject(PROVIDER_ORG_REPOSITORY) orgs: ProviderOrgRepository, @Inject(CLOCK) clock: Clock, review: GetProviderReviewUseCase) {
+    super(orgs, clock, review);
+  }
+
+  protected apply(org: ProviderOrg, _: void, act: { by: string; now: Date }) {
+    org.reinstate(act);
   }
 }
 

@@ -32,6 +32,10 @@ export type RejectRequest = z.infer<typeof RejectRequest>;
 export const ReopenRequest = z.object({ note: note(1000) });
 export type ReopenRequest = z.infer<typeof ReopenRequest>;
 
+/** Suspend a live business (13.3): the reason the Owner and Admins see on their banner. */
+export const SuspendRequest = z.strictObject({ reason: z.string().trim().min(1).max(500) });
+export type SuspendRequest = z.infer<typeof SuspendRequest>;
+
 /** S01 Providers tabs. */
 export const AdminProviderTab = z.enum(['to_review', 'live', 'suspended', 'all']);
 export type AdminProviderTab = z.infer<typeof AdminProviderTab>;
@@ -56,7 +60,7 @@ export const AdminPaymentMethod = z.discriminatedUnion('kind', [
 ]);
 export type AdminPaymentMethod = z.infer<typeof AdminPaymentMethod>;
 
-export const ReviewAction = z.enum(['submitted', 'approved', 'changes_requested', 'rejected', 'reopened']);
+export const ReviewAction = z.enum(['submitted', 'approved', 'changes_requested', 'rejected', 'reopened', 'suspended', 'reinstated']);
 export type ReviewAction = z.infer<typeof ReviewAction>;
 
 /** One line of the review history: the Owner submitted, or a Sernus admin decided. */

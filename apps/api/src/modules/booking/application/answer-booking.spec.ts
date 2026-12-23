@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderMemberRole } from '@sernus/contracts';
-import { FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
+import { FakeBookingProviders, FakeBookingSlots, FakeBookingTimerQueue, FakeReferenceCounter, InMemoryBookings, waivedFee } from '../../../../test/fakes/booking.fakes.js';
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Booking } from '../domain/booking.js';
@@ -21,6 +21,7 @@ let uow: FakeUnitOfWork;
 let names: Map<string, string | null>;
 let now: Date;
 let confirm: ConfirmBookingUseCase;
+let providers: FakeBookingProviders;
 let decline: DeclineBookingUseCase;
 
 beforeEach(() => {
@@ -31,7 +32,8 @@ beforeEach(() => {
   now = hoursBefore(24);
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => names }, uow);
   const clock = { now: () => now };
-  confirm = new ConfirmBookingUseCase(store, uow, clock);
+  providers = new FakeBookingProviders();
+  confirm = new ConfirmBookingUseCase(store, providers, uow, clock);
   decline = new DeclineBookingUseCase(store, slots, uow, clock);
   const b = Booking.create({
     id: B1,
@@ -151,5 +153,13 @@ describe('ClearBookingTimersUseCase (on leaving Pending)', () => {
     await clear.execute({ bookingId: B1, from: 'pending', to: 'booked' });
     await clear.execute({ bookingId: B1, from: 'pending', to: 'booked' }); // at least once
     expect(queue.list()).toEqual([]);
+  });
+});
+
+describe('A suspended business (13.3)', () => {
+  it('can’t confirm a Pending booking (it is being cancelled); it can still decline', async () => {
+    providers.suspended.add(ORG);
+    expect(await codeOf(confirm.execute(member('admin'), B1, { version: 0 }))).toBe('PROVIDER_SUSPENDED');
+    expect(row().status).toBe('pending');
   });
 });

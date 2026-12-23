@@ -275,7 +275,7 @@ describe('Reviews (e2e, roadmap 11.1, use cases §7)', () => {
     // The team still sees the hidden one.
     expect(ProviderReviewPage.parse((await get('/provider/reviews', b.owner.auth).expect(200)).body).items.map((r) => [r.rating, r.hidden])).toContainEqual([1, true]);
 
-    await prisma.providerOrg.update({ where: { id: b.orgId }, data: { status: 'suspended' } });
+    await prisma.providerOrg.update({ where: { id: b.orgId }, data: { status: 'suspended', suspendedReason: 'Test suspension', suspendedAt: new Date() } });
     await get(`/providers/${b.orgId}/reviews`).expect(404);
   });
 });

@@ -28,6 +28,8 @@ export interface BookingProviders {
   forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean; categoryId: string | null; timeZone: string; acceptingBookings: boolean } | null>;
   /** Businesses' names and time zones, any status (the lists); unknown ones left out. */
   summariesOf(orgIds: readonly string[]): Promise<Map<string, { name: string | null; timeZone: string }>>;
+  /** Suspended by Sernus right now (13.3). */
+  isSuspended(orgId: string): Promise<boolean>;
 }
 export const BOOKING_PROVIDERS = Symbol('BookingProviders');
 

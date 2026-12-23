@@ -71,6 +71,7 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
         status,
         submittedAt: status === 'draft' ? null : now,
         approvedAt: ['live', 'suspended'].includes(status) ? now : null,
+        ...(status === 'suspended' ? { suspendedReason: 'Test suspension', suspendedAt: now } : {}),
         categoryId: category(opts.categorySlug ?? 'ac'),
         address: 'Jl. Ahmad Yani 1, Bekasi',
         lat: opts.lat ?? -6.24,
@@ -245,7 +246,7 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
     ]);
     expect((await search({ q: `${tag} Saved` }, ana.auth)).items.map((c) => c.saved)).toEqual([true, true]);
 
-    await prisma.providerOrg.update({ where: { id: a }, data: { status: 'suspended' } });
+    await prisma.providerOrg.update({ where: { id: a }, data: { status: 'suspended', suspendedReason: 'Test suspension', suspendedAt: new Date() } });
     expect(z.array(ProviderCard).parse((await http().get('/providers/saved').set('authorization', ana.auth).expect(200)).body).map((c) => c.id)).toEqual([b]);
     await http().delete(`/providers/${a}/saved`).set('authorization', ana.auth).expect(204);
     await http().delete(`/providers/${b}/saved`).set('authorization', ana.auth).expect(204);

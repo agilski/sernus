@@ -487,3 +487,24 @@ describe('admin fee statements (13.2)', () => {
     expect(paid.resolve).toEqual([{ key: key(1) }]);
   });
 });
+
+describe('suspension (13.3)', () => {
+  it('the Owner and Admins: suspended, with Sernus’s reason, then reinstated; customers and operators get nothing', () => {
+    const suspended = plan({ type: 'ProviderSuspended', orgId: ids.org, reason: 'Customers paid outside Sernus' });
+    expect(suspended.add.map(short)).toEqual([[`m:${ids.org}`, 'business_suspended', 'update']]);
+    expect(suspended.add[0]).toMatchObject({ orgId: ids.org, tone: 'problem', category: 'booking', link: { type: 'business', id: ids.org }, facts: { reason: 'Customers paid outside Sernus' }, key: null });
+    const back = plan({ type: 'ProviderReinstated', orgId: ids.org });
+    expect(back.add.map(short)).toEqual([[`m:${ids.org}`, 'business_reinstated', 'update']]);
+    expect(back.add[0]).toMatchObject({ tone: 'done', link: { type: 'business', id: ids.org } });
+  });
+
+  it('a booking or quote cancelled because of it: the customer is told the provider can’t take it; the accept item closes', () => {
+    const p = status('pending', 'cancelled', { actorKind: 'system', actorId: null, actorName: null, cancellation: 'provider_suspended', operatorUserId: null, operatorName: null });
+    expect(p.add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_provider_unavailable', 'update']]);
+    expect(p.add[0]).toMatchObject({ tone: 'problem', category: 'booking' });
+    expect(p.resolve).toEqual([{ key: `accept:${ids.booking}` }]);
+    const quote = status('quote_sent', 'cancelled', { bookingType: 'quote', actorKind: 'system', actorId: null, actorName: null, cancellation: 'provider_suspended', operatorUserId: null, operatorName: null });
+    expect(quote.add.map(short)).toEqual([[`u:${ids.customer}`, 'booking_provider_unavailable', 'update']]);
+    expect(quote.add[0]).toMatchObject({ category: 'quote' });
+  });
+});
