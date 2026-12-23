@@ -25,6 +25,7 @@ export class RequestPhoneChangeUseCase {
 
   async execute(userId: string, { phone, password, channel }: ChangePhoneRequest): Promise<VerificationSent> {
     const user = await activeUser(this.accounts, userId);
+    user.assertMayChangePhone();
     const { kind, phone: current } = user.props();
     if (phone === current) throw new RuleViolationError('PHONE_UNCHANGED', 'This is already your phone number');
     await this.passwordCheck.confirm(user, password);

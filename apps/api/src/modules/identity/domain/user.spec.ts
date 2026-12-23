@@ -261,6 +261,13 @@ describe('User profile (roadmap 1.5)', () => {
     expect(ruleCode(() => active().build().changePhone('+62215551234', NOW))).toBe('INVALID_PHONE');
   });
 
+  it('a banned customer keeps their phone (security review of 13.3): a change would free it to sign up again', () => {
+    const user = active().build();
+    user.ban({ reason: 'abusive_behaviour', note: null, now: NOW });
+    expect(() => user.changePhone('+6281399998888', NOW)).toThrow(expect.objectContaining({ code: 'CUSTOMER_BANNED' }));
+    expect(user.props().phone).toBe('+6281234567890');
+  });
+
   it('sets a new password', () => {
     const user = active().build();
     user.changePassword('$argon2id$new');

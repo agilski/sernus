@@ -229,6 +229,32 @@ describe('Change password', () => {
 });
 
 describe('Change phone (CA-15)', () => {
+  const banStored = (t: ReturnType<typeof setup>) => () => t.accounts.users.set(t.user.id, { ...t.stored(), ban: { reason: 'abusive_behaviour', note: null, at: T0 } });
+
+  it('a banned customer can’t change it (security review of 13.3): the old number would be free to sign up again', async () => {
+    const t = setup();
+    banStored(t)();
+    await expect(t.requestPhone.execute(t.auth.userId, { phone: NEW_PHONE, password: PASSWORD })).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+    expect(t.sender.lastCodeTo(NEW_PHONE)).toBeUndefined();
+  });
+
+  it('a code asked for before the ban, or a ban landing while it is entered, changes nothing', async () => {
+    const t = setup();
+    await t.requestPhone.execute(t.auth.userId, { phone: NEW_PHONE, password: PASSWORD });
+    const read = t.accounts.findById.bind(t.accounts);
+    t.accounts.findById = async (id: string) => {
+      const user = await read(id);
+      banStored(t)();
+      return user;
+    };
+    await expect(t.confirmPhone.execute(t.auth, { code: '111111' })).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+    expect(t.stored().phone).toBe('+6281234567890');
+    expect(t.accounts.outbox).toEqual([]);
+    // Banned before the code is entered: refused by the account itself.
+    t.accounts.findById = read;
+    await expect(t.confirmPhone.execute(t.auth, { code: '111111' })).rejects.toMatchObject({ code: 'CUSTOMER_BANNED' });
+  });
+
   it('sends a code to the new number; the right code switches the phone and logs out other devices', async () => {
     const t = setup();
     const sent = await t.requestPhone.execute(t.auth.userId, { phone: NEW_PHONE, password: PASSWORD });
@@ -323,6 +349,22 @@ describe('Delete account (CA-18, CA-19, GAP-13)', () => {
       details: { reason: 'banned' },
     });
     expect(t.accounts.deleted.size).toBe(0);
+  });
+
+  it('a ban landing while the account is being deleted wins: nothing is deleted', async () => {
+    const t = setup();
+    const read = t.accounts.findById.bind(t.accounts);
+    t.accounts.findById = async (id: string) => {
+      const user = await read(id);
+      t.accounts.users.set(t.user.id, { ...t.stored(), ban: { reason: 'abusive_behaviour', note: null, at: T0 } });
+      return user;
+    };
+    expect(await rejection(t.deleteAccount.execute(t.auth, { password: PASSWORD }))).toEqual({ code: 'ACCOUNT_DELETION_BLOCKED', details: { reason: 'banned' } });
+    expect(t.accounts.deleted.size).toBe(0);
+    expect(t.endedReasons()).toEqual([
+      ['s-here', null],
+      ['s-other', null],
+    ]);
   });
 
   it('a wrong password deletes nothing', async () => {

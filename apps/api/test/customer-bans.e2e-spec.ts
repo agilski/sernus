@@ -138,6 +138,9 @@ describe('Customer warnings and bans (e2e, roadmap 13.3)', () => {
     // Deleting it themselves would free the phone to sign up again: only Sernus support can (security review).
     expect(errorOf((await post('/user/delete', siti.auth, { password: 'whatever-it-is' }).expect(422)).body)).toMatchObject({ code: 'ACCOUNT_DELETION_BLOCKED', details: { reason: 'banned' } });
 
+    // Nor change the phone: the old number would be free to sign up again.
+    expect(errorOf((await post('/user/phone', siti.auth, { phone: '+6281299990000', password: 'whatever-it-is' }).expect(403)).body).code).toBe('CUSTOMER_BANNED');
+
     // Before the reaction runs, the business can't confirm what is still Pending.
     expect(errorOf((await post(`/provider/bookings/${pending.id}/confirm`, a.admin.auth, { version: 0, memberId: a.operator.memberId }).expect(403)).body).code).toBe('CUSTOMER_BANNED');
 

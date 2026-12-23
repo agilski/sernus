@@ -92,6 +92,7 @@ export class ProfileController {
   // Sends a paid code, like sign-up.
   @Throttle({ default: { limit: 5, ttl: MINUTE } })
   @ApiResponse({ status: 200, description: 'Code sent to the new number', standardSchema: VerificationSent })
+  @ApiResponse({ status: 403, description: 'CUSTOMER_BANNED: a suspended account keeps its phone' })
   @ApiResponse({ status: 422, description: `PHONE_UNCHANGED, PHONE_TAKEN, ${WRONG_PASSWORD}, VERIFICATION_RESEND_TOO_SOON, VERIFICATION_SEND_LIMIT` })
   changePhone(@CurrentUser() user: AuthUser, @Body({ schema: ChangePhoneRequest }) body: ChangePhoneRequest): Promise<VerificationSent> {
     return this.requestPhoneChange.execute(user.userId, body);
@@ -102,6 +103,7 @@ export class ProfileController {
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
   @ApiResponse({ status: 200, description: 'Phone changed; every other device is logged out', standardSchema: PhoneChanged })
+  @ApiResponse({ status: 403, description: 'CUSTOMER_BANNED: a suspended account keeps its phone' })
   @ApiResponse({ status: 422, description: 'VERIFICATION_CODE_INVALID, VERIFICATION_CODE_EXPIRED, VERIFICATION_LOCKED, PHONE_CHANGE_EXPIRED, PHONE_TAKEN' })
   verifyPhone(@CurrentUser() user: AuthUser, @Body({ schema: ConfirmPhoneChangeRequest }) body: ConfirmPhoneChangeRequest): Promise<PhoneChanged> {
     return this.confirmPhoneChange.execute(user, body);

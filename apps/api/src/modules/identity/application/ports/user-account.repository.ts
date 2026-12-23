@@ -82,13 +82,15 @@ export interface UserAccountRepository {
    * The new phone, the used code and the events, in one transaction. An unverified sign-up holding
    * the number is removed (nobody proved they own it); an active account holding it → PHONE_TAKEN.
    */
+  /** The new phone, only while the account isn't banned (a ban landing meanwhile wins: ForbiddenError `CUSTOMER_BANNED`). */
   savePhoneChange(user: User, code: VerificationCode): Promise<void>;
   /**
    * Deletes the account: removes its personal data (name, phone, email, password, addresses, push
    * tokens, codes, links, email change notices, warnings, the ban), ends every session and writes its events, in one transaction. The row
    * and id stay (`deleted_at`) so past bookings still point at it; the phone can sign up again.
    */
-  delete(user: User, audit?: readonly AdminAuditRecord[]): Promise<void>;
+  /** `unlessBanned` (deleting it yourself, 13.3): a ban landing meanwhile wins, `ACCOUNT_DELETION_BLOCKED` and nothing is written. */
+  delete(user: User, audit?: readonly AdminAuditRecord[], options?: { unlessBanned?: boolean }): Promise<void>;
 }
 
 export const USER_ACCOUNT_REPOSITORY = Symbol('UserAccountRepository');

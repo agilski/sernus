@@ -26,7 +26,7 @@ import type {
 } from '../../src/modules/identity/application/ports/access-token-signer.port.js';
 import type { SessionRepository } from '../../src/modules/identity/application/ports/session.repository.js';
 import { Session, type RefreshTokenProps, type SessionEndReason } from '../../src/modules/identity/domain/session.js';
-import { ConflictError, RuleViolationError, UnauthorizedError } from '../../src/shared/domain/index.js';
+import { ConflictError, ForbiddenError, RuleViolationError, UnauthorizedError } from '../../src/shared/domain/index.js';
 import type {
   VerificationMessage,
   VerificationSender,
@@ -186,6 +186,7 @@ export class InMemoryUserAccounts implements UserAccountRepository {
     const { kind, phone } = user.props();
     const holder = [...this.users.values()].find((u) => u.id !== user.id && u.kind === kind && u.phone === phone);
     if (holder?.phoneVerifiedAt) throw new RuleViolationError('PHONE_TAKEN', 'This phone already has an account');
+    if (this.users.get(user.id)?.ban) throw new ForbiddenError('A suspended account can’t change its phone', 'CUSTOMER_BANNED');
     if (holder) this.users.delete(holder.id);
     this.codes.set(code.id, code.props());
     this.#update(user, ['phone']);
@@ -197,7 +198,10 @@ export class InMemoryUserAccounts implements UserAccountRepository {
   /** Set to see sessions end with the account, as they do in the same Postgres transaction. */
   sessions?: InMemorySessions;
 
-  async delete(user: User, audit: readonly AdminAuditRecord[] = []) {
+  async delete(user: User, audit: readonly AdminAuditRecord[] = [], options: { unlessBanned?: boolean } = {}) {
+    if (options.unlessBanned && this.users.get(user.id)?.ban) {
+      throw new RuleViolationError('ACCOUNT_DELETION_BLOCKED', 'The account cannot be deleted yet', { reason: 'banned' });
+    }
     const events = user.pullEvents();
     this.audits.push(...audit);
     for (const [id, n] of this.notices) if (n.userId === user.id) this.notices.delete(id);

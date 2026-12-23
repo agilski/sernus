@@ -29,6 +29,6 @@ export class DeleteAccountUseCase {
     if (reason) throw new RuleViolationError('ACCOUNT_DELETION_BLOCKED', 'The account cannot be deleted yet', { reason });
     await this.passwordCheck.confirm(user, password);
     user.delete(this.clock.now());
-    await this.accounts.delete(user);
+    await this.accounts.delete(user, [], { unlessBanned: true });
   }
 }

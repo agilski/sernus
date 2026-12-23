@@ -31,7 +31,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-17 | Save and unsave a provider | Positive | Listed under Saved providers | C08 Saved providers |
 | CA-18 | Delete account with password | Positive | Account deleted; bookings stay with providers | C08 |
 | CA-19 | Delete account during an ongoing service | Negative | Blocked with an explanation | C08 |
-| CA-19a | A banned customer deletes their account | Negative | Blocked (`ACCOUNT_DELETION_BLOCKED`, reason `banned`): ask Sernus support, which can still delete it | C08 |
+| CA-19a | A banned customer deletes their account or changes their phone | Negative | Blocked (`ACCOUNT_DELETION_BLOCKED`, reason `banned`; phone: `CUSTOMER_BANNED`): ask Sernus support, which can still delete it; a ban landing during either wins | C08 |
 | CA-20 | Log out | Positive | Back to logged-out Home | C08 |
 | CA-21 | Change email with the password | Positive | Link to the new email; the confirmed email stays in use until it's opened | C08 Account details |
 | CA-22 | Change password, or change phone, with the password | Positive | Saved; every other device logged out | C08 Account details |

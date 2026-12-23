@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Locale, UserKind, VerificationPurpose } from '@sernus/contracts';
 import { Prisma, type User as UserRow, type VerificationCode as CodeRow } from '../../../generated/prisma/client.js';
 import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
-import { ConflictError, NotFoundError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
+import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError, type DomainEvent } from '../../../shared/domain/index.js';
 import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
@@ -218,7 +218,8 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
         await saveCode(tx, code);
         // An unverified sign-up holding the number loses it: nobody proved they own it.
         await tx.user.deleteMany({ where: { kind, phone, phoneVerifiedAt: null, id: { not: id } } });
-        await tx.user.update({ where: { id }, data: { phone } });
+        const { count } = await tx.user.updateMany({ where: { id, bannedAt: null }, data: { phone } });
+        if (count === 0) throw new ForbiddenError('A suspended account can’t change its phone', 'CUSTOMER_BANNED');
         await this.outbox.append(tx, user.pullEvents());
       });
     } catch (error) {
@@ -229,21 +230,14 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
     }
   }
 
-  async delete(user: User, audit: readonly AdminAuditRecord[] = []) {
+  async delete(user: User, audit: readonly AdminAuditRecord[] = [], options: { unlessBanned?: boolean } = {}) {
     const { id } = user.props();
     const events = user.pullEvents();
     const now = events[0]?.occurredAt ?? new Date();
     await this.prisma.$transaction(async (tx) => {
-      await tx.session.updateMany({ where: { userId: id, endedAt: null }, data: { endedAt: now, endReason: 'account_deleted' } });
-      await tx.pushToken.deleteMany({ where: { userId: id } });
-      await tx.savedAddress.deleteMany({ where: { userId: id } });
-      await tx.savedProvider.deleteMany({ where: { userId: id } });
-      await tx.verificationCode.deleteMany({ where: { userId: id } });
-      await tx.emailLink.deleteMany({ where: { userId: id } });
-      await tx.emailChangeNotice.deleteMany({ where: { userId: id } });
-      await tx.customerWarning.deleteMany({ where: { userId: id } });
-      await tx.user.update({
-        where: { id },
+      // First, and only while not banned when the customer deletes it themselves: a ban landing meanwhile wins.
+      const { count } = await tx.user.updateMany({
+        where: { id, deletedAt: null, ...(options.unlessBanned ? { bannedAt: null } : {}) },
         data: {
           name: '',
           phone: null,
@@ -260,6 +254,19 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
           deletedAt: now,
         },
       });
+      if (count === 0) {
+        const row = await tx.user.findUnique({ where: { id }, select: { deletedAt: true } });
+        if (row && !row.deletedAt && options.unlessBanned) throw new RuleViolationError('ACCOUNT_DELETION_BLOCKED', 'The account cannot be deleted yet', { reason: 'banned' });
+        throw new NotFoundError('Account not found');
+      }
+      await tx.session.updateMany({ where: { userId: id, endedAt: null }, data: { endedAt: now, endReason: 'account_deleted' } });
+      await tx.pushToken.deleteMany({ where: { userId: id } });
+      await tx.savedAddress.deleteMany({ where: { userId: id } });
+      await tx.savedProvider.deleteMany({ where: { userId: id } });
+      await tx.verificationCode.deleteMany({ where: { userId: id } });
+      await tx.emailLink.deleteMany({ where: { userId: id } });
+      await tx.emailChangeNotice.deleteMany({ where: { userId: id } });
+      await tx.customerWarning.deleteMany({ where: { userId: id } });
       await this.outbox.append(tx, events);
       await this.audit.append(tx, audit);
     });

@@ -1,5 +1,5 @@
 import { normalizeIndonesianPhone, type CustomerSanctionReason, type Locale, type UserKind } from '@sernus/contracts';
-import { AggregateRoot, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
+import { AggregateRoot, ForbiddenError, RuleViolationError, UnauthorizedError } from '../../../shared/domain/index.js';
 import type { CustomerBanned, CustomerUnbanned, CustomerWarned, EmailChangedBySupport, EmailConfirmationRequested, PasswordResetRequested, PhoneVerified, UserDeleted, UserRegistered } from './events.js';
 
 /** 5 wrong passwords in a row pause log in for 15 minutes (decisions.md, 2026-12-10). */
@@ -249,7 +249,13 @@ export class User extends AggregateRoot {
   }
 
   /** The code sent to the new number was right. End the account's other sessions too. */
+  /** A banned customer keeps their phone (13.3): changing it would free the number to sign up again. */
+  assertMayChangePhone(): void {
+    if (this.isBanned) throw new ForbiddenError('A suspended account can’t change its phone', 'CUSTOMER_BANNED');
+  }
+
   changePhone(phone: string, now: Date): void {
+    this.assertMayChangePhone();
     if (normalizeIndonesianPhone(phone) !== phone) {
       throw new RuleViolationError('INVALID_PHONE', 'Phone must be an Indonesian mobile number in E.164');
     }
