@@ -53,6 +53,11 @@ export const EnvSchema = z.object({
   // Sernus's admin fee is waived during the early launch; each booking keeps the value from its Submit.
   ADMIN_FEE_WAIVED: z.stringbool().default(true),
 
+  // Sernus's bank account on due admin fee statements (13.2). Unset: statements show no transfer details.
+  SERNUS_BANK_NAME: z.string().trim().min(1).optional(),
+  SERNUS_BANK_ACCOUNT_NUMBER: z.string().trim().regex(/^\d{5,20}$/).optional(),
+  SERNUS_BANK_ACCOUNT_HOLDER: z.string().trim().min(1).optional(),
+
   // Release id in logs, Sentry and metrics. Unset: Railway's RAILWAY_GIT_COMMIT_SHA.
   GIT_SHA: z.string().optional(),
 }).refine((env) => !(env.VERIFICATION_DEV_CODE && (env.APP_ENV ?? env.NODE_ENV) === 'production'), {

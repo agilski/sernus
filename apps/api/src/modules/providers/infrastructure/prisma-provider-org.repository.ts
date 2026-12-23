@@ -55,6 +55,7 @@ const toDomain = (row: Row): ProviderOrg => {
     ),
     ownerId: row.ownerId ? { mediaId: row.ownerId.ktpMediaId, uploadedAt: row.ownerId.uploadedAt } : null,
     timeZone: row.timeZone,
+    bookingsPaused: row.bookingsPaused,
     createdAt: row.createdAt,
     submittedAt: row.submittedAt,
     approvedAt: row.approvedAt,

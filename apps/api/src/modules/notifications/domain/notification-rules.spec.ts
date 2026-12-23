@@ -450,3 +450,40 @@ describe('who gets what (roadmap 10.1)', () => {
     expect(recipientKey(operator)).toBe(`u:${ids.operator}`);
   });
 });
+
+describe('admin fee statements (13.2)', () => {
+  const statement = { statementId: '01936a7e-0000-7000-8000-00000000a010', orgId: ids.org, reference: 'ADM-2612-0001', round: 0 };
+  const key = (round: number) => `statement:${statement.statementId}:${round}`;
+  const link = { type: 'statement', id: statement.statementId };
+
+  it('a statement with something due is a Needs action item for the Owner and Admins; a waived one is an update line', () => {
+    const due = plan({ type: 'StatementIssued', statement, month: '2026-12', amountDue: 25_000, dueOn: '2027-01-15', waived: false });
+    expect(due.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_to_pay', 'action']]);
+    expect(due.add[0]).toMatchObject({ orgId: ids.org, category: 'payment', tone: 'action', key: key(0), link, facts: { ref: 'ADM-2612-0001', month: '2026-12', amount: 25_000, day: '2027-01-15' } });
+    const waived = plan({ type: 'StatementIssued', statement, month: '2026-12', amountDue: 0, dueOn: '2027-01-15', waived: true });
+    expect(waived.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_waived', 'update']]);
+    expect(waived.add[0]).toMatchObject({ tone: 'info', key: null, link, facts: { ref: 'ADM-2612-0001', month: '2026-12' } });
+  });
+
+  it('reminders push the open item again; overdue and paused are problem lines', () => {
+    expect(plan({ type: 'StatementReminderDue', statement })).toEqual({ add: [], resolve: [], nudge: [{ key: key(0) }] });
+    const overdue = plan({ type: 'StatementOverdue', statement, dueOn: '2027-01-15' });
+    expect(overdue.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_overdue', 'update']]);
+    expect(overdue.add[0]).toMatchObject({ tone: 'problem', link, facts: { ref: 'ADM-2612-0001', day: '2027-01-15' } });
+    expect(overdue.resolve).toEqual([]);
+    const paused = plan({ type: 'StatementBookingsPaused', statement });
+    expect(paused.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_bookings_paused', 'update']]);
+    expect(paused.add[0]).toMatchObject({ tone: 'problem', link });
+  });
+
+  it('a proof closes the round; a rejected proof opens the next round; paid closes it with a done line', () => {
+    expect(plan({ type: 'StatementProofSent', statement })).toEqual({ add: [], resolve: [{ key: key(0) }] });
+    const rejected = plan({ type: 'StatementProofRejected', statement: { ...statement, round: 1 }, overdue: true });
+    expect(rejected.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_proof_rejected', 'action']]);
+    expect(rejected.add[0]).toMatchObject({ key: key(1), link, facts: { ref: 'ADM-2612-0001', overdue: true } });
+    const paid = plan({ type: 'StatementPaid', statement: { ...statement, round: 1 }, amountDue: 25_000 });
+    expect(paid.add.map(short)).toEqual([[`m:${ids.org}`, 'statement_paid', 'update']]);
+    expect(paid.add[0]).toMatchObject({ tone: 'done', key: null, facts: { ref: 'ADM-2612-0001', amount: 25_000 } });
+    expect(paid.resolve).toEqual([{ key: key(1) }]);
+  });
+});

@@ -439,10 +439,16 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 
 | ID | Case | Type | Expected result | Design |
 | --- | --- | --- | --- | --- |
-| AF-01 | Monthly statement during launch | Positive | Rp 0, Waived | P12 |
-| AF-02 | Statement due after launch; upload proof | Positive | Proof sent → Paid within 1 working day | P12, S01 Commission |
+| AF-01 | Monthly statement during launch | Positive | Rp 0, Waived; an update line for the Owner and Admins | P12 |
+| AF-02 | Statement due after launch; upload proof | Positive | Proof sent → Paid within 1 working day; Needs action closes on the proof | P12, S01 Commission |
 | AF-03 | Sernus-paid refund on a statement during launch | Edge | Owed even while fees are waived | S01 |
-| AF-04 | Statement overdue | Negative | Reminders; may stop new bookings | Rule only |
+| AF-04 | Statement overdue | Negative | Reminders 09:00 WIB on the 12th and 15th; overdue banner from the 16th; bookings paused on the 22nd (hidden from search, `BOOKINGS_PAUSED` on booking and quote request, profile not taking bookings); confirmed bookings continue | P12 |
+| AF-05 | Sernus rejects a wrong proof | Negative | Reason shown; back to Due (Overdue past the 15th, pausing at once past the 22nd); due date unchanged; a new Needs action item | P12, S01 |
+| AF-06 | Proof sent while overdue or paused | Edge | The pause lifts and the warning stops while Sernus checks it | P12 |
+| AF-07 | No activity in the month | Edge | No statement | Rule only |
+| AF-08 | An Operator opens Admin fees, or another business's statement | Negative | 403 / not found; the proof opens only for Sernus and the business's Owner and Admins | P12 |
+| AF-09 | Sernus sends a reminder by hand | Positive | Due or overdue only; pushed again to the Owner and Admins; logged in the admin log | S01 |
+| AF-10 | Two people act on a statement at once | Negative | One wins; the other gets "changed, reload" | P12, S01 |
 
 ## 19. Sernus admin and suspension (S01, P01, P02)
 

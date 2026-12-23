@@ -216,7 +216,8 @@ export class GetPublicProfileUseCase {
       timeZone: org.timeZone,
       openToday: summary?.openToday ?? null,
       openNow: summary?.openNow ?? false,
-      nextFreeSlot: takesBookings(services) ? (summary?.nextFreeSlot ?? null) : null,
+      nextFreeSlot: org.acceptsBookings && takesBookings(services) ? (summary?.nextFreeSlot ?? null) : null,
+      acceptingBookings: org.acceptsBookings,
     };
   }
 }

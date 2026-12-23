@@ -171,6 +171,11 @@ describe('Request a Quote (12.1)', () => {
     expect(bookings.rows.size).toBe(0);
   });
 
+  it('a business whose bookings are paused for an unpaid statement takes no quote request (13.2)', async () => {
+    providers.paused = true;
+    expect(await codeOf(requestQuote.execute(customer, request()))).toBe('BOOKINGS_PAUSED');
+  });
+
   it('refuses a banned customer, a business that isn’t live, an address it doesn’t serve and a second ongoing service', async () => {
     customers.banned.add(customer.userId);
     expect(await codeOf(requestQuote.execute(customer, request()))).toBe('CUSTOMER_BANNED');

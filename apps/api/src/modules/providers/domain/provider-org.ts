@@ -90,6 +90,8 @@ export interface ProviderOrgProps {
   ownerId: { mediaId: string; uploadedAt: Date } | null;
   /** IANA zone the hours and closed dates are in. */
   timeZone: string;
+  /** An admin fee statement unpaid 7 days past its due date (13.2): no new bookings or quote requests. Billing sets it. */
+  bookingsPaused: boolean;
   createdAt: Date;
   /** Last submitted for review. */
   submittedAt: Date | null;
@@ -167,6 +169,7 @@ export class ProviderOrg extends AggregateRoot {
       paymentMethods: [],
       ownerId: null,
       timeZone: 'Asia/Jakarta',
+      bookingsPaused: false,
       createdAt: input.now,
       submittedAt: null,
       approvedAt: null,
@@ -201,6 +204,8 @@ export class ProviderOrg extends AggregateRoot {
   get paymentMethods(): PaymentMethod[] { return structuredClone(this.props.paymentMethods); }
   get ownerId() { return this.props.ownerId; }
   get timeZone() { return this.props.timeZone; }
+  /** Live and not paused for an unpaid admin fee statement: Book now and quote requests are open. */
+  get acceptsBookings() { return this.isPublic && !this.props.bookingsPaused; }
   get createdAt() { return this.props.createdAt; }
   get submittedAt() { return this.props.submittedAt; }
   get approvedAt() { return this.props.approvedAt; }

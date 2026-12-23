@@ -553,6 +553,8 @@ model ProviderOrg {
   workingHoursSavedAt DateTime?               @map("working_hours_saved_at") @db.Timestamptz(3)
   /// IANA zone of the hours and closed dates.
   timeZone            String                  @default("Asia/Jakarta") @map("time_zone")
+  /// An admin fee statement unpaid 7 days past its due date (13.2): hidden from search, no new bookings or quote requests. Set and cleared by billing.
+  bookingsPaused      Boolean                 @default(false) @map("bookings_paused")
   createdAt           DateTime                @map("created_at") @db.Timestamptz(3)
   /// Last submitted for Sernus review.
   submittedAt         DateTime?               @map("submitted_at") @db.Timestamptz(3)
@@ -1531,6 +1533,93 @@ model AdminFeeEntry {
   @@schema("billing")
 }
 
+enum StatementStatus {
+  waived
+  due
+  proof_sent
+  overdue
+  paid
+
+  @@map("statement_status")
+  @@schema("billing")
+}
+
+enum StatementLineKind {
+  admin_fee
+  sernus_refund
+
+  @@map("statement_line_kind")
+  @@schema("billing")
+}
+
+/// A business's admin fee statement for one WIB month (13.2): the month's admin fee entries plus the
+/// refunds Sernus paid for it, due the 15th of the next month. One per business and month; every
+/// change is guarded by `version`. Overdue from the 16th, bookings paused from the 22nd until paid.
+model AdminFeeStatement {
+  id                 String                  @id @db.Uuid
+  orgId              String                  @map("org_id") @db.Uuid
+  /// YYYY-MM, the WIB month the fees are for.
+  month              String
+  reference          String                  @unique
+  feesTotal          Int                     @map("fees_total")
+  bookingCount       Int                     @map("booking_count")
+  sernusRefundsTotal Int                     @map("sernus_refunds_total")
+  amountDue          Int                     @map("amount_due")
+  dueOn              DateTime                @map("due_on") @db.Date
+  status             StatementStatus
+  issuedAt           DateTime                @map("issued_at") @db.Timestamptz(3)
+  version            Int                     @default(0)
+  remindersSent      Int                     @default(0) @map("reminders_sent")
+  /// Proofs Sernus rejected; each opens a new round of the Owner's and Admins' Needs action item.
+  proofRejections    Int                     @default(0) @map("proof_rejections")
+  proofMediaId       String?                 @map("proof_media_id") @db.Uuid
+  proofSentAt        DateTime?               @map("proof_sent_at") @db.Timestamptz(3)
+  proofSentBy        String?                 @map("proof_sent_by") @db.Uuid
+  rejectionReason    String?                 @map("rejection_reason")
+  rejectedAt         DateTime?               @map("rejected_at") @db.Timestamptz(3)
+  rejectedBy         String?                 @map("rejected_by") @db.Uuid
+  overdueSince       DateTime?               @map("overdue_since") @db.Timestamptz(3)
+  bookingsPausedAt   DateTime?               @map("bookings_paused_at") @db.Timestamptz(3)
+  paidAt             DateTime?               @map("paid_at") @db.Timestamptz(3)
+  paidBy             String?                 @map("paid_by") @db.Uuid
+  lines              AdminFeeStatementLine[]
+
+  @@unique([orgId, month])
+  @@index([status])
+  @@index([month])
+  @@map("admin_fee_statements")
+  @@schema("billing")
+}
+
+/// A statement's lines, copied when it is issued: each admin fee (booking reference and title) and each Sernus-paid refund (report reference).
+model AdminFeeStatementLine {
+  id          String            @id @db.Uuid
+  statementId String            @map("statement_id") @db.Uuid
+  statement   AdminFeeStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  position    Int
+  kind        StatementLineKind
+  bookingId   String?           @map("booking_id") @db.Uuid
+  reportId    String?           @map("report_id") @db.Uuid
+  reference   String
+  title       String?
+  amount      Int
+  waived      Boolean
+  at          DateTime          @db.Timestamptz(3)
+
+  @@unique([statementId, position])
+  @@map("admin_fee_statement_lines")
+  @@schema("billing")
+}
+
+/// ADM-YYMM-NNNN numbers: the last one used per month (YYMM), bumped in the statement's transaction.
+model StatementCounter {
+  month String @id
+  last  Int
+
+  @@map("statement_counters")
+  @@schema("billing")
+}
+
 // ---------------------------------------------------------------------------
 // Notifications (roadmap 10.1): no other module reads these tables.
 // ---------------------------------------------------------------------------
@@ -1711,32 +1800,32 @@ model ReviewFlag {
 /// 13.1 Reports and disputes. A report is about a booking, a chat thread, a provider or nothing (Help);
 /// ids of other modules are plain columns (no relations across schemas).
 model Report {
-  id                 String              @id @db.Uuid
-  reference          String              @unique
-  reporterId         String              @map("reporter_id") @db.Uuid
-  reporterSide       ReporterSide        @map("reporter_side")
+  id               String            @id @db.Uuid
+  reference        String            @unique
+  reporterId       String            @map("reporter_id") @db.Uuid
+  reporterSide     ReporterSide      @map("reporter_side")
   /// The business when the reporter is staff (their own), or the business reported on.
-  orgId              String?             @map("org_id") @db.Uuid
-  subjectKind        ReportSubjectKind   @map("subject_kind")
-  bookingId          String?             @map("booking_id") @db.Uuid
-  threadId           String?             @map("thread_id") @db.Uuid
+  orgId            String?           @map("org_id") @db.Uuid
+  subjectKind      ReportSubjectKind @map("subject_kind")
+  bookingId        String?           @map("booking_id") @db.Uuid
+  threadId         String?           @map("thread_id") @db.Uuid
   /// The customer of a provider's report (its counterpart); null otherwise.
-  customerId         String?             @map("customer_id") @db.Uuid
+  customerId       String?           @map("customer_id") @db.Uuid
   /// Cash not received: the payment that opened it (one report per payment).
-  paymentId          String?             @unique @map("payment_id") @db.Uuid
+  paymentId        String?           @unique @map("payment_id") @db.Uuid
   /// While open: reporter + subject, so one person has one open report per booking, chat or provider (null from Help and once resolved).
-  openKey            String?             @unique @map("open_key")
-  reason             String
-  text               String              @db.VarChar(2000)
-  status             ReportStatus
-  counterpartAsked   Boolean             @default(false) @map("counterpart_asked")
-  version            Int
-  sentAt             DateTime            @map("sent_at") @db.Timestamptz(3)
-  resolvedAt         DateTime?           @map("resolved_at") @db.Timestamptz(3)
-  resolvedBy         String?             @map("resolved_by") @db.Uuid
-  resolution         String?             @db.VarChar(1000)
-  messages           ReportMessage[]
-  refundRequest      ReportRefund?
+  openKey          String?           @unique @map("open_key")
+  reason           String
+  text             String            @db.VarChar(2000)
+  status           ReportStatus
+  counterpartAsked Boolean           @default(false) @map("counterpart_asked")
+  version          Int
+  sentAt           DateTime          @map("sent_at") @db.Timestamptz(3)
+  resolvedAt       DateTime?         @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy       String?           @map("resolved_by") @db.Uuid
+  resolution       String?           @db.VarChar(1000)
+  messages         ReportMessage[]
+  refundRequest    ReportRefund?
 
   @@index([reporterId, sentAt(sort: Desc)])
   @@index([status, sentAt])

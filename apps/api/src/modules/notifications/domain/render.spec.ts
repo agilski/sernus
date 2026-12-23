@@ -77,9 +77,10 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'pic_assigned', 'pic_changed', 'team_pic_assigned', 'team_pic_changed', 'pic_missing', 'pic_new', 'pic_removed',
       'booking_cancelled_refund', 'booking_cancelled_no_refund', 'refund_sent', 'team_booking_cancelled', 'refund_due',
       'report_reply', 'report_action', 'report_resolved', 'refund_requested', 'report_refund_sent', 'pay_by_transfer', 'invoice_reopened', 'invoice_to_fix',
+      'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07' }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
@@ -93,5 +94,15 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: false }, 'en').body).toBe('Sernus sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
     expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: true }, 'en').body).toBe('AC Teknik Jaya sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
     expect(render('report_resolved', { report: 'RPT-2701-0001', business: null }, 'en')).toEqual({ title: 'Report resolved', body: 'Sernus resolved RPT-2701-0001. Open it to read the note.' });
+  });
+
+  it('statements (13.2): the month in words, the amount and the due day', () => {
+    const f = { ref: 'ADM-2612-0001', month: '2026-12', amount: 25_000, day: '2027-01-15' };
+    expect(render('statement_to_pay', f, 'en')).toEqual({ title: 'Admin fee due', body: 'Your December 2026 statement ADM-2612-0001: pay Rp25.000 to Sernus by Fri 15 Jan.' });
+    expect(render('statement_waived', f, 'en')).toEqual({ title: 'Admin fee waived', body: 'Your December 2026 statement ADM-2612-0001 is ready. Nothing to pay this month.' });
+    expect(render('statement_overdue', f, 'en').body).toBe('ADM-2612-0001 was due Fri 15 Jan. Pay it within 7 days or new bookings pause.');
+    expect(render('statement_bookings_paused', f, 'en').body).toBe('ADM-2612-0001 is still unpaid, so customers can’t book you. Pay it to take bookings again.');
+    expect(render('statement_proof_rejected', { ...f, overdue: false }, 'en').body).toBe('Sernus couldn’t match your proof for ADM-2612-0001. Open it to see why and send it again.');
+    expect(render('statement_paid', f, 'en')).toEqual({ title: 'Admin fee paid', body: 'Sernus received Rp25.000 for ADM-2612-0001. Thank you.' });
   });
 });

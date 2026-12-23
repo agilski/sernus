@@ -138,6 +138,11 @@ describe('Book Now', () => {
     expect(await codeOf(book.execute(customer, request()))).toBe('OUT_OF_AREA');
   });
 
+  it('a business whose bookings are paused for an unpaid statement takes no booking (13.2)', async () => {
+    providers.paused = true;
+    expect(await codeOf(book.execute(customer, request()))).toBe('BOOKINGS_PAUSED');
+  });
+
   it("someone else's or a removed saved address is not found", async () => {
     customers.addresses.set(SAVED, { userId: 'someone-else', address: 'x', lat: 0, lng: 0 });
     expect(await codeOf(book.execute(customer, request()))).toBe('NOT_FOUND');

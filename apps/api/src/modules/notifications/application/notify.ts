@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { BookingStatus, PaymentMethod, PaymentRejectReason, ProviderMemberRole, RescheduleRequestStatus } from '@sernus/contracts';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { newId } from '../../../shared/domain/id.js';
-import { plan, type BookingFacts, type NotifyInput, type ReportFacts } from '../domain/notification-rules.js';
+import { plan, type BookingFacts, type NotifyInput, type ReportFacts, type StatementFacts } from '../domain/notification-rules.js';
 import { NOTIFICATION_FACTS, NOTIFICATION_SIGNAL, NOTIFICATION_STORE, type NotificationFacts, type NotificationSignal, type NotificationStore } from './ports/notification.ports.js';
 import { Pushes } from './pushes.js';
 
@@ -57,6 +57,13 @@ export const NOTIFY_EVENTS = [
   'RefundRequestReminderDue',
   'RefundRequestPaid',
   'InvoiceReopened',
+  'StatementIssued',
+  'StatementReminderDue',
+  'StatementOverdue',
+  'StatementBookingsPaused',
+  'StatementProofSent',
+  'StatementProofRejected',
+  'StatementPaid',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -118,6 +125,14 @@ type Payload = {
   refundRequestId: string;
   payBy: string;
   byProvider: boolean;
+  /** Statements (13.2). */
+  statementId: string;
+  round: number;
+  month: string;
+  amountDue: number;
+  dueOn: string;
+  waived: boolean;
+  overdue: boolean;
 };
 
 /**
@@ -286,9 +301,25 @@ export class NotifyUseCase {
       case 'DayOffDeclined':
       case 'DaysOffCancelled':
         return { type, orgId: p.orgId, requestId: p.requestId!, memberUserId: await this.facts.memberUserId(p.orgId, p.memberId), byUserId: p.by, dates: p.dates };
+      case 'StatementIssued':
+        return { type, statement: this.statement(p), month: p.month, amountDue: p.amountDue, dueOn: p.dueOn, waived: p.waived };
+      case 'StatementReminderDue':
+      case 'StatementProofSent':
+      case 'StatementBookingsPaused':
+        return { type, statement: this.statement(p) };
+      case 'StatementOverdue':
+        return { type, statement: this.statement(p), dueOn: p.dueOn };
+      case 'StatementProofRejected':
+        return { type, statement: this.statement(p), overdue: p.overdue };
+      case 'StatementPaid':
+        return { type, statement: this.statement(p), amountDue: p.amountDue };
       default:
         return null;
     }
+  }
+
+  private statement(p: Payload): StatementFacts {
+    return { statementId: p.statementId, orgId: p.orgId, reference: p.reference, round: p.round ?? 0 };
   }
 
   private async report(p: Payload): Promise<ReportFacts> {

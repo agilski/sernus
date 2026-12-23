@@ -95,6 +95,24 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(queued.filter((q) => q.type === 'refund_requested').map((q) => q.nudge)).toEqual([false, true]);
   });
 
+  it('statements (13.2): due, reminded, proof sent, rejected (a new round), paid', async () => {
+    const STATEMENT = '0190a000-0000-7000-8000-0000000000ac';
+    const ids = { statementId: STATEMENT, orgId: ORG, reference: 'ADM-2612-0001' };
+    await notify.handle(event('StatementIssued', { ...ids, round: 0, month: '2026-12', amountDue: 25_000, dueOn: '2027-01-15', waived: false }));
+    await notify.handle(event('StatementReminderDue', { ...ids, round: 0, dueOn: '2027-01-15', n: 1, manual: false }));
+    await notify.handle(event('StatementProofSent', { ...ids, round: 0, by: ADMIN }));
+    await notify.handle(event('StatementProofRejected', { ...ids, round: 1, overdue: false }));
+    await notify.handle(event('StatementPaid', { ...ids, round: 1, amountDue: 25_000 }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type])).toEqual([
+      [`m:${ORG}`, 'statement_to_pay', 'statement'],
+      [`m:${ORG}`, 'statement_proof_rejected', 'statement'],
+      [`m:${ORG}`, 'statement_paid', 'statement'],
+    ]);
+    expect(store.rows[0]!.facts).toMatchObject({ ref: 'ADM-2612-0001', amount: 25_000, day: '2027-01-15', month: '2026-12' });
+    expect(store.rows.filter((r) => r.kind === 'action').every((r) => r.resolvedAt !== null)).toBe(true);
+    expect(queued.filter((q) => q.type === 'statement_to_pay').map((q) => q.nudge)).toEqual([false, true]);
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

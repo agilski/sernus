@@ -224,7 +224,8 @@ The provider sets the type per service; the profile shows the matching button.
 - The fee (and whether it's waived) is **snapshotted on each booking** at creation.
 - The provider collects the full total, including the fee. When a booking reaches Completed, a fee entry is written (Rp 0 while waived).
 - **Monthly statements**: on the 1st, each provider gets a statement of fees on completed bookings **plus any refunds Sernus paid on their behalf (owed even during launch)**, due by the 15th, with Sernus's bank details and a reference. The provider uploads the transfer proof; Sernus checks it within 1 working day and marks it paid, and can send reminders. Statements with nothing due show as Waived (Rp 0 during launch).
-- Overdue statements can stop a provider from receiving new bookings.
+- **Statement rules** (decided 2026-12-23): months and dates run on **WIB (Jakarta) for every business**. Only businesses with **activity** in the month (a completed booking or a Sernus-paid refund) get a statement. Reference `ADM-YYMM-NNNN`. Pay-to is **Sernus's bank account only** (no QRIS), set on the server. The Owner and Admins see statements and upload the proof (Operators don't). Reminders at **09:00 WIB on the 12th and the 15th** while due, plus reminders Sernus sends by hand. **Wrong proof**: Sernus rejects it with a reason; it goes back to due (overdue once past the due date) and the **due date doesn't move**. A **sent proof stops the clock**: no overdue warning or pause while Sernus checks it. A **Waived statement still gets an update line** in notifications.
+- Overdue statements stop a provider from receiving new bookings (below).
 - Later, a gateway with split payments (for example Xendit xenPlatform) takes the fee at payment time.
 - Risk: under-reporting totals and moving repeat customers off-platform. Mitigations: the customer confirms the amount paid; reviews and history count only for completed on-platform bookings; paying outside Sernus gets a recorded warning, and repeats lead to suspension.
 - Open: local tax rules for invoicing the fee.
@@ -311,6 +312,7 @@ Every provider has exactly one service category, picked in setup and **locked on
 - **Channel preferences** (bookings and quotes, payments, chat, team, news) switch push off, never the in-app list; Needs action can't be switched off. News starts off until the user opts in.
 - **Push** (decided 2026-12-26): every line also pushes, except the Owner's and Admins' updates on job steps, which stay in-app; nothing pushes to a phone whose app is open. **Quiet hours 19:00–06:00** (the business's time): only a new booking for the Owner and Admins goes out; everything else waits until 06:00, and only if it is still unread or still to do. Reminders about open work (a booking still to accept, a payment still to confirm) push the item again rather than adding a line.
 - **Appointment reminder**: 2 hours before a Booked standard booking, the customer gets "Your booking starts soon" and the member on the job "Job starting soon" (none when confirmed less than 2 hours ahead).
+- **Admin fee statements** (decided 2026-12-23), to the Owner and Admins: a statement with something due is a Needs action item until a proof is sent (pushed again by each reminder); a Waived one is an update line; overdue, bookings paused and paid are update lines; a rejected proof is a new Needs action item.
 - Lines are kept **90 days**; open Needs action stays until done.
 - Icons and tones: see `design.md` → Notification icons.
 
@@ -384,7 +386,7 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 - The customer can edit or delete a review within **1 day** of posting; it shows "Edited" and the provider's reply stays (the Owner and Admins are told, to check the reply still fits). A deleted review (with its reply) can be written again while the 30 days last.
 
 **Providers**
-- **Overdue admin fee statement**: a warning banner from the day after the due date; **7 days** after it, bookings pause (hidden from search, no new bookings or quote requests; confirmed bookings continue) with an orange "Bookings paused: statement overdue" banner until paid.
+- **Overdue admin fee statement**: a warning banner from the day after the due date (the 16th, 00:00 WIB); **7 days** after the due date (the 22nd), bookings pause (hidden from search and suggestions, the profile shows it isn't taking bookings, no new bookings or quote requests; confirmed bookings continue) with an orange "Bookings paused: statement overdue" banner until paid. A proof sent lifts the pause while Sernus checks it; a rejected proof past the due date brings it back at once.
 - **Payment account changed after approval**: the new account must be in the Owner's or business name and Sernus re-reviews it; the old main account stays main until approved.
 - **Pausing or deleting a service**: Pending bookings, quote requests and reschedule requests for it must be answered first (the refusal lists them); a service can't be deleted while any job uses it (pause is offered).
 - **Notifications off**: permission asked in onboarding; a banner stays in the provider app while off. No WhatsApp fallback (WhatsApp is for login codes only).

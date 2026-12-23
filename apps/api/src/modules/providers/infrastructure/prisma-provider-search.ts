@@ -30,7 +30,8 @@ export class PrismaProviderSearch implements ProviderSearch {
   constructor(private readonly prisma: PrismaService) {}
 
   search(filter: SearchFilter): Promise<ListedProvider[]> {
-    const where: Prisma.Sql[] = [];
+    // Bookings paused for an unpaid admin fee statement (13.2): hidden from search, still reachable by link.
+    const where: Prisma.Sql[] = [Prisma.sql`NOT o.bookings_paused`];
     if (filter.categoryId) where.push(Prisma.sql`o.category_id = ${filter.categoryId}::uuid`);
     if (filter.areaIds.length > 0) {
       where.push(Prisma.sql`EXISTS (SELECT 1 FROM providers.provider_areas a WHERE a.org_id = o.id AND a.area_id = ANY(${[...filter.areaIds]}::uuid[]))`);
@@ -52,13 +53,13 @@ export class PrismaProviderSearch implements ProviderSearch {
   namesMatching(text: string, limit: number): Promise<{ id: string; name: string }[]> {
     return this.prisma.$queryRaw<{ id: string; name: string }[]>`
       SELECT o.id::text AS id, o.name FROM providers.provider_orgs o
-      WHERE o.status = 'live' AND o.name ILIKE ${containsPattern(text)}
+      WHERE o.status = 'live' AND NOT o.bookings_paused AND o.name ILIKE ${containsPattern(text)}
       ORDER BY lower(o.name), o.id LIMIT ${limit}`;
   }
 
   async liveAmong(orgIds: readonly string[]): Promise<string[]> {
     if (orgIds.length === 0) return [];
-    const rows = await this.prisma.providerOrg.findMany({ where: { id: { in: [...orgIds] }, status: 'live' }, select: { id: true } });
+    const rows = await this.prisma.providerOrg.findMany({ where: { id: { in: [...orgIds] }, status: 'live', bookingsPaused: false }, select: { id: true } });
     return rows.map((r) => r.id);
   }
 }

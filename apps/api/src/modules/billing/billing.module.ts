@@ -1,6 +1,9 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
+import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
-import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { CLOCK, systemClock, type Clock } from '../../shared/application/clock.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { MediaModule } from '../media/media.module.js';
@@ -11,6 +14,17 @@ import { PaymentTimersUseCase, RunPaymentTimerUseCase } from './application/paym
 import { DepositPaymentsUseCase } from './application/deposit-payments.js';
 import { PaymentsUseCase } from './application/payments.js';
 import { RefundsUseCase, RefundTimersUseCase } from './application/refunds.js';
+import { AdminStatementsUseCase, IssueStatementsUseCase, SernusRefunds, StatementsUseCase, StatementTimersUseCase } from './application/statements.js';
+import {
+  ADMIN_FEE_ENTRIES,
+  BOOKINGS_PAUSE,
+  SERNUS_PAY_TO,
+  STATEMENT_BOOKINGS,
+  STATEMENT_BUSINESSES,
+  STATEMENT_PROOFS,
+  STATEMENT_REFERENCES,
+  STATEMENT_REPOSITORY,
+} from './application/ports/statements.ports.js';
 import {
   ADMIN_FEE_LEDGER,
   BILLING_DEPOSITS,
@@ -45,9 +59,19 @@ import { OutboxBillingEvents, PrismaAdminFeeLedger } from './infrastructure/pris
 import { PrismaInvoiceRepository } from './infrastructure/prisma-invoice.repository.js';
 import { PrismaPaymentRepository } from './infrastructure/prisma-payment.repository.js';
 import { PrismaRefundRepository } from './infrastructure/prisma-refund.repository.js';
+import { PrismaAdminFeeEntries, PrismaStatementReferences, PrismaStatementRepository } from './infrastructure/prisma-statement.repository.js';
+import {
+  BookingsPauseAdapter,
+  sernusPayToFrom,
+  StatementBookingsAdapter,
+  StatementBusinessesAdapter,
+  StatementProofRule,
+  StatementProofsAdapter,
+} from './infrastructure/statement-adapters.js';
 import { InvoicesController } from './presentation/invoices.controller.js';
 import { PaymentsController } from './presentation/payments.controller.js';
 import { RefundsController } from './presentation/refunds.controller.js';
+import { AdminStatementsController, StatementsController } from './presentation/statements.controller.js';
 
 /**
  * Billing bounded context.
@@ -65,7 +89,7 @@ import { RefundsController } from './presentation/refunds.controller.js';
  * Completion (9.3): the admin fee entry (Rp 0 while waived) is written with the confirmation; stuck-payment
  * reminder jobs (customer +1h/+2h/+3h after the send or a rejection, provider +1h/+2h after a submit) raise
  * PaymentReminderDue and PaymentConfirmReminderDue for notifications (10.x); the payment screen gives the
- * report unlock times (Customer didn't pay +5h, Report a payment problem +3h). Later: monthly statements (13.2).
+ * report unlock times (Customer didn't pay +5h, Report a payment problem +3h).
  * Deposits (12.3): a quote's deposit is paid on the same routes before the invoice (purpose `deposit`, no
  * invoice, transfer or QRIS only, managers decide); booking's BookingDeposits keeps the deadline and moves
  * the booking. A waiting deposit proof reminds the managers 2 hours after it is sent and 6 hours before the first day.
@@ -75,16 +99,27 @@ import { RefundsController } from './presentation/refunds.controller.js';
  * refund in the same transaction; the Owner or an Admin uploads the transfer proof within 3 days (reminders at +1, +2, +3 days).
  * Support (13.1): BillingSupport (exported) lets Sernus, from a report, void the open payment and stop cash (the customer
  * pays again by transfer or QRIS), mark the open payment received (the booking completes) or reopen a wrong sent invoice once.
- * Publishes: InvoiceIssued, InvoiceReopened, PaymentSubmitted, PaymentConfirmed, PaymentRejected, PaymentVoided, CashNotReceived,
+ * Admin fee statements (13.2): the `billing.statements` housekeeping task (every 15 minutes) issues last month's
+ * statement (WIB calendar) for each business with fee entries or Sernus-paid refunds (support registers them with
+ * SernusRefunds), reminds at 09:00 WIB on the 12th and 15th, marks overdue from the 16th and pauses bookings from the
+ * 22nd (providers' ProviderBookingsPause, in the same transaction). The Owner or an Admin sends the transfer proof
+ * (/provider/statements); Sernus marks paid, rejects the proof or reminds (/admin/statements). Sernus's bank
+ * account comes from SERNUS_BANK_*. `sernus.billing.statements_missing` (worker) feeds the Statement job missed alert.
+ * Publishes: StatementIssued, StatementProofSent, StatementProofRejected, StatementReminderDue, StatementOverdue,
+ * StatementBookingsPaused, StatementPaid, InvoiceIssued, InvoiceReopened, PaymentSubmitted, PaymentConfirmed, PaymentRejected, PaymentVoided, CashNotReceived,
  * PaymentReminderDue, PaymentConfirmReminderDue, RefundDue, RefundReminderDue, RefundRecorded (ids, amounts and reason codes only).
- * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments, admin_fee_entries, refunds; no other module reads them).
+ * Postgres schema: billing.* (invoices, invoice_revisions, invoice_lines, payments, admin_fee_entries, refunds,
+ * admin_fee_statements, admin_fee_statement_lines, statement_counters; no other module reads them).
  * Timer jobs run in the worker only (BillingWorkerModule).
  * Uses: booking's FinishJobUseCase, CompleteJobUseCase and JobMembers, providers' ProviderPaymentDetails,
- * MediaService (proofs; the media rules for subjects `payment` and `refund`). Billing imports them, never the other way.
+ * booking's BookingCards (statement lines), providers' ProviderBookingsPause, MediaService (proofs; the media rules for
+ * subjects `payment`, `refund` and `statement`). Billing imports them, never the other way.
  */
+const STATEMENT_TASK_EVERY_MS = 15 * 60 * 1000;
+
 @Module({
   imports: [BookingModule, ProvidersModule, CatalogModule, MediaModule],
-  controllers: [InvoicesController, PaymentsController, RefundsController],
+  controllers: [InvoicesController, PaymentsController, RefundsController, StatementsController, AdminStatementsController],
   providers: [
     FinishAndInvoiceUseCase,
     InvoicesUseCase,
@@ -97,6 +132,20 @@ import { RefundsController } from './presentation/refunds.controller.js';
     RefundTimersUseCase,
     RefundProofRule,
     BillingSupport,
+    SernusRefunds,
+    IssueStatementsUseCase,
+    StatementTimersUseCase,
+    StatementsUseCase,
+    AdminStatementsUseCase,
+    StatementProofRule,
+    { provide: STATEMENT_REPOSITORY, useClass: PrismaStatementRepository },
+    { provide: STATEMENT_REFERENCES, useClass: PrismaStatementReferences },
+    { provide: ADMIN_FEE_ENTRIES, useClass: PrismaAdminFeeEntries },
+    { provide: STATEMENT_BOOKINGS, useClass: StatementBookingsAdapter },
+    { provide: STATEMENT_BUSINESSES, useClass: StatementBusinessesAdapter },
+    { provide: STATEMENT_PROOFS, useClass: StatementProofsAdapter },
+    { provide: BOOKINGS_PAUSE, useClass: BookingsPauseAdapter },
+    { provide: SERNUS_PAY_TO, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => sernusPayToFrom(config) },
     { provide: CLOCK, useValue: systemClock },
     { provide: REFUND_REPOSITORY, useClass: PrismaRefundRepository },
     { provide: REFUND_PROOFS, useClass: RefundProofsAdapter },
@@ -112,16 +161,25 @@ import { RefundsController } from './presentation/refunds.controller.js';
     { provide: BILLING_EVENTS, useClass: OutboxBillingEvents },
     { provide: ADMIN_FEE_LEDGER, useClass: PrismaAdminFeeLedger },
   ],
-  exports: [RunPaymentTimerUseCase, BillingSupport],
+  exports: [RunPaymentTimerUseCase, BillingSupport, SernusRefunds, IssueStatementsUseCase],
 })
 export class BillingModule implements OnModuleInit {
   constructor(
     private readonly handlers: OutboxHandlers,
     private readonly timers: PaymentTimersUseCase,
     private readonly refundTimers: RefundTimersUseCase,
+    private readonly tasks: HousekeepingTasks,
+    private readonly issueStatements: IssueStatementsUseCase,
+    private readonly statementTimers: StatementTimersUseCase,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
+    // Admin fee statements (13.2): issue last month's on the 1st, then reminders, overdue and the pause; each run catches up.
+    this.tasks.every('billing.statements', STATEMENT_TASK_EVERY_MS, async () => {
+      const now = this.clock.now();
+      return (await this.issueStatements.issue(now)) + (await this.statementTimers.run(now));
+    });
     this.handlers.on<InvoiceIssued['payload']>('InvoiceIssued', 'billing.pay-reminders', ({ payload, occurredAt }) => this.timers.roundStarted(payload, new Date(occurredAt)));
     // A rejected deposit's reminders follow its new deadline (booking's DepositDue), not this round.
     this.handlers.on<PaymentRejected['payload']>('PaymentRejected', 'billing.pay-reminders-again', async ({ payload, occurredAt }) => {

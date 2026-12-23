@@ -213,8 +213,9 @@ export class FakeBookingProviders implements BookingProviders {
   serves = true;
   categoryId: string | null = '0190a000-0000-7000-8000-0000000000c1';
   timeZone = 'Asia/Jakarta';
+  paused = false;
   async forBooking() {
-    return this.live ? { servesPoint: this.serves, categoryId: this.categoryId, timeZone: this.timeZone } : null;
+    return this.live ? { servesPoint: this.serves, categoryId: this.categoryId, timeZone: this.timeZone, acceptingBookings: !this.paused } : null;
   }
   summaries = new Map<string, { name: string | null; timeZone: string }>();
   async summariesOf(orgIds: readonly string[]) {

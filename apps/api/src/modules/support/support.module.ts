@@ -3,6 +3,7 @@ import { CLOCK, systemClock } from '../../shared/application/clock.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
 import type { CashNotReceived } from '../billing/domain/payment.js';
 import { BillingModule } from '../billing/billing.module.js';
+import { SernusRefunds } from '../billing/application/statements.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { MediaModule } from '../media/media.module.js';
@@ -27,6 +28,7 @@ import type { RefundRequested, RefundRequestPaid } from './domain/refund-request
 type BookingCancelled = { bookingId: string; orgId: string; customerId: string; to: string; cancellation: string | null };
 import { ReportFilesAdapter, SupportBillingAdapter, SupportBookingsAdapter, SupportChatsAdapter, SupportProvidersAdapter } from './infrastructure/adapters.js';
 import { PrismaRefundRequestRepository, PrismaReportReferences, PrismaReportRepository } from './infrastructure/prisma-report.repository.js';
+import { SernusPaidRefundsSource } from './infrastructure/sernus-paid-refunds.js';
 import { SupportMediaRule } from './infrastructure/support-media-rule.js';
 import { BullSupportTimerQueue } from './infrastructure/support-timers.queue.js';
 import { AdminReportsController } from './presentation/admin-reports.controller.js';
@@ -43,7 +45,8 @@ import { CustomerReportsController, ProviderReportsController } from './presenta
  * Publishes: ReportOpened, ReportMessageSent, ReportResolved, ReportPaymentAction, RefundRequested,
  * RefundRequestReminderDue, RefundRequestMissed, RefundRequestPaid.
  * Listens to: billing's CashNotReceived and booking's BookingStatusChanged (Technician didn't come) to open reports by themselves.
- * Uses: booking's ReportableBookings, messaging's ReportableChats, billing's BillingSupport,
+ * Gives billing's SernusRefunds (13.2 statements) the refunds Sernus paid for a business in a month.
+ * Uses: booking's ReportableBookings, messaging's ReportableChats, billing's BillingSupport and SernusRefunds,
  * providers' ProviderDirectory, identity's AccountDirectory, MediaService (the media rules for
  * subjects `report`, `report_message`, `report_refund`). Support imports them, never the other way.
  * Timer jobs run in the worker only (SupportWorkerModule).
@@ -58,6 +61,7 @@ import { CustomerReportsController, ProviderReportsController } from './presenta
     RefundRequestTimersUseCase,
     RunSupportTimerUseCase,
     SupportMediaRule,
+    SernusPaidRefundsSource,
     PrismaReportRepository,
     { provide: CLOCK, useValue: systemClock },
     { provide: REPORT_REPOSITORY, useExisting: PrismaReportRepository },
@@ -77,9 +81,13 @@ export class SupportModule implements OnModuleInit {
     private readonly handlers: OutboxHandlers,
     private readonly automatic: AutomaticReportsUseCase,
     private readonly timers: RefundRequestTimersUseCase,
+    private readonly sernusRefunds: SernusRefunds,
+    private readonly sernusPaid: SernusPaidRefundsSource,
   ) {}
 
   onModuleInit(): void {
+    // Admin fee statements (13.2) add the refunds Sernus paid for a business in the month.
+    this.sernusRefunds.register(this.sernusPaid);
     // Cash "Not received" (9.3): a payment case for Sernus, reported by the member who did the job.
     this.handlers.on<CashNotReceived['payload']>('CashNotReceived', 'support.cash-case', async ({ payload, occurredAt }) => {
       await this.automatic.cashNotReceived({ paymentId: payload.paymentId, bookingId: payload.bookingId, orgId: payload.orgId, customerId: payload.customerId, by: payload.by }, new Date(occurredAt));

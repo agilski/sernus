@@ -118,8 +118,10 @@ describe('Provider card and profile', () => {
       openNow: true,
       nextFreeSlot: null,
       ongoingBookingId: null,
+      acceptingBookings: true,
     };
     expect(PublicProviderProfile.parse(profile)).toEqual(profile);
+    expect(PublicProviderProfile.safeParse({ ...profile, acceptingBookings: undefined }).success).toBe(false);
   });
 
   it('parses suggestions', () => {

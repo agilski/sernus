@@ -60,7 +60,7 @@ const setup = () => {
    */
   const business = (
     name: string,
-    opts: { category?: string; lat?: number; lng?: number; areas?: string[]; status?: ProviderOrgStatus; hours?: WeeklyHours[]; jobTakers?: number } = {},
+    opts: { category?: string; lat?: number; lng?: number; areas?: string[]; status?: ProviderOrgStatus; hours?: WeeklyHours[]; jobTakers?: number; bookingsPaused?: boolean } = {},
   ) => {
     n += 1;
     const { org } = ProviderOrg.start({ orgId: id(n), memberId: id(100 + n), userId: id(200 + n), now: T0 });
@@ -79,6 +79,7 @@ const setup = () => {
         categoryId: opts.category ?? AC,
         location: { address: `Jl. ${name}`, lat: opts.lat ?? -6.24, lng: opts.lng ?? 106.98 },
         areaIds: opts.areas ?? [BEKASI],
+        bookingsPaused: opts.bookingsPaused ?? false,
       }),
     );
     return org.id;
@@ -355,7 +356,14 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       openToday: { opens: '08:00', closes: '17:00' },
       openNow: true,
       nextFreeSlot: wib('2026-12-11', '12:00'),
+      acceptingBookings: true,
     });
+  });
+
+  it('stays open while bookings are paused for an unpaid statement, saying it takes no bookings (13.2)', async () => {
+    const s = setup();
+    const org = s.business('Paused AC', { bookingsPaused: true });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ id: org, acceptingBookings: false });
   });
 
   it('shows the provider’s warranties (11.2)', async () => {

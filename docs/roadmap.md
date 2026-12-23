@@ -186,7 +186,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Search suggestions endpoint (recent searches stay on the device)
 - [x] Saved providers (heart) for customers
 - [x] Hide suspended and not-live providers, including direct profile links (404; from 3.5), and paused services
-- [ ] Hide providers whose bookings are paused for an unpaid statement: needs `bookings_paused` (13.2 Admin fee statements); search and booking creation check it then
+- [x] Hide providers whose bookings are paused for an unpaid statement: `bookings_paused` (13.2); search, suggestions, booking creation and quote requests check it, and the profile says it isn't taking bookings
 
 **Done when:** use cases §2 pass (availability labels added in 5.1).
 
@@ -427,10 +427,10 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `ReportOpened`, `ReportResolved` events (plus `ReportMessageSent`, `ReportPaymentAction`, the refund request events) and their notifications
 
 ### 13.2 Admin fee statements
-- [ ] Monthly job on the 1st: fees on completed bookings plus Sernus-paid refunds (from an exported Support service: requests `sernus_paid` in the month, by `paid_at`); due the 15th; Waived when nothing is due
-- [ ] Proof upload, Sernus marks paid, reminders
-- [ ] Warning from the day after the due date; `bookings_paused` 7 days later, cleared when paid
-- [ ] "Statement job missed" alert hook; `StatementIssued` event
+- [x] Monthly statements for the month before (WIB), businesses with activity only: fees on completed bookings plus Sernus-paid refunds (support registers its source with billing's `SernusRefunds`); due the 15th; Waived when nothing is due; `ADM-YYMM-NNNN` (decided 2026-12-23). Runs as an idempotent housekeeping task every 15 minutes, so a missed 1st catches up
+- [x] Proof upload (Owner and Admins), Sernus marks paid or rejects with a reason, reminders at 09:00 WIB on the 12th and 15th plus by hand from S01
+- [x] Overdue on the 16th; `bookings_paused` on the 22nd, cleared by a proof or payment
+- [x] "Statement job missed" gauge (`sernus.billing.statements_missing`); `StatementIssued` and the other statement events, with their notifications
 
 ### 13.3 Admin operations
 - [ ] Suspend and reinstate a provider with a reason; banners data

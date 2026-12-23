@@ -77,6 +77,13 @@ export type NotificationType =
   | 'refund_due'
   | 'refund_requested'
   | 'invoice_to_fix'
+  // Admin fee statements (13.2)
+  | 'statement_to_pay'
+  | 'statement_waived'
+  | 'statement_overdue'
+  | 'statement_bookings_paused'
+  | 'statement_proof_rejected'
+  | 'statement_paid'
   // Operator (the member on the job)
   | 'new_job'
   | 'job_soon'
@@ -216,7 +223,20 @@ export type NotifyInput =
   | { type: 'PaymentConfirmReminderDue'; paymentId: string }
   | { type: 'MemberJoined'; orgId: string; userId: string; role: ProviderMemberRole; name: string | null }
   | { type: 'DayOffRequested'; orgId: string; requestId: string; memberUserId: string | null; memberName: string | null; dates: readonly string[] }
-  | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] };
+  | { type: 'DaysOffSet' | 'DayOffDeclined' | 'DaysOffCancelled'; orgId: string; requestId: string; memberUserId: string | null; byUserId: string; dates: readonly string[] }
+  | { type: 'StatementIssued'; statement: StatementFacts; month: string; amountDue: number; dueOn: string; waived: boolean }
+  | { type: 'StatementReminderDue' | 'StatementProofSent' | 'StatementBookingsPaused'; statement: StatementFacts }
+  | { type: 'StatementOverdue'; statement: StatementFacts; dueOn: string }
+  | { type: 'StatementProofRejected'; statement: StatementFacts; overdue: boolean }
+  | { type: 'StatementPaid'; statement: StatementFacts; amountDue: number };
+
+/** A monthly admin fee statement (13.2). `round`: proofs Sernus rejected so far, one Needs action item each. */
+export interface StatementFacts {
+  statementId: string;
+  orgId: string;
+  reference: string;
+  round: number;
+}
 
 export const keys = {
   accept: (bookingId: string) => `accept:${bookingId}`,
@@ -232,6 +252,7 @@ export const keys = {
   report: (reportId: string) => `report:${reportId}`,
   refundRequest: (refundRequestId: string) => `refund-request:${refundRequestId}`,
   invoiceFix: (bookingId: string) => `invoice-fix:${bookingId}`,
+  statement: (s: StatementFacts) => `statement:${s.statementId}:${s.round}`,
 };
 
 const user = (userId: string): Recipient => ({ kind: 'user', userId });
@@ -293,6 +314,42 @@ const reportLine = (r: ReportFacts, recipient: Recipient, type: NotificationType
 const reporterOf = (r: ReportFacts): Recipient => user(r.reporterId);
 /** The other side: the Owner and Admins of the business reported on, or the customer a business reported. */
 const counterpartOf = (r: ReportFacts): Recipient | null => (r.reporterSide === 'customer' ? (r.orgId ? managers(r.orgId) : null) : r.customerId ? user(r.customerId) : null);
+
+/** A line about a statement, to the Owner and Admins. A Needs action item is keyed by the proof round. */
+const statementLine = (s: StatementFacts, type: NotificationType, tone: NotificationTone, facts: Facts = {}): Planned => ({
+  recipient: managers(s.orgId),
+  orgId: s.orgId,
+  kind: tone === 'action' ? 'action' : 'update',
+  type,
+  category: 'payment',
+  tone,
+  link: { type: 'statement', id: s.statementId },
+  facts: { ref: s.reference, ...facts },
+  key: tone === 'action' ? keys.statement(s) : null,
+  actorUserId: null,
+});
+
+function statementPlan(input: Extract<NotifyInput, { statement: StatementFacts }>): Plan {
+  const s = input.statement;
+  switch (input.type) {
+    case 'StatementIssued':
+      return input.waived
+        ? { add: [statementLine(s, 'statement_waived', 'info', { month: input.month })], resolve: [] }
+        : { add: [statementLine(s, 'statement_to_pay', 'action', { month: input.month, amount: input.amountDue, day: input.dueOn })], resolve: [] };
+    case 'StatementReminderDue':
+      return { add: [], resolve: [], nudge: [{ key: keys.statement(s) }] };
+    case 'StatementOverdue':
+      return { add: [statementLine(s, 'statement_overdue', 'problem', { day: input.dueOn })], resolve: [] };
+    case 'StatementBookingsPaused':
+      return { add: [statementLine(s, 'statement_bookings_paused', 'problem')], resolve: [] };
+    case 'StatementProofSent':
+      return { add: [], resolve: [{ key: keys.statement(s) }] };
+    case 'StatementProofRejected':
+      return { add: [statementLine(s, 'statement_proof_rejected', 'action', { overdue: input.overdue })], resolve: [] };
+    case 'StatementPaid':
+      return { add: [statementLine(s, 'statement_paid', 'done', { amount: input.amountDue })], resolve: [{ key: keys.statement(s) }] };
+  }
+}
 
 function reportPlan(input: Extract<NotifyInput, { type: 'ReportMessageSent' | 'ReportResolved' }>): Plan {
   const r = input.report;
@@ -529,6 +586,14 @@ export function plan(input: NotifyInput): Plan {
         ],
         resolve: [],
       };
+    case 'StatementIssued':
+    case 'StatementReminderDue':
+    case 'StatementOverdue':
+    case 'StatementBookingsPaused':
+    case 'StatementProofSent':
+    case 'StatementProofRejected':
+    case 'StatementPaid':
+      return statementPlan(input);
     case 'DaysOffSet':
     case 'DayOffDeclined':
     case 'DaysOffCancelled': {

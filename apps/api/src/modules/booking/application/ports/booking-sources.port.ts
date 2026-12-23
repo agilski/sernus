@@ -24,7 +24,8 @@ export const BOOKING_SERVICES = Symbol('BookingServices');
 
 /** The business (providers' exported gate): null unless live; whether it serves a map point, its category and time zone. */
 export interface BookingProviders {
-  forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean; categoryId: string | null; timeZone: string } | null>;
+  /** Null unless live. `acceptingBookings`: false while its bookings are paused for an unpaid admin fee statement (13.2). */
+  forBooking(orgId: string, point: { lat: number; lng: number }): Promise<{ servesPoint: boolean; categoryId: string | null; timeZone: string; acceptingBookings: boolean } | null>;
   /** Businesses' names and time zones, any status (the lists); unknown ones left out. */
   summariesOf(orgIds: readonly string[]): Promise<Map<string, { name: string | null; timeZone: string }>>;
 }

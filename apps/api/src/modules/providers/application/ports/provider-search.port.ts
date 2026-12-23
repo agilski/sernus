@@ -35,7 +35,7 @@ export interface ProviderSearch {
   find(orgIds: readonly string[], from: MapPoint | null): Promise<ListedProvider[]>;
   /** Live providers whose name contains the text (any case), A–Z, at most `limit`. */
   namesMatching(text: string, limit: number): Promise<{ id: string; name: string }[]>;
-  /** Which of these providers are live. */
+  /** Which of these providers are live and taking bookings (suggestions). */
   liveAmong(orgIds: readonly string[]): Promise<string[]>;
 }
 

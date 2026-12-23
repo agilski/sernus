@@ -116,6 +116,7 @@ export class CreateBookingUseCase {
     const address = await this.addressOf(user, body);
     const provider = await this.providers.forBooking(service.orgId, address);
     if (!provider) throw new NotFoundError('No such provider');
+    if (!provider.acceptingBookings) throw refuse('BOOKINGS_PAUSED', 'This business isn’t taking new bookings right now');
     if (!provider.servesPoint) throw refuse('OUT_OF_AREA', 'The provider doesn’t serve this address');
 
     const ongoing = await this.bookings.ongoingFor(user.userId, service.orgId);

@@ -48,7 +48,7 @@ export class BookingsController {
   @ApiResponse({
     status: 422,
     description:
-      'SLOT_TAKEN, SLOT_NOT_OFFERED, ONGOING_SERVICE (details.bookingId), OUT_OF_AREA, SERVICE_UNAVAILABLE, QUANTITY_TOO_HIGH (details.max) or PHOTO_INVALID',
+      'SLOT_TAKEN, SLOT_NOT_OFFERED, ONGOING_SERVICE (details.bookingId), OUT_OF_AREA, SERVICE_UNAVAILABLE, BOOKINGS_PAUSED (an admin fee statement is unpaid), QUANTITY_TOO_HIGH (details.max) or PHOTO_INVALID',
   })
   book(@CurrentUser() user: AuthUser, @Body({ schema: CreateBookingRequest }) body: CreateBookingRequest): Promise<CustomerBooking> {
     return this.create.execute(user, body);

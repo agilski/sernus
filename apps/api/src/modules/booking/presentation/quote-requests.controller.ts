@@ -32,7 +32,7 @@ export class QuoteRequestsController {
   @ApiResponse({ status: 201, description: 'Quote requested', standardSchema: CustomerBooking })
   @ApiResponse({ status: 403, description: 'CUSTOMER_BANNED' })
   @ApiResponse({ status: 404, description: 'Service, provider or saved address not found' })
-  @ApiResponse({ status: 422, description: `${BRIEF_REFUSALS}, SERVICE_UNAVAILABLE, ONGOING_SERVICE (details.bookingId)` })
+  @ApiResponse({ status: 422, description: `${BRIEF_REFUSALS}, SERVICE_UNAVAILABLE, BOOKINGS_PAUSED (an admin fee statement is unpaid), ONGOING_SERVICE (details.bookingId)` })
   request(@CurrentUser() user: AuthUser, @Body({ schema: CreateQuoteRequest }) body: CreateQuoteRequest): Promise<CustomerBooking> {
     return this.requestQuote.execute(user, body);
   }

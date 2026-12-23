@@ -163,6 +163,11 @@ export const PublicProviderProfile = z.object({
   openNow: z.boolean(),
   /** The first free Book now slot in the next 7 days; null: full this week (or quote-only). */
   nextFreeSlot: UtcTimestamp.nullable(),
+  /**
+   * False while the business's bookings are paused (an admin fee statement unpaid 7 days past its due
+   * date, 13.2): Book now and Request a quote are off; ongoing bookings and chat go on. The reason isn't shown.
+   */
+  acceptingBookings: z.boolean(),
 });
 export type PublicProviderProfile = z.infer<typeof PublicProviderProfile>;
 

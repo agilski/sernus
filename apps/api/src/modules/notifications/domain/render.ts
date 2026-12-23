@@ -33,6 +33,9 @@ const str = (v: Facts[string] | undefined): string | null => (v === null || v ==
 /** A local date (YYYY-MM-DD) as "Sun 20 Dec". */
 const day = (c: Catalog, date: string) => new Intl.DateTimeFormat(c.intlLocale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
+/** A statement month (YYYY-MM) as "December 2026". */
+const month = (c: Catalog, ym: string) => new Intl.DateTimeFormat(c.intlLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym}-01T00:00:00Z`));
+
 /** An instant on the business's clock: "Sat 21 Nov, 10:00", or the date alone for a full-day job. */
 const when = (c: Catalog, iso: string, timeZone: string, allDay: boolean) =>
   new Intl.DateTimeFormat(c.intlLocale, {
@@ -64,6 +67,7 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (typeof facts.when === 'string' && typeof facts.timeZone === 'string') w.when = when(c, facts.when, facts.timeZone, facts.allDay === true);
   if (typeof facts.until === 'string' && typeof facts.timeZone === 'string') w.until = when(c, facts.until, facts.timeZone, false);
   if (typeof facts.day === 'string') w.day = day(c, facts.day);
+  if (typeof facts.month === 'string' && /^\d{4}-\d{2}$/.test(facts.month)) w.month = month(c, facts.month);
   if (Array.isArray(facts.dates)) w.dates = dates(c, facts.dates as readonly string[]);
   if (typeof facts.role === 'string' && facts.role in c.words.roles) w.role = c.words.roles[facts.role as ProviderMemberRole];
   return c.types[type](w);

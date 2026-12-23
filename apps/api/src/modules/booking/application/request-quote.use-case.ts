@@ -101,6 +101,7 @@ export class RequestQuoteUseCase {
     const address = await addressFrom(this.customers, user.userId, body.address);
     const provider = await this.providers.forBooking(body.providerId, address);
     if (!provider) throw new NotFoundError('No such provider');
+    if (!provider.acceptingBookings) throw refuse('BOOKINGS_PAUSED', 'This business isn’t taking new bookings right now');
     if (!provider.servesPoint) throw refuse('OUT_OF_AREA', 'The provider doesn’t serve this address');
 
     const now = this.clock.now();
