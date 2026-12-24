@@ -293,7 +293,7 @@ A person has one user account and can hold many roles. They log in once, and the
 Every app (customer, provider and admin, mobile and web) is translatable from day one. Only English ships at launch; Bahasa Indonesia is added later without code changes.
 
 - **Shared keys**: `packages/i18n` (`@sernus/i18n`) holds the translation files and key types used by all apps: ICU messages in TypeScript per namespace (`common`, `customer`, `provider`, `admin`), typed from English so every locale must have every key, plus `locales` and `pickLocale`. Mobile reads ICU through `i18next-icu`.
-- **Web**: `next-intl`. Public pages get locale URLs (`/en/...`, later `/id/...`) so search engines index each language.
+- **Web**: `next-intl`. Customer pages live under `app/[locale]` with locale URLs (`/en/...`, later `/id/...`) so search engines index each language; `src/proxy.ts` sends `/` and unprefixed customer URLs to the visitor's language (English at launch). `/provider` and `/admin` have no locale segment and their own root layouts (English until the saved `users.locale` is wired in). The locale comes from `next/root-params`, which works with Cache Components, so pages stay static per locale. Each app's browser gets only `common` plus its own namespace.
 - **Mobile**: `i18next` with `expo-localization`, defaulting to the phone's language on first launch.
 - **Saved choice**: a `locale` field on `users`, set from a language switch in Profile once Bahasa is added.
 - **Server-sent text**: push notifications, OTP emails and system messages are rendered in the recipient's saved locale.

@@ -2,12 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
 # Dependencies allowed to run install scripts (pnpm blocks the rest). Denied: @firebase/util and
-# protobufjs (not needed by firebase-admin on the server), @scarf/scarf (download analytics).
+# protobufjs (not needed by firebase-admin on the server), @scarf/scarf (download analytics),
+# @swc/core (next-intl's optional message extractor only; its native binary comes as an optional dependency).
 allowBuilds:
   '@firebase/util': false
   '@parcel/watcher': true
   '@prisma/engines': true
   '@scarf/scarf': false
+  '@swc/core': false
   msgpackr-extract: true
   prisma: true
   protobufjs: false

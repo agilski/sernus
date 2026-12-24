@@ -10,13 +10,15 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@sernus/contracts": "workspace:*",
     "@sernus/api-client": "workspace:*",
+    "@sernus/contracts": "workspace:*",
+    "@sernus/i18n": "workspace:*",
     "@sernus/ui-tokens": "workspace:*",
     "@tanstack/react-query": "^5.107.1",
+    "next": "16.4.6",
+    "next-intl": "~4.17.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },

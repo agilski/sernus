@@ -9,7 +9,7 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 
 ## 0. Pick the target app
 
-- **Customer screens** (both the "mobile" and "desktop" frames in Figma) → `apps/web`, the responsive Next.js app under `src/app/(customer)/`. Mobile frames are the small-screen layout of the same pages; desktop frames are the `md:`/`lg:` layout. Build one responsive page, not two.
+- **Customer screens** (both the "mobile" and "desktop" frames in Figma) → `apps/web`, the responsive Next.js app under `src/app/[locale]/(customer)/` (URLs `/en/...`; link with `Link` from `src/i18n/navigation`, read copy with `getTranslations`/`useTranslations`). Mobile frames are the small-screen layout of the same pages; desktop frames are the `md:`/`lg:` layout. Build one responsive page, not two.
 - **Dispatch dashboard** → `apps/web/src/app/provider/`. **Admin** → `apps/web/src/app/admin/`. Neither is designed yet — ask before inventing UI.
 - **Customer mobile app** → `apps/mobile-customer` (Expo, `src/app/` with expo-router).
 - **Provider mobile app** → `apps/mobile-provider` (Expo, `src/app/` with expo-router).
@@ -30,7 +30,7 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 | Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile). Use `typeScale` / `fontWeight` from ui-tokens. |
 | `$120` or any USD amount | Integer Rupiah formatted with `formatRupiah` from `@sernus/ui-tokens` (e.g. `Rp150.000`). |
 | `BK-xxxxx` reference | `SRN-YYMM-NNNN` (`referenceNo` field; `BookingReference` in contracts). |
-| English UI text | Translation keys, never hard-coded text. Sernus will be bilingual (English and Bahasa Indonesia, with a language switch in Profile); English ships first. Add the Figma text as the `en` entry in `packages/i18n` (`next-intl` on web, `i18next` + `expo-localization` on mobile), grouped by feature. Add the `id` entry for the same key when you can; if unsure of a translation, propose it and list it for the user, and leave `id` to fall back to `en` until then. (`packages/i18n` is planned: if it doesn't exist yet, say so before creating it.) |
+| English UI text | Translation keys, never hard-coded text. Sernus will be bilingual (English and Bahasa Indonesia, with a language switch in Profile); English ships first. Add the Figma text as the `en` entry in `packages/i18n` (`next-intl` on web, `i18next` + `expo-localization` on mobile), grouped by feature. Add the `id` entry for the same key when you can; if unsure of a translation, propose it and list it for the user, and leave `id` to fall back to `en` until then. (`packages/i18n` exists: add keys to `src/messages/en/<namespace>.ts` (`common`, `customer`, `provider`, `admin`) in ICU syntax, apostrophes as ’. There are no `id` files until Bahasa ships, so list proposed Indonesian copy for the user instead.) |
 | Hard-coded sample data | Typed props from `@sernus/contracts` (`BookingSummary`, `BookingStatus`, `BookingTab`, …). If a field the design needs isn't in contracts, add it there first and say so. |
 | Local times | Values arrive in UTC; format in the user's time zone with `Intl.DateTimeFormat` and the active locale (`en` or `id-ID`), not a hard-coded locale. |
 | Spacing/radius values | `spacing` / `radius` scale from ui-tokens (Tailwind defaults on web match a 4px grid). |

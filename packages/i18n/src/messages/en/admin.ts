@@ -1,6 +1,7 @@
 /** The Sernus admin (desktop web). */
 export const admin = {
   home: {
-    title: 'Overview',
+    metaTitle: 'Admin',
+    title: 'Providers awaiting approval',
   },
 } as const;

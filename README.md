@@ -11,7 +11,7 @@ pnpm workspaces + Turborepo, TypeScript everywhere.
 | Path | What | Stack |
 | --- | --- | --- |
 | `apps/api` | Modular monolith: HTTP + WebSocket (`src/main.ts`) and BullMQ worker (`src/worker.ts`) | NestJS 12 (ESM), Prisma 7 + `@prisma/adapter-pg`, BullMQ, Socket.IO + Redis adapter |
-| `apps/web` | Customer web `(customer)`, dispatch dashboard `/provider`, platform admin `/admin` | Next.js 16 App Router, Tailwind 4, TanStack Query |
+| `apps/web` | Customer web `[locale]/(customer)` (`/en/...`), provider web `/provider`, platform admin `/admin`; translated with `next-intl` | Next.js 16 App Router, Tailwind 4, TanStack Query |
 | `apps/mobile-customer` | Customer app "Sernus" (`id.sernus.app`), Android first | Expo SDK 58, expo-router, TanStack Query, expo-notifications |
 | `apps/mobile-provider` | Provider app "Sernus Provider" (`id.sernus.provider`) for operators, admins and owners, Android first | Expo SDK 58, expo-router, expo-location, expo-notifications |
 | `packages/contracts` | Zod schemas and shared types: booking states and transitions, requests, socket events | Zod 4 |

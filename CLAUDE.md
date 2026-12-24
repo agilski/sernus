@@ -21,7 +21,7 @@ If the code disagrees with these docs, ask before changing either. Product rules
 
 ```
 apps/api       NestJS 12 modular monolith (ESM). main.ts = HTTP + WebSocket, worker.ts = BullMQ worker
-apps/web       Next.js 16 App Router: (customer) pages, /provider provider web, /admin
+apps/web       Next.js 16 App Router: [locale]/(customer) pages (/en/...), /provider provider web, /admin; next-intl
 apps/mobile-customer   Expo SDK 58 customer app "Sernus" (id.sernus.app, expo-router), Android first
 apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.provider) for operators, admins, owners, Android first
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
@@ -106,7 +106,7 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - Nothing is implemented in any domain module yet. What to build next is the first unticked item in `docs/roadmap.md` (starts with Phase 0: contracts, API plumbing, outbox, CI; then Identity).
 - The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
 - Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
-- Not installed yet: the rest of the test tooling (Vitest + React Testing Library + Playwright for web, Vitest for packages, Maestro for mobile; decided, see architecture.md → Testing), i18n packages, a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
+- Not installed yet: the rest of the test tooling (Vitest + React Testing Library + Playwright for web, Vitest for packages, Maestro for mobile; decided, see architecture.md → Testing), i18next and expo-localization in the Expo apps (`packages/i18n` and `next-intl` in web are in), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)
 
