@@ -69,6 +69,7 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 | Command | Does |
 | --- | --- |
 | `pnpm dev` / `build` / `typecheck` / `lint` / `test` | Runs that task across the workspace through Turborepo |
+| `pnpm --filter @sernus/web test:e2e` | Playwright end-to-end tests for the web app: builds it and tests it on port 3101 in desktop Chrome and a phone viewport (first time: `pnpm --filter @sernus/web exec playwright install chromium`) |
 | `pnpm db:migrate` | `prisma migrate dev` in apps/api |
 | `pnpm db:generate` | `prisma generate` in apps/api |
 | `pnpm infra:up` / `infra:down` | Starts or stops local Postgres, Redis and MinIO (S3 storage; the API creates its bucket on start) |

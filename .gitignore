@@ -13,3 +13,8 @@ apps/api/src/generated/
 apps/mobile-*/android/
 apps/mobile-*/ios/
 *.tsbuildinfo
+
+# Playwright (apps/web)
+test-results/
+playwright-report/
+blob-report/

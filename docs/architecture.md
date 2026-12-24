@@ -335,12 +335,12 @@ Decided 2026-12-08. TDD everywhere: write the failing test first. Vitest whereve
 | Where | Unit and component tests | End-to-end | Notes |
 | --- | --- | --- | --- |
 | `apps/api` | Vitest (installed) | `@nestjs/testing` + Supertest against real Postgres and Redis (installed, `test:e2e`) | Domain logic and the booking state machine tested without Nest |
-| `apps/web` | Vitest + React Testing Library, `jsdom` environment | Playwright (Chromium plus a mobile viewport) | Key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign |
+| `apps/web` | Vitest + React Testing Library, `jsdom` environment (installed; `src/test/setup.ts` starts the shared MSW server, `renderWithIntl` for client components) | Playwright (installed; Chromium desktop plus a Pixel 7 viewport, against a production build; `test:e2e`, own CI job) | Key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign |
 | `apps/mobile-customer`, `apps/mobile-provider` | Jest + `jest-expo` + React Native Testing Library | Maestro on an Android emulator | Tests sit next to the file they test |
 | `packages/contracts`, `packages/ui-tokens`, `packages/api-client` | Vitest | — | Booking transitions, schemas, `formatRupiah` |
 | API mocking in client tests | MSW (`msw/node` in Vitest and Jest) | — | `packages/api-mocks` (`@sernus/api-mocks`): `mockApi` handlers keyed by the generated client's routes (types built from `@sernus/contracts`), `apiError`, `networkError`, `createApiServer` (unhandled requests fail); both Expo apps start it in `src/utils/jest-setup.ts` |
 
-- **CI** runs every unit and component suite on each pull request, the API end-to-end suite against service containers, and Playwright on the web. Maestro flows run before mobile releases (locally or in an EAS workflow) rather than on every pull request.
+- **CI** runs every unit and component suite on each pull request, the API end-to-end suite against service containers, and Playwright on the web (the Web end-to-end tests job). Maestro flows run before mobile releases (locally or in an EAS workflow) rather than on every pull request.
 - **Coverage** is reported, not gated, at launch; the booking state machine, billing and permission rules aim for full branch coverage.
 - **Test data** comes from small builders in each package (for example `aBooking().booked().build()`), never from shared fixtures copied between tests.
 

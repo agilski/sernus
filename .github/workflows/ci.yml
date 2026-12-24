@@ -1,5 +1,6 @@
-# Roadmap 0.4. Typecheck, lint and unit tests for every workspace, plus the API's end-to-end
-# suite against real Postgres (PostGIS), Redis and S3 storage (MinIO). Coverage is reported, not gated.
+# Roadmap 0.4. Typecheck, lint and unit tests for every workspace, the API's end-to-end suite against
+# real Postgres (PostGIS), Redis and S3 storage (MinIO), and the web's Playwright tests (roadmap 14.3).
+# Coverage is reported, not gated.
 name: CI
 
 on:
@@ -110,3 +111,30 @@ jobs:
       - name: Apply migrations
         run: pnpm --filter @sernus/api prisma:deploy
       - run: pnpm --filter @sernus/api test:e2e
+
+  web-e2e:
+    name: Web end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build --filter "./packages/*"
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @sernus/web exec playwright install --with-deps chromium
+      # Builds the web app and starts it (playwright.config.ts → webServer).
+      - run: pnpm --filter @sernus/web test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: web-e2e-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

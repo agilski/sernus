@@ -42,6 +42,7 @@ pnpm build --filter "./packages/*"   # build shared packages before typechecking
 pnpm dev | build | typecheck | lint | test   # Turborepo across the workspace
 pnpm --filter @sernus/api test             # Vitest unit tests
 pnpm --filter @sernus/api test:e2e         # needs infra:up and apps/api/.env
+pnpm --filter @sernus/web test:e2e         # Playwright: builds the web app and tests it on port 3101 (first time: pnpm --filter @sernus/web exec playwright install chromium)
 pnpm --filter @sernus/api dev:worker       # run the worker
 pnpm db:migrate              # prisma migrate dev (apps/api)
 pnpm --filter @sernus/api-client generate  # regenerate the API client from a running API
@@ -107,7 +108,8 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - Nothing is implemented in any domain module yet. What to build next is the first unticked item in `docs/roadmap.md` (starts with Phase 0: contracts, API plumbing, outbox, CI; then Identity).
 - The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
 - Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW through `@sernus/api-mocks` started in `src/utils/jest-setup.ts`, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
-- Not installed yet: the rest of the test tooling (Vitest + React Testing Library + Playwright for web, Vitest for packages, Maestro for mobile; decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
+- Web test tooling is installed (Vitest + React Testing Library + jsdom with the shared MSW server, Playwright end-to-end in its own CI job).
+- Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)
 
