@@ -464,7 +464,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Mobile offline outbox (TanStack Query paused mutations) and session handling (`useSession`, Secure Store) (`@sernus/mobile-core`, token refresh in `@sernus/api-client`, outbox encrypted on the device, warn then discard at sign-out; decided 2027-01-21)
 
 ### 14.4 Error reporting in clients
-- [ ] `@sentry/nextjs` in web; `@sentry/react-native` with the Expo plugin in both apps; source maps from CI and EAS
+- [x] `@sentry/nextjs` in web; `@sentry/react-native` with the Expo plugin in both apps; source maps from CI and EAS (one project per app, no user on errors, same privacy as the API; uploads only from deploy builds with `SENTRY_AUTH_TOKEN`, set in Phase 18; decided 2027-01-23)
 
 **Done when:** a sample screen in each app renders translated text and loads data through the generated client, with MSW in tests.
 
@@ -529,6 +529,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [ ] Production bucket: create it, set the `S3_*` references on api and worker, and add a CORS rule for each web origin (architecture.md → Deployment on Railway → Object storage)
 - [ ] Create the production Sernus admin with the admin command (README → Scripts)
 - [ ] Only if the API will run more than one instance: move the rate-limit counts to Redis first (architecture.md → Auth, roles and multi-tenancy → Rate limits)
+- [ ] Sentry: create the `sernus-web`, `sernus-customer` and `sernus-provider` projects; set `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_APP_ENV`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` on the web service and `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_APP_ENV`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` in each app's EAS environments (decisions 2027-01-23)
 - [ ] Railway staging and production: five services, pre-deploy migrations, backups and a tested restore (api/worker image ready: `apps/api/Dockerfile`; service settings in architecture.md → Deployment on Railway)
 - [ ] Move the Railway setup into Infrastructure as Code (`railway config pull` → `.railway/railway.ts`) once it covers Dockerfile path, watch paths and backups
 - [ ] Grafana dashboards (JSON in `infra/grafana/dashboards/`), the 15 email alerts, uptime checks

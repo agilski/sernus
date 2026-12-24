@@ -13,6 +13,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/nextjs": "~11.23.0",
     "@sernus/api-client": "workspace:*",
     "@sernus/contracts": "workspace:*",
     "@sernus/i18n": "workspace:*",

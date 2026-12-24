@@ -9,6 +9,12 @@ export const common = {
     body: 'This page doesn’t exist or has moved.',
     home: 'Go to the home page',
   },
+  /** The web's last-resort error page (global-error) and similar app-wide failures. */
+  error: {
+    title: 'Something went wrong',
+    body: 'We’ve been told about it. Please try again.',
+    retry: 'Try again',
+  },
   auth: {
     signInBody: 'Sign in with your phone number and password.',
   },

@@ -75,6 +75,10 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Mobile apps keep tokens in Secure Store only, and personal data on the phone only encrypted
   (`createEncryptedStorage` / the outbox in `@sernus/mobile-core`); personal data in plain AsyncStorage
   is a finding.
+- Errors go to Sentry only through the shared privacy settings (API `sentry-options.ts`, web
+  `src/lib/sentry-options.ts`, mobile-core `sentryOptions`): `Sentry.setUser`, personal data in an
+  error's extras, tags, contexts or breadcrumbs, turning on replay, screenshots or the view hierarchy,
+  or a `Sentry.init` that skips those settings, is a finding.
 - Anything a phone sends later (the offline outbox, a retry after a token refresh) is tied to the
   session it was made in and dropped if that session changed: a request resent, a write replayed or
   a sign-out triggered under another account's tokens, or a refresh result saved after sign-out or

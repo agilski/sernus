@@ -4,3 +4,4 @@ export { createOutbox, discardUnsentWrites, OUTBOX_KEY, OUTBOX_MAX_AGE_MS, unsen
 export type { Cipher, KeyValue, SecureKeyValue } from './storage.js';
 export { createTokenStore } from './token-store.js';
 export { useOnline } from './use-online.js';
+export { scrubBreadcrumb, scrubEvent, sentryOptions, type MobileSentrySettings } from './sentry-options.js';

@@ -117,6 +117,12 @@ Don't add Jotai or any other state library.
 - Font is Figtree, loaded once at app start.
 - Check layouts on a small Android phone; Android is the launch platform.
 
+## Errors (Sentry)
+
+- `startSentry()` (`src/utils/sentry.ts`) runs once at the top of the root layout, which is exported through `Sentry.wrap`; `metro.config.js` uses `getSentryExpoConfig`. Without `EXPO_PUBLIC_SENTRY_DSN` nothing is sent.
+- Privacy settings live only in mobile-core's `sentryOptions` (no PII, screenshots, view hierarchy, replay or tracing; console breadcrumbs dropped, query strings stripped). Never call `Sentry.setUser` or put personal data in `captureException` extras, tags or breadcrumbs.
+- A route that exports `ErrorBoundary` from `expo-router` is reported automatically (Metro's `autoWrapExpoRouterErrorBoundary`).
+
 ## Performance basics
 
 Technicians and many customers use budget Android phones. Follow these always; deeper profiling happens in the pre-launch performance pass.

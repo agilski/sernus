@@ -1,4 +1,5 @@
 import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@sernus/mobile-core';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
@@ -8,12 +9,17 @@ import { useEffect } from 'react';
 
 import { AppProviders } from '@/components/app-providers';
 import { connectQueryClientToPhone, outbox, queryClient } from '@/utils/query-client';
+import { startSentry } from '@/utils/sentry';
 
 import '@/utils/i18n';
 
+startSentry();
 SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+// Wrapped so Sentry also catches errors React throws while rendering, and touch breadcrumbs.
+export default Sentry.wrap(RootLayout);
+
+function RootLayout() {
   const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold });
 
   useEffect(() => connectQueryClientToPhone(), []);

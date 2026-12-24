@@ -6,6 +6,7 @@
     "@expo-google-fonts/figtree": "^0.4.1",
     "@expo/ui": "~58.0.29",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@sentry/react-native": "~8.28.1",
     "@sernus/api-client": "workspace:*",
     "@sernus/contracts": "workspace:*",
     "@sernus/i18n": "workspace:*",

@@ -93,6 +93,7 @@ cd apps/mobile-customer && npx expo install <pkg>   # always use this for mobile
 - Full detail: `docs/architecture.md` → Testing.
 
 **Logging**
+- Errors go to Sentry with the shared privacy settings only (API `sentry-options.ts`, web `src/lib/sentry-options.ts`, mobile-core `sentryOptions`): never `Sentry.setUser`, and never attach personal data to an error, tag or breadcrumb.
 - Log with the Nest logger backed by `nestjs-pino`: JSON, one line per event, with an `event` name (e.g. `booking.confirmed`) and ids only. Never log phone numbers, emails, names, addresses, passwords, codes, tokens, bank/QRIS/KTP data, chat text or location points.
 - Never use booking, user or org ids as metric labels. Field list, levels and tools: `docs/architecture.md` → Logging and monitoring.
 
@@ -113,7 +114,8 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - Session handling and the offline outbox are wired in both Expo apps (`@sernus/mobile-core`; `useSession()` in each app, `Stack.Protected` guards, token refresh in `@sernus/api-client`).
 - `packages/mobile-ui` has `Text`, `StatusBadge` and `ButtonBar` (button order rule); Button, Header and cards come from Figma with their screens.
 - Web test tooling is installed (Vitest + React Testing Library + jsdom with the shared MSW server, Playwright end-to-end in its own CI job).
-- Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
+- Error reporting: Sentry in the API, worker, web and both Expo apps (no DSN = off; source maps from deploy builds with `SENTRY_AUTH_TOKEN`). Logs (`nestjs-pino`) and OpenTelemetry metrics in the API and worker.
+- Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, tracing (pre-launch checklist), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)
 
