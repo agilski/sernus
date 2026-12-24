@@ -118,7 +118,7 @@ import { AdminCategorySuggestionsController } from './presentation/admin-categor
 import { CategorySuggestionsUseCase } from './application/category-suggestions.js';
 import { BusinessController } from './presentation/business.controller.js';
 import { MemberGuard } from './presentation/member.guard.js';
-import { OwnerIdController, PaymentMethodsController, ProfileController } from './presentation/setup.controller.js';
+import { OwnerIdController, PaymentMethodsController, BusinessProfileController } from './presentation/setup.controller.js';
 import { InvitesController, TeamController } from './presentation/team.controller.js';
 
 /**
@@ -176,7 +176,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  */
 @Module({
   imports: [CatalogModule, MediaModule, IdentityModule, SchedulingModule],
-  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, AdminCategorySuggestionsController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
+  controllers: [DiscoveryController, BusinessController, BusinessProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, AdminCategorySuggestionsController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
   providers: [
     ProviderDirectory,
     { provide: CLOCK, useValue: systemClock },

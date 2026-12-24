@@ -43,4 +43,10 @@ describe('API docs (Swagger at /docs)', () => {
       .map(({ route }) => route);
     expect(missing).toEqual([]);
   });
+
+  it('gives every route its own operation id (the generated client keys operations by it)', () => {
+    const byId = new Map<string, string[]>();
+    for (const { route, op } of operations()) byId.set(op.operationId ?? '', [...(byId.get(op.operationId ?? '') ?? []), route]);
+    expect([...byId].filter(([id, routes]) => !id || routes.length > 1)).toEqual([]);
+  });
 });

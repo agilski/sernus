@@ -52,7 +52,7 @@ const PaymentMethods = z.array(ProviderPaymentMethod);
 @ApiBearerAuth()
 @MemberRoute()
 @Controller('provider/profile')
-export class ProfileController {
+export class BusinessProfileController {
   constructor(
     private readonly getProfile: GetProfileUseCase,
     private readonly updateBasics: UpdateBasicsUseCase,

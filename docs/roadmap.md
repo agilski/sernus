@@ -453,7 +453,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `formatRupiah` and date helpers take a locale; move placeholder copy to keys (money reads "Rp 250.000" in every language, so `formatRupiah` takes none (owner decided 2026-12-24); date helpers in `@sernus/i18n` take the locale and a time zone; placeholder copy moved in the web and mobile parts; decided 2027-01-16)
 
 ### 14.2 API client and mocks
-- [ ] Regenerate `@sernus/api-client` from `/docs-json`
+- [x] Regenerate `@sernus/api-client` from `/docs-json` (215 paths; duplicate operation id fixed, `BusinessProfileController`; the openapi e2e checks ids are unique; regenerate whenever routes change, no CI freshness check yet; decided 2027-01-17)
 - [ ] Shared MSW handlers typed from `@sernus/contracts`
 - [ ] Socket client helper with reconnect and fetch-since-last-id
 
