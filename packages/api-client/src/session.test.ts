@@ -9,8 +9,20 @@ let refreshCalls: number;
 let refreshAnswer: 'ok' | 'ended' | 'conflict' | 'offline';
 let beforeAnswer: (() => void | Promise<void>) | undefined;
 let duringRefresh: (() => void) | undefined;
+/** Runs when the app reads an answer's body (the gap between the answer and what the app does with it). */
+let whileReadingBody: (() => void) | undefined;
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+function watched(response: Response): Response {
+  const read = response.json.bind(response);
+  const clone = response.clone.bind(response);
+  response.json = async () => {
+    whileReadingBody?.();
+    return read();
+  };
+  response.clone = () => watched(clone());
+  return response;
+}
+const json = (status: number, body: unknown) => watched(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 const error = (status: number, code: string) => json(status, { error: { code, message: code } });
 
 async function fakeApi(input: Request | string, init?: RequestInit): Promise<Response> {
@@ -64,6 +76,7 @@ beforeEach(() => {
   refreshAnswer = 'ok';
   beforeAnswer = undefined;
   duringRefresh = undefined;
+  whileReadingBody = undefined;
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -243,6 +256,55 @@ describe('session client', () => {
       expect(await api.refreshSession()).toBe(false);
       expect(store.value).toBeNull();
       expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it('does not bring the session back when sign-out happens while the refresh answer is read', async () => {
+      const { api, store } = setup();
+      whileReadingBody = () => {
+        store.value = null;
+      };
+
+      expect(await api.refreshSession()).toBe(false);
+      expect(store.value).toBeNull();
+    });
+
+    it('does not resend under the next account when it signs in while the 401 is read', async () => {
+      const { api, store, onSessionEnded } = setup();
+      expireAccessToken();
+      whileReadingBody = () => {
+        if (store.value?.refreshToken === 'r1') store.value = { accessToken: 'b1', refreshToken: 'rb1' };
+      };
+
+      const { response } = await api.GET('/auth/session');
+
+      expect(response.status).toBe(401);
+      expect(vi.mocked(fetch).mock.calls.some(([input]) => input instanceof Request && input.headers.get('Authorization') === 'Bearer b1')).toBe(false);
+      expect(store.value).toEqual({ accessToken: 'b1', refreshToken: 'rb1' });
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out the next account when it signs in while the previous one's SESSION_ENDED is read", async () => {
+      const { api, store, onSessionEnded } = setup({ accessToken: 'gone', refreshToken: 'r1' });
+      whileReadingBody = () => {
+        if (store.value?.refreshToken === 'r1') store.value = { accessToken: 'b1', refreshToken: 'rb1' };
+      };
+
+      await api.GET('/auth/session');
+
+      expect(store.value).toEqual({ accessToken: 'b1', refreshToken: 'rb1' });
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it("does not hand the previous account's refreshed token to the next account's request", async () => {
+      const { api, store } = setup();
+      // A refreshes (slowly); meanwhile B signs in and B's request comes back expired and joins in.
+      const refreshing = api.refreshSession();
+      store.value = { accessToken: 'b-old', refreshToken: 'rb1' };
+      current = { accessToken: 'b-new', refreshToken: 'rb1' };
+      const [, b] = await Promise.all([refreshing, api.GET('/auth/session')]);
+
+      expect(b.response.status).toBe(401);
+      expect(vi.mocked(fetch).mock.calls.some(([input]) => input instanceof Request && input.headers.get('Authorization') === 'Bearer a2')).toBe(false);
     });
 
     it("does not sign out the next account when the previous one's refresh is refused", async () => {

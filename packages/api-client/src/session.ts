@@ -40,7 +40,7 @@ const bearer = (request: Request) => /^Bearer (.+)$/.exec(request.headers.get('A
 
 export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions) {
   const refreshUrl = `${baseUrl.replace(/\/+$/, '')}/auth/refresh`;
-  let refreshing: Promise<string | null> | null = null;
+  let refreshing: Promise<{ accessToken: string; session: string } | null> | null = null;
 
   /**
    * Which session a refresh token belongs to: the first refresh token of that sign-in. A refresh
@@ -50,21 +50,25 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
    */
   const firstOf = new Map<string, string>();
   const sessionOf = (refreshToken: string) => firstOf.get(refreshToken) ?? refreshToken;
-  const storedSession = async () => {
+  /** The stored tokens, if they still belong to `session`. Act on them right away, with no await between. */
+  const tokensOf = async (session: string) => {
     const tokens = await store.read();
-    return tokens ? sessionOf(tokens.refreshToken) : null;
+    return tokens && sessionOf(tokens.refreshToken) === session ? tokens : null;
   };
 
-  const end = async () => {
+  /** Signs out, unless the phone already moved on to another session. */
+  const end = async (session: string) => {
+    if (!(await tokensOf(session))) return;
     await store.clear();
     onSessionEnded?.();
   };
 
-  /** One refresh at a time, shared by everyone who needs it: the new access token, or null. */
-  const refresh = (): Promise<string | null> => {
+  /** One refresh at a time, shared by everyone who needs it: the new access token and its session, or null. */
+  const refresh = (): Promise<{ accessToken: string; session: string } | null> => {
     refreshing ??= (async () => {
       const tokens = await store.read();
       if (!tokens) return null;
+      const session = sessionOf(tokens.refreshToken);
       let response: Response;
       try {
         response = await globalThis.fetch(refreshUrl, {
@@ -75,16 +79,20 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
       } catch {
         return null; // No signal: keep the tokens and try again later.
       }
-      // Signed out or in while it ran: the answer belongs to a session that is gone.
+      const next = response.ok ? ((await response.json()) as SessionTokens) : null;
+      // Signed out or in while it ran: the answer belongs to a session that is gone. Checked right
+      // before the write, with nothing awaited in between.
       if ((await store.read())?.refreshToken !== tokens.refreshToken) return null;
-      if (response.ok) {
-        const next = (await response.json()) as SessionTokens;
-        firstOf.set(next.refreshToken, sessionOf(tokens.refreshToken));
+      if (next) {
+        firstOf.set(next.refreshToken, session);
         await store.write({ accessToken: next.accessToken, refreshToken: next.refreshToken });
-        return next.accessToken;
+        return { accessToken: next.accessToken, session };
       }
       // 409: another refresh with this token won (another copy of the app); keep what is stored.
-      if (response.status === 401) await end();
+      if (response.status === 401) {
+        await store.clear();
+        onSessionEnded?.();
+      }
       return null;
     })().finally(() => {
       refreshing = null;
@@ -108,19 +116,21 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
       const sentWith = pending.get(id);
       pending.delete(id);
       const sent = bearer(request);
-      if (response.status !== 401 || !sent || !sentWith) return undefined;
-      if (sentWith.session === null || (await storedSession()) !== sentWith.session) return undefined;
-      const { copy } = sentWith;
+      if (response.status !== 401 || !sent || !sentWith?.session) return undefined;
+      const { copy, session } = sentWith;
       const code = await errorCode(response);
-      if (code !== 'ACCESS_TOKEN_EXPIRED') {
-        if (code === 'SESSION_ENDED' || code === 'UNAUTHENTICATED') await end();
+      if (code === 'SESSION_ENDED' || code === 'UNAUTHENTICATED') {
+        await end(session);
         return undefined;
       }
+      if (code !== 'ACCESS_TOKEN_EXPIRED') return undefined;
+      // Only ever resend with a token of the session the request was made in.
+      const now = await tokensOf(session);
+      if (!now) return undefined;
       // Another request may have refreshed while this one was on its way.
-      const stored = (await store.read())?.accessToken;
-      const token = stored && stored !== sent ? stored : await refresh();
-      if (!token) return undefined;
-      copy.headers.set('Authorization', `Bearer ${token}`);
+      const fresh = now.accessToken !== sent ? now.accessToken : await refresh().then((r) => (r?.session === session ? r.accessToken : null));
+      if (!fresh) return undefined;
+      copy.headers.set('Authorization', `Bearer ${fresh}`);
       return globalThis.fetch(copy);
     },
   };
