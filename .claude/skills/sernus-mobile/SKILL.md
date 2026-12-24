@@ -42,7 +42,7 @@ The official Expo skills are installed alongside this one. Where they, or any ot
 - Contact is chat only: one thread per customer and provider, which the assigned operator joins. No call buttons, and never show an operator's phone number to customers.
 - Money is integer Rupiah from the API. Format with the shared formatter; never use floats or do money arithmetic in the app.
 - Timestamps arrive in UTC. Convert to local time only for display.
-- Launch is English only, but every user-facing string goes through a translation key from `packages/i18n` (i18next + expo-localization on mobile). No hard-coded copy in components. Until `packages/i18n` exists, keep copy in one place per feature so it is easy to move.
+- Launch is English only, but every user-facing string goes through a translation key from `packages/i18n` (i18next + expo-localization on mobile). No hard-coded copy in components: `const { t } = useTranslation()` reads the app's own namespace (`customer` or `provider`), `useTranslation('common')` the shared one. Add keys to `packages/i18n/src/messages/en/<namespace>.ts` in ICU syntax (`{id}`, plurals), apostrophes as ’. The instance is `src/utils/i18n.ts` (imported by the root layout and Jest's setup).
 - Provider roles in code are `owner`, `admin` and `operator`, never dispatcher or technician.
 
 ## Project structure (per app)
@@ -141,7 +141,7 @@ Work red, green, refactor: write a failing test, make it pass, then clean up.
 - Tools: Jest 30 with the `jest-expo` preset and React Native Testing Library 14 (with its `test-renderer` peer), set up in both apps. Maestro for end-to-end flows later.
 - Jest config lives in each app's `package.json` (`jest` block: preset, the `@/` path mapping, `transformIgnorePatterns` for pnpm). `pnpm test` runs once; `pnpm test:watch` watches.
 - RNTL 14's `render` is async: `await render(<Screen />)`, then query with `screen` and assert with `toBeOnTheScreen()`.
-- Assert copy through the screen's `copy.ts` (`screen.getByText(jobDetailCopy.invalidId)`) so tests survive the move to translation keys.
+- Assert copy through the English messages (`screen.getByText(messages.en.provider.jobDetail.invalidId)`, `messages` from `@sernus/i18n`), so a wording change doesn't break tests. Jest loads the app's i18n through `src/utils/jest-setup.ts`.
 - MSW is installed but has no shared server yet: add `src/utils/test-server.ts` (an `msw/node` server with handlers typed from `@sernus/contracts`) with the first API hook test.
 - `utils/`: plain unit tests for every rule and mapper, in a `.test.ts` file next to the source (not a `__tests__` folder).
 - Query hooks in `hooks/` and screens: mock the API with MSW (`msw/node`) handlers typed from `@sernus/contracts`, including error and offline responses. Don't mock `api-client` itself.

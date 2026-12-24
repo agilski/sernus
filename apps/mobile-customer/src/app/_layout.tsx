@@ -5,6 +5,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import '@/utils/i18n';
+
 SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
 

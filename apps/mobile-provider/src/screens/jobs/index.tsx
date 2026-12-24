@@ -1,13 +1,13 @@
 import { colors, nativeFontFamily, spacing, typeScale } from '@sernus/ui-tokens';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
-
-import { jobsCopy } from './copy';
 
 /** Bookings assigned to the signed-in operator. */
 export function JobsScreen() {
+  const { t } = useTranslation();
   return (
     <View style={styles.container}>
-      <Text style={styles.empty}>{jobsCopy.empty}</Text>
+      <Text style={styles.empty}>{t('jobs.empty')}</Text>
     </View>
   );
 }

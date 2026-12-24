@@ -1,14 +1,14 @@
 import { colors, nativeFontFamily, spacing, typeScale } from '@sernus/ui-tokens';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
-
-import { signInCopy } from './copy';
 
 /** Customer sign-in with phone number and password. */
 export function SignInScreen() {
+  const { t } = useTranslation('common');
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{signInCopy.title}</Text>
-      <Text style={styles.body}>{signInCopy.body}</Text>
+      <Text style={styles.title}>{t('appName')}</Text>
+      <Text style={styles.body}>{t('auth.signInBody')}</Text>
     </View>
   );
 }

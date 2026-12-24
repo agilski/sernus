@@ -449,7 +449,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 14.1 Translations
 - [x] `packages/i18n` with `en` files and typed keys (`@sernus/i18n`: ICU messages in TypeScript, namespaces `common`, `customer`, `provider`, `admin`; `locales`, `pickLocale`; tests check every locale has the English keys and arguments and every message parses; decided 2027-01-13)
 - [x] `next-intl` in `apps/web` with locale URLs (customer pages under `/[locale]`, `/` → `/en`; `/provider` and `/admin` without a prefix; locale from `next/root-params` (Cache Components); each app's browser gets only `common` plus its namespace; translated 404; decided 2027-01-14)
-- [ ] `i18next` + `expo-localization` in both Expo apps
+- [x] `i18next` + `expo-localization` in both Expo apps (`src/utils/i18n.ts`: the phone's language via `pickLocale`, `common` plus the app's namespace, ICU via `i18next-icu`; placeholder copy and tab titles moved to keys, `copy.ts` files gone; decided 2027-01-15)
 - [ ] `formatRupiah` and date helpers take a locale; move placeholder copy to keys
 
 ### 14.2 API client and mocks

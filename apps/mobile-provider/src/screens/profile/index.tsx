@@ -1,12 +1,12 @@
 import { colors, nativeFontFamily, spacing, typeScale } from '@sernus/ui-tokens';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { profileCopy } from './copy';
-
 export function ProfileScreen() {
+  const { t } = useTranslation();
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{profileCopy.title}</Text>
+      <Text style={styles.title}>{t('tabs.profile')}</Text>
     </View>
   );
 }

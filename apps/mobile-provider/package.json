@@ -7,6 +7,7 @@
     "@expo/ui": "~58.0.29",
     "@sernus/api-client": "workspace:*",
     "@sernus/contracts": "workspace:*",
+    "@sernus/i18n": "workspace:*",
     "@sernus/ui-tokens": "workspace:*",
     "@tanstack/react-query": "^5.107.1",
     "expo": "~58.0.26",
@@ -17,6 +18,7 @@
     "expo-image": "~58.0.18",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
+    "expo-localization": "~58.0.5",
     "expo-location": "~58.0.22",
     "expo-notifications": "~58.1.9",
     "expo-router": "~58.0.32",
@@ -27,8 +29,12 @@
     "expo-system-ui": "~58.0.7",
     "expo-task-manager": "~58.0.14",
     "expo-web-browser": "~58.1.0",
+    "i18next": "~27.2.16",
+    "i18next-icu": "~2.7.1",
+    "intl-messageformat": "~12.2.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-i18next": "~18.0.4",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-reanimated": "4.7.1",
@@ -63,11 +69,14 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "setupFilesAfterEnv": [
+      "<rootDir>/src/utils/jest-setup.ts"
+    ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(?:.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@sernus/.*))"
+      "node_modules/(?!(?:.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@sernus/.*|intl-messageformat|@formatjs/.*))"
     ]
   }
 }

@@ -1,9 +1,9 @@
 import { colors, nativeFontFamily } from '@sernus/ui-tokens';
 import { Tabs } from 'expo-router';
-
-import { tabTitles } from '@/utils/tab-titles';
+import { useTranslation } from 'react-i18next';
 
 export default function ProviderTabsLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -11,8 +11,8 @@ export default function ProviderTabsLayout() {
         headerTitleStyle: { fontFamily: nativeFontFamily.semibold },
       }}
     >
-      <Tabs.Screen name="jobs" options={{ title: tabTitles.jobs }} />
-      <Tabs.Screen name="profile" options={{ title: tabTitles.profile }} />
+      <Tabs.Screen name="jobs" options={{ title: t('tabs.jobs') }} />
+      <Tabs.Screen name="profile" options={{ title: t('tabs.profile') }} />
     </Tabs>
   );
 }
