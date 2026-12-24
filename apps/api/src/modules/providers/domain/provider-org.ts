@@ -286,12 +286,16 @@ export class ProviderOrg extends AggregateRoot {
     name: string;
     details: string | null;
     yearsExperience: number | null;
-    category: { id: string; slug: string };
+    /** `hidden`: Sernus hid it (13.3); only a business already in it may keep it. */
+    category: { id: string; slug: string; hidden?: boolean };
     suggestedCategory: string | null;
   }): void {
     this.assertEditable();
     if (this.categoryLocked && input.category.id !== this.props.categoryId) {
       throw rule('CATEGORY_LOCKED', 'The category can’t change after approval');
+    }
+    if (input.category.hidden && input.category.id !== this.props.categoryId) {
+      throw rule('CATEGORY_HIDDEN', 'This category is no longer offered');
     }
     const isOther = input.category.slug === OTHER_CATEGORY;
     if (isOther && !input.suggestedCategory) {

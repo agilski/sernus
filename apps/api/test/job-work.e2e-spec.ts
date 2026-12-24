@@ -215,6 +215,8 @@ describe('On progress and work evidence (e2e, roadmap 8.2)', () => {
 
   it('LC-08d: Massage has no evidence photos (a note only); a photo is refused', async () => {
     const { operator, booking } = await onProgress('massage');
+    // The rule is copied when the job starts (13.3): a later change to the category doesn't reach it.
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).photosRequired).toBe(false);
     expect(evidence(await get(`/provider/jobs/${booking.id}/evidence`, operator.auth).expect(200))).toMatchObject({ photosRequired: false, photos: [], editable: true });
     expect(errorOf((await addPhoto(operator.auth, booking.id, await photo(operator.userId)).expect(422)).body).code).toBe('PHOTOS_OFF');
     expect(evidence(await http().put(`/provider/jobs/${booking.id}/evidence/note`).set('authorization', operator.auth).send({ note: 'Back and shoulders' }).expect(200)).note).toBe('Back and shoulders');

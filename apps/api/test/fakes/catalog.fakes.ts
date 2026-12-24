@@ -3,6 +3,11 @@ import type { ListingRepository } from '../../src/modules/catalog/application/po
 import { Listing } from '../../src/modules/catalog/domain/listing.js';
 import type { WarrantyRepository } from '../../src/modules/catalog/application/ports/warranty.repository.js';
 import { Warranty } from '../../src/modules/catalog/domain/warranty.js';
+import type { CategoryRepository, CategoryWriter } from '../../src/modules/catalog/application/ports/catalog.repository.js';
+import type { CategoryUserSource } from '../../src/modules/catalog/application/ports/category-users.js';
+import { Category } from '../../src/modules/catalog/domain/category.js';
+import type { AdminAuditRecord } from '../../src/shared/application/admin-audit.port.js';
+import { ConflictError, RuleViolationError } from '../../src/shared/domain/errors.js';
 
 /** Services in memory, with the events their saves would put in the outbox. */
 export class InMemoryListings implements ListingRepository {
@@ -119,5 +124,64 @@ export class InMemoryWarranties implements WarrantyRepository {
     const row = this.rows.get(id);
     if (!row || row.snapshot().orgId !== orgId) return false;
     return this.rows.delete(id);
+  }
+}
+
+/** Categories in memory, with the admin log entries each write carried; versions bump on save. */
+export class InMemoryCategories implements CategoryRepository, CategoryWriter {
+  readonly rows = new Map<string, Category>();
+  readonly audit: AdminAuditRecord[] = [];
+
+  add(...categories: Category[]): this {
+    for (const c of categories) this.rows.set(c.id, this.#copy(c));
+    return this;
+  }
+
+  async list() {
+    return [...this.rows.values()].map((c) => this.#copy(c));
+  }
+
+  async get(id: string) {
+    const c = this.rows.get(id);
+    return c ? this.#copy(c) : null;
+  }
+
+  async create(category: Category, audit: AdminAuditRecord[]) {
+    if ([...this.rows.values()].some((c) => c.slug === category.slug)) throw new RuleViolationError('CATEGORY_SLUG_TAKEN', 'taken');
+    this.rows.set(category.id, this.#copy(category));
+    this.audit.push(...audit);
+  }
+
+  async save(category: Category, audit: AdminAuditRecord[]) {
+    if (this.rows.get(category.id)?.version !== category.version) throw new ConflictError('changed');
+    this.rows.set(category.id, this.#copy(category, category.version + 1));
+    this.audit.push(...audit);
+  }
+
+  async delete(category: Category, audit: AdminAuditRecord[]) {
+    if (this.rows.get(category.id)?.version !== category.version) throw new ConflictError('changed');
+    this.rows.delete(category.id);
+    this.audit.push(...audit);
+  }
+
+  async reorder(order: { id: string; sortOrder: number }[], audit: AdminAuditRecord[]) {
+    for (const { id, sortOrder } of order) {
+      const c = this.rows.get(id)!;
+      c.moveTo(sortOrder);
+    }
+    this.audit.push(...audit);
+  }
+
+  #copy(c: Category, version = c.version): Category {
+    return Category.restore({ id: c.id, slug: c.slug, name: { ...c.name }, sortOrder: c.sortOrder, rules: c.rules, hidden: c.hidden, version });
+  }
+}
+
+/** How many businesses each category has, set by the test. */
+export class FakeCategoryUsers implements CategoryUserSource {
+  readonly counts = new Map<string, number>();
+
+  async businessesByCategory() {
+    return new Map(this.counts);
   }
 }

@@ -45,4 +45,12 @@ export class PrismaJobEvidenceRepository implements JobEvidenceRepository {
       update: { note, updatedBy: by, updatedAt: at },
     });
   }
+
+  async photosRule(bookingId: string) {
+    return (await this.tx.client.booking.findUnique({ where: { id: bookingId }, select: { photosRequired: true } }))?.photosRequired ?? null;
+  }
+
+  async setPhotosRule(bookingId: string, required: boolean) {
+    await this.tx.client.booking.update({ where: { id: bookingId }, data: { photosRequired: required } });
+  }
 }

@@ -438,6 +438,10 @@ model Category {
   durationPreset         DurationPreset @map("duration_preset")
   serviceTypes           ServiceType[]  @map("service_types")
   sortOrder              Int            @map("sort_order")
+  /// Hidden by Sernus (13.3): new businesses can't pick it; those in it keep working.
+  hidden                 Boolean        @default(false)
+  /// Bumped on every Sernus change; a change names the version it saw.
+  version                Int            @default(0)
   createdAt              DateTime       @map("created_at") @db.Timestamptz(3)
 
   @@map("categories")
@@ -1053,6 +1057,8 @@ model Booking {
   depositLatest  DateTime?              @map("deposit_latest") @db.Timestamptz(3)
   depositProofAt DateTime?              @map("deposit_proof_at") @db.Timestamptz(3)
   depositPaidAt  DateTime?              @map("deposit_paid_at") @db.Timestamptz(3)
+  /// The category's work photo rule, copied when the job started (13.3); null before then.
+  photosRequired Boolean?               @map("photos_required")
   version        Int                    @default(0)
   updatedAt      DateTime               @map("updated_at") @db.Timestamptz(3)
   history        BookingStatusHistory[]
@@ -1078,6 +1084,8 @@ model QuoteBrief {
   days        Int      @db.SmallInt
   budgetMin   Int?     @map("budget_min")
   budgetMax   Int?     @map("budget_max")
+  /// The category's questions as asked ([{ key, type, label }], 13.3): a later category edit changes nothing.
+  questions   Json     @default("[]")
   answers     Json     @default("{}")
   fileIds     String[] @default([]) @map("file_ids") @db.Uuid
   booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)

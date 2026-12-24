@@ -5,6 +5,7 @@ export class InMemoryEvidence implements JobEvidenceRepository {
   notes = new Map<string, { note: string | null; by: string; at: Date }>();
   events: JobEvidenceAdded[] = [];
   locks: string[] = [];
+  photoRules = new Map<string, boolean>();
 
   async lock(bookingId: string) {
     this.locks.push(bookingId);
@@ -27,6 +28,12 @@ export class InMemoryEvidence implements JobEvidenceRepository {
   }
   async setNote(bookingId: string, note: string | null, by: string, at: Date) {
     this.notes.set(bookingId, { note, by, at });
+  }
+  async photosRule(bookingId: string) {
+    return this.photoRules.get(bookingId) ?? null;
+  }
+  async setPhotosRule(bookingId: string, required: boolean) {
+    this.photoRules.set(bookingId, required);
   }
 }
 

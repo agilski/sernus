@@ -11,6 +11,7 @@ const ac = {
   briefFields: [{ key: 'units', type: 'number', label: { en: 'Number of units' }, required: true, min: 1 }],
   durationPreset: 'hours',
   serviceTypes: ['standard', 'quote'],
+  hidden: false,
 };
 
 describe('Category', () => {

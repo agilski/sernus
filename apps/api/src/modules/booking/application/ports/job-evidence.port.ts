@@ -20,6 +20,9 @@ export interface JobEvidenceRepository {
   removePhoto(bookingId: string, mediaId: string): Promise<boolean>;
   note(bookingId: string): Promise<string | null>;
   setNote(bookingId: string, note: string | null, by: string, at: Date): Promise<void>;
+  /** The category's photo rule copied when the job started (13.3); null for a job started before that. */
+  photosRule(bookingId: string): Promise<boolean | null>;
+  setPhotosRule(bookingId: string, required: boolean): Promise<void>;
 }
 export const JOB_EVIDENCE_REPOSITORY = Symbol('JobEvidenceRepository');
 

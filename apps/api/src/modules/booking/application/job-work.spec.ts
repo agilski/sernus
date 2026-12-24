@@ -72,7 +72,7 @@ beforeEach(() => {
   const clock = { now: () => now };
   const store = new BookingStore(bookings, waivedFee, new FakeReferenceCounter(), { namesOf: async () => new Map() }, uow);
   const jobs = new JobMembers(team, operators);
-  startJob = new StartJobUseCase(store, jobs, uow, clock);
+  startJob = new StartJobUseCase(store, jobs, evidence, sources, uow, clock);
   work = new JobEvidenceUseCase(bookings, evidence, sources, jobs, uow, clock);
   providers = new FakeBookingProviders();
   finishJob = new FinishJobUseCase(store, evidence, sources, jobs, providers, uow, clock);
@@ -111,6 +111,26 @@ describe('StartJobUseCase (On the way → On progress)', () => {
     expect(await codeOf(startJob.execute(as(OTHER_OP), B1, { version: 2 }))).toBe('ForbiddenError');
     expect(await codeOf(startJob.execute(operator, B1, { version: 1 }))).toBe('ConflictError');
     expect(await codeOf(startJob.execute(as(OP_USER, 'operator', OTHER_ORG), B1, { version: 2 }))).toBe('NotFoundError');
+  });
+});
+
+describe('A job keeps the photo rule it started with (13.3)', () => {
+  it('photos stay required after Sernus turns them off for the category', async () => {
+    setStatus('on_the_way');
+    await startJob.execute(operator, B1, { version: 2 });
+    expect(evidence.photoRules.get(B1)).toBe(true);
+    sources.required.set(ORG, false);
+    await work.addPhoto(operator, B1, { mediaId: M(0) });
+    expect((await work.forTeam(operator, B1)).photosRequired).toBe(true);
+  });
+
+  it('photos stay off after Sernus turns them on, so the job can finish without one', async () => {
+    sources.required.set(ORG, false);
+    setStatus('on_the_way');
+    await startJob.execute(operator, B1, { version: 2 });
+    sources.required.set(ORG, true);
+    expect(await codeOf(work.addPhoto(operator, B1, { mediaId: M(0) }))).toBe('PHOTOS_OFF');
+    expect((await work.forTeam(operator, B1)).photosRequired).toBe(false);
   });
 });
 

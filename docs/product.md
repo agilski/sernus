@@ -252,7 +252,7 @@ The provider sets the type per service; the profile shows the matching button.
 
 ## Category rules
 
-Every provider has exactly one service category, picked in setup and **locked once Sernus approves** the provider (a change request to Sernus comes later). The category decides the words the provider app and the customer see, and a few rules about the work. Sernus admins set these values per category in Categories; a new category starts with the AC values until an admin changes them. Sub-categories (later) inherit everything from their category.
+Every provider has exactly one service category, picked in setup and **locked once Sernus approves** the provider (a change request to Sernus comes later). The category decides the words the provider app and the customer see, and a few rules about the work. Sernus admins set these values per category in Categories; a new category starts with the AC values until an admin changes them. A change applies at once to every business in the category; a job already in progress keeps the photo rule it started with, a quote brief keeps the questions as they were asked, and services of a type no longer allowed keep working (no new ones of that type). Sernus can hide a category (new businesses can't pick it and it leaves the Home tiles; businesses in it keep working) and delete a hidden one no business uses. Other always stays, last in the list. Sub-categories (later) inherit everything from their category.
 
 | Rule | AC | Stove | Massage | Event Organizer |
 | --- | --- | --- | --- | --- |
@@ -266,7 +266,7 @@ Every provider has exactly one service category, picked in setup and **locked on
 | Service types allowed | Standard and quote | Standard and quote | Standard and quote (later: standard only) | Standard and quote (later: quote only) |
 
 - The work word replaces "job" everywhere a provider reads it: menu, buttons, statuses, details titles and notifications. Provider-written text (reviews, notes) is never changed. Customers mostly see "booking" and "quote"; the word shows in progress lines ("Session in progress") and the card for the person doing the work ("Your therapist").
-- A category can ask **several extra questions** in a quote brief, or none. Sernus admins will add, change and reorder them per category later (Sernus admin → Categories).
+- A category can ask **several extra questions** in a quote brief (up to 10), or none. Sernus admins add, change, reorder and remove them per category (Sernus admin → Categories).
 - The same for every category: the booking workflow (assign, trip and live location, start, finish), quantity, prices, the admin fee, the 2-hour rule, cancellation, payments and chat.
 - Later: restrict service types per category (Event Organizer quote only, Massage standard only); Add service then hides the Service type switch and sets it.
 - The designs use AC Teknik Jaya, so they show the AC values (job, technician, photos required).

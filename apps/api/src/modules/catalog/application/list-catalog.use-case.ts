@@ -10,7 +10,7 @@ export class ListCategoriesUseCase {
   constructor(@Inject(CATEGORY_REPOSITORY) private readonly categories: CategoryRepository) {}
 
   async execute(): Promise<Category[]> {
-    return (await this.categories.list()).sort(bySortOrder).map((c) => ({ id: c.id, slug: c.slug, name: c.name, ...c.rules }));
+    return (await this.categories.list()).sort(bySortOrder).map((c) => ({ id: c.id, slug: c.slug, name: c.name, ...c.rules, hidden: c.hidden }));
   }
 }
 

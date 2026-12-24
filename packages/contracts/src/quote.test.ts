@@ -5,6 +5,7 @@ import {
   QUOTE_HORIZON_DAYS,
   QUOTE_MAX_DAYS,
   QuoteBriefView,
+  BriefQuestion,
   CreateQuoteRequest,
   checkBriefAnswers,
 } from './quote.js';
@@ -94,7 +95,17 @@ describe('checkBriefAnswers', () => {
 
 describe('QuoteBriefView', () => {
   it('shows the request as both sides see it', () => {
-    const view = { custom: false, projectName: null, startDate: '2027-01-09', days: 3, budget: { min: null, max: 10_000_000 }, answers: { units: 12 }, fileIds: [ID] };
+    const view = {
+      custom: false, projectName: null, startDate: '2027-01-09', days: 3, budget: { min: null, max: 10_000_000 },
+      questions: [{ key: 'units', type: 'number', label: { en: 'Number of units' } }],
+      answers: { units: 12 }, fileIds: [ID],
+    };
     expect(QuoteBriefView.parse(view)).toEqual(view);
+  });
+
+  it('keeps the wording of the questions as they were asked, so a later category edit changes nothing', () => {
+    const view = { custom: true, projectName: 'Hall', startDate: '2027-01-09', days: 1, budget: null, answers: {}, fileIds: [] };
+    expect(QuoteBriefView.safeParse(view).success).toBe(false);
+    expect(BriefQuestion.safeParse({ key: 'units', type: 'number', label: { en: 'Units' }, required: true }).success).toBe(false);
   });
 });

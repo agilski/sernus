@@ -28,7 +28,7 @@ const refuse = (code: string, message: string, details?: Record<string, unknown>
 const unavailable = () => refuse('SERVICE_UNAVAILABLE', 'This service can’t be booked now');
 
 /** A quote request's brief as both sides see it (12.1). */
-export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, answers: { ...b.answers }, fileIds: [...b.fileIds] });
+export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, questions: b.questions.map((q) => ({ ...q, label: { ...q.label } })), answers: { ...b.answers }, fileIds: [...b.fileIds] });
 
 /** The latest sent quote as both sides see it (12.2): money from its lines and the booking's admin fee. */
 /** The deposit as the apps show it (12.3): the deadline only while the customer still has to pay. */

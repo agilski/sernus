@@ -34,6 +34,7 @@ const toBrief = (b: BriefRow): QuoteBrief => ({
   startDate: fromDay(b.startDate),
   days: b.days,
   budget: b.budgetMin === null && b.budgetMax === null ? null : { min: b.budgetMin, max: b.budgetMax },
+  questions: b.questions as QuoteBrief['questions'],
   answers: b.answers as QuoteBrief['answers'],
   fileIds: b.fileIds,
 });
@@ -45,6 +46,7 @@ const briefData = (b: QuoteBrief) => ({
   days: b.days,
   budgetMin: b.budget?.min ?? null,
   budgetMax: b.budget?.max ?? null,
+  questions: b.questions,
   answers: b.answers,
   fileIds: b.fileIds,
 });
@@ -57,7 +59,7 @@ const isUniqueViolation = (error: unknown, index: string) =>
 
 const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, depositAmount, depositDueBy, depositLatest, depositProofAt, depositPaidAt, ...r }: Row) =>
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, depositAmount, depositDueBy, depositLatest, depositProofAt, depositPaidAt, photosRequired: _photosRequired, ...r }: Row) =>
   Booking.restore({
     ...r,
     startsAt: scheduledAt,

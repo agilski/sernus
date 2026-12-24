@@ -2,7 +2,7 @@ import type { ProviderListing, PublicListing, PublicWarranty } from '@sernus/con
 
 /** What setup and discovery need from the catalog module (its exported CatalogLookup). */
 export interface CatalogPort {
-  category(id: string): Promise<{ id: string; slug: string } | null>;
+  category(id: string): Promise<{ id: string; slug: string; hidden: boolean } | null>;
   /** The ids a provider can't serve: unknown, hidden or not live yet. */
   unavailableAreas(ids: readonly string[]): Promise<string[]>;
   /** Setup step 3: the business has a service. */

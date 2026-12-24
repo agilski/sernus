@@ -67,7 +67,7 @@ beforeEach(() => {
     startsAt: new Date('2027-01-08T17:00:00Z'),
     endsAt: new Date('2027-01-10T17:00:00Z'),
     address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
-    brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2027-01-09', days: 2, budget: null, answers: {}, fileIds: [] },
+    brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2027-01-09', days: 2, budget: null, questions: [], answers: {}, fileIds: [] },
     adminFee: { amount: 5_000, waived: false },
     now: new Date('2027-01-01T03:00:00Z'),
   });

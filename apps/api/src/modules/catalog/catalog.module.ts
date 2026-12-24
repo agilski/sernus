@@ -10,12 +10,15 @@ import {
   ResumeListingUseCase,
   UpdateListingUseCase,
 } from './application/listings.use-case.js';
-import { AREA_REPOSITORY, CATEGORY_REPOSITORY } from './application/ports/catalog.repository.js';
+import { AREA_REPOSITORY, CATEGORY_REPOSITORY, CATEGORY_WRITER } from './application/ports/catalog.repository.js';
 import { LISTING_REPOSITORY } from './application/ports/listing.repository.js';
 import { ListingOwners } from './application/ports/listing-owners.js';
 import { PrismaAreaRepository, PrismaCategoryRepository } from './infrastructure/prisma-catalog.repository.js';
 import { PrismaListingRepository } from './infrastructure/prisma-listing.repository.js';
 import { CatalogController } from './presentation/catalog.controller.js';
+import { AdminCategoriesController } from './presentation/admin-categories.controller.js';
+import { AdminCategoriesUseCase } from './application/admin-categories.js';
+import { CategoryUsers } from './application/ports/category-users.js';
 import { ServicesController } from './presentation/services.controller.js';
 import { WarrantiesController } from './presentation/warranties.controller.js';
 import { WarrantiesUseCase } from './application/warranties.js';
@@ -30,22 +33,26 @@ import { PrismaWarrantyRepository } from './infrastructure/prisma-warranty.repos
  *   business always keeps one), warranties (11.2: at most 20 per business, each covering some of
  *   its services).
  * Routes: GET /categories, GET /areas (public); /provider/services (the business's own services);
- *   /provider/warranties (its warranties).
+ *   /provider/warranties (its warranties); /admin/categories (13.3: add, edit rules and brief
+ *   questions, hide, delete an unused hidden one, reorder; each change in the admin log).
  * Publishes: ListingChanged (outbox) on every service change.
  * Exports: CatalogLookup (a category by id; which areas providers may serve; whether a business
  *   has services), WarrantiesUseCase (the profile's warranties; billing copies a service's
- *   warranties onto the invoice when it is sent) and ListingOwners (the providers module tells
- *   it each business's category and whether it can change).
+ *   warranties onto the invoice when it is sent), ListingOwners (the providers module tells
+ *   it each business's category and whether it can change) and CategoryUsers (the providers
+ *   module tells it how many businesses each category has).
  * Postgres schema: catalog.* (no other module reads these tables).
  */
 @Module({
-  controllers: [CatalogController, ServicesController, WarrantiesController],
+  controllers: [CatalogController, ServicesController, WarrantiesController, AdminCategoriesController],
   providers: [
     { provide: CLOCK, useValue: systemClock },
     ListCategoriesUseCase,
     ListAreasUseCase,
     CatalogLookup,
     ListingOwners,
+    CategoryUsers,
+    AdminCategoriesUseCase,
     ListListingsUseCase,
     CreateListingUseCase,
     UpdateListingUseCase,
@@ -54,10 +61,12 @@ import { PrismaWarrantyRepository } from './infrastructure/prisma-warranty.repos
     DeleteListingUseCase,
     WarrantiesUseCase,
     { provide: WARRANTY_REPOSITORY, useClass: PrismaWarrantyRepository },
-    { provide: CATEGORY_REPOSITORY, useClass: PrismaCategoryRepository },
+    PrismaCategoryRepository,
+    { provide: CATEGORY_REPOSITORY, useExisting: PrismaCategoryRepository },
+    { provide: CATEGORY_WRITER, useExisting: PrismaCategoryRepository },
     { provide: AREA_REPOSITORY, useClass: PrismaAreaRepository },
     { provide: LISTING_REPOSITORY, useClass: PrismaListingRepository },
   ],
-  exports: [CatalogLookup, ListingOwners, WarrantiesUseCase],
+  exports: [CatalogLookup, ListingOwners, CategoryUsers, WarrantiesUseCase],
 })
 export class CatalogModule {}

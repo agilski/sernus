@@ -12,12 +12,13 @@ describe('List categories (public)', () => {
     const categories: CategoryRepository = {
       list: async () => [
         Category.restore({ id: ids[1]!, slug: 'massage', name: { en: 'Massage' }, sortOrder: 3, rules: LAUNCH_CATEGORY_RULES.massage }),
-        Category.restore({ id: ids[0]!, slug: 'ac', name: { en: 'AC' }, sortOrder: 1, rules: LAUNCH_CATEGORY_RULES.ac }),
+        Category.restore({ id: ids[0]!, slug: 'ac', name: { en: 'AC' }, sortOrder: 1, rules: LAUNCH_CATEGORY_RULES.ac, hidden: true }),
       ],
     };
+    // A hidden one stays in the list, flagged: businesses already in it still need its words.
     expect(await new ListCategoriesUseCase(categories).execute()).toEqual([
-      { id: ids[0], slug: 'ac', name: { en: 'AC' }, ...LAUNCH_CATEGORY_RULES.ac },
-      { id: ids[1], slug: 'massage', name: { en: 'Massage' }, ...LAUNCH_CATEGORY_RULES.massage },
+      { id: ids[0], slug: 'ac', name: { en: 'AC' }, ...LAUNCH_CATEGORY_RULES.ac, hidden: true },
+      { id: ids[1], slug: 'massage', name: { en: 'Massage' }, ...LAUNCH_CATEGORY_RULES.massage, hidden: false },
     ]);
   });
 });
@@ -53,8 +54,8 @@ describe('Catalog lookup (for other modules)', () => {
   };
   const lookup = new CatalogLookup(categories, areas, new InMemoryListings());
 
-  it('finds a category by id, with its slug', async () => {
-    expect(await lookup.category(ids[0]!)).toEqual({ id: ids[0], slug: 'other' });
+  it('finds a category by id, with its slug and whether it is hidden', async () => {
+    expect(await lookup.category(ids[0]!)).toEqual({ id: ids[0], slug: 'other', hidden: false });
     expect(await lookup.category(ids[1]!)).toBeNull();
   });
 

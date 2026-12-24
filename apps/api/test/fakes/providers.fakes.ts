@@ -133,11 +133,12 @@ export class InMemoryClosedDates implements ClosedDatesRepository {
 /** Categories and live areas the test names. */
 export class FakeCatalog implements CatalogPort {
   readonly categories = new Map<string, string>();
+  readonly hiddenCategories = new Set<string>();
   readonly liveAreas = new Set<string>();
 
   async category(id: string) {
     const slug = this.categories.get(id);
-    return slug ? { id, slug } : null;
+    return slug ? { id, slug, hidden: this.hiddenCategories.has(id) } : null;
   }
 
   async unavailableAreas(ids: readonly string[]) {

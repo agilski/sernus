@@ -14,6 +14,10 @@ import { BOOKING_PROVIDERS, type BookingProviders } from './ports/booking-source
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import { EVIDENCE_SOURCES, JOB_EVIDENCE_REPOSITORY, type EvidenceSources, type JobEvidenceRepository } from './ports/job-evidence.port.js';
 
+/** The job's photo rule: the one copied when it started (13.3), else the category's current one. */
+const photosRuleOf = async (evidence: JobEvidenceRepository, sources: EvidenceSources, bookingId: string, orgId: string): Promise<boolean> =>
+  (await evidence.photosRule(bookingId)) ?? (await sources.photosRequired(orgId));
+
 /**
  * On the way → On progress by the member on the job (8.2). Leaving On the way also closes the
  * trip (tracking's outbox handler); points are refused from this commit on.
@@ -23,6 +27,8 @@ export class StartJobUseCase {
   constructor(
     private readonly store: BookingStore,
     private readonly jobs: JobMembers,
+    @Inject(JOB_EVIDENCE_REPOSITORY) private readonly evidence: JobEvidenceRepository,
+    @Inject(EVIDENCE_SOURCES) private readonly sources: EvidenceSources,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -33,6 +39,8 @@ export class StartJobUseCase {
       const { actor, operatorMemberId } = await this.jobs.actorOf(member, bookingId);
       booking.startWork({ actor, now: this.clock.now() });
       await this.store.save(booking);
+      // The job keeps the category's photo rule as it is now, whatever Sernus changes later (13.3).
+      await this.evidence.setPhotosRule(bookingId, await this.sources.photosRequired(member.orgId));
       const b = booking.snapshot();
       return { id: b.id, status: b.status, version: b.version + 1, operatorMemberId };
     });
@@ -91,7 +99,7 @@ export class FinishJobUseCase {
       const timeZone = lastDay ? ((await this.providers.summariesOf([member.orgId])).get(member.orgId)?.timeZone ?? 'Asia/Jakarta') : null;
       booking.finish({ actor, now, finishOpensAt: lastDay && timeZone ? utcAt(lastDay, 0, timeZone) : undefined });
       const b = booking.snapshot();
-      const state = { photosRequired: await this.sources.photosRequired(b.orgId), photoIds: (await this.evidence.photos(bookingId)).map((p) => p.mediaId) };
+      const state = { photosRequired: await photosRuleOf(this.evidence, this.sources, bookingId, b.orgId), photoIds: (await this.evidence.photos(bookingId)).map((p) => p.mediaId) };
       if (finishMissesPhotos(state)) throw new RuleViolationError('EVIDENCE_REQUIRED', 'Add at least one work photo before finishing');
       await this.store.save(booking);
       await issue({
@@ -181,7 +189,7 @@ export class JobEvidenceUseCase {
     const b = await this.uow.run(async () => {
       const b = await this.editable(member, bookingId);
       const photos = await this.evidence.photos(bookingId);
-      const state = { photosRequired: await this.sources.photosRequired(b.orgId), photoIds: photos.map((p) => p.mediaId) };
+      const state = { photosRequired: await photosRuleOf(this.evidence, this.sources, bookingId, b.orgId), photoIds: photos.map((p) => p.mediaId) };
       if (checkAddPhoto(state, body.mediaId) === 'already') return b;
       if (!(await this.sources.attach(body.mediaId, member.userId, bookingId))) {
         throw new RuleViolationError('INVALID_PHOTO', 'Upload the photo as work evidence first (your own, not used elsewhere)');
@@ -249,7 +257,7 @@ export class JobEvidenceUseCase {
   }
 
   private async view(b: BookingProps): Promise<JobEvidence> {
-    const [photos, note, photosRequired] = await Promise.all([this.evidence.photos(b.id), this.evidence.note(b.id), this.sources.photosRequired(b.orgId)]);
+    const [photos, note, photosRequired] = await Promise.all([this.evidence.photos(b.id), this.evidence.note(b.id), photosRuleOf(this.evidence, this.sources, b.id, b.orgId)]);
     const views = await this.sources.views(b.id, photos.map((p) => p.mediaId));
     return {
       bookingId: b.id,

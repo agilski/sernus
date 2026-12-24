@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
+import { BriefFieldType, LocalizedText, Slug } from './catalog.js';
 import { LocalDate, TimeOfDay } from './providers.js';
+
+/** A brief question as it was asked: its key, type and wording (copied into the brief, 13.3). */
+export const BriefQuestion = z.strictObject({ key: Slug, type: BriefFieldType, label: LocalizedText });
+export type BriefQuestion = z.infer<typeof BriefQuestion>;
 
 /** The brief as both sides see it in the booking detail. Provider-written and customer-written text isn't translated. */
 export const QuoteBriefView = z.object({
@@ -10,6 +15,8 @@ export const QuoteBriefView = z.object({
   startDate: LocalDate,
   days: z.number().int(),
   budget: z.object({ min: z.number().int().nullable(), max: z.number().int().nullable() }).nullable(),
+  /** The category's questions as they were when the brief was sent (or last edited), in order. */
+  questions: z.array(BriefQuestion),
   answers: z.record(z.string(), z.union([z.number(), z.string()])),
   /** Reference files (open with GET /media/:id). */
   fileIds: z.array(Id),

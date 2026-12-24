@@ -110,6 +110,10 @@ describe('Request a Quote (12.1)', () => {
         startDate: '2026-12-21',
         days: 2,
         budget: { min: 5_000_000, max: 10_000_000 },
+        questions: [
+          { key: 'units', type: 'number', label: { en: 'Number of units' } },
+          { key: 'building', type: 'text', label: { en: 'Building type' } },
+        ],
         answers: { units: 12, building: 'Shophouse' },
         fileIds: [FILE1],
       },
@@ -117,6 +121,12 @@ describe('Request a Quote (12.1)', () => {
     expect(made).not.toHaveProperty('adminFee');
     expect(files.attached).toEqual([{ mediaId: FILE1, by: customer.userId, bookingId: made.id }]);
     expect(bookings.rows.get(made.id)!.snapshot().listingId).toBe(quoteService.id);
+  });
+
+  it('the brief keeps the questions as asked: a later change to the category changes nothing (13.3)', async () => {
+    const made = await requestQuote.execute(customer, request());
+    services.briefFields.set(CATEGORY, [{ key: 'units', type: 'number', label: { en: 'AC units' }, required: true }]);
+    expect(bookings.rows.get(made.id)!.snapshot().brief!.questions.map((q) => q.label.en)).toEqual(['Number of units', 'Building type']);
   });
 
   it('a custom request has no service: the project name is its title', async () => {
@@ -214,6 +224,8 @@ describe('Edit brief (12.1)', () => {
       confirmBy: '2026-12-23T11:00:00.000Z',
       brief: { startDate: '2026-12-24', days: 1, budget: null, answers: { units: 14 }, fileIds: [FILE2, FILE3] },
     });
+    // An edit asks the category's questions as they are now.
+    expect(edited.brief!.questions.map((q) => q.key)).toEqual(['units', 'building']);
     expect(bookings.rows.get(made.id)!.snapshot().version).toBe(1);
     expect(files.attached.map((a) => a.mediaId)).toEqual([FILE1, FILE2, FILE3]);
     expect(files.removed).toEqual([FILE1]);

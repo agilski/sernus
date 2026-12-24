@@ -117,7 +117,7 @@ describe('Quote request (e2e, roadmap 12.1)', () => {
       endsAt: utcAt(day(12), 0, ZONE).toISOString(),
       allDay: true,
       confirmBy: new Date(startsAt.getTime() - 6 * HOUR).toISOString(),
-      brief: { custom: false, projectName: null, startDate: day(10), days: 2, budget: { min: 5_000_000, max: 10_000_000 }, answers: { units: 12 }, fileIds: [file] },
+      brief: { custom: false, projectName: null, startDate: day(10), days: 2, budget: { min: 5_000_000, max: 10_000_000 }, questions: [{ key: 'units', type: 'number', label: { en: 'Number of units' } }], answers: { units: 12 }, fileIds: [file] },
     });
     expect(res.body).not.toHaveProperty('adminFee');
     expect(await prisma.slotHold.count({ where: { bookingId: made.id } })).toBe(0);

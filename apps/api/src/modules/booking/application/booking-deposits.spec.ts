@@ -42,7 +42,7 @@ beforeEach(() => {
     startsAt: hoursBefore(1),
     endsAt: hoursBefore(-23),
     address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
-    brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2027-01-10', days: 1, budget: null, answers: {}, fileIds: [] },
+    brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2027-01-10', days: 1, budget: null, questions: [], answers: {}, fileIds: [] },
     adminFee: { amount: 5_000, waived: true },
     now: hoursBefore(100),
   });

@@ -109,6 +109,7 @@ import { CryptoInviteCodes } from './infrastructure/crypto-invite-codes.js';
 import { RedisInviteGuessBudget } from './infrastructure/redis-invite-guess-budget.js';
 import { PrismaInviteRepository, PrismaTeamRepository } from './infrastructure/prisma-team.repository.js';
 import { ListingOwnerSource } from './infrastructure/listing-owner-source.js';
+import { CategoryUserSource } from './infrastructure/category-user-source.js';
 import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-dates.repository.js';
 import { PrismaMembershipLookup, PrismaProviderOrgRepository, PrismaReviewHistory } from './infrastructure/prisma-provider-org.repository.js';
 import { ProviderMediaRule } from './infrastructure/provider-media-rule.js';
@@ -206,6 +207,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     ListSavedProvidersUseCase,
     ProviderMediaRule,
     ListingOwnerSource,
+    CategoryUserSource,
     StartBusinessUseCase,
     GetBusinessUseCase,
     GetSetupChecklistUseCase,

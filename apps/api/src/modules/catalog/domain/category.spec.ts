@@ -57,6 +57,55 @@ describe('Category', () => {
   });
 });
 
+describe('Category in S01 (13.3)', () => {
+  const pest = () => Category.create({ id, slug: 'pest', name: { en: 'Pest' }, sortOrder: 5 });
+  const other = () => Category.restore({ id, slug: 'other', name: { en: 'Other' }, sortOrder: 1000, rules: LAUNCH_CATEGORY_RULES.other });
+
+  it('a new one is shown and at version 0; restored ones keep their state', () => {
+    expect([pest().hidden, pest().version]).toEqual([false, 0]);
+    const hidden = Category.restore({ id, slug: 'spa', name: { en: 'Spa' }, sortOrder: 2, rules: LAUNCH_CATEGORY_RULES.ac, hidden: true, version: 4 });
+    expect([hidden.hidden, hidden.version]).toEqual([true, 4]);
+  });
+
+  it('an edit sets the name and every rule; the questions keep the order given', () => {
+    const c = pest();
+    const rooms = { key: 'rooms', type: 'number' as const, label: { en: 'Rooms' }, required: true };
+    const access = { key: 'access', type: 'text' as const, label: { en: 'Access' }, required: false };
+    c.edit({ name: { en: 'Pest control', id: 'Pembasmi hama' }, rules: { ...LAUNCH_CATEGORY_RULES.massage, briefFields: [access, rooms] } });
+    expect(c.name).toEqual({ en: 'Pest control', id: 'Pembasmi hama' });
+    expect(c.rules).toMatchObject({ workWord: 'session', doerTitle: 'therapist', evidencePhotosRequired: false });
+    expect(c.rules.briefFields.map((f) => f.key)).toEqual(['access', 'rooms']);
+    expect(() => c.edit({ name: { en: '' }, rules: c.rules })).toThrow(RuleViolationError);
+  });
+
+  it('hides and shows; Other can never be hidden', () => {
+    const c = pest();
+    c.hide();
+    expect(c.hidden).toBe(true);
+    expect(() => c.hide()).toThrow(expect.objectContaining({ code: 'CATEGORY_ALREADY_HIDDEN' }));
+    c.show();
+    expect(c.hidden).toBe(false);
+    expect(() => c.show()).toThrow(expect.objectContaining({ code: 'CATEGORY_NOT_HIDDEN' }));
+    expect(() => other().hide()).toThrow(expect.objectContaining({ code: 'CATEGORY_REQUIRED' }));
+  });
+
+  it('is deleted only once hidden and with no business in it; never Other', () => {
+    const c = pest();
+    expect(() => c.assertDeletable(0)).toThrow(expect.objectContaining({ code: 'CATEGORY_NOT_HIDDEN' }));
+    c.hide();
+    expect(() => c.assertDeletable(2)).toThrow(expect.objectContaining({ code: 'CATEGORY_IN_USE', details: { businesses: 2 } }));
+    expect(() => c.assertDeletable(1)).toThrow(expect.objectContaining({ code: 'CATEGORY_IN_USE', details: { businesses: 1 } }));
+    expect(() => c.assertDeletable(0)).not.toThrow();
+    expect(() => other().assertDeletable(0)).toThrow(expect.objectContaining({ code: 'CATEGORY_REQUIRED' }));
+  });
+
+  it('moves to a new place in the list', () => {
+    const c = pest();
+    c.moveTo(1);
+    expect(c.sortOrder).toBe(1);
+  });
+});
+
 describe('Area', () => {
   it('is visible unless hidden, and selectable only when live', () => {
     const bekasi = Area.restore({ id, slug: 'bekasi', name: { en: 'Bekasi' }, status: 'live', hidden: false, sortOrder: 1 });

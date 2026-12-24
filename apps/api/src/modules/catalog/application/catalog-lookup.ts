@@ -27,9 +27,10 @@ export class CatalogLookup {
     @Inject(LISTING_REPOSITORY) private readonly listings: ListingRepository,
   ) {}
 
-  async category(id: string): Promise<{ id: string; slug: string } | null> {
+  /** A category by id; `hidden` ones can't be picked by a business not already in them (13.3). */
+  async category(id: string): Promise<{ id: string; slug: string; hidden: boolean } | null> {
     const found = (await this.categories.list()).find((c) => c.id === id);
-    return found ? { id: found.id, slug: found.slug } : null;
+    return found ? { id: found.id, slug: found.slug, hidden: found.hidden } : null;
   }
 
   /** A quote request's extra questions for this category (12.1); none for an unknown category. */

@@ -60,6 +60,7 @@ const briefFor = async (
       startDate: body.startDate,
       days: body.days,
       budget: body.budget,
+      questions: fields.map(({ key, type, label }) => ({ key, type, label: { ...label } })),
       answers: cleanBriefAnswers(fields, body.answers),
       fileIds: [...body.fileIds],
     },

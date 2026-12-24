@@ -102,6 +102,15 @@ describe('Step 1: business basics', () => {
     expect(org.suggestedCategory).toBeNull();
   });
 
+  it('a hidden category can\'t be picked; a business already in it keeps it (13.3)', () => {
+    const spa = { id: '0193a1b2-0000-7000-8000-0000000000d3', slug: 'spa', hidden: true };
+    const org = draft();
+    expect(() => org.updateBasics({ ...basics, category: spa })).toThrow(expect.objectContaining({ code: 'CATEGORY_HIDDEN' }));
+    const inSpa = ProviderOrg.restore({ ...draft().snapshot(), categoryId: spa.id });
+    inSpa.updateBasics({ ...basics, name: 'Spa Sehat', category: spa });
+    expect([inSpa.name, inSpa.categoryId]).toEqual(['Spa Sehat', spa.id]);
+  });
+
   it('the category is locked once Sernus approved; the rest stays editable', () => {
     const live = ProviderOrg.restore({ ...withStatus('live', later).snapshot(), categoryId: ac.id });
     expect(live.categoryLocked).toBe(true);

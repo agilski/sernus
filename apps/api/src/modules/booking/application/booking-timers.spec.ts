@@ -124,7 +124,7 @@ describe('quote expiry (12.2)', () => {
       startsAt: start,
       endsAt: new Date(start.getTime() + 24 * 3_600_000),
       address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
-      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, answers: {}, fileIds: [] },
+      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, questions: [], answers: {}, fileIds: [] },
       adminFee: { amount: 5_000, waived: true },
       now: hoursBefore(72),
     });
@@ -316,7 +316,7 @@ describe('deposit timers (12.3)', () => {
       startsAt: start,
       endsAt: new Date(start.getTime() + 24 * 3_600_000),
       address: { address: 'Jl. Melati 12, Bekasi', lat: -6.24, lng: 106.99 },
-      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, answers: {}, fileIds: [] },
+      brief: { custom: true, projectName: 'Warehouse cooling', startDate: '2026-12-20', days: 1, budget: null, questions: [], answers: {}, fileIds: [] },
       adminFee: { amount: 5_000, waived: true },
       now: hoursBefore(72),
     });

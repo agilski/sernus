@@ -1,8 +1,23 @@
 import type { Area } from '../../domain/area.js';
+import type { AdminAuditRecord } from '../../../../shared/application/admin-audit.port.js';
 import type { Category } from '../../domain/category.js';
 
 export interface CategoryRepository {
   list(): Promise<Category[]>;
+}
+
+/**
+ * Sernus's changes to categories (13.3), each written with its admin log entries in one
+ * transaction. `save` and `delete` apply only over the version the category was read at
+ * (else `ConflictError`); `create` refuses a slug in use (`CATEGORY_SLUG_TAKEN`).
+ */
+export interface CategoryWriter {
+  get(id: string): Promise<Category | null>;
+  create(category: Category, audit: AdminAuditRecord[]): Promise<void>;
+  save(category: Category, audit: AdminAuditRecord[]): Promise<void>;
+  delete(category: Category, audit: AdminAuditRecord[]): Promise<void>;
+  /** New places in the list (every category), without touching versions. */
+  reorder(order: { id: string; sortOrder: number }[], audit: AdminAuditRecord[]): Promise<void>;
 }
 
 export interface AreaRepository {
@@ -20,3 +35,4 @@ export const BOUNDARY_TOLERANCE_DEGREES = 0.002;
 
 export const CATEGORY_REPOSITORY = Symbol('CategoryRepository');
 export const AREA_REPOSITORY = Symbol('AreaRepository');
+export const CATEGORY_WRITER = Symbol('CategoryWriter');

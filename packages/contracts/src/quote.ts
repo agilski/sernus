@@ -4,7 +4,7 @@ import type { BriefFieldDefinition } from './catalog.js';
 import { Id, Rupiah, UtcTimestamp } from './common.js';
 import { LocalDate } from './providers.js';
 
-export { DepositView, QuoteBriefView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
+export { BriefQuestion, DepositView, QuoteBriefView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
 import { DepositView, QuoteScheduleDay, QuoteTermsTemplate, QuoteView } from './quote-brief.js';
 import { InvoiceLineInput, INVOICE_LINES_MAX } from './billing.js';
 

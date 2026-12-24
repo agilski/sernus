@@ -1,4 +1,5 @@
 import {
+  type BriefQuestion,
   canTransition,
   depositAmount,
   depositDueBy,
@@ -84,6 +85,8 @@ export interface QuoteBrief {
   startDate: string;
   days: number;
   budget: { min: number | null; max: number | null } | null;
+  /** The category's questions as asked (key, type, wording), so a later category edit changes nothing (13.3). */
+  questions: BriefQuestion[];
   answers: Record<string, number | string>;
   fileIds: string[];
 }

@@ -678,6 +678,7 @@ describe('quote requests (12.1)', () => {
     startDate: '2027-01-09',
     days: 3,
     budget: { min: null, max: 10_000_000 },
+    questions: [{ key: 'units', type: 'number', label: { en: 'Number of units' } }],
     answers: { units: 12 },
     fileIds: [],
     ...o,

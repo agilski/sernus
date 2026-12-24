@@ -89,6 +89,11 @@ export const Category = z.object({
   durationPreset: DurationPreset,
   /** Service types a provider in this category may offer. */
   serviceTypes: z.array(ServiceType).min(1),
+  /**
+   * Hidden by Sernus (13.3): no Home tile and new businesses can't pick it; businesses already in
+   * it keep working (and still need its words), so it stays in this list.
+   */
+  hidden: z.boolean(),
 });
 export type Category = z.infer<typeof Category>;
 

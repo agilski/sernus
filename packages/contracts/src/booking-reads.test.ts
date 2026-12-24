@@ -147,7 +147,7 @@ describe('Booking reads (roadmap 6.7)', () => {
       timeline,
       reschedule: request,
       cancellation: { kind: 'by_customer', at: t, by: { kind: 'customer', name: 'Dewi', role: null }, reasonCode: 'other', reason: 'Moving house', photoMediaId: null },
-      brief: { custom: true, projectName: 'Office AC overhaul', startDate: '2027-01-09', days: 2, budget: null, answers: { units: 12 }, fileIds: [] },
+      brief: { custom: true, projectName: 'Office AC overhaul', startDate: '2027-01-09', days: 2, budget: null, questions: [{ key: 'units', type: 'number', label: { en: 'Number of units' } }], answers: { units: 12 }, fileIds: [] },
       quote: null,
       deposit: null,
     };
