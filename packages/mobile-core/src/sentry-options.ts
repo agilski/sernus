@@ -21,11 +21,14 @@ interface Crumb {
 interface ScrubbableEvent {
   user?: unknown;
   request?: { url?: string };
+  breadcrumbs?: Crumb[];
 }
 
 /** `https://host/path?query#hash` → `https://host/path`; route names too. */
 const withoutQuery = (url: string): string => url.replace(/[?#].*$/, '');
 const URL_KEYS = ['url', 'from', 'to'] as const;
+/** Fields some SDK request breadcrumbs add next to the URL. */
+const QUERY_KEYS = ['http.query', 'http.fragment'] as const;
 
 export function scrubBreadcrumb<B extends Crumb>(crumb: B): B | null {
   if (crumb.category === 'console') return null;
@@ -35,12 +38,15 @@ export function scrubBreadcrumb<B extends Crumb>(crumb: B): B | null {
     const value = data[key];
     if (typeof value === 'string') data[key] = withoutQuery(value);
   }
+  for (const key of QUERY_KEYS) delete data[key];
   return { ...crumb, data };
 }
 
+/** Also scrubs the breadcrumbs already on the event: native ones merged in never went through `beforeBreadcrumb`. */
 export function scrubEvent<E extends object>(event: E): E {
   const rest: E & ScrubbableEvent = { ...event };
   delete rest.user;
+  if (rest.breadcrumbs) rest.breadcrumbs = rest.breadcrumbs.map(scrubBreadcrumb).filter((crumb) => crumb !== null);
   if (!rest.request) return rest;
   return { ...rest, request: rest.request.url ? { url: withoutQuery(rest.request.url) } : {} };
 }
@@ -55,6 +61,8 @@ export function sentryOptions({ dsn, environment, app }: MobileSentrySettings) {
     attachViewHierarchy: false,
     reportAccessibilityIdentifier: false,
     enableCaptureFailedRequests: false,
+    // iOS records its own request breadcrumbs; on a native crash they never reach the JS scrubbers.
+    enableNetworkBreadcrumbs: false,
     enableAutoPerformanceTracing: false,
     enableUserInteractionTracing: false,
     enableLogs: false,

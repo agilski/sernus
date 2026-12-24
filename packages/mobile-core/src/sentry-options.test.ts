@@ -35,6 +35,31 @@ describe('sentryOptions (mobile)', () => {
     });
   });
 
+  it('stops the iOS SDK adding its own request breadcrumbs, which skip the JS scrubber on native crashes', () => {
+    expect(options().enableNetworkBreadcrumbs).toBe(false);
+  });
+
+  it('removes the query and fragment fields some request breadcrumbs carry', () => {
+    const crumb = { category: 'http', data: { url: 'https://api.sernus.id/a?q=Ayu', 'http.query': '?q=Ayu', 'http.fragment': '#x', status_code: 200 } };
+
+    expect(scrubBreadcrumb(crumb)?.data).toEqual({ url: 'https://api.sernus.id/a', status_code: 200 });
+  });
+
+  it('scrubs breadcrumbs already on an event, such as native ones merged in', () => {
+    const event = {
+      message: 'boom',
+      breadcrumbs: [
+        { category: 'console', message: 'Ayu +62811' },
+        { category: 'http', type: 'http', data: { url: 'https://api.sernus.id/a?q=Ayu', 'http.query': 'q=Ayu', method: 'GET' } },
+      ],
+    };
+
+    expect(scrubEvent(event)).toEqual({
+      message: 'boom',
+      breadcrumbs: [{ category: 'http', type: 'http', data: { url: 'https://api.sernus.id/a', method: 'GET' } }],
+    });
+  });
+
   it('drops console breadcrumbs and strips the query from request URLs', () => {
     expect(scrubBreadcrumb({ category: 'console', message: 'Ayu +62811' })).toBeNull();
     expect(scrubBreadcrumb({ category: 'xhr', data: { url: 'https://api.sernus.id/providers?q=Ayu', method: 'GET' } })?.data).toEqual({

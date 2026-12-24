@@ -58,4 +58,25 @@ describe('sentryOptions (web)', () => {
     expect(sent.request).toEqual({ url: 'https://sernus.id/en/providers' });
     expect(sent.user).toBeUndefined();
   });
+
+  it('removes the query and fragment fields some request breadcrumbs carry', () => {
+    const crumb = options().beforeBreadcrumb?.({ category: 'http', data: { url: 'https://api.sernus.id/a?q=Ayu', 'http.query': 'q=Ayu', 'http.fragment': 'x', status_code: 200 } });
+
+    expect(crumb?.data).toEqual({ url: 'https://api.sernus.id/a', status_code: 200 });
+  });
+
+  it('scrubs breadcrumbs already on an event and the query of the Next.js request path', () => {
+    const event = {
+      breadcrumbs: [
+        { category: 'console', message: 'Ayu +62811' },
+        { category: 'fetch', data: { url: '/api/providers?q=Ayu', 'http.query': 'q=Ayu' } },
+      ],
+      contexts: { nextjs: { request_path: '/en/providers?q=Ayu#x', router_kind: 'App Router' } },
+    } as unknown as ErrorEvent;
+
+    const sent = options().beforeSend?.(event, {}) as ErrorEvent;
+
+    expect(sent.breadcrumbs).toEqual([{ category: 'fetch', data: { url: '/api/providers' } }]);
+    expect(sent.contexts).toEqual({ nextjs: { request_path: '/en/providers', router_kind: 'App Router' } });
+  });
 });
