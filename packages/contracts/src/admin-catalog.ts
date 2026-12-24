@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { Id } from './common.js';
-import { BriefFields, Category, CategorySlug, DoerTitle, DurationPreset, LocalizedText, ServiceType, WorkWord } from './catalog.js';
+import { Id, UtcTimestamp } from './common.js';
+import { ProviderOrgStatus } from './roles.js';
+import { BriefFields, Category, CategorySlug, CategorySuggestionDeclineReason, DoerTitle, DurationPreset, LocalizedText, ServiceType, WorkWord } from './catalog.js';
 
 /**
  * Categories in S01 (13.3). Rule changes apply to every business in the category at once; a job
@@ -43,3 +44,28 @@ export type AdminCategoryOrderRequest = z.infer<typeof AdminCategoryOrderRequest
 /** Hide, show or delete: the version the admin saw. */
 export const AdminCategoryVersionRequest = z.strictObject({ version: z.number().int().nonnegative() });
 export type AdminCategoryVersionRequest = z.infer<typeof AdminCategoryVersionRequest>;
+
+/** A business in Other with the category it typed (13.3), oldest business first. */
+export const AdminCategorySuggestion = z.object({
+  orgId: Id,
+  businessName: z.string().nullable(),
+  status: ProviderOrgStatus,
+  /** Provider-written: not translated. */
+  suggestion: z.string(),
+  createdAt: UtcTimestamp,
+});
+export type AdminCategorySuggestion = z.infer<typeof AdminCategorySuggestion>;
+
+/** The suggestion as the admin saw it: if the business typed another meanwhile, 409. */
+const SeenSuggestion = z.string().trim().min(1).max(60);
+
+/**
+ * Move the business out of Other into a listed category (to "add" one, create it first, then
+ * merge into it). The Owner and Admins are told.
+ */
+export const AdminMergeSuggestionRequest = z.strictObject({ suggestion: SeenSuggestion, categoryId: Id });
+export type AdminMergeSuggestionRequest = z.infer<typeof AdminMergeSuggestionRequest>;
+
+/** The business stays in Other; the Owner and Admins are told the reason. */
+export const AdminDeclineSuggestionRequest = z.strictObject({ suggestion: SeenSuggestion, reason: CategorySuggestionDeclineReason });
+export type AdminDeclineSuggestionRequest = z.infer<typeof AdminDeclineSuggestionRequest>;

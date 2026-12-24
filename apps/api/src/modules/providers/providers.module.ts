@@ -114,6 +114,8 @@ import { PrismaClosedDatesRepository } from './infrastructure/prisma-closed-date
 import { PrismaMembershipLookup, PrismaProviderOrgRepository, PrismaReviewHistory } from './infrastructure/prisma-provider-org.repository.js';
 import { ProviderMediaRule } from './infrastructure/provider-media-rule.js';
 import { AdminProvidersController } from './presentation/admin-providers.controller.js';
+import { AdminCategorySuggestionsController } from './presentation/admin-category-suggestions.controller.js';
+import { CategorySuggestionsUseCase } from './application/category-suggestions.js';
 import { BusinessController } from './presentation/business.controller.js';
 import { MemberGuard } from './presentation/member.guard.js';
 import { OwnerIdController, PaymentMethodsController, ProfileController } from './presentation/setup.controller.js';
@@ -138,7 +140,9 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  *   POST /invites/preview (public) and /invites/join (a staff account in no team); wrong codes from
  *   all clients share one hourly budget in Redis (invite-guesses:*), then both pause (429).
  *   Sernus admin: /admin/providers (tabs incl. payment_review, review detail, approve / request-changes /
- *   reject / reopen / suspend / reinstate, approve or reject a payment method a live business added).
+ *   reject / reopen / suspend / reinstate, approve or reject a payment method a live business added);
+ *   /admin/category-suggestions (13.3: businesses in Other with a suggestion; merge into a listed
+ *   category or decline with a reason code).
  *   Customers (open to guests): GET /providers (search: live only; nearest first from a saved
  *   address, else A–Z; ordered free, quote-only, full by availability), /providers/suggestions,
  *   /providers/:id (public profile, 404 unless live), /providers/:id/availability (free slots by day),
@@ -155,6 +159,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  * ProviderBookingsPause (billing, 13.2: `bookings_paused` while an admin fee statement is unpaid 7 days past its due date).
  * Publishes (outbox): ProviderSubmitted, ProviderApproved, ProviderChangesRequested, ProviderRejected,
  *   ProviderReopened, ProviderSuspended, ProviderReinstated, PaymentMethodApproved, PaymentMethodRejected,
+ *   CategorySuggestionMerged, CategorySuggestionDeclined,
  *   MemberJoined, MemberRemoved, DayOffRequested, DaysOffSet, DayOffDeclined, DaysOffCancelled.
  * Housekeeping (worker): providers.owner-id-clean-up deletes the KTP 30 days after approval;
  *   providers.payment-rejections-clean-up deletes payment method rejections after 30 days.
@@ -171,7 +176,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
  */
 @Module({
   imports: [CatalogModule, MediaModule, IdentityModule, SchedulingModule],
-  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
+  controllers: [DiscoveryController, BusinessController, ProfileController, PaymentMethodsController, OwnerIdController, AdminProvidersController, AdminCategorySuggestionsController, TeamController, InvitesController, DaysOffController, TeamScheduleController],
   providers: [
     ProviderDirectory,
     { provide: CLOCK, useValue: systemClock },
@@ -237,6 +242,7 @@ import { InvitesController, TeamController } from './presentation/team.controlle
     ReinstateProviderUseCase,
     ForgetOwnerIdsUseCase,
     ApprovePaymentMethodUseCase,
+    CategorySuggestionsUseCase,
     RejectPaymentMethodUseCase,
     RecentPaymentRejectionsUseCase,
     ForgetPaymentRejectionsUseCase,

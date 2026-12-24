@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderOrgStatus, SetupStepKey } from '@sernus/contracts';
+import { ConflictError } from '../../../shared/domain/errors.js';
 import { ProviderOrg } from './provider-org.js';
 import { setupChecklist } from './setup-checklist.js';
 
@@ -505,5 +506,42 @@ describe('What customers see (roadmap 4.1)', () => {
       links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false }, facebook: null, googleMaps: { value: 'https://maps.app.goo.gl/x', on: true } },
     });
     expect(org.publicLinks()).toEqual({ website: 'https://cool.id', instagram: null, facebook: null, googleMaps: 'https://maps.app.goo.gl/x' });
+  });
+});
+
+describe('"Other" suggestions (roadmap 13.3)', () => {
+  const pool = { id: '0193a1b2-0000-7000-8000-0000000000d4', slug: 'pool_cleaning', hidden: false };
+  const inOther = () => {
+    const org = ProviderOrg.restore({ ...withStatus('live', now).snapshot(), categoryId: other.id, suggestedCategory: 'Pool cleaning' });
+    org.pullEvents();
+    return org;
+  };
+
+  it('merge moves the business out of Other (even once approved) and tells the team', () => {
+    const org = inOther();
+    org.mergeSuggestion({ seen: 'Pool cleaning', category: pool }, { by: adminId, now: later });
+    expect(org).toMatchObject({ categoryId: pool.id, suggestedCategory: null, suggestionDeclined: null });
+    expect(org.pullEvents()).toEqual([{ type: 'CategorySuggestionMerged', occurredAt: later, payload: { orgId, categoryId: pool.id, by: adminId } }]);
+  });
+
+  it('decline keeps it in Other, remembers why, and a new suggestion clears that', () => {
+    const org = ProviderOrg.restore({ ...draft().snapshot(), categoryId: other.id, suggestedCategory: 'Pool cleaning' });
+    org.declineSuggestion({ seen: 'Pool cleaning', reason: 'not_offered' }, { by: adminId, now: later });
+    expect(org).toMatchObject({ categoryId: other.id, suggestedCategory: null, suggestionDeclined: { reason: 'not_offered', at: later } });
+    expect(org.pullEvents()).toEqual([{ type: 'CategorySuggestionDeclined', occurredAt: later, payload: { orgId, reason: 'not_offered', by: adminId } }]);
+    org.updateBasics({ ...basics, category: other, suggestedCategory: 'Pond cleaning' });
+    expect(org).toMatchObject({ suggestedCategory: 'Pond cleaning', suggestionDeclined: null });
+  });
+
+  it('refused with no suggestion, a changed one (409), Other or a hidden category as the target', () => {
+    expect(() => withStatus('live').declineSuggestion({ seen: 'Pool', reason: 'other' }, { by: adminId, now })).toThrow(expect.objectContaining({ code: 'NO_CATEGORY_SUGGESTION' }));
+    expect(() => inOther().mergeSuggestion({ seen: 'Pool', category: pool }, { by: adminId, now })).toThrow(ConflictError);
+    expect(() => inOther().declineSuggestion({ seen: 'Pool', reason: 'other' }, { by: adminId, now })).toThrow(ConflictError);
+    expect(() => inOther().mergeSuggestion({ seen: 'Pool cleaning', category: { ...other, hidden: false } }, { by: adminId, now })).toThrow(
+      expect.objectContaining({ code: 'CATEGORY_SUGGESTION_TARGET' }),
+    );
+    expect(() => inOther().mergeSuggestion({ seen: 'Pool cleaning', category: { ...pool, hidden: true } }, { by: adminId, now })).toThrow(
+      expect.objectContaining({ code: 'CATEGORY_HIDDEN' }),
+    );
   });
 });

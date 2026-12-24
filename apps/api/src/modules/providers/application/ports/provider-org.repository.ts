@@ -30,6 +30,8 @@ export interface ProviderOrgRepository {
   withOwnerIdApprovedBefore(cutoff: Date): Promise<string[]>;
   /** S01 Providers → Payment review (13.3): businesses with a payment method waiting, the longest waiting first; at most `limit`. */
   withPendingPaymentMethods(limit: number): Promise<ProviderOrg[]>;
+  /** Businesses in Other with a category suggestion (13.3), oldest first; rejected ones left out. */
+  withCategorySuggestions(limit: number): Promise<ProviderOrg[]>;
   /** Payment methods → Recently rejected: the business's rejections since `since`, newest first. */
   paymentRejectionsSince(orgId: string, since: Date): Promise<PaymentRejection[]>;
   /** Housekeeping: deletes rejections older than `cutoff`; returns how many. */

@@ -63,6 +63,14 @@ export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLo
       .map((o) => ProviderOrg.restore(o.snapshot()));
   }
 
+  async withCategorySuggestions(limit: number) {
+    return [...this.orgs.values()]
+      .filter((o) => o.suggestedCategory !== null && o.status !== 'rejected')
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      .slice(0, limit)
+      .map((o) => ProviderOrg.restore(o.snapshot()));
+  }
+
   async paymentRejectionsSince(orgId: string, since: Date) {
     return this.paymentRejections
       .filter((r) => r.orgId === orgId && r.at >= since)

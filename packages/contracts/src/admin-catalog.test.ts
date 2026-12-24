@@ -5,8 +5,11 @@ import {
   AdminCategoryVersionRequest,
   AdminCreateCategoryRequest,
   AdminUpdateCategoryRequest,
+  AdminCategorySuggestion,
+  AdminMergeSuggestionRequest,
+  AdminDeclineSuggestionRequest,
 } from './admin-catalog.js';
-import { Category } from './catalog.js';
+import { Category, CategorySuggestionDeclineReason } from './catalog.js';
 
 const ID = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const ID2 = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c';
@@ -56,5 +59,20 @@ describe('categories in S01 (13.3)', () => {
   it('hide, show and delete name the version they saw', () => {
     expect(AdminCategoryVersionRequest.parse({ version: 0 })).toEqual({ version: 0 });
     expect(AdminCategoryVersionRequest.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('"Other" suggestions in S01 (13.3)', () => {
+  it('lists each business in Other with what it typed', () => {
+    const s = { orgId: ID, businessName: 'Kolam Jernih', status: 'live', suggestion: 'Pool cleaning', createdAt: '2026-12-01T00:00:00.000Z' };
+    expect(AdminCategorySuggestion.parse(s)).toEqual(s);
+  });
+
+  it('merge names the suggestion seen and the category it goes to; decline a reason code only', () => {
+    expect(AdminMergeSuggestionRequest.parse({ suggestion: 'Pool cleaning', categoryId: ID2 })).toEqual({ suggestion: 'Pool cleaning', categoryId: ID2 });
+    expect(AdminMergeSuggestionRequest.safeParse({ categoryId: ID2 }).success).toBe(false);
+    expect(AdminDeclineSuggestionRequest.parse({ suggestion: 'Pool cleaning', reason: 'existing_fits' }).reason).toBe('existing_fits');
+    expect(AdminDeclineSuggestionRequest.safeParse({ suggestion: 'Pool cleaning', reason: 'other', note: 'x' }).success).toBe(false);
+    expect(CategorySuggestionDeclineReason.options).toEqual(['existing_fits', 'not_offered', 'unclear', 'other']);
   });
 });

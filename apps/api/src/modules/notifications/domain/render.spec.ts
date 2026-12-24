@@ -81,10 +81,10 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
       'review_asked', 'review_hidden', 'review_kept', 'review_unhidden', 'review_flag_asked', 'review_flag_hidden', 'review_flag_kept', 'review_flag_unhidden',
       'statement_to_pay', 'statement_waived', 'statement_overdue', 'statement_bookings_paused', 'statement_proof_rejected', 'statement_paid',
       'account_warned', 'account_banned', 'account_unbanned', 'booking_cancelled_ban', 'team_booking_customer_banned',
-      'payment_method_approved', 'payment_method_rejected',
+      'payment_method_approved', 'payment_method_rejected', 'category_suggestion_merged', 'category_suggestion_declined',
     ];
     for (const type of types) {
-      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', sanctionReason: 'other', hasNote: false, methodKind: 'bank', paymentRejectReason: 'other' }, 'en');
+      const words = render(type, { ...booking, amount: 1000, n: 1, reason: 'other', operator: 'Agus', name: 'Agus', role: 'operator', dates: ['2026-12-20'], from: 'Tara', until: booking.when, report: 'RPT-2701-0001', day: '2027-01-07', month: '2026-12', overdue: false, flagReason: 'other', sanctionReason: 'other', hasNote: false, methodKind: 'bank', paymentRejectReason: 'other', suggestionDeclineReason: 'other' }, 'en');
       expect(words.title, type).not.toMatch(/undefined|null|\{/);
       expect(words.body, type).not.toMatch(/undefined|null|\{/);
     }
@@ -129,6 +129,11 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
   });
 
   it('payment method re-review (13.3): which method, why it was turned down, and only that a note exists', () => {
+    expect(render('category_suggestion_merged', {}, 'en')).toEqual({ title: 'Category updated', body: 'Sernus moved your business from Other to a listed category. Check your profile and services.' });
+    expect(render('category_suggestion_declined', { suggestionDeclineReason: 'existing_fits' }, 'en')).toEqual({
+      title: 'Category not added',
+      body: 'Sernus didn’t add the category you suggested: an existing category fits your business. You stay in Other and can suggest another.',
+    });
     expect(render('payment_method_approved', { methodKind: 'bank' }, 'en')).toEqual({ title: 'Payment method approved', body: 'Sernus approved your new bank account. Customers can pay into it now.' });
     expect(render('payment_method_approved', { methodKind: 'qris' }, 'en').body).toBe('Sernus approved your new QRIS. Customers can pay into it now.');
     expect(render('payment_method_rejected', { methodKind: 'bank', paymentRejectReason: 'name_mismatch', hasNote: true }, 'en')).toEqual({

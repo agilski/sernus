@@ -29,6 +29,12 @@ export const en: Catalog = {
       qris_unreadable: 'the QRIS can’t be read',
       other: 'it doesn’t meet the Sernus rules',
     },
+    suggestionDeclineReasons: {
+      existing_fits: 'an existing category fits your business',
+      not_offered: 'Sernus doesn’t list this kind of service',
+      unclear: 'the suggestion wasn’t clear',
+      other: 'it doesn’t fit the Sernus categories for now',
+    },
     flagReasons: { rude_or_threatening: 'it’s rude or threatening', not_a_real_booking: 'it isn’t about a real booking', personal_details: 'it shares personal details', other: 'it breaks the review rules' },
   },
   types: {
@@ -111,6 +117,11 @@ export const en: Catalog = {
     payment_method_rejected: (f) => ({
       title: 'Payment method not approved',
       body: `Sernus didn’t approve your new ${f.methodKind}: ${f.paymentRejectReason}. It was removed.${sernusNote(f)}`,
+    }),
+    category_suggestion_merged: () => ({ title: 'Category updated', body: 'Sernus moved your business from Other to a listed category. Check your profile and services.' }),
+    category_suggestion_declined: (f) => ({
+      title: 'Category not added',
+      body: `Sernus didn’t add the category you suggested: ${f.suggestionDeclineReason}. You stay in Other and can suggest another.`,
     }),
     business_reinstated: () => ({ title: 'Business live again', body: 'Sernus reinstated your business. Customers can find and book you again.' }),
     booking_provider_unavailable: (f) => ({ title: 'Booking cancelled', body: `${f.business} can’t take ${f.ref} right now, so it was cancelled. Try another provider.` }),

@@ -586,6 +586,17 @@ enum ProviderMemberStatus {
 
 /// A provider business. Starts as a draft its Owner sets up; only `live` is visible to customers.
 /// Its setup data lives here and in the tables below; every save checks and bumps `version`.
+/// Why Sernus didn't add a business's "Other" suggestion (13.3).
+enum CategorySuggestionDeclineReason {
+  existing_fits
+  not_offered
+  unclear
+  other
+
+  @@map("category_suggestion_decline_reason")
+  @@schema("providers")
+}
+
 model ProviderOrg {
   id                  String                   @id @db.Uuid
   /// Setup step 1 (business basics).
@@ -597,6 +608,9 @@ model ProviderOrg {
   categoryId          String?                  @map("category_id") @db.Uuid
   /// What the provider typed under Other, for Sernus to check.
   suggestedCategory   String?                  @map("suggested_category")
+  /// Sernus didn't add the last suggestion (13.3): why, and when; cleared by a new suggestion.
+  suggestionDeclinedReason CategorySuggestionDeclineReason? @map("suggestion_declined_reason")
+  suggestionDeclinedAt     DateTime?                        @map("suggestion_declined_at") @db.Timestamptz(3)
   /// Setup step 2: the base picked on the map.
   address             String?
   lat                 Float?

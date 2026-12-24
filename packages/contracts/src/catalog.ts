@@ -17,6 +17,13 @@ export type Slug = z.infer<typeof Slug>;
 export const CategorySlug = Slug;
 export type CategorySlug = Slug;
 
+/**
+ * Why Sernus didn't add a business's "Other" suggestion (13.3): a code only, worded by the apps.
+ * The business stays in Other and can suggest again.
+ */
+export const CategorySuggestionDeclineReason = z.enum(['existing_fits', 'not_offered', 'unclear', 'other']);
+export type CategorySuggestionDeclineReason = z.infer<typeof CategorySuggestionDeclineReason>;
+
 /** Standard Service (Book Now) or Service by Quote (Request a Quote). Also the booking's type. */
 export const ServiceType = z.enum(['standard', 'quote']);
 export type ServiceType = z.infer<typeof ServiceType>;

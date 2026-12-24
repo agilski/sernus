@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { AdminCategory, ApiError, AuthSession, Category, ProviderBusiness } from '@sernus/contracts';
+import { AdminCategory, AdminCategorySuggestion, ApiError, AuthSession, Category, ProviderBusiness, ProviderProfile } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { z } from 'zod';
@@ -162,5 +162,48 @@ describe('Categories in S01 (e2e, roadmap 13.3)', () => {
     await send('put', '/admin/categories/order', admin.auth, { ids: before }).expect(200);
     expect((await list(admin.auth)).map((c) => c.id)).toEqual([...before, other.id]);
     expect((await prisma.category.findUniqueOrThrow({ where: { id: other.id } })).sortOrder).toBe(1000);
+  });
+
+  it('"Other" suggestions: listed for Sernus, declined with a reason (the team told), suggested again, then merged into a new category', async () => {
+    const admin = await sernusAdmin();
+    const owner = await staff();
+    const { id: orgId } = ProviderBusiness.parse((await http().post('/provider/business').set('authorization', owner.auth).expect(201)).body);
+    movedOrgs.push(orgId);
+    const other = (await list(admin.auth)).find((c) => c.slug === 'other')!;
+    const basics = (suggestedCategory: string) => ({ name: 'Kolam Jernih', details: null, yearsExperience: null, categoryId: other.id, suggestedCategory });
+    await http().put('/provider/profile/basics').set('authorization', owner.auth).send(basics('Pool cleaning')).expect(200);
+
+    await http().get('/admin/category-suggestions').set('authorization', owner.auth).expect(403);
+    const listed = AdminCategorySuggestion.array().parse((await http().get('/admin/category-suggestions').set('authorization', admin.auth).expect(200)).body);
+    expect(listed.find((x) => x.orgId === orgId)).toMatchObject({ businessName: 'Kolam Jernih', status: 'draft', suggestion: 'Pool cleaning' });
+
+    const path = (action: string) => `/admin/category-suggestions/${orgId}/${action}`;
+    await send('post', path('decline'), admin.auth, { suggestion: 'Pond cleaning', reason: 'unclear' }).expect(409);
+    await send('post', path('decline'), admin.auth, { suggestion: 'Pool cleaning', reason: 'unclear', note: 'x' }).expect(400);
+    await send('post', path('decline'), admin.auth, { suggestion: 'Pool cleaning', reason: 'unclear' }).expect(204);
+    const declined = ProviderProfile.parse((await http().get('/provider/profile').set('authorization', owner.auth).expect(200)).body);
+    expect(declined).toMatchObject({ categoryId: other.id, suggestedCategory: null, suggestionDeclined: { reason: 'unclear' } });
+    expect(errorOf((await send('post', path('decline'), admin.auth, { suggestion: 'Pool cleaning', reason: 'unclear' }).expect(422)).body).code).toBe('NO_CATEGORY_SUGGESTION');
+
+    // Suggested again: the decline is cleared. Sernus adds the category, then merges the business into it.
+    await http().put('/provider/profile/basics').set('authorization', owner.auth).send(basics('Swimming pool cleaning')).expect(200);
+    expect(ProviderProfile.parse((await http().get('/provider/profile').set('authorization', owner.auth).expect(200)).body).suggestionDeclined).toBeNull();
+    expect(errorOf((await send('post', path('merge'), admin.auth, { suggestion: 'Swimming pool cleaning', categoryId: other.id }).expect(422)).body).code).toBe('CATEGORY_SUGGESTION_TARGET');
+    const pool = await add(admin.auth);
+    await send('post', path('merge'), admin.auth, { suggestion: 'Swimming pool cleaning', categoryId: pool.id }).expect(204);
+    expect(ProviderProfile.parse((await http().get('/provider/profile').set('authorization', owner.auth).expect(200)).body)).toMatchObject({ categoryId: pool.id, suggestedCategory: null, suggestionDeclined: null });
+    expect((await list(admin.auth)).find((c) => c.id === pool.id)!.businesses).toBe(1);
+
+    const events = await prisma.outboxEvent.findMany({ where: { type: { in: ['CategorySuggestionDeclined', 'CategorySuggestionMerged'] }, payload: { path: ['orgId'], equals: orgId } }, orderBy: { id: 'asc' } });
+    expect(events.map((e) => [e.type, e.payload])).toEqual([
+      ['CategorySuggestionDeclined', { orgId, reason: 'unclear', by: admin.adminId }],
+      ['CategorySuggestionMerged', { orgId, categoryId: pool.id, by: admin.adminId }],
+    ]);
+    const audit = await prisma.adminAuditEntry.findMany({ where: { targetId: orgId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] });
+    expect(audit.map((a) => [a.action, a.details])).toEqual([
+      ['provider.category_suggestion_declined', { reason: 'unclear' }],
+      ['provider.category_suggestion_merged', { categoryId: pool.id }],
+    ]);
+    expect(JSON.stringify(audit)).not.toContain('pool cleaning');
   });
 });

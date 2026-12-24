@@ -38,6 +38,7 @@ const toDomain = (row: Row): ProviderOrg => {
     status: row.status,
     categoryId: row.categoryId,
     suggestedCategory: row.suggestedCategory,
+    suggestionDeclined: row.suggestionDeclinedReason && row.suggestionDeclinedAt ? { reason: row.suggestionDeclinedReason, at: row.suggestionDeclinedAt } : null,
     location: row.address !== null && row.lat !== null && row.lng !== null ? { address: row.address, lat: row.lat, lng: row.lng } : null,
     areaIds: row.areas.map((a) => a.areaId),
     photos: {
@@ -72,6 +73,8 @@ const columns = (org: ProviderOrg) => ({
   status: org.status,
   categoryId: org.categoryId,
   suggestedCategory: org.suggestedCategory,
+  suggestionDeclinedReason: org.suggestionDeclined?.reason ?? null,
+  suggestionDeclinedAt: org.suggestionDeclined?.at ?? null,
   address: org.location?.address ?? null,
   lat: org.location?.lat ?? null,
   lng: org.location?.lng ?? null,
@@ -173,6 +176,16 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     const rows = await this.prisma.providerOrg.findMany({
       where: statuses ? { status: { in: [...statuses] } } : {},
       orderBy: [{ submittedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'asc' }],
+      take: limit,
+      include: WITH_SETUP,
+    });
+    return rows.map(toDomain);
+  }
+
+  async withCategorySuggestions(limit: number): Promise<ProviderOrg[]> {
+    const rows = await this.prisma.providerOrg.findMany({
+      where: { suggestedCategory: { not: null }, status: { not: 'rejected' } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit,
       include: WITH_SETUP,
     });

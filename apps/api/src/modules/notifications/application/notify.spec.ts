@@ -151,6 +151,16 @@ describe('NotifyUseCase: an event becomes lines (roadmap 10.1)', () => {
     expect(queued.map((q) => q.type)).toEqual(['payment_method_approved', 'payment_method_rejected']);
   });
 
+  it('"Other" suggestions (13.3): merged and declined reach the Owner and Admins, pushed', async () => {
+    await notify.handle(event('CategorySuggestionMerged', { orgId: ORG, categoryId: PAYMENT, by: ADMIN }));
+    await notify.handle(event('CategorySuggestionDeclined', { orgId: ORG, reason: 'unclear', by: ADMIN }));
+    expect(store.rows.map((r) => [r.recipientKey, r.type, r.link.type, r.facts])).toEqual([
+      [`m:${ORG}`, 'category_suggestion_merged', 'business', {}],
+      [`m:${ORG}`, 'category_suggestion_declined', 'business', { suggestionDeclineReason: 'unclear' }],
+    ]);
+    expect(queued.map((q) => q.type)).toEqual(['category_suggestion_merged', 'category_suggestion_declined']);
+  });
+
   it('a deposit (12.3): the reminder reaches the customer; a confirmed deposit says so', async () => {
     const ids = { bookingId: BOOKING, orgId: ORG, customerId: CUSTOMER };
     await notify.handle(event('DepositReminderDue', { ...ids, amount: 900_000, dueBy: '2026-12-18T03:00:00.000Z' }));

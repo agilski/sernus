@@ -98,6 +98,9 @@ export type NotificationType =
   // Payment method re-review (13.3)
   | 'payment_method_approved'
   | 'payment_method_rejected'
+  // "Other" suggestions (13.3)
+  | 'category_suggestion_merged'
+  | 'category_suggestion_declined'
   // Admin fee statements (13.2)
   | 'statement_to_pay'
   | 'statement_waived'
@@ -263,6 +266,8 @@ export type NotifyInput =
   | { type: 'ProviderReinstated'; orgId: string }
   | { type: 'PaymentMethodApproved'; orgId: string; kind: 'bank' | 'qris' }
   | { type: 'PaymentMethodRejected'; orgId: string; kind: 'bank' | 'qris'; reason: string; hasNote: boolean }
+  | { type: 'CategorySuggestionMerged'; orgId: string }
+  | { type: 'CategorySuggestionDeclined'; orgId: string; reason: string }
   | { type: 'StatementIssued'; statement: StatementFacts; month: string; amountDue: number; dueOn: string; waived: boolean }
   | { type: 'StatementReminderDue' | 'StatementProofSent' | 'StatementBookingsPaused'; statement: StatementFacts }
   | { type: 'StatementOverdue'; statement: StatementFacts; dueOn: string }
@@ -676,6 +681,28 @@ export function plan(input: NotifyInput): Plan {
             tone: approved ? 'done' : 'problem',
             link: { type: 'payment_methods', id: input.orgId },
             facts: approved ? { methodKind: input.kind } : { methodKind: input.kind, paymentRejectReason: input.reason, hasNote: input.hasNote },
+            key: null,
+            actorUserId: null,
+          },
+        ],
+        resolve: [],
+      };
+    }
+    case 'CategorySuggestionMerged':
+    case 'CategorySuggestionDeclined': {
+      // 13.3: who edits the business's basics; the suggestion text stays off the line.
+      const merged = input.type === 'CategorySuggestionMerged';
+      return {
+        add: [
+          {
+            recipient: managers(input.orgId),
+            orgId: input.orgId,
+            kind: 'update',
+            type: merged ? 'category_suggestion_merged' : 'category_suggestion_declined',
+            category: 'booking',
+            tone: merged ? 'done' : 'problem',
+            link: { type: 'business', id: input.orgId },
+            facts: merged ? {} : { suggestionDeclineReason: input.reason },
             key: null,
             actorUserId: null,
           },

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
+import { CategorySuggestionDeclineReason } from './catalog.js';
 import { ProviderMemberRole, ProviderOrgStatus } from './roles.js';
 
 /** product.md → Provider onboarding: the setup checklist, in order (as in Figma P07). Steps 1 to 5 are required to submit. */
@@ -314,6 +315,8 @@ export const ProviderProfile = z.object({
   yearsExperience: z.number().int().nullable(),
   categoryId: Id.nullable(),
   suggestedCategory: z.string().nullable(),
+  /** Sernus didn't add the last suggestion (13.3): the business is still in Other; cleared by a new one. */
+  suggestionDeclined: z.object({ reason: CategorySuggestionDeclineReason, at: UtcTimestamp }).nullable(),
   /** Locked once Sernus approves the business. */
   categoryLocked: z.boolean(),
   location: z.object({ address: z.string(), lat: z.number(), lng: z.number() }).nullable(),

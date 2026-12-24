@@ -3,6 +3,7 @@ import {
   OTHER_CATEGORY,
   SETUP_STEPS,
   type Bank,
+  type CategorySuggestionDeclineReason,
   type FlaggedStep,
   type ReviewAction,
   type OpenDay,
@@ -15,7 +16,7 @@ import {
 } from '@sernus/contracts';
 import { AggregateRoot } from '../../../shared/domain/aggregate-root.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
-import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
+import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 
 export interface Link {
   value: string;
@@ -74,6 +75,10 @@ export type ProviderReopened = DomainEvent<'ProviderReopened', { orgId: string; 
 /** Sernus suspended a live business (13.3): hidden, no new bookings; its unconfirmed bookings get cancelled. The reason stays off the event. */
 export type ProviderSuspended = DomainEvent<'ProviderSuspended', { orgId: string; by: string }>;
 export type ProviderReinstated = DomainEvent<'ProviderReinstated', { orgId: string; by: string }>;
+/** Sernus moved the business out of Other (13.3); the suggestion text stays off the event. */
+export type CategorySuggestionMerged = DomainEvent<'CategorySuggestionMerged', { orgId: string; categoryId: string; by: string }>;
+/** Sernus didn't add the suggestion (13.3): the business stays in Other. */
+export type CategorySuggestionDeclined = DomainEvent<'CategorySuggestionDeclined', { orgId: string; reason: CategorySuggestionDeclineReason; by: string }>;
 export type ReviewEvent = ProviderSubmitted | ProviderApproved | ProviderChangesRequested | ProviderRejected | ProviderReopened | ProviderSuspended | ProviderReinstated;
 
 /** One line of a business's review history (`provider_reviews`), with the notes the events leave out. */
@@ -104,6 +109,8 @@ export interface ProviderOrgProps {
   categoryId: string | null;
   /** What the provider typed under Other, for Sernus to check. */
   suggestedCategory: string | null;
+  /** Sernus didn't add the last suggestion (13.3); cleared when the provider types a new one. */
+  suggestionDeclined: { reason: CategorySuggestionDeclineReason; at: Date } | null;
   location: { address: string; lat: number; lng: number } | null;
   /** Live catalog areas (cities) served. */
   areaIds: string[];
@@ -197,6 +204,7 @@ export class ProviderOrg extends AggregateRoot {
       status: 'draft',
       categoryId: null,
       suggestedCategory: null,
+      suggestionDeclined: null,
       location: null,
       areaIds: [],
       photos: { coverMediaId: null, profileMediaId: null, galleryMediaIds: [] },
@@ -233,6 +241,7 @@ export class ProviderOrg extends AggregateRoot {
   get status() { return this.props.status; }
   get categoryId() { return this.props.categoryId; }
   get suggestedCategory() { return this.props.suggestedCategory; }
+  get suggestionDeclined() { return this.props.suggestionDeclined; }
   get location() { return this.props.location; }
   get areaIds() { return [...this.props.areaIds]; }
   get photos(): Photos { return structuredClone(this.props.photos); }
@@ -307,6 +316,8 @@ export class ProviderOrg extends AggregateRoot {
       yearsExperience: input.yearsExperience,
       categoryId: input.category.id,
       suggestedCategory: isOther ? input.suggestedCategory : null,
+      // Saving basics in Other needs a suggestion (a decline cleared the last one), so it replaces Sernus's answer.
+      suggestionDeclined: null,
     });
   }
 
@@ -512,6 +523,31 @@ export class ProviderOrg extends AggregateRoot {
     this.props.suspension = { reason: input.reason, at: act.now };
     this.emit<ProviderSuspended>('ProviderSuspended', act.now, { orgId: this.id, by: act.by });
     this.record('suspended', act, { note: input.reason });
+  }
+
+  /**
+   * Sernus moves the business out of Other into a listed category (13.3), whatever its status (the
+   * category lock is for the business, not Sernus). `seen` is the suggestion the admin read.
+   */
+  mergeSuggestion(input: { seen: string; category: { id: string; slug: string; hidden?: boolean } }, act: Act): void {
+    this.assertSuggestion(input.seen);
+    if (input.category.slug === OTHER_CATEGORY) throw rule('CATEGORY_SUGGESTION_TARGET', 'Pick a listed category, not Other');
+    if (input.category.hidden) throw rule('CATEGORY_HIDDEN', 'This category is hidden');
+    Object.assign(this.props, { categoryId: input.category.id, suggestedCategory: null, suggestionDeclined: null });
+    this.raise({ type: 'CategorySuggestionMerged', occurredAt: act.now, payload: { orgId: this.id, categoryId: input.category.id, by: act.by } } satisfies CategorySuggestionMerged);
+  }
+
+  /** Sernus doesn't add the suggestion (13.3): the business stays in Other and may suggest again. */
+  declineSuggestion(input: { seen: string; reason: CategorySuggestionDeclineReason }, act: Act): void {
+    this.assertSuggestion(input.seen);
+    Object.assign(this.props, { suggestedCategory: null, suggestionDeclined: { reason: input.reason, at: act.now } });
+    this.raise({ type: 'CategorySuggestionDeclined', occurredAt: act.now, payload: { orgId: this.id, reason: input.reason, by: act.by } } satisfies CategorySuggestionDeclined);
+  }
+
+  private assertSuggestion(seen: string): void {
+    const current = this.props.suggestedCategory;
+    if (current === null) throw rule('NO_CATEGORY_SUGGESTION', 'This business has no category suggestion');
+    if (current !== seen) throw new ConflictError('The business changed its suggestion meanwhile; reload');
   }
 
   /** Sernus reinstates it (SA-04): live again. */

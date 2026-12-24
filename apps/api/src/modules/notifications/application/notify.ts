@@ -72,6 +72,8 @@ export const NOTIFY_EVENTS = [
   'CustomerUnbanned',
   'PaymentMethodApproved',
   'PaymentMethodRejected',
+  'CategorySuggestionMerged',
+  'CategorySuggestionDeclined',
 ] as const;
 
 // The payload fields read here (each event's owner publishes more; ids and codes only).
@@ -356,6 +358,10 @@ export class NotifyUseCase {
           ? { type, orgId: p.orgId, kind: d.kind }
           : { type, orgId: p.orgId, kind: d.kind, reason: d.reason, hasNote: d.hasNote };
       }
+      case 'CategorySuggestionMerged':
+        return { type, orgId: p.orgId };
+      case 'CategorySuggestionDeclined':
+        return { type, orgId: p.orgId, reason: (p as unknown as { reason: string }).reason };
       default:
         return null;
     }

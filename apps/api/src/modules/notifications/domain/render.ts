@@ -1,4 +1,4 @@
-import type { Locale, ProviderMemberRole, ReviewFlagReason, CustomerSanctionReason, PaymentMethodRejectReason } from '@sernus/contracts';
+import type { Locale, ProviderMemberRole, ReviewFlagReason, CustomerSanctionReason, PaymentMethodRejectReason, CategorySuggestionDeclineReason } from '@sernus/contracts';
 import { formatRupiah } from '@sernus/ui-tokens';
 import { en } from './messages/en.js';
 import type { Facts, NotificationType } from './notification-rules.js';
@@ -30,6 +30,8 @@ export interface Catalog {
     methodKinds: Record<'bank' | 'qris', string>;
     /** Why Sernus turned down a payment method, as it reads after a colon (13.3). */
     paymentRejectReasons: Record<PaymentMethodRejectReason, string>;
+    /** Why Sernus didn't add a category suggestion, as it reads after a colon (13.3). */
+    suggestionDeclineReasons: Record<CategorySuggestionDeclineReason, string>;
   };
   types: Record<NotificationType, (w: Words) => Rendered>;
 }
@@ -85,6 +87,9 @@ export function render(type: NotificationType, facts: Facts, locale: Locale): Re
   if (facts.methodKind === 'bank' || facts.methodKind === 'qris') w.methodKind = c.words.methodKinds[facts.methodKind];
   if (typeof facts.paymentRejectReason === 'string' && facts.paymentRejectReason in c.words.paymentRejectReasons) {
     w.paymentRejectReason = c.words.paymentRejectReasons[facts.paymentRejectReason as PaymentMethodRejectReason];
+  }
+  if (typeof facts.suggestionDeclineReason === 'string' && facts.suggestionDeclineReason in c.words.suggestionDeclineReasons) {
+    w.suggestionDeclineReason = c.words.suggestionDeclineReasons[facts.suggestionDeclineReason as CategorySuggestionDeclineReason];
   }
   return c.types[type](w);
 }
