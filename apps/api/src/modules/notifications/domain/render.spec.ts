@@ -15,15 +15,15 @@ const booking = {
 describe('wording a notification in the reader’s language (roadmap 10.1)', () => {
   it('uses the design’s copy, money with formatRupiah and times on the business’s clock', () => {
     expect(render('booking_confirmed', booking, 'en')).toEqual({ title: 'Booking confirmed', body: 'AC Teknik Jaya accepted SRN-2611-4821 for Sat 21 Nov, 10:00.' });
-    expect(render('invoice_ready', { ...booking, amount: 250_000 }, 'en')).toEqual({ title: 'Invoice ready', body: 'Pay Rp250.000 to AC Teknik Jaya.' });
+    expect(render('invoice_ready', { ...booking, amount: 250_000 }, 'en')).toEqual({ title: 'Invoice ready', body: 'Pay Rp\u00a0250.000 to AC Teknik Jaya.' });
     expect(render('proof_to_confirm', { ...booking, amount: 250_000 }, 'en').body).toBe('Tara sent payment proof for SRN-2611-4821. Confirm or reject it.');
     expect(render('booking_to_accept', booking, 'en').body).toBe('Tara booked AC cleaning for Sat 21 Nov, 10:00.');
   });
 
   it('a quote shows its total and when it expires on the business’s clock (12.2)', () => {
     const f = { ...booking, amount: 1_500_000, until: '2026-11-19T10:00:00.000Z' };
-    expect(render('quote_received', f, 'en')).toEqual({ title: 'Quote received', body: 'AC Teknik Jaya quoted Rp1.500.000 for SRN-2611-4821. Reply by Thu 19 Nov, 17:00.' });
-    expect(render('quote_revised', f, 'en')).toEqual({ title: 'Quote updated', body: 'AC Teknik Jaya sent a new quote for SRN-2611-4821: Rp1.500.000. Reply by Thu 19 Nov, 17:00.' });
+    expect(render('quote_received', f, 'en')).toEqual({ title: 'Quote received', body: 'AC Teknik Jaya quoted Rp\u00a01.500.000 for SRN-2611-4821. Reply by Thu 19 Nov, 17:00.' });
+    expect(render('quote_revised', f, 'en')).toEqual({ title: 'Quote updated', body: 'AC Teknik Jaya sent a new quote for SRN-2611-4821: Rp\u00a01.500.000. Reply by Thu 19 Nov, 17:00.' });
   });
 
   it('an edited brief says the new start only when the dates changed (12.1)', () => {
@@ -35,19 +35,19 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
     const f = { ...booking, amount: 900_000, until: '2026-11-19T10:00:00.000Z' };
     expect(render('quote_accepted', { ...f, deposit: true }, 'en')).toEqual({ title: 'Quote accepted', body: 'Tara accepted the quote for SRN-2611-4821. A deposit is due before the job.' });
     expect(render('quote_accepted', { ...f, deposit: false }, 'en').body).toBe('Tara accepted the quote for SRN-2611-4821. It’s booked.');
-    expect(render('deposit_reminder', f, 'en')).toEqual({ title: 'Deposit due', body: 'Pay the Rp900.000 deposit to AC Teknik Jaya by Thu 19 Nov, 17:00, or SRN-2611-4821 is cancelled.' });
-    expect(render('payment_received', { ...f, deposit: true }, 'en').body).toBe('The Rp900.000 deposit for SRN-2611-4821 is confirmed. The job is booked.');
-    expect(render('payment_received', { ...f, deposit: false }, 'en').body).toBe('Rp900.000 for SRN-2611-4821 is confirmed. The booking is completed.');
-    expect(render('payment_confirmed', { ...f, deposit: true }, 'en').body).toBe('AC Teknik Jaya confirmed your Rp900.000 deposit. SRN-2611-4821 is booked.');
+    expect(render('deposit_reminder', f, 'en')).toEqual({ title: 'Deposit due', body: 'Pay the Rp\u00a0900.000 deposit to AC Teknik Jaya by Thu 19 Nov, 17:00, or SRN-2611-4821 is cancelled.' });
+    expect(render('payment_received', { ...f, deposit: true }, 'en').body).toBe('The Rp\u00a0900.000 deposit for SRN-2611-4821 is confirmed. The job is booked.');
+    expect(render('payment_received', { ...f, deposit: false }, 'en').body).toBe('Rp\u00a0900.000 for SRN-2611-4821 is confirmed. The booking is completed.');
+    expect(render('payment_confirmed', { ...f, deposit: true }, 'en').body).toBe('AC Teknik Jaya confirmed your Rp\u00a0900.000 deposit. SRN-2611-4821 is booked.');
     expect(render('deposit_expired', f, 'en')).toEqual({ title: 'Booking cancelled', body: 'The deposit for SRN-2611-4821 wasn’t paid in time, so the booking was cancelled.' });
     expect(render('team_deposit_expired', f, 'en')).toEqual({ title: 'Deposit not paid', body: 'Tara didn’t pay the deposit for SRN-2611-4821 in time. The days are free again.' });
   });
 
   it('the three payment reminders read as the design wrote them', () => {
     const f = { ...booking, amount: 250_000 };
-    expect(render('payment_reminder', { ...f, n: 1 }, 'en')).toEqual({ title: 'Payment due', body: 'Pay Rp250.000 to AC Teknik Jaya for your AC cleaning.' });
-    expect(render('payment_reminder', { ...f, n: 2 }, 'en').body).toBe('AC Teknik Jaya is waiting for Rp250.000. Pay by transfer, QRIS or cash.');
-    expect(render('payment_reminder', { ...f, n: 3 }, 'en')).toEqual({ title: 'Last reminder', body: 'Please pay Rp250.000 to AC Teknik Jaya. If something is wrong, chat with them.' });
+    expect(render('payment_reminder', { ...f, n: 1 }, 'en')).toEqual({ title: 'Payment due', body: 'Pay Rp\u00a0250.000 to AC Teknik Jaya for your AC cleaning.' });
+    expect(render('payment_reminder', { ...f, n: 2 }, 'en').body).toBe('AC Teknik Jaya is waiting for Rp\u00a0250.000. Pay by transfer, QRIS or cash.');
+    expect(render('payment_reminder', { ...f, n: 3 }, 'en')).toEqual({ title: 'Last reminder', body: 'Please pay Rp\u00a0250.000 to AC Teknik Jaya. If something is wrong, chat with them.' });
   });
 
   it('a full-day job shows the date only; days off list their dates', () => {
@@ -93,21 +93,21 @@ describe('wording a notification in the reader’s language (roadmap 10.1)', () 
   it('reports (13.1): the report’s reference, the refund date as a day, and who sent the refund', () => {
     expect(render('refund_requested', { ...booking, amount: 50_000, day: '2027-01-07' }, 'en')).toEqual({
       title: 'Refund requested',
-      body: 'Sernus asks you to refund Rp50.000 to Tara for SRN-2611-4821 by Thu 7 Jan. Upload the transfer proof.',
+      body: 'Sernus asks you to refund Rp\u00a050.000 to Tara for SRN-2611-4821 by Thu 7 Jan. Upload the transfer proof.',
     });
-    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: false }, 'en').body).toBe('Sernus sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
-    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: true }, 'en').body).toBe('AC Teknik Jaya sent your Rp50.000 refund for SRN-2611-4821. Open the report to see the proof.');
+    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: false }, 'en').body).toBe('Sernus sent your Rp\u00a050.000 refund for SRN-2611-4821. Open the report to see the proof.');
+    expect(render('report_refund_sent', { ...booking, amount: 50_000, byProvider: true }, 'en').body).toBe('AC Teknik Jaya sent your Rp\u00a050.000 refund for SRN-2611-4821. Open the report to see the proof.');
     expect(render('report_resolved', { report: 'RPT-2701-0001', business: null }, 'en')).toEqual({ title: 'Report resolved', body: 'Sernus resolved RPT-2701-0001. Open it to read the note.' });
   });
 
   it('statements (13.2): the month in words, the amount and the due day', () => {
     const f = { ref: 'ADM-2612-0001', month: '2026-12', amount: 25_000, day: '2027-01-15' };
-    expect(render('statement_to_pay', f, 'en')).toEqual({ title: 'Admin fee due', body: 'Your December 2026 statement ADM-2612-0001: pay Rp25.000 to Sernus by Fri 15 Jan.' });
+    expect(render('statement_to_pay', f, 'en')).toEqual({ title: 'Admin fee due', body: 'Your December 2026 statement ADM-2612-0001: pay Rp\u00a025.000 to Sernus by Fri 15 Jan.' });
     expect(render('statement_waived', f, 'en')).toEqual({ title: 'Admin fee waived', body: 'Your December 2026 statement ADM-2612-0001 is ready. Nothing to pay this month.' });
     expect(render('statement_overdue', f, 'en').body).toBe('ADM-2612-0001 was due Fri 15 Jan. Pay it within 7 days or new bookings pause.');
     expect(render('statement_bookings_paused', f, 'en').body).toBe('ADM-2612-0001 is still unpaid, so customers can’t book you. Pay it to take bookings again.');
     expect(render('statement_proof_rejected', { ...f, overdue: false }, 'en').body).toBe('Sernus couldn’t match your proof for ADM-2612-0001. Open it to see why and send it again.');
-    expect(render('statement_paid', f, 'en')).toEqual({ title: 'Admin fee paid', body: 'Sernus received Rp25.000 for ADM-2612-0001. Thank you.' });
+    expect(render('statement_paid', f, 'en')).toEqual({ title: 'Admin fee paid', body: 'Sernus received Rp\u00a025.000 for ADM-2612-0001. Thank you.' });
   });
 
   it('suspension (13.3): Sernus’s reason, and the customer’s cancelled booking', () => {

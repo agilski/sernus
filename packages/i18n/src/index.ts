@@ -35,3 +35,5 @@ export const pickLocale = <L extends string = Locale>(
   }
   return fallback;
 };
+
+export { formatDate, formatDateTime, formatMonth, formatTime, formatTimeRange, intlLocale } from './format.js';

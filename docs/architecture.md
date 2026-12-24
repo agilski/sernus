@@ -297,7 +297,7 @@ Every app (customer, provider and admin, mobile and web) is translatable from da
 - **Mobile**: `i18next` with `expo-localization`, defaulting to the phone's language on first launch (`pickLocale`, else English). Each app's `src/utils/i18n.ts` loads only `common` plus its own namespace and reads ICU through `i18next-icu`, so messages behave as on the web; `useTranslation()` in screens.
 - **Saved choice**: a `locale` field on `users`, set from a language switch in Profile once Bahasa is added.
 - **Server-sent text**: push notifications, OTP emails and system messages are rendered in the recipient's saved locale.
-- **Formatting**: money and dates through `Intl` with the active locale.
+- **Formatting**: money reads **"Rp 250.000" in every language** (`formatRupiah` in `@sernus/ui-tokens`, built by hand so every engine agrees; whole Rupiah only). Dates and times through `Intl` with the active locale, from `@sernus/i18n`: `formatDate` ("Mon 23 Nov"), `formatTime` (24-hour "10:30"), `formatDateTime`, `formatTimeRange` ("10:30 - 12:30"), `formatMonth`; instants show on a named clock (usually the business's time zone). English uses `en-GB` (day first), as the API's lines do.
 - **Not translated**: provider-written content (service names, quotes, invoices) and chat.
 
 ## Deployment on Railway

@@ -115,8 +115,13 @@ export const radius = {
   full: 9999,
 } as const;
 
-/** Format integer Rupiah for display, e.g. 150000 -> "Rp150.000". */
-export const formatRupiah = (amount: number): string =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
-    .format(amount)
-    .replace(/\s/g, '');
+/**
+ * Integer Rupiah for display: 150000 -> "Rp 150.000" (with a no-break space), the same in every
+ * language (owner decided 2026-12-24). Built by hand rather than with Intl so every engine (Hermes
+ * on older Android too) writes it the same. Money is whole Rupiah: anything else throws.
+ */
+export const formatRupiah = (amount: number): string => {
+  if (!Number.isSafeInteger(amount)) throw new RangeError(`Rupiah must be a whole number, got ${amount}`);
+  const digits = String(Math.abs(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${amount < 0 ? '-' : ''}Rp\u00a0${digits}`;
+};

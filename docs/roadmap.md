@@ -450,7 +450,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] `packages/i18n` with `en` files and typed keys (`@sernus/i18n`: ICU messages in TypeScript, namespaces `common`, `customer`, `provider`, `admin`; `locales`, `pickLocale`; tests check every locale has the English keys and arguments and every message parses; decided 2027-01-13)
 - [x] `next-intl` in `apps/web` with locale URLs (customer pages under `/[locale]`, `/` → `/en`; `/provider` and `/admin` without a prefix; locale from `next/root-params` (Cache Components); each app's browser gets only `common` plus its namespace; translated 404; decided 2027-01-14)
 - [x] `i18next` + `expo-localization` in both Expo apps (`src/utils/i18n.ts`: the phone's language via `pickLocale`, `common` plus the app's namespace, ICU via `i18next-icu`; placeholder copy and tab titles moved to keys, `copy.ts` files gone; decided 2027-01-15)
-- [ ] `formatRupiah` and date helpers take a locale; move placeholder copy to keys
+- [x] `formatRupiah` and date helpers take a locale; move placeholder copy to keys (money reads "Rp 250.000" in every language, so `formatRupiah` takes none (owner decided 2026-12-24); date helpers in `@sernus/i18n` take the locale and a time zone; placeholder copy moved in the web and mobile parts; decided 2027-01-16)
 
 ### 14.2 API client and mocks
 - [ ] Regenerate `@sernus/api-client` from `/docs-json`

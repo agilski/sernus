@@ -50,7 +50,7 @@ describe('NotificationsUseCase: lists, bell, dots, read and preferences (roadmap
     await add(line({ recipient: user(OPERATOR), type: 'job_cancelled' }), minutes(3));
     const page = await uc.customerPage(CUSTOMER, {}, 1);
     expect(page.items.map((i) => i.id)).toEqual([b.id]);
-    expect(page.items[0]).toMatchObject({ kind: 'update', category: 'payment', tone: 'action', title: 'Invoice ready', body: 'Pay Rp250.000 to AC Teknik Jaya.', readAt: null, resolvedAt: null, link: { type: 'booking', id: BOOKING } });
+    expect(page.items[0]).toMatchObject({ kind: 'update', category: 'payment', tone: 'action', title: 'Invoice ready', body: 'Pay Rp\u00a0250.000 to AC Teknik Jaya.', readAt: null, resolvedAt: null, link: { type: 'booking', id: BOOKING } });
     expect(page.nextCursor).not.toBeNull();
     const next = await uc.customerPage(CUSTOMER, { cursor: page.nextCursor! }, 1);
     expect(next.items.map((i) => i.id)).toEqual([a.id]);
