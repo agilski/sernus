@@ -41,7 +41,7 @@ Decision (2026-11-21): two separate mobile apps rather than one app that switche
 
 **API docs**: Swagger UI at `/docs` (JSON at `/docs-json`, from which `packages/api-client` is generated). `apps/api/src/openapi.ts` holds the overview (authentication, errors, idempotency, rate limits, conventions, files) and a description per tag; every route has an `@ApiOperation` summary and its own operation id (the generated client keys operations by it, so two controllers never share a class name; both checked by `test/openapi.e2e-spec.ts`). The generated `schema.ts` is committed: regenerate it when routes change. Response shapes in contracts carry no transforms, because one would break the whole document (checked in contracts by `api-docs.test.ts`).
 
-The customer web app calls the API from server components for public pages (cached, SEO-friendly) and from the browser for logged-in actions. Split the provider web into its own Next.js app only if its bundle or release cadence starts to diverge. The two mobile apps share `packages/contracts`, `packages/api-client`, `packages/ui-tokens` and a suggested `packages/mobile-ui`, but each has its own Expo config, EAS build profile, store listing and push credentials. Pin React Native and Expo versions once with a pnpm catalog so both apps move together.
+The customer web app calls the API from server components for public pages (cached, SEO-friendly) and from the browser for logged-in actions. Split the provider web into its own Next.js app only if its bundle or release cadence starts to diverge. The two mobile apps share `packages/contracts`, `packages/api-client`, `packages/ui-tokens` and `packages/mobile-ui` (shared React Native components: `Text`, `StatusBadge`, `ButtonBar`, more as screens are built), but each has its own Expo config, EAS build profile, store listing and push credentials. Pin React Native and Expo versions once with a pnpm catalog so both apps move together.
 
 ## Backend modules
 
@@ -330,13 +330,13 @@ One Railway project with two environments, staging and production. Each runs the
 
 ## Testing
 
-Decided 2026-12-08. TDD everywhere: write the failing test first. Vitest wherever the code runs on Node or in a browser; Jest only in the Expo apps, because `jest-expo` is Expo's supported setup.
+Decided 2026-12-08. TDD everywhere: write the failing test first. Vitest wherever the code runs on Node or in a browser; Jest only in the Expo apps and `packages/mobile-ui` (their shared components), because `jest-expo` is Expo's supported setup and React Native can't render in Vitest (2027-01-22).
 
 | Where | Unit and component tests | End-to-end | Notes |
 | --- | --- | --- | --- |
 | `apps/api` | Vitest (installed) | `@nestjs/testing` + Supertest against real Postgres and Redis (installed, `test:e2e`) | Domain logic and the booking state machine tested without Nest |
 | `apps/web` | Vitest + React Testing Library, `jsdom` environment (installed; `src/test/setup.ts` starts the shared MSW server, `renderWithIntl` for client components) | Playwright (installed; Chromium desktop plus a Pixel 7 viewport, against a production build; `test:e2e`, own CI job) | Key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign |
-| `apps/mobile-customer`, `apps/mobile-provider` | Jest + `jest-expo` + React Native Testing Library | Maestro on an Android emulator | Tests sit next to the file they test |
+| `apps/mobile-customer`, `apps/mobile-provider`, `packages/mobile-ui` | Jest + `jest-expo` + React Native Testing Library | Maestro on an Android emulator | Tests sit next to the file they test |
 | `packages/contracts`, `packages/ui-tokens`, `packages/api-client` | Vitest | — | Booking transitions, schemas, `formatRupiah` |
 | API mocking in client tests | MSW (`msw/node` in Vitest and Jest) | — | `packages/api-mocks` (`@sernus/api-mocks`): `mockApi` handlers keyed by the generated client's routes (types built from `@sernus/contracts`), `apiError`, `networkError`, `createApiServer` (unhandled requests fail); both Expo apps start it in `src/utils/jest-setup.ts` |
 

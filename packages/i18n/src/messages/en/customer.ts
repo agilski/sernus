@@ -7,6 +7,10 @@ export const customer = {
     chat: 'Chat',
     profile: 'Profile',
   },
+  /** Overrides `common.bookingStatus` for customers. */
+  bookingStatus: {
+    finished: 'Payment due',
+  },
   home: {
     tagline: 'Service Nusantara: book trusted providers for AC, stoves, massage and events.',
   },

@@ -26,6 +26,8 @@ i18n
     supportedLngs: locales,
     ns: namespaces,
     defaultNS: 'provider',
+    // Shared copy (`common`) fills in what the app's own namespace doesn't override, e.g. status names.
+    fallbackNS: 'common',
     interpolation: { escapeValue: false },
     initAsync: false,
   });

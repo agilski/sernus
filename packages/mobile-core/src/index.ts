@@ -3,3 +3,4 @@ export { createEncryptedStorage, type EncryptedStorageOptions } from './encrypte
 export { createOutbox, discardUnsentWrites, OUTBOX_KEY, OUTBOX_MAX_AGE_MS, unsentWrites, type Outbox, type OutboxOptions } from './outbox.js';
 export type { Cipher, KeyValue, SecureKeyValue } from './storage.js';
 export { createTokenStore } from './token-store.js';
+export { useOnline } from './use-online.js';
