@@ -125,9 +125,13 @@ export class SearchProvidersUseCase {
           categoryIds: await this.catalog.categoriesMatching(query.q),
         }
       : undefined;
+    // A city Sernus hid is no filter any more (13.3); picked alone it matches nobody, not everybody.
+    const hidden = new Set(query.areaIds.length > 0 ? await this.catalog.hiddenAreas(query.areaIds) : []);
+    const areaIds = query.areaIds.filter((id) => !hidden.has(id));
+    if (query.areaIds.length > 0 && areaIds.length === 0) return { items: [], page: query.page, hasMore: false };
     const found = await this.search.search({
       categoryId: query.categoryId,
-      areaIds: query.areaIds,
+      areaIds,
       text,
       from,
       offset: 0,

@@ -135,6 +135,16 @@ describe('Step 2: location and areas', () => {
       details: { areaIds: [JAKARTA] },
     });
   });
+
+  it('keeps an area Sernus hid that the business already serves, but it can’t be picked again once dropped (13.3)', async () => {
+    const s = setup();
+    s.catalog.liveAreas.add(JAKARTA);
+    await s.location.execute(s.as('owner'), { ...body, areaIds: [BEKASI, JAKARTA] });
+    s.catalog.liveAreas.delete(JAKARTA);
+    expect(await s.location.execute(s.as('owner'), { ...body, address: 'Jl. Ahmad Yani 2, Bekasi', areaIds: [BEKASI, JAKARTA] })).toMatchObject({ areaIds: [BEKASI, JAKARTA] });
+    await s.location.execute(s.as('owner'), { ...body, areaIds: [BEKASI] });
+    await expect(s.location.execute(s.as('owner'), { ...body, areaIds: [BEKASI, JAKARTA] })).rejects.toMatchObject({ code: 'AREA_NOT_AVAILABLE', details: { areaIds: [JAKARTA] } });
+  });
 });
 
 describe('Step 6: photos', () => {

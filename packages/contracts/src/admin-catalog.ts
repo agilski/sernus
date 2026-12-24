@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Id, UtcTimestamp } from './common.js';
 import { ProviderOrgStatus } from './roles.js';
-import { BriefFields, Category, CategorySlug, CategorySuggestionDeclineReason, DoerTitle, DurationPreset, LocalizedText, ServiceType, WorkWord } from './catalog.js';
+import { Area, BriefFields, Category, CategorySlug, CategorySuggestionDeclineReason, DoerTitle, DurationPreset, LocalizedText, ServiceType, WorkWord } from './catalog.js';
 
 /**
  * Categories in S01 (13.3). Rule changes apply to every business in the category at once; a job
@@ -69,3 +69,30 @@ export type AdminMergeSuggestionRequest = z.infer<typeof AdminMergeSuggestionReq
 /** The business stays in Other; the Owner and Admins are told the reason. */
 export const AdminDeclineSuggestionRequest = z.strictObject({ suggestion: SeenSuggestion, reason: CategorySuggestionDeclineReason });
 export type AdminDeclineSuggestionRequest = z.infer<typeof AdminDeclineSuggestionRequest>;
+
+/** An area in S01 (13.3): hidden ones too, whether its boundary is loaded (needed to go live), and how many businesses serve it. */
+export const AdminArea = Area.extend({
+  hidden: z.boolean(),
+  boundaryLoaded: z.boolean(),
+  version: z.number().int().nonnegative(),
+  businesses: z.number().int().nonnegative(),
+});
+export type AdminArea = z.infer<typeof AdminArea>;
+
+/** Rename an area: the version seen and the whole name. New cities come by migration, with their boundary. */
+export const AdminRenameAreaRequest = z.strictObject({ version: z.number().int().nonnegative(), name: LocalizedText });
+export type AdminRenameAreaRequest = z.infer<typeof AdminRenameAreaRequest>;
+
+/** Hide, show or go live: the version the admin saw. */
+export const AdminAreaVersionRequest = z.strictObject({ version: z.number().int().nonnegative() });
+export type AdminAreaVersionRequest = z.infer<typeof AdminAreaVersionRequest>;
+
+/** Every area id once, in the new display order. */
+export const AdminAreaOrderRequest = z.strictObject({
+  ids: z
+    .array(Id)
+    .min(1)
+    .max(200)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'Each area once' }),
+});
+export type AdminAreaOrderRequest = z.infer<typeof AdminAreaOrderRequest>;

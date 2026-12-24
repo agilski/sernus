@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { BriefFields, LocalizedText } from '@sernus/contracts';
+import { BriefFields, LocalizedText, type AreaStatus } from '@sernus/contracts';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
 import { ConflictError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { AdminAuditWriter } from '../../../shared/infrastructure/admin-audit/admin-audit.writer.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import { BOUNDARY_TOLERANCE_DEGREES, type AreaRepository, type CategoryRepository, type CategoryWriter } from '../application/ports/catalog.repository.js';
+import { BOUNDARY_TOLERANCE_DEGREES, type AreaRepository, type AreaWriter, type CategoryRepository, type CategoryWriter } from '../application/ports/catalog.repository.js';
 import { Area } from '../domain/area.js';
 import { Category } from '../domain/category.js';
 
@@ -108,15 +108,72 @@ export class PrismaCategoryRepository implements CategoryRepository, CategoryWri
   }
 }
 
-@Injectable()
-export class PrismaAreaRepository implements AreaRepository {
-  constructor(private readonly prisma: PrismaService) {}
+interface AreaRow {
+  id: string;
+  slug: string;
+  name: unknown;
+  status: AreaStatus;
+  hidden: boolean;
+  sort_order: number;
+  version: number;
+  boundary_loaded: boolean;
+}
 
+const toArea = (row: AreaRow): Area =>
+  Area.restore({
+    id: row.id,
+    slug: row.slug,
+    name: LocalizedText.parse(row.name),
+    status: row.status,
+    hidden: row.hidden,
+    sortOrder: row.sort_order,
+    boundaryLoaded: row.boundary_loaded,
+    version: row.version,
+  });
+
+const areaChanged = () => new ConflictError('The area changed meanwhile; reload');
+
+@Injectable()
+export class PrismaAreaRepository implements AreaRepository, AreaWriter {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AdminAuditWriter,
+  ) {}
+
+  // Raw SQL: Prisma can't select the PostGIS boundary, only whether it is loaded.
   async list() {
-    const rows = await this.prisma.area.findMany({ orderBy: { sortOrder: 'asc' } });
-    return rows.map((row) =>
-      Area.restore({ id: row.id, slug: row.slug, name: LocalizedText.parse(row.name), status: row.status, hidden: row.hidden, sortOrder: row.sortOrder }),
-    );
+    const rows = await this.prisma.$queryRaw<AreaRow[]>`
+      SELECT id, slug, name, status::text AS status, hidden, sort_order, version, boundary IS NOT NULL AS boundary_loaded
+      FROM catalog.areas ORDER BY sort_order`;
+    return rows.map(toArea);
+  }
+
+  async get(id: string) {
+    const rows = await this.prisma.$queryRaw<AreaRow[]>`
+      SELECT id, slug, name, status::text AS status, hidden, sort_order, version, boundary IS NOT NULL AS boundary_loaded
+      FROM catalog.areas WHERE id = ${id}::uuid`;
+    return rows[0] ? toArea(rows[0]) : null;
+  }
+
+  async save(area: Area, audit: AdminAuditRecord[]) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.area.updateMany({
+        where: { id: area.id, version: area.version },
+        data: { name: area.name, hidden: area.hidden, status: area.status, version: { increment: 1 } },
+      });
+      if (count === 0) throw areaChanged();
+      await this.audit.append(tx, audit);
+    });
+  }
+
+  async reorder(order: { id: string; sortOrder: number }[], audit: AdminAuditRecord[]) {
+    await this.prisma.$transaction(async (tx) => {
+      for (const { id, sortOrder } of order) {
+        const { count } = await tx.area.updateMany({ where: { id }, data: { sortOrder } });
+        if (count === 0) throw areaChanged();
+      }
+      await this.audit.append(tx, audit);
+    });
   }
 
   async areaAt(lat: number, lng: number) {

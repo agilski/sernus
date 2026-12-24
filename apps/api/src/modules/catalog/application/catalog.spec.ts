@@ -66,6 +66,10 @@ describe('Catalog lookup (for other modules)', () => {
     expect(await lookup.evidencePhotosRequired(ids[1]!)).toBe(true);
   });
 
+  it('names the areas Sernus hid, for the customer city filter (13.3)', async () => {
+    expect(await lookup.hiddenAreas([ids[0]!, ids[1]!, ids[2]!, '0193a1b2-0000-7000-8000-00000000000f'])).toEqual([ids[2]]);
+  });
+
   it('tells which areas are open to providers: live and not hidden', async () => {
     expect(await lookup.unavailableAreas([ids[0]!, ids[1]!, ids[2]!, '0193a1b2-0000-7000-8000-00000000000f'])).toEqual([
       ids[1],

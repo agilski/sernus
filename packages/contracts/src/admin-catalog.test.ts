@@ -8,6 +8,10 @@ import {
   AdminCategorySuggestion,
   AdminMergeSuggestionRequest,
   AdminDeclineSuggestionRequest,
+  AdminArea,
+  AdminAreaOrderRequest,
+  AdminAreaVersionRequest,
+  AdminRenameAreaRequest,
 } from './admin-catalog.js';
 import { Category, CategorySuggestionDeclineReason } from './catalog.js';
 
@@ -74,5 +78,27 @@ describe('"Other" suggestions in S01 (13.3)', () => {
     expect(AdminDeclineSuggestionRequest.parse({ suggestion: 'Pool cleaning', reason: 'existing_fits' }).reason).toBe('existing_fits');
     expect(AdminDeclineSuggestionRequest.safeParse({ suggestion: 'Pool cleaning', reason: 'other', note: 'x' }).success).toBe(false);
     expect(CategorySuggestionDeclineReason.options).toEqual(['existing_fits', 'not_offered', 'unclear', 'other']);
+  });
+});
+
+describe('areas in S01 (13.3)', () => {
+  it('lists every area with hidden, boundary, version and how many businesses serve it', () => {
+    const a = { id: ID, slug: 'depok', name: { en: 'Depok' }, status: 'coming_soon', hidden: false, boundaryLoaded: false, version: 0, businesses: 0 };
+    expect(AdminArea.parse(a)).toEqual(a);
+    expect(AdminArea.safeParse({ ...a, boundaryLoaded: undefined }).success).toBe(false);
+  });
+
+  it('rename names the version seen and an English name', () => {
+    expect(AdminRenameAreaRequest.parse({ version: 2, name: { en: 'Kota Depok' } })).toEqual({ version: 2, name: { en: 'Kota Depok' } });
+    expect(AdminRenameAreaRequest.safeParse({ version: 2, name: { id: 'Depok' } }).success).toBe(false);
+    expect(AdminRenameAreaRequest.safeParse({ version: 2, name: { en: 'Depok' }, slug: 'x' }).success).toBe(false);
+  });
+
+  it('hide, show and go live name the version seen; the order lists each area once', () => {
+    expect(AdminAreaVersionRequest.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(AdminAreaVersionRequest.safeParse({ version: -1 }).success).toBe(false);
+    expect(AdminAreaOrderRequest.parse({ ids: [ID2, ID] })).toEqual({ ids: [ID2, ID] });
+    expect(AdminAreaOrderRequest.safeParse({ ids: [ID, ID] }).success).toBe(false);
+    expect(AdminAreaOrderRequest.safeParse({ ids: [] }).success).toBe(false);
   });
 });

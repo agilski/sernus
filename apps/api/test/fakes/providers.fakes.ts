@@ -153,6 +153,13 @@ export class FakeCatalog implements CatalogPort {
     return ids.filter((id) => !this.liveAreas.has(id));
   }
 
+  /** Areas Sernus hid (13.3). */
+  readonly hiddenAreaIds = new Set<string>();
+
+  async hiddenAreas(ids: readonly string[]) {
+    return ids.filter((id) => this.hiddenAreaIds.has(id));
+  }
+
   readonly withListings = new Set<string>();
   readonly listingsByOrg = new Map<string, ProviderListing[]>();
 

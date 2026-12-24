@@ -51,6 +51,12 @@ export class CatalogLookup {
     return ids.filter((id) => !open.has(id));
   }
 
+  /** The ids Sernus hid (13.3): no longer a customer city filter. */
+  async hiddenAreas(ids: readonly string[]): Promise<string[]> {
+    const hidden = new Set((await this.areas.list()).filter((a) => a.hidden).map((a) => a.id));
+    return ids.filter((id) => hidden.has(id));
+  }
+
   /** The city a map point is in (a saved address, a provider's base); null outside every loaded boundary. */
   areaAt(lat: number, lng: number): Promise<string | null> {
     return this.areas.areaAt(lat, lng);

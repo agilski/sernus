@@ -83,7 +83,8 @@ export class SetLocationUseCase extends EditSettings<LocationRequest> {
 
   protected async apply(org: ProviderOrg, input: LocationRequest) {
     org.assertEditable();
-    const unavailable = await this.catalog.unavailableAreas(input.areaIds);
+    // An area Sernus hid stays with businesses already serving it (13.3); only new picks must be live.
+    const unavailable = (await this.catalog.unavailableAreas(input.areaIds)).filter((id) => !org.areaIds.includes(id));
     if (unavailable.length > 0) {
       throw new RuleViolationError('AREA_NOT_AVAILABLE', 'Only live areas can be served', { areaIds: unavailable });
     }

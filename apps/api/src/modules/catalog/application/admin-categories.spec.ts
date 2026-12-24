@@ -1,4 +1,4 @@
-import { FakeCategoryUsers, InMemoryCategories } from '../../../../test/fakes/catalog.fakes.js';
+import { FakeCatalogUsers, InMemoryCategories } from '../../../../test/fakes/catalog.fakes.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
 import { Category, LAUNCH_CATEGORY_RULES } from '../domain/category.js';
 import { AdminCategoriesUseCase } from './admin-categories.js';
@@ -24,7 +24,7 @@ const setup = () => {
     Category.restore({ id: SPA, slug: 'spa', name: { en: 'Spa' }, sortOrder: 2, rules: LAUNCH_CATEGORY_RULES.massage, version: 3 }),
     Category.restore({ id: OTHER, slug: 'other', name: { en: 'Other' }, sortOrder: 1000, rules: LAUNCH_CATEGORY_RULES.other }),
   );
-  const users = new FakeCategoryUsers();
+  const users = new FakeCatalogUsers();
   users.counts.set(AC, 4);
   const clock = new FakeClock(T0);
   return { categories, users, admin: new AdminCategoriesUseCase(categories, categories, users, clock) };

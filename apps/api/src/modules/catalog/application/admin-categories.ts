@@ -12,7 +12,7 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { ConflictError, NotFoundError, RuleViolationError, newId } from '../../../shared/domain/index.js';
 import { Category } from '../domain/category.js';
 import { CATEGORY_REPOSITORY, CATEGORY_WRITER, type CategoryRepository, type CategoryWriter } from './ports/catalog.repository.js';
-import { CategoryUsers, type CategoryUserSource } from './ports/category-users.js';
+import { CatalogUsers, type CatalogUserSource } from './ports/catalog-users.js';
 
 const OTHER_SORT_ORDER = 1000;
 
@@ -28,7 +28,7 @@ export class AdminCategoriesUseCase {
   constructor(
     @Inject(CATEGORY_REPOSITORY) private readonly categories: CategoryRepository,
     @Inject(CATEGORY_WRITER) private readonly writer: CategoryWriter,
-    @Inject(CategoryUsers) private readonly users: CategoryUserSource,
+    @Inject(CatalogUsers) private readonly users: CatalogUserSource,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 

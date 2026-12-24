@@ -30,6 +30,10 @@ export class CatalogAdapter implements CatalogPort {
     return this.lookup.unavailableAreas(ids);
   }
 
+  hiddenAreas(ids: readonly string[]) {
+    return this.lookup.hiddenAreas(ids);
+  }
+
   hasListings(orgId: string) {
     return this.lookup.hasListings(orgId);
   }

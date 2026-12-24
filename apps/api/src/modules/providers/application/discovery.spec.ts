@@ -130,6 +130,16 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
     expect(names(await s.search.execute(null, { areaIds: [JAKARTA, BEKASI], page: 1 }))).toEqual(['Calm Massage', 'Cool AC', 'Jakarta AC']);
   });
 
+  it('ignores a city Sernus hid as a filter: alone it matches nobody (13.3)', async () => {
+    const s = setup();
+    s.business('Cool AC');
+    s.business('Jakarta AC', { areas: [JAKARTA] });
+    s.catalog.hiddenAreaIds.add(JAKARTA);
+    expect(names(await s.search.execute(null, { areaIds: [JAKARTA], page: 1 }))).toEqual([]);
+    expect(names(await s.search.execute(null, { areaIds: [JAKARTA, BEKASI], page: 1 }))).toEqual(['Cool AC']);
+    expect(names(await s.search.execute(null, { areaIds: [], page: 1 }))).toEqual(['Cool AC', 'Jakarta AC']);
+  });
+
   it('matches the text against provider names, service titles and category names', async () => {
     const s = setup();
     s.business('Jaya Teknik');

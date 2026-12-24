@@ -5,6 +5,8 @@ export interface CatalogPort {
   category(id: string): Promise<{ id: string; slug: string; hidden: boolean } | null>;
   /** The ids a provider can't serve: unknown, hidden or not live yet. */
   unavailableAreas(ids: readonly string[]): Promise<string[]>;
+  /** The ids Sernus hid: no longer a customer city filter (13.3). */
+  hiddenAreas(ids: readonly string[]): Promise<string[]>;
   /** Setup step 3: the business has a service. */
   hasListings(orgId: string): Promise<boolean>;
   /** The business's services (deleted ones left out), for the Sernus review. */

@@ -457,6 +457,8 @@ model Area {
   /// Hidden from new providers and customer search.
   hidden    Boolean                                      @default(false)
   sortOrder Int                                          @map("sort_order")
+  /// Bumped on every S01 change (13.3); an admin's change names the version it saw.
+  version   Int                                          @default(0)
   createdAt DateTime                                     @map("created_at") @db.Timestamptz(3)
   /// The city's boundary (WGS 84), for the city of a map point; null until loaded.
   boundary  Unsupported("geometry(MultiPolygon, 4326)")?
