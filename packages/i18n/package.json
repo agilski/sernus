@@ -1,0 +1,31 @@
+{
+  "name": "@sernus/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sernus translation messages (ICU syntax), locales and typed keys for every app",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
+    "@sernus/tsconfig": "workspace:*",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

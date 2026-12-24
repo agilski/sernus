@@ -232,7 +232,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Slot re-checked in the transaction → "This time was just taken" (`SlotHolds.hold` in the booking's unit of work: `SLOT_TAKEN`, `SLOT_NOT_OFFERED`)
 - [x] One ongoing service per customer and provider (partial unique index `bookings_one_ongoing_key`, plus a check first for the friendly error with the booking id); profile shows View booking instead (`ongoingBookingId`)
 - [x] Paused or suspended providers refused (only live businesses serving the pin's city; `OUT_OF_AREA`)
-- [ ] Banned customers refused: the check is in place (`BookingCustomers.isBanned`), always false until bans exist (Phase 13, Sernus admin)
+- [x] Banned customers refused (`BookingCustomers.isBanned`, live since customer bans in 13.3: Book Now and quote requests answer `CUSTOMER_BANNED`)
 - [x] Service rules that need bookings (from 3.4): a paused service takes no new bookings while its existing ones go ahead; a service with bookings not finished can't be deleted (`SERVICE_IN_USE`, the app offers pause); bookings snapshot the service's name and price
 - [x] Pausing a service waits until its pending requests are answered: done in 6.3 for Pending bookings; reschedule and quote requests join in 6.6 and 12.1
 - [x] → Pending; auto-cancel job 1 hour before the start (`pendingDeadline`, `jobId` `auto-cancel_<id>`), reminders every 2 hours before the start (`pendingReminderTimes`, `BookingPendingReminder` for notifications) and a safety sweep every 5 minutes (`booking.pending-sweep`)
@@ -447,7 +447,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ## Phase 14: Client foundations
 
 ### 14.1 Translations
-- [ ] `packages/i18n` with `en` files and typed keys
+- [x] `packages/i18n` with `en` files and typed keys (`@sernus/i18n`: ICU messages in TypeScript, namespaces `common`, `customer`, `provider`, `admin`; `locales`, `pickLocale`; tests check every locale has the English keys and arguments and every message parses; decided 2027-01-13)
 - [ ] `next-intl` in `apps/web` with locale URLs
 - [ ] `i18next` + `expo-localization` in both Expo apps
 - [ ] `formatRupiah` and date helpers take a locale; move placeholder copy to keys

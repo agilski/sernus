@@ -27,7 +27,7 @@ apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.pro
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
 packages/api-client  openapi-fetch client generated from the API's /docs-json
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
-(planned) packages/i18n   Shared translation files and key types for every app
+packages/i18n        ICU translation messages (TypeScript, typed from en), locales, pickLocale for every app
 packages/tsconfig    Shared tsconfig for packages
 brand/               Logo mark SVG + brand/_source/generate-app-icons.py (regenerates both mobile apps' icons and splash)
 ```
