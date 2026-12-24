@@ -11,12 +11,14 @@ import {
   type AdminWarnRequest,
   type AdminChangeEmailRequest,
   type AdminResendLinkRequest,
+  type AdminRevealRequest,
+  type AdminRevealedContact,
   type AdminSupportRequest,
   type SupportAction,
   type SupportCheck,
 } from '@sernus/contracts';
 import { MEMBERSHIP_LOOKUP, type MembershipLookup } from '../../../shared/application/access/membership-lookup.port.js';
-import type { AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
+import { ADMIN_AUDIT_LOG, type AdminAuditLog, type AdminAuditRecord } from '../../../shared/application/admin-audit.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { NotFoundError, RuleViolationError, newId } from '../../../shared/domain/index.js';
 import type { User } from '../domain/user.js';
@@ -53,8 +55,8 @@ const summaryOf = (user: User): AdminAccountSummary => {
 /**
  * Account support (S01 Accounts, 13.3): Sernus finds a customer or staff account and helps someone
  * who can't help themselves: unlock log in, move the email, send a link again, delete the account.
- * Contacts are only ever shown masked. Every action needs a check code (how Sernus knew who was
- * asking) and is written to the admin log with the change.
+ * Contacts are shown masked; `reveal` shows one in full, logged with its reason. Every action needs
+ * a check code (how Sernus knew who was asking) and is written to the admin log with the change.
  */
 @Injectable()
 export class AccountSupportUseCase {
@@ -64,6 +66,7 @@ export class AccountSupportUseCase {
     @Inject(ACCOUNT_DELETION_CHECKS) private readonly checks: AccountDeletionChecks,
     @Inject(MEMBERSHIP_LOOKUP) private readonly memberships: MembershipLookup,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ADMIN_AUDIT_LOG) private readonly auditLog: AdminAuditLog,
   ) {}
 
   async search({ q }: AdminAccountQuery): Promise<AdminAccountSummary[]> {
@@ -151,6 +154,16 @@ export class AccountSupportUseCase {
     user.unban(now);
     await this.accounts.saveBan(user, seen, [this.#audit(adminId, 'account.unbanned', id, {}, now)]);
     return this.get(id);
+  }
+
+  /**
+   * Show one contact in full (SA-05): logged with the field and the reason, never the value. The
+   * holder isn't told. The entry is written before the value is returned, so no reveal goes unlogged.
+   */
+  async reveal(adminId: string, id: string, { field, reason }: AdminRevealRequest): Promise<AdminRevealedContact> {
+    const { phone, email, pendingEmail } = (await this.#account(id)).props();
+    await this.auditLog.record(this.#audit(adminId, 'account.contact_revealed', id, { field, reason }, this.clock.now()));
+    return field === 'phone' ? { field, value: phone, pendingEmail: null } : { field, value: email, pendingEmail };
   }
 
   /** An active customer or staff account; a Sernus admin is never helped here. */

@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { AdminAccountSummary, AdminAccountView, ApiError, AuthSession } from '@sernus/contracts';
+import { AdminAccountSummary, AdminAccountView, AdminRevealedContact, ApiError, AuthSession } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -120,6 +120,35 @@ describe('Account support (e2e, roadmap 13.3)', () => {
       [admin.adminId, 'account.email_changed', 'user', { check: 'id_document', oldEmailNotified: true }],
     ]);
     expect(JSON.stringify(audit)).not.toContain('example.com');
+  });
+
+  it('shows one contact in full with a reason, logs the field and reason only, and never for a non-admin (SA-05)', async () => {
+    const admin = await sernusAdmin();
+    const siti = await account('customer', { confirmed: true });
+    const path = `/admin/accounts/${siti.userId}/reveal`;
+    const reveal = (auth: string, body: Record<string, unknown>) => http().post(path).set('authorization', auth).send(body);
+
+    await reveal(siti.auth, { field: 'phone', reason: 'support_request' }).expect(403);
+    await reveal(admin.auth, { field: 'phone' }).expect(400);
+    await reveal(admin.auth, { field: 'phone', reason: 'other', note: 'why' }).expect(400);
+    await http().post(`/admin/accounts/${newId()}/reveal`).set('authorization', admin.auth).send({ field: 'phone', reason: 'other' }).expect(404);
+
+    const newEmail = `pending.${siti.digits}@example.com`;
+    await prisma.user.update({ where: { id: siti.userId }, data: { pendingEmail: newEmail } });
+    const phone = AdminRevealedContact.parse((await reveal(admin.auth, { field: 'phone', reason: 'report' }).expect(200)).body);
+    expect(phone).toEqual({ field: 'phone', value: siti.phone, pendingEmail: null });
+    const email = AdminRevealedContact.parse((await reveal(admin.auth, { field: 'email', reason: 'legal_request' }).expect(200)).body);
+    expect(email).toEqual({ field: 'email', value: siti.email, pendingEmail: newEmail });
+
+    const audit = await auditOf(siti.userId);
+    expect(audit.map((a) => [a.adminId, a.action, a.targetType, a.details])).toEqual([
+      [admin.adminId, 'account.contact_revealed', 'user', { field: 'phone', reason: 'report' }],
+      [admin.adminId, 'account.contact_revealed', 'user', { field: 'email', reason: 'legal_request' }],
+    ]);
+    expect(JSON.stringify(audit)).not.toContain('example.com');
+    expect(JSON.stringify(audit)).not.toContain(siti.digits);
+    // The holder isn't told: no event that could become a line, a push or an email.
+    expect(await prisma.outboxEvent.count({ where: { payload: { path: ['userId'], equals: siti.userId } } })).toBe(0);
   });
 
   it('deletes an account with the same blockers as self-delete; a staff email needs the Owner or an ID', async () => {

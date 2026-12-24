@@ -5,6 +5,7 @@ import {
   FakeDeletionChecks,
   FakeEmailSender,
   FakeMemberships,
+  InMemoryAdminAuditLog,
   InMemoryEmailLinks,
   InMemoryUserAccounts,
 } from '../../../../test/fakes/identity.fakes.js';
@@ -32,12 +33,13 @@ const setup = () => {
   const memberships = new FakeMemberships();
   const clock = new FakeClock(T0);
   const emails = new FakeEmailSender();
+  const auditLog = new InMemoryAdminAuditLog();
   const customer = aUser().verified().withName('Siti Rahma').withEmail('siti@example.com').emailConfirmed().build();
   const staff = aUser().withId('0193b6f2-7c1e-7000-8000-00000000a002').withKind('staff').verified().withPhone('+6281311112222').withName('Budi Santoso').withEmail('budi@example.com').build();
   accounts.add(customer).add(staff);
   return {
-    accounts, links, checks, memberships, clock, emails, customer, staff,
-    support: new AccountSupportUseCase(accounts, links, checks, memberships, clock),
+    accounts, links, checks, memberships, clock, emails, auditLog, customer, staff,
+    support: new AccountSupportUseCase(accounts, links, checks, memberships, clock, auditLog),
     sendLink: new SendEmailLinkUseCase(accounts, links, emails, clock),
   };
 };
@@ -288,5 +290,49 @@ describe('Warn and ban a customer (13.3, GAP-19)', () => {
     const t = setup();
     expect((await rejection(t.support.ban(ADMIN, t.staff.id, { reason: 'other', note: null }))).code).toBe('NOT_A_CUSTOMER');
     expect((await rejection(t.support.warn(ADMIN, t.staff.id, { reason: 'other', note: null }))).code).toBe('NOT_A_CUSTOMER');
+  });
+});
+
+describe('Reveal a contact (SA-05)', () => {
+  it('shows one field in full and logs who, which field and why, never the value', async () => {
+    const t = setup();
+    expect(await t.support.reveal(ADMIN, t.customer.id, { field: 'phone', reason: 'support_request' })).toEqual({
+      field: 'phone',
+      value: t.customer.props().phone,
+      pendingEmail: null,
+    });
+    expect(t.auditLog.entries).toEqual([
+      { adminId: ADMIN, action: 'account.contact_revealed', targetType: 'user', targetId: t.customer.id, details: { field: 'phone', reason: 'support_request' }, at: T0 },
+    ]);
+    expect(JSON.stringify(t.auditLog.entries)).not.toContain('7890');
+  });
+
+  it('the email comes with the one waiting to be confirmed; each field is its own entry', async () => {
+    const t = setup();
+    t.customer.changeEmail('siti.new@example.com', T0);
+    t.accounts.add(t.customer);
+    await t.support.reveal(ADMIN, t.customer.id, { field: 'phone', reason: 'report' });
+    const shown = await t.support.reveal(ADMIN, t.customer.id, { field: 'email', reason: 'legal_request' });
+    expect(shown.field).toBe('email');
+    expect([shown.value, shown.pendingEmail]).toEqual(['siti@example.com', 'siti.new@example.com']);
+    expect(t.auditLog.entries.map((e) => e.details)).toEqual([
+      { field: 'phone', reason: 'report' },
+      { field: 'email', reason: 'legal_request' },
+    ]);
+  });
+
+  it('a pending email is not shown with the phone', async () => {
+    const t = setup();
+    t.customer.changeEmail('siti.new@example.com', T0);
+    t.accounts.add(t.customer);
+    expect((await t.support.reveal(ADMIN, t.customer.id, { field: 'phone', reason: 'other' })).pendingEmail).toBeNull();
+  });
+
+  it('never for a Sernus admin or a deleted account, and nothing is logged', async () => {
+    const t = setup();
+    t.accounts.add(User.createAdmin({ id: ADMIN, email: 'siti.admin@sernus.id', name: 'Siti Admin', passwordHash: 'h', now: T0 }));
+    await expect(t.support.reveal(ADMIN, ADMIN, { field: 'email', reason: 'other' })).rejects.toThrow(NotFoundError);
+    await expect(t.support.reveal(ADMIN, '0193b6f2-7c1e-7000-8000-00000000ffff', { field: 'phone', reason: 'other' })).rejects.toThrow(NotFoundError);
+    expect(t.auditLog.entries).toEqual([]);
   });
 });

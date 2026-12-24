@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdminAccountQuery, AdminAccountView, AdminBanRequest, AdminWarnRequest, AdminChangeEmailRequest, AdminResendLinkRequest, AdminSupportRequest, maskEmail, maskPhone, supportCheckAllowed } from './admin-accounts.js';
+import { AdminAccountQuery, AdminAccountView, AdminBanRequest, AdminWarnRequest, AdminChangeEmailRequest, AdminResendLinkRequest, AdminSupportRequest, maskEmail, maskPhone, supportCheckAllowed, AdminRevealRequest, AdminRevealedContact, RevealReason } from './admin-accounts.js';
 import { BookingCancellation } from './booking-reads.js';
 import { Profile } from './identity.js';
 
@@ -90,5 +90,23 @@ describe('warnings and bans (13.3)', () => {
     });
     expect(profile.ban?.reason).toBe('paying_outside');
     expect(BookingCancellation.parse('customer_banned')).toBe('customer_banned');
+  });
+});
+
+describe('revealing a contact (S01 Account Detail, SA-05)', () => {
+  it('one field at a time, with a reason code and no note', () => {
+    expect(AdminRevealRequest.parse({ field: 'phone', reason: 'support_request' })).toEqual({ field: 'phone', reason: 'support_request' });
+    expect(AdminRevealRequest.parse({ field: 'email', reason: 'legal_request' }).field).toBe('email');
+    expect(AdminRevealRequest.safeParse({ field: 'phone' }).success).toBe(false);
+    expect(AdminRevealRequest.safeParse({ field: 'name', reason: 'other' }).success).toBe(false);
+    expect(AdminRevealRequest.safeParse({ field: 'phone', reason: 'curious' }).success).toBe(false);
+    expect(AdminRevealRequest.safeParse({ field: 'phone', reason: 'other', note: 'x' }).success).toBe(false);
+    expect(RevealReason.options).toEqual(['support_request', 'report', 'legal_request', 'other']);
+  });
+
+  it('answers with the one field in full; an email comes with the pending one', () => {
+    const shown = { field: 'email', value: 'tara.wijaya@gmail.com', pendingEmail: 'tara@new.id' };
+    expect(AdminRevealedContact.parse(shown)).toEqual(shown);
+    expect(AdminRevealedContact.parse({ field: 'phone', value: '+6281234567890', pendingEmail: null }).value).toBe('+6281234567890');
   });
 });

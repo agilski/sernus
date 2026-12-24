@@ -8,6 +8,8 @@ import {
   AdminBanRequest,
   AdminChangeEmailRequest,
   AdminResendLinkRequest,
+  AdminRevealRequest,
+  AdminRevealedContact,
   AdminSupportRequest,
   AdminWarnRequest,
   Id,
@@ -18,7 +20,7 @@ import { AccountSupportUseCase } from '../application/account-support.js';
 const NOT_FOUND = 'No active customer or staff account with this id';
 const CHECK = 'SUPPORT_CHECK_NOT_ENOUGH (Owner confirmed only for an Admin or Operator in a team; a staff email change needs the Owner or an ID document)';
 
-/** S01 Accounts: find an account and help its holder. Contacts masked; every action in the admin log. */
+/** S01 Accounts: find an account and help its holder. Contacts masked (a reveal is logged); every action in the admin log. */
 @ApiTags('admin')
 @ApiBearerAuth()
 @AdminRoute()
@@ -39,6 +41,18 @@ export class AdminAccountsController {
   @ApiResponse({ status: 404, description: NOT_FOUND })
   get(@Param('id', { schema: Id }) id: string): Promise<AdminAccountView> {
     return this.support.get(id);
+  }
+
+  @ApiOperation({
+    summary: 'Show one contact in full',
+    description: 'One field (phone, or email with the one waiting to be confirmed) and a reason code. Logged in the admin log with the field and reason; the holder is not told.',
+  })
+  @Post(':id/reveal')
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: 'The field in full', standardSchema: AdminRevealedContact })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  reveal(@CurrentUser() admin: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: AdminRevealRequest }) body: AdminRevealRequest): Promise<AdminRevealedContact> {
+    return this.support.reveal(admin.userId, id, body);
   }
 
   @ApiOperation({ summary: 'Unlock log in after too many wrong passwords' })

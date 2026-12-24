@@ -110,3 +110,25 @@ export const AdminAccountView = AdminAccountSummary.extend({
   warnings: CustomerWarning.array(),
 });
 export type AdminAccountView = z.infer<typeof AdminAccountView>;
+
+/** Why Sernus needs to see a full contact (SA-05). A code only: no notes. */
+export const RevealReason = z.enum(['support_request', 'report', 'legal_request', 'other']);
+export type RevealReason = z.infer<typeof RevealReason>;
+
+export const ContactField = z.enum(['phone', 'email']);
+export type ContactField = z.infer<typeof ContactField>;
+
+/**
+ * Show one masked contact in full (SA-05). One field per request, each written to the admin log
+ * with its reason (never the value). The account holder isn't told.
+ */
+export const AdminRevealRequest = z.object({ field: ContactField, reason: RevealReason }).strict();
+export type AdminRevealRequest = z.infer<typeof AdminRevealRequest>;
+
+/** The one field in full; for the email, the email waiting to be confirmed comes with it (else null). */
+export const AdminRevealedContact = z.object({
+  field: ContactField,
+  value: z.string().nullable(),
+  pendingEmail: z.string().nullable(),
+});
+export type AdminRevealedContact = z.infer<typeof AdminRevealedContact>;

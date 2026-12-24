@@ -466,7 +466,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | SA-02c | The business tries to confirm, send a quote, or the customer accepts one, while suspended (before or after the cancel runs) | Negative | Refused (`PROVIDER_SUSPENDED`); declining still works | Rule only |
 | SA-03 | Suspended provider's view | Edge | Red banner with the reason for Owner/Admin; short banner without it for operators | P01, P02 Suspended |
 | SA-04 | Reinstate | Positive | Live again; Owner and Admins told; a late suspension event cancels nothing. Reinstating one that isn't suspended: `NOT_SUSPENDED` | S01 |
-| SA-05 | Reveal contact details | Edge | Logged in the admin log | S01 Account Detail |
+| SA-05 | Reveal contact details | Edge | One field at a time (phone, or email with the pending email) with a reason code (support request, report, legal request, other); logged as `account.contact_revealed` with the field and reason, never the value; the holder isn't told. A Sernus admin account or a deleted one: 404, nothing logged. No reason or a note: 400 | S01 Account Detail |
+| SA-05a | Read a chat | Edge | Only inside a report (`GET /admin/reports/:id/chat`), logged as `report.chat_read`; no other admin route reads a chat | S01 Report Detail |
 | SA-06 | Category suggestion: add, merge or decline; hide an area | Edge | Lists updated | S01 Categories and areas |
 | SA-07 | Paying outside Sernus | Negative | Warning, then suspension on repeats | Rule only |
 | SA-08 | Find an account by phone (any form), exact email or part of a name | Positive | Active customer and staff accounts, contacts masked; never a Sernus admin or an unverified sign-up | S01 Accounts |
