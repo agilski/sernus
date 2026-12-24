@@ -1,11 +1,8 @@
 import { createSernusClient } from '@sernus/api-client';
-import * as SecureStore from 'expo-secure-store';
+
+import { sessionEnded, tokens } from './session';
 
 export const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-export const ACCESS_TOKEN_KEY = 'sernus.accessToken';
-
-export const api = createSernusClient({
-  baseUrl: apiBaseUrl,
-  getAccessToken: () => SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
-});
+/** Sends the saved access token, refreshes it when it expires, and signals when the session ends. */
+export const api = createSernusClient({ baseUrl: apiBaseUrl, session: tokens, onSessionEnded: sessionEnded.emit });

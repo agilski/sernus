@@ -27,6 +27,7 @@ apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.pro
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
 packages/api-client  openapi-fetch client generated from the API's /docs-json; /realtime: socket client (reconnect, catch-up)
 packages/api-mocks   MSW handlers for client tests (mockApi keyed by the API's routes, apiError, createApiServer)
+packages/mobile-core Session and offline outbox for both Expo apps (token store in Secure Store, encrypted outbox, AuthProvider/useAuth)
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
 packages/i18n        ICU translation messages (TypeScript, typed from en), locales, pickLocale for every app
 packages/tsconfig    Shared tsconfig for packages
@@ -108,6 +109,7 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - Nothing is implemented in any domain module yet. What to build next is the first unticked item in `docs/roadmap.md` (starts with Phase 0: contracts, API plumbing, outbox, CI; then Identity).
 - The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
 - Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW through `@sernus/api-mocks` started in `src/utils/jest-setup.ts`, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
+- Session handling and the offline outbox are wired in both Expo apps (`@sernus/mobile-core`; `useSession()` in each app, `Stack.Protected` guards, token refresh in `@sernus/api-client`).
 - Web test tooling is installed (Vitest + React Testing Library + jsdom with the shared MSW server, Playwright end-to-end in its own CI job).
 - Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
 

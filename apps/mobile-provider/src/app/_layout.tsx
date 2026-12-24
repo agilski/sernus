@@ -1,28 +1,55 @@
 import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useAuth } from '@sernus/mobile-core';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AppProviders } from '@/components/app-providers';
+import { connectQueryClientToPhone, outbox, queryClient } from '@/utils/query-client';
+
 import '@/utils/i18n';
 
 SplashScreen.preventAutoHideAsync();
-const queryClient = new QueryClient();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold });
 
-  useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync();
-  }, [fontsLoaded]);
+  useEffect(() => connectQueryClientToPhone(), []);
 
   if (!fontsLoaded) return null;
 
+  // Writes saved while offline come back from the encrypted outbox and are sent once there is signal.
   return (
-    <QueryClientProvider client={queryClient}>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
-    </QueryClientProvider>
+    <PersistQueryClientProvider client={queryClient} persistOptions={outbox.persistOptions} onSuccess={() => queryClient.resumePausedMutations()}>
+      <AppProviders queryClient={queryClient}>
+        <StatusBar style="dark" />
+        <RootStack />
+      </AppProviders>
+    </PersistQueryClientProvider>
+  );
+}
+
+/** Signed-in screens only while signed in, sign-in only while signed out; the splash stays until we know. */
+function RootStack() {
+  const { status } = useAuth();
+
+  useEffect(() => {
+    if (status !== 'loading') SplashScreen.hideAsync();
+  }, [status]);
+
+  if (status === 'loading') return null;
+  const signedIn = status === 'signedIn';
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+    </Stack>
   );
 }

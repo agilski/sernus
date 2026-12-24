@@ -1,0 +1,119 @@
+import { MutationObserver, onlineManager, QueryClient } from '@tanstack/react-query';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider, useAuth } from './auth-provider.js';
+import { createOutbox } from './outbox.js';
+import { memoryKeyValue, webCipher } from './testing/fakes.js';
+import { createTokenStore } from './token-store.js';
+
+afterEach(() => {
+  cleanup();
+  onlineManager.setOnline(true);
+});
+
+function Probe() {
+  const auth = useAuth();
+  return (
+    <div>
+      <span data-testid="status">{auth.status}</span>
+      <span data-testid="unsent">{auth.unsentWrites}</span>
+      <button onClick={() => void auth.signIn({ accessToken: 'a2', refreshToken: 'r2' })}>sign in</button>
+      <button onClick={() => void auth.signOut()}>sign out</button>
+    </div>
+  );
+}
+
+async function setup({ signedIn = false, logOut = vi.fn(async () => {}) } = {}) {
+  const secure = memoryKeyValue();
+  const tokens = createTokenStore(secure);
+  if (signedIn) await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+  const queryClient = new QueryClient();
+  queryClient.setMutationDefaults(['note'], { mutationFn: async () => 'ok' });
+  const outbox = createOutbox({ storage: memoryKeyValue(), secure: memoryKeyValue(), cipher: webCipher, throttleTime: 0 });
+  let endSession = () => {};
+  const subscribeSessionEnded = (listener: () => void) => {
+    endSession = listener;
+    return () => {};
+  };
+  render(
+    <AuthProvider tokens={tokens} queryClient={queryClient} outbox={outbox} logOut={logOut} subscribeSessionEnded={subscribeSessionEnded}>
+      <Probe />
+    </AuthProvider>,
+  );
+  return { tokens, secure, queryClient, logOut, endSession: () => act(() => endSession()) };
+}
+
+const status = () => screen.getByTestId('status').textContent;
+const writeOffline = (client: QueryClient) => {
+  onlineManager.setOnline(false);
+  void new MutationObserver<string, Error, { idempotencyKey: string }>(client, { mutationKey: ['note'] }).mutate({ idempotencyKey: 'k1' }).catch(() => {});
+};
+
+describe('AuthProvider', () => {
+  it('starts signed out without saved tokens, and signed in with them', async () => {
+    await setup();
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    cleanup();
+
+    await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+  });
+
+  it('signs in by saving the tokens', async () => {
+    const { tokens } = await setup();
+    await waitFor(() => expect(status()).toBe('signedOut'));
+
+    act(() => screen.getByText('sign in').click());
+
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    expect(await tokens.read()).toEqual({ accessToken: 'a2', refreshToken: 'r2' });
+  });
+
+  it('counts writes not sent yet, for the sign-out warning', async () => {
+    const { queryClient } = await setup({ signedIn: true });
+
+    act(() => writeOffline(queryClient));
+
+    await waitFor(() => expect(screen.getByTestId('unsent').textContent).toBe('1'));
+  });
+
+  it('signs out: ends the session on the server, then forgets tokens, loaded data and unsent writes', async () => {
+    const { tokens, queryClient, logOut } = await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    queryClient.setQueryData(['me'], { name: 'Ayu' });
+    act(() => writeOffline(queryClient));
+    await waitFor(() => expect(screen.getByTestId('unsent').textContent).toBe('1'));
+
+    act(() => screen.getByText('sign out').click());
+
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    expect(logOut).toHaveBeenCalledWith('r1');
+    expect(await tokens.read()).toBeNull();
+    expect(queryClient.getQueryData(['me'])).toBeUndefined();
+    expect(screen.getByTestId('unsent').textContent).toBe('0');
+  });
+
+  it('still signs out on the phone when the server cannot be reached', async () => {
+    const { tokens } = await setup({ signedIn: true, logOut: vi.fn(async () => Promise.reject(new TypeError('offline'))) });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+
+    act(() => screen.getByText('sign out').click());
+
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    expect(await tokens.read()).toBeNull();
+  });
+
+  it('shows sign-in when the server ended the session, dropping loaded data and unsent writes', async () => {
+    const { queryClient, endSession, logOut } = await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    queryClient.setQueryData(['me'], { name: 'Ayu' });
+    act(() => writeOffline(queryClient));
+
+    endSession();
+
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    expect(queryClient.getQueryData(['me'])).toBeUndefined();
+    expect(screen.getByTestId('unsent').textContent).toBe('0');
+    expect(logOut).not.toHaveBeenCalled();
+  });
+});

@@ -5,6 +5,17 @@ import './i18n';
 // through Node's fetch, which jest-environment.js kept aside from Expo's.
 import { server } from './test-server';
 
+// The phone's stores, in memory: Secure Store (tokens, the outbox key) and AsyncStorage.
+jest.mock('expo-secure-store', () => {
+  const stored = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (key: string) => stored.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => void stored.set(key, value)),
+    deleteItemAsync: jest.fn(async (key: string) => void stored.delete(key)),
+  };
+});
+jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
 declare global {
   var __nodeFetch: typeof fetch;
 }

@@ -1,6 +1,8 @@
+import { useAuth } from '@sernus/mobile-core';
 import { Redirect } from 'expo-router';
 
-/** Until auth is wired up, open the sign-in screen. */
+/** My jobs when signed in, sign-in otherwise. */
 export default function Index() {
-  return <Redirect href="/sign-in" />;
+  const { status } = useAuth();
+  return <Redirect href={status === 'signedIn' ? '/jobs' : '/sign-in'} />;
 }

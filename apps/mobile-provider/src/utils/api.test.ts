@@ -1,41 +1,55 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
-import * as SecureStore from 'expo-secure-store';
 
-import { ACCESS_TOKEN_KEY, api } from './api';
+import { api } from './api';
+import { sessionEnded, tokens } from './session';
 import { server } from './test-server';
 
-jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
-const savedToken = jest.mocked(SecureStore.getItemAsync);
+const session = { userId: 'u1', kind: 'staff', emailConfirmed: true } as const;
+const pair = (n: number) => ({ accessToken: `a${n}`, refreshToken: `r${n}` });
+
+afterEach(() => tokens.clear());
 
 describe('api', () => {
   it('sends the saved access token with each request', async () => {
-    savedToken.mockImplementation(async (key) => (key === ACCESS_TOKEN_KEY ? 'token-1' : null));
+    await tokens.write(pair(1));
     let authorization: string | null = null;
     server.use(
-      mockApi.get('/user', ({ request }) => {
+      mockApi.get('/auth/session', ({ request }) => {
         authorization = request.headers.get('Authorization');
-        return apiError(401, 'UNAUTHENTICATED');
+        return session;
       }),
     );
 
-    await api.GET('/user');
+    await api.GET('/auth/session');
 
-    expect(authorization).toBe('Bearer token-1');
+    expect(authorization).toBe('Bearer a1');
   });
 
-  it('sends no token when none is saved', async () => {
-    savedToken.mockResolvedValue(null);
-    let authorization: string | null = 'unset';
+  it('refreshes an expired access token, keeps the new pair and sends the request again', async () => {
+    await tokens.write(pair(1));
     server.use(
-      mockApi.get('/user', ({ request }) => {
-        authorization = request.headers.get('Authorization');
-        return apiError(401, 'UNAUTHENTICATED');
-      }),
+      mockApi.get('/auth/session', ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer a2' ? session : apiError(401, 'ACCESS_TOKEN_EXPIRED'),
+      ),
+      mockApi.post('/auth/refresh', { userId: 'u1', ...pair(2), accessTokenExpiresAt: '2026-12-24T10:15:00.000Z', refreshTokenExpiresAt: '2027-01-23T10:00:00.000Z' }),
     );
 
-    const { error } = await api.GET('/user');
+    const { data } = await api.GET('/auth/session');
 
-    expect(authorization).toBeNull();
-    expect(error).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'UNAUTHENTICATED' } });
+    expect(data).toEqual(session);
+    expect(await tokens.read()).toEqual(pair(2));
+  });
+
+  it('forgets the tokens and tells the app when the session has ended', async () => {
+    await tokens.write(pair(1));
+    const listener = jest.fn();
+    const unsubscribe = sessionEnded.subscribe(listener);
+    server.use(mockApi.get('/auth/session', () => apiError(401, 'SESSION_ENDED')));
+
+    await api.GET('/auth/session');
+    unsubscribe();
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(await tokens.read()).toBeNull();
   });
 });

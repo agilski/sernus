@@ -396,7 +396,7 @@ These close the 24 gaps listed in `docs/use-cases.md`.
 
 **Accounts and connectivity**
 - **Recycled phone number**: the new owner contacts support; Sernus emails the old holder and releases the number after 7 days with no reply.
-- **Lost connection**: forms, payment proofs, evidence photos and status changes are saved on the device and sent automatically when back online ("Waiting for connection").
+- **Lost connection**: forms, payment proofs, evidence photos and status changes are saved on the device and sent automatically when back online ("Waiting for connection"). They stay encrypted on the phone for up to 7 days. Signing out with unsent changes warns first ("N changes not sent yet will be lost") and discards them once confirmed; if Sernus ends the session (password changed, signed out elsewhere), they are discarded so the next person on the phone never sends them (decided 2026-12-24). Nothing already loaded is kept for reading offline.
 
 ## Sernus admin (desktop web only)
 

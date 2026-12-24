@@ -461,7 +461,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [ ] Align neutrals and generic status colours with the Figma variables; leaf-green placeholder resolved
 - [ ] `packages/mobile-ui` for components shared by both Expo apps
 - [x] Web test tooling: Vitest + React Testing Library + jsdom, Playwright (MSW through `@sernus/api-mocks`, `renderWithIntl`; Playwright against a production build, desktop and Pixel 7; new CI job; decided 2027-01-20)
-- [ ] Mobile offline outbox (TanStack Query paused mutations) and session handling (`useSession`, Secure Store)
+- [x] Mobile offline outbox (TanStack Query paused mutations) and session handling (`useSession`, Secure Store) (`@sernus/mobile-core`, token refresh in `@sernus/api-client`, outbox encrypted on the device, warn then discard at sign-out; decided 2027-01-21)
 
 ### 14.4 Error reporting in clients
 - [ ] `@sentry/nextjs` in web; `@sentry/react-native` with the Expo plugin in both apps; source maps from CI and EAS
