@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BookingSubscribeRequest, BookingUpdate, BookingUpdatesQuery, SocketAck, SocketCommand, SocketEvent, rooms } from './socket-events.js';
+import { BookingSubscribeRequest, BookingUpdate, BookingUpdatesQuery, SocketAck, SocketCommand, SocketEvent, SocketEventPayload, rooms } from './socket-events.js';
 
 const ID = '0190a000-0000-7000-8000-0000000000b1';
 const UPDATE = '0190a000-0000-7000-8000-0000000000c1';
@@ -28,5 +28,12 @@ describe('socket events', () => {
     expect(BookingUpdatesQuery.parse({ cursor: 'abc', limit: '5' })).toEqual({ cursor: 'abc', limit: 5 });
     expect(() => BookingUpdatesQuery.parse({})).toThrow();
     expect(() => BookingUpdatesQuery.parse({ after: UPDATE, cursor: 'abc' })).toThrow();
+  });
+
+  it('every server event names the schema of what it carries', () => {
+    expect(Object.keys(SocketEventPayload).sort()).toEqual(Object.values(SocketEvent).sort());
+    const update = { id: UPDATE, bookingId: ID, from: null, to: 'pending', at: '2026-12-14T03:00:00.000Z' };
+    expect(SocketEventPayload[SocketEvent.BookingStatusChanged].parse(update)).toEqual(update);
+    expect(SocketEventPayload[SocketEvent.TrackingStopped].safeParse(update).success).toBe(false);
   });
 });

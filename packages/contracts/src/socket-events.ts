@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { BookingStatus } from './booking.js';
+import { ChatMessage } from './chat.js';
 import { Id, UtcTimestamp } from './common.js';
+import { NotificationSignalPayload } from './notifications.js';
 
 /**
  * Socket.IO rooms. The server puts a socket in `user:{id}` and `session:{id}` when it connects (and
@@ -95,3 +97,15 @@ export type TrackingStoppedPayload = z.infer<typeof TrackingStoppedPayload>;
 /** The trip passed its late time while still On the way (8.3): the customer's Running late banner. */
 export const TrackingRunningLatePayload = z.object({ bookingId: Id, lateAt: UtcTimestamp });
 export type TrackingRunningLatePayload = z.infer<typeof TrackingRunningLatePayload>;
+
+/** What each server event carries, for typing and checking it in the clients (`@sernus/api-client/realtime`). */
+export const SocketEventPayload = {
+  [SocketEvent.BookingStatusChanged]: BookingUpdate,
+  [SocketEvent.MessageSent]: ChatMessage,
+  [SocketEvent.LocationUpdated]: LocationUpdatedPayload,
+  [SocketEvent.TrackingStopped]: TrackingStoppedPayload,
+  [SocketEvent.TrackingRunningLate]: TrackingRunningLatePayload,
+  [SocketEvent.NotificationCreated]: NotificationSignalPayload,
+} as const;
+export type SocketEventName = (typeof SocketEvent)[keyof typeof SocketEvent];
+export type SocketEventPayloads = { [E in SocketEventName]: z.infer<(typeof SocketEventPayload)[E]> };

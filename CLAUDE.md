@@ -25,7 +25,7 @@ apps/web       Next.js 16 App Router: [locale]/(customer) pages (/en/...), /prov
 apps/mobile-customer   Expo SDK 58 customer app "Sernus" (id.sernus.app, expo-router), Android first
 apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.provider) for operators, admins, owners, Android first
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
-packages/api-client  openapi-fetch client generated from the API's /docs-json
+packages/api-client  openapi-fetch client generated from the API's /docs-json; /realtime: socket client (reconnect, catch-up)
 packages/api-mocks   MSW handlers for client tests (mockApi keyed by the API's routes, apiError, createApiServer)
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
 packages/i18n        ICU translation messages (TypeScript, typed from en), locales, pickLocale for every app

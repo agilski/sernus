@@ -87,7 +87,7 @@ modules/                  local Expo native modules (e.g. the Kotlin technician 
 - Define query keys with one factory per resource in `src/utils/query-keys.ts`, for example `bookingKeys.detail(id)`.
 - Parse responses with the schemas from `packages/contracts`.
 - After a mutation, invalidate the affected keys rather than editing the cache by hand. Exception: sending a chat message is optimistic, with rollback on failure.
-- Socket events (status changes, new messages, assignments) update or invalidate the matching query keys in one place, `src/utils/realtime.ts`, not inside screens.
+- Socket events (status changes, new messages, assignments) update or invalidate the matching query keys in one place, `src/utils/realtime.ts`, not inside screens. Build it on `createRealtime` from `@sernus/api-client/realtime` (it reconnects, re-watches bookings and catches up from the updates feed): invalidate booking keys in `onBookingUpdate` and everything booking-related in `onResync`, refetch chat and notifications in `onReconnect`, and `disconnect()` when the app goes to the background, `connect()` when it returns.
 - Every screen handles loading, empty, error and offline states explicitly.
 
 ## Session and client state

@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./realtime": {
+      "types": "./dist/realtime.d.ts",
+      "default": "./dist/realtime.js"
     }
   },
   "files": [
@@ -18,15 +22,22 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "generate": "openapi-typescript ${OPENAPI_URL:-http://localhost:3000/docs-json} -o src/schema.ts"
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "generate": "openapi-typescript ${OPENAPI_URL:-http://localhost:3000/docs-json} -o src/schema.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@sernus/tsconfig": "workspace:*",
+    "@types/node": "^24.0.0",
+    "openapi-typescript": "^7.13.0",
+    "socket.io": "^4.8.4",
     "typescript": "~6.0.3",
-    "openapi-typescript": "^7.13.0"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
-    "openapi-fetch": "^0.17.0"
+    "@sernus/contracts": "workspace:*",
+    "openapi-fetch": "^0.17.0",
+    "socket.io-client": "^4.8.4"
   }
 }

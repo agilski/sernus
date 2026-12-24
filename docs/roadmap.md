@@ -455,7 +455,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 ### 14.2 API client and mocks
 - [x] Regenerate `@sernus/api-client` from `/docs-json` (215 paths; duplicate operation id fixed, `BusinessProfileController`; the openapi e2e checks ids are unique; regenerate whenever routes change, no CI freshness check yet; decided 2027-01-17)
 - [x] Shared MSW handlers typed from `@sernus/contracts` (`@sernus/api-mocks`: `mockApi` keyed by the generated routes, `apiError` in the contracts error shape, `networkError`; `createApiServer` fails unhandled requests; started in both Expo apps' Jest setup; the client looks `fetch` up per request; decided 2027-01-18)
-- [ ] Socket client helper with reconnect and fetch-since-last-id
+- [x] Socket client helper with reconnect and fetch-since-last-id (`createRealtime` in `@sernus/api-client/realtime`: token at each connect, refresh on refusal (3 at most), re-watch bookings, catch up from the newest update id through the feed, each update once, `onResync` when the gap can't be filled, payloads checked against contracts; decided 2027-01-19)
 
 ### 14.3 Shared UI and tooling
 - [ ] Align neutrals and generic status colours with the Figma variables; leaf-green placeholder resolved
