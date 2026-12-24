@@ -16,6 +16,7 @@ pnpm workspaces + Turborepo, TypeScript everywhere.
 | `apps/mobile-provider` | Provider app "Sernus Provider" (`id.sernus.provider`) for operators, admins and owners, Android first | Expo SDK 58, expo-router, expo-location, expo-notifications |
 | `packages/contracts` | Zod schemas and shared types: booking states and transitions, requests, socket events | Zod 4 |
 | `packages/api-client` | Typed client generated from the API's OpenAPI spec | openapi-fetch + openapi-typescript |
+| `packages/api-mocks` | MSW handlers for client tests, keyed by the API's routes; `createApiServer` for Vitest and Jest | MSW 3 |
 | `packages/ui-tokens` | Brand colors, Figtree type scale, spacing, `formatRupiah` | — |
 | `packages/tsconfig` | Shared TypeScript config for the packages | — |
 | `brand/` | Logo mark SVG and `_source/generate-app-icons.py`, which regenerates both mobile apps' icons and splash | rsvg-convert + Pillow |

@@ -46,6 +46,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@sernus/api-mocks": "workspace:*",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
@@ -69,6 +70,22 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "testEnvironment": "<rootDir>/jest-environment.js",
+    "transform": {
+      "^.+\\.mjs$": [
+        "babel-jest",
+        {
+          "presets": [
+            "expo/internal/babel-preset"
+          ],
+          "caller": {
+            "name": "metro",
+            "bundler": "jest",
+            "platform": "ios"
+          }
+        }
+      ]
+    },
     "setupFilesAfterEnv": [
       "<rootDir>/src/utils/jest-setup.ts"
     ],
@@ -76,7 +93,7 @@
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(?:.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@sernus/.*|intl-messageformat|@formatjs/.*))"
+      "node_modules/(?!(?:.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@sernus/.*|intl-messageformat|@formatjs/.*|msw|@mswjs/.*|@msw/.*|rettime|until-async|@open-draft/.*|cookie))"
     ]
   }
 }

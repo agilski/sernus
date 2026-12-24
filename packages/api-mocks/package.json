@@ -1,0 +1,42 @@
+{
+  "name": "@sernus/api-mocks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MSW handlers for client tests, typed by the API's routes and contract shapes",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@sernus/api-client": "workspace:*",
+    "@sernus/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "msw": "^3.0.10"
+  },
+  "devDependencies": {
+    "@sernus/tsconfig": "workspace:*",
+    "msw": "^3.0.10",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

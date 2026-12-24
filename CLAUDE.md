@@ -26,6 +26,7 @@ apps/mobile-customer   Expo SDK 58 customer app "Sernus" (id.sernus.app, expo-ro
 apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.provider) for operators, admins, owners, Android first
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
 packages/api-client  openapi-fetch client generated from the API's /docs-json
+packages/api-mocks   MSW handlers for client tests (mockApi keyed by the API's routes, apiError, createApiServer)
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
 packages/i18n        ICU translation messages (TypeScript, typed from en), locales, pickLocale for every app
 packages/tsconfig    Shared tsconfig for packages
@@ -105,7 +106,7 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - The web app has placeholder pages for the customer tabs, `/provider` and `/admin`. `apps/mobile-provider` has sign-in, Jobs, job detail and Profile placeholders, plus the `TechnicianTracker` interface. `apps/mobile-customer` (added 2026-12-08) has sign-in and Home, Providers, Bookings, Chat tab placeholders.
 - Nothing is implemented in any domain module yet. What to build next is the first unticked item in `docs/roadmap.md` (starts with Phase 0: contracts, API plumbing, outbox, CI; then Identity).
 - The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
-- Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
+- Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW through `@sernus/api-mocks` started in `src/utils/jest-setup.ts`, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
 - Not installed yet: the rest of the test tooling (Vitest + React Testing Library + Playwright for web, Vitest for packages, Maestro for mobile; decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, logging and monitoring (OpenTelemetry, nestjs-pino, Grafana Cloud, Sentry: decided, see architecture.md), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)

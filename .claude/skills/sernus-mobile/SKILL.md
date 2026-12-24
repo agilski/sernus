@@ -139,12 +139,12 @@ Technicians and many customers use budget Android phones. Follow these always; d
 Work red, green, refactor: write a failing test, make it pass, then clean up.
 
 - Tools: Jest 30 with the `jest-expo` preset and React Native Testing Library 14 (with its `test-renderer` peer), set up in both apps. Maestro for end-to-end flows later.
-- Jest config lives in each app's `package.json` (`jest` block: preset, the `@/` path mapping, `transformIgnorePatterns` for pnpm). `pnpm test` runs once; `pnpm test:watch` watches.
+- Jest config lives in each app's `package.json` (`jest` block: preset, the app's `jest-environment.js`, the `@/` path mapping, `transformIgnorePatterns` for pnpm and the ESM-only MSW packages, `.mjs` through Expo's Babel preset). `pnpm test` runs once; `pnpm test:watch` watches.
 - RNTL 14's `render` is async: `await render(<Screen />)`, then query with `screen` and assert with `toBeOnTheScreen()`.
 - Assert copy through the English messages (`screen.getByText(messages.en.provider.jobDetail.invalidId)`, `messages` from `@sernus/i18n`), so a wording change doesn't break tests. Jest loads the app's i18n through `src/utils/jest-setup.ts`.
-- MSW is installed but has no shared server yet: add `src/utils/test-server.ts` (an `msw/node` server with handlers typed from `@sernus/contracts`) with the first API hook test.
+- Every test runs against the shared MSW server (`src/utils/test-server.ts`, started in `jest-setup.ts`; a request no handler answers fails the test). Add handlers per test with `server.use(mockApi.get('/route', body))` from `@sernus/api-mocks`; use `apiError(status, code)` and `networkError()` for the error and offline cases. Each app's `jest-environment.js` keeps Node's fetch so MSW can answer.
 - `utils/`: plain unit tests for every rule and mapper, in a `.test.ts` file next to the source (not a `__tests__` folder).
-- Query hooks in `hooks/` and screens: mock the API with MSW (`msw/node`) handlers typed from `@sernus/contracts`, including error and offline responses. Don't mock `api-client` itself.
+- Query hooks in `hooks/` and screens: mock the API with `@sernus/api-mocks` handlers, including error and offline responses. Don't mock `api-client` itself.
 - Screens: test what the user sees and does (find by text or accessibility label, press, assert), not implementation details or snapshots.
 - Name tests after behaviour, for example "hides Cancel within 2 hours of the appointment".
 
