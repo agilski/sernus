@@ -42,6 +42,19 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
   const refreshUrl = `${baseUrl.replace(/\/+$/, '')}/auth/refresh`;
   let refreshing: Promise<string | null> | null = null;
 
+  /**
+   * Which session a refresh token belongs to: the first refresh token of that sign-in. A refresh
+   * carries the session on; signing out or in starts another. A request is only sent again, and the
+   * phone only signed out, while the session it was sent in is still the stored one, so one
+   * account's write never goes out under the next account's token.
+   */
+  const firstOf = new Map<string, string>();
+  const sessionOf = (refreshToken: string) => firstOf.get(refreshToken) ?? refreshToken;
+  const storedSession = async () => {
+    const tokens = await store.read();
+    return tokens ? sessionOf(tokens.refreshToken) : null;
+  };
+
   const end = async () => {
     await store.clear();
     onSessionEnded?.();
@@ -62,8 +75,11 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
       } catch {
         return null; // No signal: keep the tokens and try again later.
       }
+      // Signed out or in while it ran: the answer belongs to a session that is gone.
+      if ((await store.read())?.refreshToken !== tokens.refreshToken) return null;
       if (response.ok) {
         const next = (await response.json()) as SessionTokens;
+        firstOf.set(next.refreshToken, sessionOf(tokens.refreshToken));
         await store.write({ accessToken: next.accessToken, refreshToken: next.refreshToken });
         return next.accessToken;
       }
@@ -76,23 +92,25 @@ export function createSession({ baseUrl, store, onSessionEnded }: SessionOptions
     return refreshing;
   };
 
-  const pending = new Map<string, Request>();
+  const pending = new Map<string, { copy: Request; session: string | null }>();
 
   const middleware: Middleware = {
     async onRequest({ request, id }) {
       const tokens = await store.read();
       if (tokens) request.headers.set('Authorization', `Bearer ${tokens.accessToken}`);
-      pending.set(id, request.clone());
+      pending.set(id, { copy: request.clone(), session: tokens ? sessionOf(tokens.refreshToken) : null });
       return request;
     },
     onError({ id }) {
       pending.delete(id);
     },
     async onResponse({ request, response, id }) {
-      const copy = pending.get(id);
+      const sentWith = pending.get(id);
       pending.delete(id);
       const sent = bearer(request);
-      if (response.status !== 401 || !sent || !copy) return undefined;
+      if (response.status !== 401 || !sent || !sentWith) return undefined;
+      if (sentWith.session === null || (await storedSession()) !== sentWith.session) return undefined;
+      const { copy } = sentWith;
       const code = await errorCode(response);
       if (code !== 'ACCESS_TOKEN_EXPIRED') {
         if (code === 'SESSION_ENDED' || code === 'UNAUTHENTICATED') await end();

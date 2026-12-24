@@ -72,6 +72,13 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Passwords use argon2id; codes and tokens are compared by hash, in constant time for codes.
 - Responses and error `details` must not reveal whether a phone or email has an account on public
   routes (log in, forgot password): same answer, same work, same timing.
+- Mobile apps keep tokens in Secure Store only, and personal data on the phone only encrypted
+  (`createEncryptedStorage` / the outbox in `@sernus/mobile-core`); personal data in plain AsyncStorage
+  is a finding.
+- Anything a phone sends later (the offline outbox, a retry after a token refresh) is tied to the
+  session it was made in and dropped if that session changed: a request resent, a write replayed or
+  a sign-out triggered under another account's tokens, or a refresh result saved after sign-out or
+  sign-in, is a finding. Writing tokens around `signIn`/`signOut` by hand skips this.
 
 ## Concurrency and money
 

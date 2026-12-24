@@ -2,14 +2,16 @@ import { MutationObserver, onlineManager, QueryClient } from '@tanstack/react-qu
 import { persistQueryClientRestore, persistQueryClientSave } from '@tanstack/react-query-persist-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEncryptedStorage } from './encrypted-storage.js';
-import { createOutbox, discardUnsentWrites, unsentWrites, type Outbox } from './outbox.js';
+import { createOutbox, discardUnsentWrites, OUTBOX_MAX_AGE_MS, unsentWrites, type Outbox } from './outbox.js';
 import { memoryKeyValue, webCipher } from './testing/fakes.js';
 
 type Note = { idempotencyKey: string; address: string };
 
 const storage = memoryKeyValue();
 const secure = memoryKeyValue();
-const newOutbox = () => createOutbox({ storage, secure, cipher: webCipher, throttleTime: 0 });
+let signedIn = true;
+const session = { read: () => (signedIn ? { accessToken: 'a1', refreshToken: 'r1' } : null) };
+const newOutbox = () => createOutbox({ storage, secure, cipher: webCipher, session, throttleTime: 0 });
 
 function clientWith(send: (note: Note) => Promise<string>) {
   const client = new QueryClient();
@@ -27,6 +29,7 @@ const save = (client: QueryClient, outbox: Outbox) =>
 const savedText = async () => (await createEncryptedStorage({ storage, secure, cipher: webCipher, keyName: 'sernus.outbox-key' }).getItem('sernus.outbox')) ?? '';
 
 afterEach(() => {
+  signedIn = true;
   onlineManager.setOnline(true);
   storage.disk.clear();
   secure.disk.clear();
@@ -80,5 +83,50 @@ describe('outbox', () => {
 
     expect(unsentWrites(client)).toBe(0);
     expect(storage.disk.has('sernus.outbox')).toBe(false);
+  });
+
+  it('makes discarded writes unreadable even when the phone fails to delete them', async () => {
+    onlineManager.setOnline(false);
+    const client = clientWith(async () => 'ok');
+    const outbox = newOutbox();
+    writeOffline(client, { idempotencyKey: 'k1', address: 'x' });
+    await vi.waitFor(() => expect(unsentWrites(client)).toBe(1));
+    await save(client, outbox);
+    const removeItem = vi.spyOn(storage, 'removeItem').mockRejectedValueOnce(new Error('disk busy'));
+
+    await discardUnsentWrites(client, outbox);
+
+    removeItem.mockRestore();
+    expect(secure.disk.has('sernus.outbox-key')).toBe(false);
+    expect(await savedText()).toBe('');
+  });
+
+  describe('belongs to the signed-in session', () => {
+    it('drops saved writes at start when no one is signed in, so the next account never sends them', async () => {
+      onlineManager.setOnline(false);
+      const first = clientWith(async () => 'ok');
+      writeOffline(first, { idempotencyKey: 'k1', address: 'x' });
+      await vi.waitFor(() => expect(unsentWrites(first)).toBe(1));
+      await save(first, newOutbox());
+      signedIn = false;
+
+      const second = clientWith(async () => 'ok');
+      await persistQueryClientRestore({ queryClient: second, persister: newOutbox().persistOptions.persister, maxAge: OUTBOX_MAX_AGE_MS });
+
+      expect(unsentWrites(second)).toBe(0);
+      expect(storage.disk.has('sernus.outbox')).toBe(false);
+    });
+
+    it('saves nothing while no one is signed in', async () => {
+      onlineManager.setOnline(false);
+      signedIn = false;
+      const client = clientWith(async () => 'ok');
+      writeOffline(client, { idempotencyKey: 'k1', address: 'x' });
+      await vi.waitFor(() => expect(unsentWrites(client)).toBe(1));
+
+      await save(client, newOutbox());
+
+      expect(storage.disk.has('sernus.outbox')).toBe(false);
+    });
   });
 });

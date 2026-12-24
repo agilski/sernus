@@ -7,7 +7,8 @@ let issued: number;
 let usedRefresh: Set<string>;
 let refreshCalls: number;
 let refreshAnswer: 'ok' | 'ended' | 'conflict' | 'offline';
-let beforeAnswer: (() => void) | undefined;
+let beforeAnswer: (() => void | Promise<void>) | undefined;
+let duringRefresh: (() => void) | undefined;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const error = (status: number, code: string) => json(status, { error: { code, message: code } });
@@ -18,6 +19,7 @@ async function fakeApi(input: Request | string, init?: RequestInit): Promise<Res
   if (path === '/auth/refresh') {
     refreshCalls += 1;
     await new Promise((resolve) => setTimeout(resolve, 5));
+    duringRefresh?.();
     if (refreshAnswer === 'offline') throw new TypeError('fetch failed');
     if (refreshAnswer === 'ended') return error(401, 'SESSION_ENDED');
     if (refreshAnswer === 'conflict') return error(409, 'CONFLICT');
@@ -30,7 +32,7 @@ async function fakeApi(input: Request | string, init?: RequestInit): Promise<Res
   }
   // A real server reads the body before it answers, even a 401.
   const body = request.method === 'POST' ? await request.json() : undefined;
-  beforeAnswer?.();
+  await beforeAnswer?.();
   const auth = request.headers.get('Authorization');
   if (path === '/auth/session' && auth === 'Bearer gone') return error(401, 'SESSION_ENDED');
   if (!auth) return error(401, 'UNAUTHENTICATED');
@@ -61,6 +63,7 @@ beforeEach(() => {
   refreshCalls = 0;
   refreshAnswer = 'ok';
   beforeAnswer = undefined;
+  duringRefresh = undefined;
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -111,18 +114,15 @@ describe('session client', () => {
 
   it('sends the request again with the newer token when another request already refreshed', async () => {
     const { api, store } = setup();
-    beforeAnswer = () => {
-      // A refresh finished while this request was on its way with the old token.
-      if (store.value?.accessToken === 'a1') {
-        current = { accessToken: 'a2', refreshToken: 'r2' };
-        store.value = { ...current };
-      }
+    beforeAnswer = async () => {
+      // Another request (or the socket) refreshed while this one was on its way with the old token.
+      if (store.value?.accessToken === 'a1') await api.refreshSession();
     };
 
     const { response } = await api.GET('/auth/session');
 
     expect(response.status).toBe(200);
-    expect(refreshCalls).toBe(0);
+    expect(refreshCalls).toBe(1);
   });
 
   it('signs out once when the refresh is refused (session ended)', async () => {
@@ -190,5 +190,71 @@ describe('session client', () => {
     expect([first, second]).toEqual([true, true]);
     expect(refreshCalls).toBe(1);
     expect(store.value).toEqual({ accessToken: 'a2', refreshToken: 'r2' });
+  });
+  describe('when the account changes while a request is on its way', () => {
+    it('does not send the request again under the account that signed in meanwhile', async () => {
+      const { api, store, onSessionEnded } = setup();
+      expireAccessToken();
+      beforeAnswer = () => {
+        // Signed out and someone else signed in before the first account's request was answered.
+        if (store.value?.refreshToken === 'r1') store.value = { accessToken: 'b1', refreshToken: 'rb1' };
+      };
+
+      const { response } = await api.POST('/auth/log-out', { body: { refreshToken: 'whatever' } });
+
+      expect(response.status).toBe(401);
+      expect(vi.mocked(fetch).mock.calls.filter(([input]) => input instanceof Request && input.headers.get('Authorization') === 'Bearer b1')).toHaveLength(0);
+      expect(refreshCalls).toBe(0);
+      expect(store.value).toEqual({ accessToken: 'b1', refreshToken: 'rb1' });
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out the next account when the previous one's request finds its session ended", async () => {
+      const { api, store, onSessionEnded } = setup({ accessToken: 'gone', refreshToken: 'r1' });
+      beforeAnswer = () => {
+        if (store.value?.refreshToken === 'r1') store.value = { accessToken: 'b1', refreshToken: 'rb1' };
+      };
+
+      await api.GET('/auth/session');
+
+      expect(store.value).toEqual({ accessToken: 'b1', refreshToken: 'rb1' });
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it('still sends again after its own session refreshed twice', async () => {
+      const { api, store } = setup();
+      await api.refreshSession();
+      beforeAnswer = async () => {
+        // Another request refreshed (r2 → r3) while this one was on its way with a2.
+        if (store.value?.refreshToken === 'r2') await api.refreshSession();
+      };
+
+      const { response } = await api.GET('/auth/session');
+
+      expect(response.status).toBe(200);
+    });
+
+    it('does not bring the session back when a refresh finishes after sign-out', async () => {
+      const { api, store, onSessionEnded } = setup();
+      duringRefresh = () => {
+        store.value = null;
+      };
+
+      expect(await api.refreshSession()).toBe(false);
+      expect(store.value).toBeNull();
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out the next account when the previous one's refresh is refused", async () => {
+      const { api, store, onSessionEnded } = setup();
+      refreshAnswer = 'ended';
+      duringRefresh = () => {
+        store.value = { accessToken: 'b1', refreshToken: 'rb1' };
+      };
+
+      expect(await api.refreshSession()).toBe(false);
+      expect(store.value).toEqual({ accessToken: 'b1', refreshToken: 'rb1' });
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
   });
 });

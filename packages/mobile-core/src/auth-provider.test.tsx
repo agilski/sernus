@@ -1,4 +1,5 @@
 import { MutationObserver, onlineManager, QueryClient } from '@tanstack/react-query';
+import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from './auth-provider.js';
@@ -29,7 +30,9 @@ async function setup({ signedIn = false, logOut = vi.fn(async () => {}) } = {}) 
   if (signedIn) await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
   const queryClient = new QueryClient();
   queryClient.setMutationDefaults(['note'], { mutationFn: async () => 'ok' });
-  const outbox = createOutbox({ storage: memoryKeyValue(), secure: memoryKeyValue(), cipher: webCipher, throttleTime: 0 });
+  const outboxStorage = memoryKeyValue();
+  const outboxSecure = memoryKeyValue();
+  const outbox = createOutbox({ storage: outboxStorage, secure: outboxSecure, cipher: webCipher, session: tokens, throttleTime: 0 });
   let endSession = () => {};
   const subscribeSessionEnded = (listener: () => void) => {
     endSession = listener;
@@ -40,7 +43,7 @@ async function setup({ signedIn = false, logOut = vi.fn(async () => {}) } = {}) 
       <Probe />
     </AuthProvider>,
   );
-  return { tokens, secure, queryClient, logOut, endSession: () => act(() => endSession()) };
+  return { tokens, secure, queryClient, outbox, outboxStorage, outboxSecure, logOut, endSession: () => act(() => endSession()) };
 }
 
 const status = () => screen.getByTestId('status').textContent;
@@ -91,6 +94,42 @@ describe('AuthProvider', () => {
     expect(await tokens.read()).toBeNull();
     expect(queryClient.getQueryData(['me'])).toBeUndefined();
     expect(screen.getByTestId('unsent').textContent).toBe('0');
+  });
+
+  it('drops unsent writes before forgetting the tokens, so none is left behind for the next account', async () => {
+    const { tokens, queryClient, outbox, outboxStorage } = await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    act(() => writeOffline(queryClient));
+    await persistQueryClientSave({ queryClient, persister: outbox.persistOptions.persister, dehydrateOptions: outbox.persistOptions.dehydrateOptions });
+    const steps: string[] = [];
+    vi.spyOn(outboxStorage, 'removeItem').mockImplementation(async (name) => {
+      steps.push('outbox');
+      outboxStorage.disk.delete(name);
+    });
+    const clear = tokens.clear.bind(tokens);
+    vi.spyOn(tokens, 'clear').mockImplementation(async () => {
+      steps.push('tokens');
+      await clear();
+    });
+
+    act(() => screen.getByText('sign out').click());
+
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    expect(steps).toEqual(['outbox', 'tokens']);
+  });
+
+  it('drops writes left on the phone from before when someone signs in', async () => {
+    const { tokens, outboxStorage, outboxSecure } = await setup();
+    await waitFor(() => expect(status()).toBe('signedOut'));
+    outboxStorage.disk.set('sernus.outbox', 'sealed writes of the last account');
+    outboxSecure.disk.set('sernus.outbox-key', 'its key');
+
+    act(() => screen.getByText('sign in').click());
+
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    expect(outboxStorage.disk.has('sernus.outbox')).toBe(false);
+    expect(outboxSecure.disk.has('sernus.outbox-key')).toBe(false);
+    expect(await tokens.read()).toEqual({ accessToken: 'a2', refreshToken: 'r2' });
   });
 
   it('still signs out on the phone when the server cannot be reached', async () => {

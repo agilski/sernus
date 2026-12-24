@@ -13,7 +13,12 @@ export interface EncryptedStorageOptions {
  * AsyncStorage with every value sealed (AES-256-GCM); the key lives in Secure Store, made on the first
  * write. What can't be opened any more (key gone with a reinstall, data changed) is dropped.
  */
-export function createEncryptedStorage({ storage, secure, cipher, keyName }: EncryptedStorageOptions): KeyValue {
+export interface EncryptedStorage extends KeyValue {
+  /** Deletes the key: whatever is still sealed with it can never be opened again. */
+  forgetKey(): Promise<void>;
+}
+
+export function createEncryptedStorage({ storage, secure, cipher, keyName }: EncryptedStorageOptions): EncryptedStorage {
   let key: Promise<string> | undefined;
 
   const theKey = (create: boolean): Promise<string | null> => {
@@ -50,5 +55,9 @@ export function createEncryptedStorage({ storage, secure, cipher, keyName }: Enc
       await storage.setItem(name, await cipher.encrypt(value, k));
     },
     removeItem: (name) => storage.removeItem(name),
+    async forgetKey() {
+      key = undefined;
+      await secure.deleteItem(keyName);
+    },
   };
 }

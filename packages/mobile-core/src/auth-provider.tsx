@@ -64,17 +64,26 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
       status,
       unsentWrites: unsent,
       async signIn(next) {
+        // Writes someone left on the phone never go out under this account.
+        await discardUnsentWrites(queryClient, outbox);
         await tokens.write(next);
         setStatus('signedIn');
       },
       async signOut() {
         const saved = await tokens.read();
         if (saved) await logOut(saved.refreshToken).catch(() => {});
-        await tokens.clear();
-        await forget();
+        // The writes go before the tokens; if that fails the phone still signs out, and the error is
+        // passed on (the outbox can't be restored without tokens, and signing in empties it first).
+        try {
+          await discardUnsentWrites(queryClient, outbox);
+        } finally {
+          await tokens.clear();
+          queryClient.clear();
+          setStatus('signedOut');
+        }
       },
     }),
-    [status, unsent, tokens, logOut, forget],
+    [status, unsent, tokens, logOut, queryClient, outbox],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
