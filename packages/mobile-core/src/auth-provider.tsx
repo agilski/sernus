@@ -64,16 +64,18 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
       status,
       unsentWrites: unsent,
       async signIn(next) {
-        // Over another session (a reset link opened while logged in): end it on the server and drop
-        // what the app holds about that account, so nothing of it shows under the new one.
+        // Over another session (a reset link opened while logged in): end it on the server, stop what
+        // is loading for it, and once the new tokens are saved reset every query, so screens reload as
+        // the new account and nothing of the old one stays or comes back.
         const previous = await tokens.read();
         if (previous) {
           await logOut(previous.refreshToken).catch(() => {});
-          queryClient.removeQueries();
+          await queryClient.cancelQueries();
         }
         // Writes someone left on the phone never go out under this account.
         await discardUnsentWrites(queryClient, outbox);
         await tokens.write(next);
+        if (previous) await queryClient.resetQueries();
         setStatus('signedIn');
       },
       async signOut() {

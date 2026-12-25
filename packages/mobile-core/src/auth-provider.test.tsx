@@ -1,4 +1,4 @@
-import { MutationObserver, onlineManager, QueryClient } from '@tanstack/react-query';
+import { MutationObserver, onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -83,6 +83,19 @@ describe('AuthProvider', () => {
     expect(logOut).toHaveBeenCalledWith('r1');
     expect(queryClient.getQueryData(['session'])).toBeUndefined();
     expect(status()).toBe('signedIn');
+  });
+
+  it('a screen still showing data during the switch reloads it as the new account, never the old one', async () => {
+    const { tokens, queryClient } = await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    const who = new QueryObserver(queryClient, { queryKey: ['who'], queryFn: async () => (await tokens.read())?.accessToken ?? null });
+    const unsubscribe = who.subscribe(() => {});
+    await waitFor(() => expect(queryClient.getQueryData(['who'])).toBe('a1'));
+
+    act(() => screen.getByText('sign in').click());
+
+    await waitFor(() => expect(queryClient.getQueryData(['who'])).toBe('a2'));
+    unsubscribe();
   });
 
   it('signing in when nobody was signed in logs nothing out', async () => {

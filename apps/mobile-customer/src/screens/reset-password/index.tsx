@@ -32,6 +32,8 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   const problem = problemOf(reset.error);
   const previewProblem = problemOf(preview.error);
   const expired = !token || problem?.code === 'EMAIL_LINK_EXPIRED' || previewProblem?.code === 'EMAIL_LINK_EXPIRED';
+  // Fails closed: while logged in, the form waits until it knows who is logged in here.
+  const accountUnknown = status === 'signedIn' && !session.data;
   const otherAccount = status === 'signedIn' && !!session.data && !!preview.data && session.data.userId !== preview.data.userId;
   const passwordError = checked && !Password.safeParse(password).success ? t('auth.reset.passwordShort') : undefined;
   const confirmError = checked && !passwordError && confirm !== password ? t('auth.reset.mismatch') : undefined;
@@ -39,7 +41,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
 
   const submit = () => {
     setChecked(true);
-    if (!token || !Password.safeParse(password).success || confirm !== password) return;
+    if (!token || accountUnknown || !Password.safeParse(password).success || confirm !== password) return;
     reset.mutate({ token, password }, { onSuccess: () => router.replace('/home') });
   };
 
@@ -52,13 +54,18 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
     );
   }
 
-  if (!preview.data) {
+  if (!preview.data || accountUnknown || status === 'loading') {
+    const failed = previewProblem ?? (accountUnknown && session.isError ? problemOf(session.error) : null);
+    const retry = () => {
+      if (preview.isError) void preview.refetch();
+      if (session.isError) void session.refetch();
+    };
     return (
       <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
-        {previewProblem ? (
+        {failed ? (
           <>
-            <FormBanner tone="problem" message={previewProblem.code === 'OFFLINE' ? t('auth.offline') : t('auth.failed')} />
-            <Button label={t('auth.reset.tryAgain')} onPress={() => void preview.refetch()} loading={preview.isFetching} />
+            <FormBanner tone="problem" message={failed.code === 'OFFLINE' ? t('auth.offline') : t('auth.failed')} />
+            <Button label={t('auth.reset.tryAgain')} onPress={retry} loading={preview.isFetching || session.isFetching} />
           </>
         ) : (
           <ActivityIndicator color={colors.brand.primary} />

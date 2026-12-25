@@ -136,4 +136,22 @@ describe('ResetPasswordScreen', () => {
 
     expect(await screen.findByLabelText(copy.newPasswordLabel)).toBeOnTheScreen();
   });
+
+  it('while logged in, shows no form until it knows who is logged in', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    server.use(mockApi.get('/user', () => new Promise<never>(() => {})));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    await waitFor(() => expect(screen.queryByText(copy.newBodyFor.replace('{email}', 't***@gmail.com'))).toBeNull());
+    expect(screen.queryByLabelText(copy.newPasswordLabel)).toBeNull();
+  });
+
+  it('while logged in, if who is logged in can’t be loaded, offers to try again instead of the form', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    server.use(mockApi.get('/user', () => apiError(500, 'INTERNAL_ERROR')));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByRole('button', { name: copy.tryAgain })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(copy.newPasswordLabel)).toBeNull();
+  });
 });
