@@ -13,7 +13,7 @@ import {
 import { ConfirmEmailUseCase } from './confirm-email.use-case.js';
 import { ForgotPasswordUseCase } from './forgot-password.use-case.js';
 import { RequestEmailConfirmationUseCase } from './request-email-confirmation.use-case.js';
-import { ResetPasswordUseCase } from './reset-password.use-case.js';
+import { PreviewResetLinkUseCase, ResetPasswordUseCase } from './reset-password.use-case.js';
 import { SendEmailLinkUseCase } from './send-email-link.use-case.js';
 import { SessionIssuer } from './session-issuer.js';
 
@@ -52,6 +52,7 @@ const setup = () => {
     request: new RequestEmailConfirmationUseCase(accounts, links, clock),
     confirm: new ConfirmEmailUseCase(accounts, links, clock),
     forgot: new ForgotPasswordUseCase(accounts, clock),
+    preview: new PreviewResetLinkUseCase(accounts, links, clock),
     reset: new ResetPasswordUseCase(accounts, links, sessions, issuer, fakeHasher, new InMemoryAdminAuditLog(), clock),
   };
 };
@@ -183,6 +184,24 @@ describe('Forgot password and reset (CA-11, CA-12, PA-03, roadmap 1.4)', () => {
     s.accounts.users.set(user.id, { ...user.props(), passwordHash: 'hashed:old-password' });
     return { ...s, user, email: 'budi@example.com' };
   };
+
+  it('a link says whose account it is (email masked) without being used up', async () => {
+    const { forgot, runOutbox, sender, preview, reset, user, email } = confirmedSetup();
+    await forgot.execute('customer', { email });
+    await runOutbox();
+    const token = sender.lastTokenTo(email, 'reset_password')!;
+
+    expect(await preview.execute({ token })).toEqual({ userId: user.id, email: 'b***@example.com' });
+    await reset.execute({ token, password: 'new-password' });
+    expect((await rejection(preview.execute({ token }))).code).toBe('EMAIL_LINK_EXPIRED');
+  });
+
+  it('a confirmation token or an unknown one says nothing about any account', async () => {
+    const { send, sender, preview, user } = setup();
+    await send.execute({ eventId: 'event-1', userId: user.id, purpose: 'confirm_email' });
+    expect((await rejection(preview.execute({ token: sender.lastTokenTo(EMAIL, 'confirm_email')! }))).code).toBe('EMAIL_LINK_EXPIRED');
+    expect((await rejection(preview.execute({ token: 'x'.repeat(43) }))).code).toBe('EMAIL_LINK_EXPIRED');
+  });
 
   it('sends a 30-minute reset link to a confirmed email', async () => {
     const { forgot, runOutbox, sender, user, email } = confirmedSetup();

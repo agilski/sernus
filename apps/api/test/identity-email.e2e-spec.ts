@@ -151,6 +151,18 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
     expect((await http().post('/auth/customer/log-in').send({ phone, password: 'brand-new-pass' })).status).toBe(200);
   });
 
+  it('a reset link says whose account it is, masked, without being used up', async () => {
+    const { email, session } = await confirmed();
+    await http().post('/auth/customer/forgot-password').send({ email }).expect(202);
+    await runWorker(session.userId);
+    const token = mail.lastTokenTo(email, 'reset_password')!;
+
+    const preview = await http().post('/auth/reset-password/preview').send({ token }).expect(200);
+    expect(preview.body).toEqual({ userId: session.userId, email: `${email[0]}***${email.slice(email.lastIndexOf('@'))}` });
+    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(200);
+    expect(errorCode((await http().post('/auth/reset-password/preview').send({ token })).body)).toBe('EMAIL_LINK_EXPIRED');
+  });
+
   it('CA-12: a reset link works once', async () => {
     const { email, session } = await confirmed();
     await http().post('/auth/customer/forgot-password').send({ email }).expect(202);

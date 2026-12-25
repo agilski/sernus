@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AuthSession, ResetPasswordRequest } from '@sernus/contracts';
+import { maskEmail, type AuthSession, type ResetLinkPreview, type ResetLinkPreviewRequest, type ResetPasswordRequest } from '@sernus/contracts';
 import { ADMIN_AUDIT_LOG, type AdminAuditLog } from '../../../shared/application/admin-audit.port.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UnauthorizedError } from '../../../shared/domain/index.js';
+import type { EmailLink } from '../domain/email-link.js';
+import type { User } from '../domain/user.js';
 import { linkFor } from './email-link-token.js';
 import { EMAIL_LINK_REPOSITORY, type EmailLinkRepository } from './ports/email-link.repository.js';
 import { PASSWORD_HASHER, type PasswordHasher } from './ports/password-hasher.port.js';
@@ -29,12 +31,7 @@ export class ResetPasswordUseCase {
   ) {}
 
   async execute({ token, password }: ResetPasswordRequest): Promise<AuthSession> {
-    const { link, newestId } = await linkFor(this.links, token, 'reset_password');
-    const user = await this.accounts.findById(link.props().userId);
-    if (!user?.isActive) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
-    // A link sent to an email the account has since replaced no longer works.
-    const { email, emailConfirmedAt } = user.props();
-    if (!emailConfirmedAt || link.props().email !== email) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
+    const { link, newestId, user } = await resetTarget(this.accounts, this.links, token);
     link.use(this.clock.now(), newestId);
     user.resetPassword(await this.passwords.hash(password));
     await this.links.useWith(user, link);
@@ -46,5 +43,40 @@ export class ResetPasswordUseCase {
       await this.audit.record({ adminId: user.id, action: 'admin.logged_in', targetType: 'session', targetId: sessionId, at: now });
     }
     return auth;
+  }
+}
+
+/** The reset link a token opens and its account; EMAIL_LINK_EXPIRED unless the account is active and the link went to its confirmed email. */
+const resetTarget = async (
+  accounts: UserAccountRepository,
+  links: EmailLinkRepository,
+  token: string,
+): Promise<{ link: EmailLink; newestId: string; user: User }> => {
+  const { link, newestId } = await linkFor(links, token, 'reset_password');
+  const user = await accounts.findById(link.props().userId);
+  if (!user?.isActive) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
+  // A link sent to an email the account has since replaced no longer works.
+  const { email, emailConfirmedAt } = user.props();
+  if (!emailConfirmedAt || link.props().email !== email) throw new UnauthorizedError('EMAIL_LINK_EXPIRED', 'Ask for a new link');
+  return { link, newestId, user };
+};
+
+/**
+ * Whose account a reset link is for, before a password is chosen (owner decided 2026-12-26): the
+ * app shows the masked email and warns when another account is logged in, so a link someone sent
+ * for their own account can't quietly log a victim into it. Leaves the link unused.
+ */
+@Injectable()
+export class PreviewResetLinkUseCase {
+  constructor(
+    @Inject(USER_ACCOUNT_REPOSITORY) private readonly accounts: UserAccountRepository,
+    @Inject(EMAIL_LINK_REPOSITORY) private readonly links: EmailLinkRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute({ token }: ResetLinkPreviewRequest): Promise<ResetLinkPreview> {
+    const { link, newestId, user } = await resetTarget(this.accounts, this.links, token);
+    link.checkUsable(this.clock.now(), newestId);
+    return { userId: user.id, email: maskEmail(user.props().email) };
   }
 }

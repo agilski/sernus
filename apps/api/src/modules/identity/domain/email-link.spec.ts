@@ -37,6 +37,16 @@ describe('EmailLink (roadmap 1.4)', () => {
     expect(codeOf(() => link.use(minutes(2), 'link-1'))).toBe('EMAIL_LINK_EXPIRED');
   });
 
+  it('can be checked without being used up; a used, late or replaced link fails the check', () => {
+    const link = issue('reset_password');
+    expect(codeOf(() => link.checkUsable(minutes(1), 'link-1'))).toBeUndefined();
+    expect(link.props().usedAt).toBeNull();
+    expect(codeOf(() => link.checkUsable(minutes(30), 'link-1'))).toBe('EMAIL_LINK_EXPIRED');
+    expect(codeOf(() => link.checkUsable(minutes(1), 'link-2'))).toBe('EMAIL_LINK_EXPIRED');
+    link.use(minutes(2), 'link-1');
+    expect(codeOf(() => link.checkUsable(minutes(3), 'link-1'))).toBe('EMAIL_LINK_EXPIRED');
+  });
+
   it('only the newest link of its kind works: asking again replaces the earlier one', () => {
     expect(codeOf(() => issue('reset_password', 'link-1').use(minutes(1), 'link-2'))).toBe('EMAIL_LINK_EXPIRED');
   });

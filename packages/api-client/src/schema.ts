@@ -291,6 +291,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/reset-password/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whose account a reset link is for (email masked)
+         * @description Leaves the link unused. The app shows the masked email before a password is chosen and warns when another account is logged in.
+         */
+        post: operations["AuthController_previewResetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/reset-password": {
         parameters: {
             query?: never;
@@ -4876,6 +4896,43 @@ export interface operations {
         responses: {
             /** @description Same answer whether or not a staff account confirmed this email; if one did, a reset link (to /provider) is on its way */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_previewResetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The link works: its account id and masked email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        userId: string;
+                        email: string;
+                    };
+                };
+            };
+            /** @description EMAIL_LINK_EXPIRED: ask for a new link */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

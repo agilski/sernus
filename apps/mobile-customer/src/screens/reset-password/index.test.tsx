@@ -21,6 +21,10 @@ const session = {
   refreshTokenExpiresAt: '2027-01-24T10:00:00.000Z',
 };
 
+const preview = { userId: 'u1', email: 't***@gmail.com' };
+const me = { userId: 'u1', kind: 'customer' as const, name: 'Ayu', phone: '+6281100000000', email: 'ayu@example.com', emailConfirmed: true, pendingEmail: null, locale: 'en' as const, ban: null, warnings: [] };
+
+beforeEach(() => server.use(mockApi.post('/auth/reset-password/preview', preview)));
 afterEach(() => tokens.clear());
 
 const save = async (password: string, confirm = password) => {
@@ -41,6 +45,8 @@ describe('ResetPasswordScreen', () => {
     await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
 
     expect(screen.getByRole('header', { name: copy.newTitle })).toBeOnTheScreen();
+    await screen.findByLabelText(copy.newPasswordLabel);
+    expect(await screen.findByText(copy.newBodyFor.replace('{email}', 't***@gmail.com'))).toBeOnTheScreen();
     await save('brand-new-pass');
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
@@ -52,6 +58,7 @@ describe('ResetPasswordScreen', () => {
     const sent = jest.fn();
     server.use(mockApi.post('/auth/reset-password', async ({ body }) => (sent(await body()), session)));
     await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+    await screen.findByLabelText(copy.newPasswordLabel);
 
     await save('short');
     expect(await screen.findByText(copy.passwordShort)).toBeOnTheScreen();
@@ -64,6 +71,7 @@ describe('ResetPasswordScreen', () => {
   it('says a used or old link has expired and offers a new one', async () => {
     server.use(mockApi.post('/auth/reset-password', () => apiError(401, 'EMAIL_LINK_EXPIRED')));
     await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+    await screen.findByLabelText(copy.newPasswordLabel);
 
     await save('brand-new-pass');
 
@@ -84,9 +92,48 @@ describe('ResetPasswordScreen', () => {
   it('says so when offline', async () => {
     server.use(mockApi.post('/auth/reset-password', () => networkError()));
     await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+    await screen.findByLabelText(copy.newPasswordLabel);
 
     await save('brand-new-pass');
 
     expect(await screen.findByRole('alert', { name: messages.en.common.auth.offline })).toBeOnTheScreen();
+  });
+
+  it('says a used or old link has expired before any password is typed', async () => {
+    server.use(mockApi.post('/auth/reset-password/preview', () => apiError(401, 'EMAIL_LINK_EXPIRED')));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByRole('alert', { name: copy.linkExpired })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(copy.newPasswordLabel)).toBeNull();
+  });
+
+  it('warns when another account is logged in on this phone', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    server.use(mockApi.get('/user', { ...me, userId: 'someone-else' }));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByRole('alert', { name: copy.otherAccount })).toBeOnTheScreen();
+  });
+
+  it('does not warn when the link is for the account already logged in', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    const asked = jest.fn();
+    server.use(mockApi.get('/user', () => (asked(), me)));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    await screen.findByLabelText(copy.newPasswordLabel);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(screen.queryByRole('alert', { name: copy.otherAccount })).toBeNull();
+  });
+
+  it('says so when the link can’t be checked offline, and tries again', async () => {
+    server.use(mockApi.post('/auth/reset-password/preview', () => networkError()));
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByRole('alert', { name: messages.en.common.auth.offline })).toBeOnTheScreen();
+    server.use(mockApi.post('/auth/reset-password/preview', preview));
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+
+    expect(await screen.findByLabelText(copy.newPasswordLabel)).toBeOnTheScreen();
   });
 });

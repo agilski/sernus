@@ -17,7 +17,7 @@ import { GetCurrentSessionUseCase } from './application/get-current-session.use-
 import { EMAIL_LINK_REPOSITORY } from './application/ports/email-link.repository.js';
 import { EMAIL_SENDER } from './application/ports/email-sender.port.js';
 import { RequestEmailConfirmationUseCase } from './application/request-email-confirmation.use-case.js';
-import { ResetPasswordUseCase } from './application/reset-password.use-case.js';
+import { PreviewResetLinkUseCase, ResetPasswordUseCase } from './application/reset-password.use-case.js';
 import { SendEmailLinkUseCase } from './application/send-email-link.use-case.js';
 import type { EmailLinkPurpose } from './domain/email-link.js';
 import { LoggingEmailSender } from './infrastructure/email/logging-email-sender.js';
@@ -132,6 +132,7 @@ import { AdminAccountsController } from './presentation/admin-accounts.controlle
     ConfirmEmailUseCase,
     ForgotPasswordUseCase,
     ResetPasswordUseCase,
+    PreviewResetLinkUseCase,
     PasswordCheck,
     AdminLogInUseCase,
     CreateAdminUseCase,

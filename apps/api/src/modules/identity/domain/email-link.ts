@@ -58,9 +58,14 @@ export class EmailLink {
    * newest link of its purpose (`newestId`): asking again replaces the earlier link.
    */
   use(now: Date, newestId: string): void {
+    this.checkUsable(now, newestId);
+    this.state = { ...this.state, usedAt: now };
+  }
+
+  /** The same check as `use`, leaving the link unused (to show whose account a reset link is for). */
+  checkUsable(now: Date, newestId: string): void {
     const { usedAt, expiresAt, id } = this.state;
     if (usedAt || now >= expiresAt || id !== newestId) throw expired();
-    this.state = { ...this.state, usedAt: now };
   }
 
   markSent(now: Date): void {

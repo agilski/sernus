@@ -64,6 +64,13 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
       status,
       unsentWrites: unsent,
       async signIn(next) {
+        // Over another session (a reset link opened while logged in): end it on the server and drop
+        // what the app holds about that account, so nothing of it shows under the new one.
+        const previous = await tokens.read();
+        if (previous) {
+          await logOut(previous.refreshToken).catch(() => {});
+          queryClient.removeQueries();
+        }
         // Writes someone left on the phone never go out under this account.
         await discardUnsentWrites(queryClient, outbox);
         await tokens.write(next);

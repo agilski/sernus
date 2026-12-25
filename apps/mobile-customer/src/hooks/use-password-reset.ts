@@ -1,5 +1,5 @@
 import { useAuth } from '@sernus/mobile-core';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { authMutationOptions } from '@/hooks/auth-mutation-options';
 import { api } from '@/utils/api';
@@ -30,5 +30,22 @@ export function useResetPassword() {
       const session = unwrap(await api.POST('/auth/reset-password', { body: input }));
       await signIn({ accessToken: session.accessToken, refreshToken: session.refreshToken });
     },
+  });
+}
+
+/**
+ * Whose account a reset link is for (`{ userId, email }`, email masked), checked before a password
+ * is chosen; the link stays unused. Held only while the screen is open (never persisted: queries
+ * aren't saved by the outbox). Refusal: `EMAIL_LINK_EXPIRED`.
+ */
+export function useResetLinkPreview(token: string | null) {
+  return useQuery({
+    queryKey: ['reset-link', token],
+    enabled: token !== null,
+    networkMode: 'always',
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => unwrap(await api.POST('/auth/reset-password/preview', { body: { token: token! } })),
   });
 }

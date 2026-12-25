@@ -72,6 +72,29 @@ describe('AuthProvider', () => {
     expect(await tokens.read()).toEqual({ accessToken: 'a2', refreshToken: 'r2' });
   });
 
+  it('signing in over another session logs that one out and drops its cached data first', async () => {
+    const { tokens, queryClient, logOut } = await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    queryClient.setQueryData(['session'], { userId: 'previous-account' });
+
+    act(() => screen.getByText('sign in').click());
+
+    await waitFor(async () => expect(await tokens.read()).toEqual({ accessToken: 'a2', refreshToken: 'r2' }));
+    expect(logOut).toHaveBeenCalledWith('r1');
+    expect(queryClient.getQueryData(['session'])).toBeUndefined();
+    expect(status()).toBe('signedIn');
+  });
+
+  it('signing in when nobody was signed in logs nothing out', async () => {
+    const { logOut } = await setup();
+    await waitFor(() => expect(status()).toBe('signedOut'));
+
+    act(() => screen.getByText('sign in').click());
+
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    expect(logOut).not.toHaveBeenCalled();
+  });
+
   it('counts writes not sent yet, for the sign-out warning', async () => {
     const { queryClient } = await setup({ signedIn: true });
 

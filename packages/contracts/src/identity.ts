@@ -136,6 +136,14 @@ export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequest>;
 export const ResetPasswordRequest = z.object({ token: EmailLinkToken, password: Password });
 export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
 
+/** Whose account a reset link is for, asked before Set a new password (the link stays unused). */
+export const ResetLinkPreviewRequest = z.object({ token: EmailLinkToken });
+export type ResetLinkPreviewRequest = z.infer<typeof ResetLinkPreviewRequest>;
+
+/** The link's account: its id (to compare with who is logged in) and its email masked (`t***@gmail.com`). */
+export const ResetLinkPreview = z.object({ userId: Id, email: z.string() });
+export type ResetLinkPreview = z.infer<typeof ResetLinkPreview>;
+
 /** The code was right: the account is active and this device is logged in. */
 export const VerifyPhoneResponse = AuthSession.extend({
   phoneVerifiedAt: UtcTimestamp,

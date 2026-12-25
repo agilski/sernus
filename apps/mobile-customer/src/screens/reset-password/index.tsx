@@ -1,27 +1,38 @@
 import { Password } from '@sernus/contracts';
+import { useAuth } from '@sernus/mobile-core';
 import { Button, FormBanner, TextField } from '@sernus/mobile-ui';
+import { colors } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ActivityIndicator } from 'react-native';
 
 import { FormScreen } from '@/components/form-screen';
-import { useResetPassword } from '@/hooks/use-password-reset';
+import { useResetLinkPreview, useResetPassword } from '@/hooks/use-password-reset';
+import { useSession } from '@/hooks/use-session';
 import { problemOf } from '@/utils/problem';
 
 /**
  * C08 Forgot password / New password, opened by the emailed link. `token` comes from the link's `#`
- * part (null if missing or malformed) and stays in memory. Saving logs this phone in and opens Home.
+ * part (null if missing or malformed) and stays in memory. The link is checked first, so the screen
+ * says whose account it is (masked) and warns when another account is logged in here (a link someone
+ * sent for their own account can't quietly log a victim into it). Saving logs this phone in and opens Home.
  */
 export function ResetPasswordScreen({ token }: { token: string | null }) {
   const { t } = useTranslation('common');
   const router = useRouter();
   const reset = useResetPassword();
+  const preview = useResetLinkPreview(token);
+  const { status } = useAuth();
+  const session = useSession();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [checked, setChecked] = useState(false);
 
   const problem = problemOf(reset.error);
-  const expired = !token || problem?.code === 'EMAIL_LINK_EXPIRED';
+  const previewProblem = problemOf(preview.error);
+  const expired = !token || problem?.code === 'EMAIL_LINK_EXPIRED' || previewProblem?.code === 'EMAIL_LINK_EXPIRED';
+  const otherAccount = status === 'signedIn' && !!session.data && !!preview.data && session.data.userId !== preview.data.userId;
   const passwordError = checked && !Password.safeParse(password).success ? t('auth.reset.passwordShort') : undefined;
   const confirmError = checked && !passwordError && confirm !== password ? t('auth.reset.mismatch') : undefined;
   const newLink = () => router.replace('/forgot-password');
@@ -41,8 +52,24 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
     );
   }
 
+  if (!preview.data) {
+    return (
+      <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
+        {previewProblem ? (
+          <>
+            <FormBanner tone="problem" message={previewProblem.code === 'OFFLINE' ? t('auth.offline') : t('auth.failed')} />
+            <Button label={t('auth.reset.tryAgain')} onPress={() => void preview.refetch()} loading={preview.isFetching} />
+          </>
+        ) : (
+          <ActivityIndicator color={colors.brand.primary} />
+        )}
+      </FormScreen>
+    );
+  }
+
   return (
-    <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
+    <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBodyFor', { email: preview.data.email })}>
+      {otherAccount && <FormBanner tone="info" message={t('auth.reset.otherAccount')} />}
       {problem && <FormBanner tone="problem" message={problem.code === 'OFFLINE' ? t('auth.offline') : problem.code === 'RATE_LIMITED' ? t('auth.reset.tooMany') : t('auth.failed')} />}
       <TextField
         label={t('auth.reset.newPasswordLabel')}

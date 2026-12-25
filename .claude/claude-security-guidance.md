@@ -88,6 +88,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   fails at once offline and is never paused. A mutation like that which can pause, and so be saved
   by the offline outbox and replayed later, or which keeps its variables cached after the screen
   closes, is a finding.
+- A log in that starts from a link (password reset, invite) shows whose account it is before it
+  completes and warns when another account is signed in on the device; one that can silently sign
+  a person into an account they didn't choose is a finding. Signing in over an existing session goes
+  through `signIn` (mobile-core), which ends that session on the server and clears its cached data;
+  writing tokens around it, or a sign-in that keeps the previous account's data, is a finding.
 
 ## Concurrency and money
 

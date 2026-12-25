@@ -85,6 +85,12 @@ export const common = {
       tooMany: 'Too many tries. Wait a minute and try again.',
       newTitle: 'Set a new password',
       newBody: 'Choose a new password for your account.',
+      /** The link's account, masked (owner decided 2026-12-26). * */
+      newBodyFor: 'Choose a new password for {email}.',
+      /** * */
+      otherAccount: 'This link is for another account. Saving logs you out of the one on this phone.',
+      /** * */
+      tryAgain: 'Try again',
       newPasswordLabel: 'New password',
       newPasswordHelper: 'At least 8 characters.',
       confirmLabel: 'Confirm new password',

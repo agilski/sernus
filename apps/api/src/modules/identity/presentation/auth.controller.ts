@@ -7,6 +7,8 @@ import {
   CurrentSession,
   EmailConfirmed,
   ForgotPasswordRequest,
+  ResetLinkPreview,
+  ResetLinkPreviewRequest,
   ResetPasswordRequest,
   LogInRequest,
   RefreshTokenRequest,
@@ -22,7 +24,7 @@ import { ConfirmEmailUseCase } from '../application/confirm-email.use-case.js';
 import { ForgotPasswordUseCase } from '../application/forgot-password.use-case.js';
 import { GetCurrentSessionUseCase } from '../application/get-current-session.use-case.js';
 import { RequestEmailConfirmationUseCase } from '../application/request-email-confirmation.use-case.js';
-import { ResetPasswordUseCase } from '../application/reset-password.use-case.js';
+import { PreviewResetLinkUseCase, ResetPasswordUseCase } from '../application/reset-password.use-case.js';
 import { LogInUseCase } from '../application/log-in.use-case.js';
 import { LogOutAllUseCase, LogOutUseCase } from '../application/log-out.use-case.js';
 import { RefreshSessionUseCase } from '../application/refresh-session.use-case.js';
@@ -54,6 +56,7 @@ export class AuthController {
     private readonly confirmEmailLink: ConfirmEmailUseCase,
     private readonly forgotPasswordFor: ForgotPasswordUseCase,
     private readonly resetPasswordWith: ResetPasswordUseCase,
+    private readonly previewResetLink: PreviewResetLinkUseCase,
   ) {}
 
   @Public()
@@ -204,6 +207,17 @@ export class AuthController {
   @ApiResponse({ status: 202, description: 'Same answer whether or not a staff account confirmed this email; if one did, a reset link (to /provider) is on its way' })
   async forgotPasswordStaff(@Body({ schema: ForgotPasswordRequest }) body: ForgotPasswordRequest): Promise<void> {
     await this.forgotPasswordFor.execute('staff', body);
+  }
+
+  @Public()
+  @ApiOperation({ summary: 'Whose account a reset link is for (email masked)', description: 'Leaves the link unused. The app shows the masked email before a password is chosen and warns when another account is logged in.' })
+  @Post('reset-password/preview')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: MINUTE } })
+  @ApiResponse({ status: 200, description: 'The link works: its account id and masked email', standardSchema: ResetLinkPreview })
+  @ApiResponse({ status: 401, description: 'EMAIL_LINK_EXPIRED: ask for a new link' })
+  previewResetPassword(@Body({ schema: ResetLinkPreviewRequest }) body: ResetLinkPreviewRequest): Promise<ResetLinkPreview> {
+    return this.previewResetLink.execute(body);
   }
 
   @Public()
