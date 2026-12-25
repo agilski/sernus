@@ -22,6 +22,8 @@
   --color-grey-placeholder: #98a2aa;
   --color-grey-border: #b8c0c6;
   --color-grey-disabled: #c9d1d6;
+  --color-grey-slate: #3b4650;
+  --color-grey-banner: #e8ebed;
   --color-grey-fill: #f0f2f4;
 
   --color-red-solid: #d64545;
@@ -38,8 +40,10 @@
   --color-amber-mid: #f2b544;
 
   --color-orange-text: #a33f00;
+  --color-orange-bg: #ffe6d1;
 
   --color-orchid-text: #8e2b9e;
+  --color-orchid-bg: #f7e6fa;
 
   --color-blue-text: #0a6083;
   --color-blue-bg: #ddf1fa;

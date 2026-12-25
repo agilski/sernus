@@ -49,6 +49,10 @@ const grey = {
   border: '#B8C0C6',
   /** Disabled buttons and steppers, sheet handle, empty stars. */
   disabled: '#C9D1D6',
+  /** Offline bar, queued item text and icons. */
+  slate: '#3B4650',
+  /** Neutral banners (Reschedule, Cancelled), queued pills. */
+  banner: '#E8EBED',
   /** Grey pills (Full this week), quiet buttons. */
   fill: '#F0F2F4',
 } as const;
@@ -72,10 +76,10 @@ export const colors = {
   red,
   green,
   amber,
-  /** Payment due, Deposit due. */
-  orange: { text: '#A33F00' },
-  /** On the way, On progress, Owner tag. */
-  orchid: { text: '#8E2B9E' },
+  /** Payment due, Deposit due (text and pills). */
+  orange: { text: '#A33F00', bg: '#FFE6D1' },
+  /** On the way, On progress, Owner tag (text and pills). */
+  orchid: { text: '#8E2B9E', bg: '#F7E6FA' },
   /** Booked, info notes. */
   blue: { text: '#0A6083', bg: '#DDF1FA' },
   /**

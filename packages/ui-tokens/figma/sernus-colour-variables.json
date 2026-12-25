@@ -77,6 +77,16 @@
    "description": "Disabled buttons and steppers, sheet handle, empty stars"
   },
   {
+   "name": "grey/slate",
+   "value": "#3B4650",
+   "description": "Offline bar, queued item text and icons"
+  },
+  {
+   "name": "grey/banner",
+   "value": "#E8EBED",
+   "description": "Neutral banners (Reschedule, Cancelled), queued pills"
+  },
+  {
    "name": "grey/fill",
    "value": "#F0F2F4",
    "description": "Grey pills (Full this week), quiet buttons"
@@ -137,9 +147,19 @@
    "description": "Payment due, Deposit due"
   },
   {
+   "name": "orange/bg",
+   "value": "#FFE6D1",
+   "description": "Payment due and Deposit due pills"
+  },
+  {
    "name": "orchid/text",
    "value": "#8E2B9E",
    "description": "On the way, On progress, Owner tag"
+  },
+  {
+   "name": "orchid/bg",
+   "value": "#F7E6FA",
+   "description": "On the way and On progress pills"
   },
   {
    "name": "blue/text",
