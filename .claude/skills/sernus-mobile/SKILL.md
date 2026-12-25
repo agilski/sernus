@@ -132,6 +132,7 @@ Technicians and many customers use budget Android phones. Follow these always; d
 - No barrel files (`index.ts` that re-exports a folder) inside the apps; import from the file itself so unused code stays out of the bundle.
 - React Compiler is on (`app.json` → `experiments.reactCompiler`), so don't add `useMemo`, `useCallback` or `React.memo` by hand unless profiling shows a problem.
 - Keep animations and gesture-driven values on the UI thread with Reanimated.
+- Page transitions: every `Stack` and `Tabs` layout spreads `usePageTransitions()` from `@sernus/mobile-ui` (`screenOptions={{ ...stack }}` / `{{ ...tabs }}`): the native `fade_from_bottom` for pages, the design's fade-and-rise for bottom tabs, none with Reduce motion. Don't set per-screen animations, except Booking sent (`animation: 'none'`, it has its own motion); in-page tab rows switch instantly.
 - Android release builds keep R8 enabled, and new native libraries must support 16 KB page sizes (a Google Play requirement).
 
 ## Provider app specifics

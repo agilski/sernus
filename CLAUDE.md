@@ -27,7 +27,7 @@ apps/mobile-provider   Expo SDK 58 provider app "Sernus Provider" (id.sernus.pro
 packages/contracts   Zod schemas + shared types (booking states/transitions, requests, socket events)
 packages/api-client  openapi-fetch client generated from the API's /docs-json; /realtime: socket client (reconnect, catch-up)
 packages/api-mocks   MSW handlers for client tests (mockApi keyed by the API's routes, apiError, createApiServer)
-packages/mobile-ui   React Native components shared by both Expo apps (Text, StatusBadge, ButtonBar); Jest inside
+packages/mobile-ui   React Native components shared by both Expo apps (Text, StatusBadge, ButtonBar, page transitions); Jest inside
 packages/mobile-core Session and offline outbox for both Expo apps (token store in Secure Store, encrypted outbox, AuthProvider/useAuth)
 packages/ui-tokens   Brand colors, Figtree type scale, spacing, formatRupiah
 packages/i18n        ICU translation messages (TypeScript, typed from en), locales, pickLocale for every app
@@ -112,7 +112,7 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - The product is designed far ahead of the code (customer app C01–C09, provider app P01–P12, Sernus admin S01 in Figma). Decisions from 2026-11-21 to 2026-11-29 aren't in code yet: see `docs/decisions.md` → Mismatches, especially the outdated enums in `packages/contracts`.
 - Mobile test and lint tooling is installed in both Expo apps (Jest + jest-expo, RNTL, MSW through `@sernus/api-mocks` started in `src/utils/jest-setup.ts`, ESLint with eslint-config-expo; `pnpm test` and `pnpm lint` cover them).
 - Session handling and the offline outbox are wired in both Expo apps (`@sernus/mobile-core`; `useSession()` in each app, `Stack.Protected` guards, token refresh in `@sernus/api-client`).
-- `packages/mobile-ui` has `Text`, `StatusBadge` and `ButtonBar` (button order rule); Button, Header and cards come from Figma with their screens.
+- `packages/mobile-ui` has `Text`, `StatusBadge`, `ButtonBar` (button order rule) and `usePageTransitions` (one page transition in both apps); Button, Header and cards come from Figma with their screens.
 - Web test tooling is installed (Vitest + React Testing Library + jsdom with the shared MSW server, Playwright end-to-end in its own CI job).
 - Error reporting: Sentry in the API, worker, web and both Expo apps (no DSN = off; source maps from deploy builds with `SENTRY_AUTH_TOKEN`). Logs (`nestjs-pino`) and OpenTelemetry metrics in the API and worker.
 - Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, tracing (pre-launch checklist), masked calls, a payment gateway.

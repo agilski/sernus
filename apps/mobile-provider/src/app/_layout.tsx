@@ -1,6 +1,7 @@
 import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@sernus/mobile-core';
+import { usePageTransitions } from '@sernus/mobile-ui';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -40,6 +41,7 @@ function RootLayout() {
 /** Signed-in screens only while signed in, sign-in only while signed out; the splash stays until we know. */
 function RootStack() {
   const { status } = useAuth();
+  const { stack } = usePageTransitions();
 
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();
@@ -49,7 +51,7 @@ function RootStack() {
   const signedIn = status === 'signedIn';
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, ...stack }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
       </Stack.Protected>

@@ -1,5 +1,7 @@
+import { usePageTransitions } from '@sernus/mobile-ui';
 import { Stack } from 'expo-router';
 
 export default function JobsLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const { stack } = usePageTransitions();
+  return <Stack screenOptions={{ headerShown: false, ...stack }} />;
 }
