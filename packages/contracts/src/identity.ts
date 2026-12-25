@@ -132,7 +132,7 @@ export type EmailConfirmed = z.infer<typeof EmailConfirmed>;
 export const ForgotPasswordRequest = z.object({ email: Email });
 export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequest>;
 
-/** Set a new password from a reset link (30 minutes). Every session of the account ends. */
+/** Set a new password from a reset link (30 minutes). Every other session ends; the answer is an `AuthSession` for this device. */
 export const ResetPasswordRequest = z.object({ token: EmailLinkToken, password: Password });
 export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
 

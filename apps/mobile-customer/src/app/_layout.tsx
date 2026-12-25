@@ -55,6 +55,8 @@ function RootStack() {
   return (
     <Stack screenOptions={{ headerShown: false, ...stack }}>
       <Stack.Screen name="(tabs)" />
+      {/* Opened by the emailed reset link, logged in or not. */}
+      <Stack.Screen name="reset-password" />
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>

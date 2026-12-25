@@ -107,3 +107,13 @@ describe('LogInScreen', () => {
     expect(router.back).toHaveBeenCalled();
   });
 });
+
+describe('LogInScreen → Forgot password', () => {
+  it('opens Forgot password', async () => {
+    await render(<LogInScreen />, { wrapper: createTestWrapper() });
+
+    await fireEvent.press(screen.getByRole('link', { name: copy.logIn.forgotPassword }));
+
+    expect(router.push).toHaveBeenCalledWith('/forgot-password');
+  });
+});

@@ -6,6 +6,7 @@ import { createTestWrapper } from '@/utils/test-providers';
 import { server } from '@/utils/test-server';
 
 import { useLogIn } from './use-log-in';
+import { useForgotPassword, useResetPassword } from './use-password-reset';
 import { useResendCode, useSignUp, useVerifyPhone } from './use-sign-up';
 
 // A password, sign-up token or code must never wait in the offline outbox to be sent later: offline,
@@ -23,6 +24,8 @@ const cases = [
   ],
   ['verify', () => useVerifyPhone(), { verificationToken: token, code: '123456' }, '/auth/phone-verification/verify'],
   ['resend', () => useResendCode(), { verificationToken: token }, '/auth/phone-verification/resend'],
+  ['forgot password', () => useForgotPassword(), { email: 'tara@example.com' }, '/auth/customer/forgot-password'],
+  ['reset password', () => useResetPassword(), { token, password: 'brand-new-pass' }, '/auth/reset-password'],
 ] as const;
 
 describe.each(cases)('%s while offline', (_name, useHook, input, path) => {

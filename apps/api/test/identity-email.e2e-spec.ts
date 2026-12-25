@@ -137,13 +137,14 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
     expect(errorCode(res.body)).toBe('EMAIL_TAKEN');
   });
 
-  it('CA-11: forgot password emails a link; the new password works, the old one and every session don’t', async () => {
+  it('CA-11: forgot password emails a link; the new password works and logs this device in; the old one and every other session don’t', async () => {
     const { email, phone, session } = await confirmed();
     expect((await http().post('/auth/customer/forgot-password').send({ email: email.toUpperCase() })).status).toBe(202);
     await runWorker(session.userId);
     const token = mail.lastTokenTo(email, 'reset_password')!;
 
-    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(204);
+    const reset = await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(200);
+    expect((await http().get('/auth/session').set('authorization', `Bearer ${reset.body.accessToken}`)).body).toMatchObject({ userId: session.userId, kind: 'customer' });
     expect(errorCode((await http().get('/auth/session').set('authorization', `Bearer ${session.accessToken}`)).body)).toBe('SESSION_ENDED');
     expect((await http().post('/auth/refresh').send({ refreshToken: session.refreshToken })).status).toBe(401);
     expect((await http().post('/auth/customer/log-in').send({ phone, password: PASSWORD })).status).toBe(401);
@@ -155,7 +156,7 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
     await http().post('/auth/customer/forgot-password').send({ email }).expect(202);
     await runWorker(session.userId);
     const token = mail.lastTokenTo(email, 'reset_password')!;
-    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(204);
+    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(200);
     const again = await http().post('/auth/reset-password').send({ token, password: 'other-pass-123' });
     expect(again.status).toBe(401);
     expect(errorCode(again.body)).toBe('EMAIL_LINK_EXPIRED');
@@ -170,7 +171,7 @@ describe('Email confirmation and password reset (e2e, roadmap 1.4)', () => {
       http().post('/auth/reset-password').send({ token, password: 'password-aaa' }),
       http().post('/auth/reset-password').send({ token, password: 'password-bbb' }),
     ]);
-    expect([a.status, b.status].sort((x, y) => x - y)).toEqual([204, 401]);
+    expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 401]);
   });
 
   it('forgot password answers the same for an unknown or unconfirmed email, and sends nothing', async () => {

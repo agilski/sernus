@@ -101,8 +101,14 @@ describe('Sernus admin forgot password', () => {
     await new SendEmailLinkUseCase(t.accounts, links, emails, t.clock).execute({ eventId: 'e1', userId: t.adminId, purpose: 'reset_password' });
     expect(emails.sent).toMatchObject([{ to: EMAIL, kind: 'admin' }]);
 
-    await new ResetPasswordUseCase(t.accounts, links, t.sessions, fakeHasher, t.audit, t.clock).execute({ token: emails.sent[0]!.token, password: 'a-newer-admin-pass' });
+    const issuer = new SessionIssuer(t.sessions, new FakeAccessTokenSigner(t.clock), t.clock);
+    await new ResetPasswordUseCase(t.accounts, links, t.sessions, issuer, fakeHasher, t.audit, t.clock).execute({ token: emails.sent[0]!.token, password: 'a-newer-admin-pass' });
     expect(t.accounts.users.get(t.adminId)?.passwordHash).toBe('hashed:a-newer-admin-pass');
-    expect(t.audit.entries.at(-1)).toEqual({ adminId: t.adminId, action: 'admin.password_reset', at: T0 });
+    // Setting the password logs this browser in, and the admin log records both.
+    const [session] = t.sessions.forUser(t.adminId).filter((s) => !s.endedAt);
+    expect(t.audit.entries.slice(-2)).toEqual([
+      { adminId: t.adminId, action: 'admin.password_reset', at: T0 },
+      { adminId: t.adminId, action: 'admin.logged_in', targetType: 'session', targetId: session!.id, at: T0 },
+    ]);
   });
 });

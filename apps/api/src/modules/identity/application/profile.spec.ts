@@ -15,6 +15,7 @@ import {
   fakeHasher,
   fixedCodes,
 } from '../../../../test/fakes/identity.fakes.js';
+import { FakeAccessTokenSigner } from '../../../../test/fakes/identity.fakes.js';
 import { Session } from '../domain/session.js';
 import { ConfirmEmailUseCase } from './confirm-email.use-case.js';
 import { ChangeEmailUseCase } from './change-email.use-case.js';
@@ -27,6 +28,7 @@ import { PushTokensUseCase } from './push-tokens.use-case.js';
 import { ResetPasswordUseCase } from './reset-password.use-case.js';
 import { SavedAddressesUseCase } from './saved-addresses.use-case.js';
 import { SendEmailLinkUseCase } from './send-email-link.use-case.js';
+import { SessionIssuer } from './session-issuer.js';
 import { VerificationCodeIssuer } from './verification-code-issuer.js';
 
 const T0 = new Date('2026-12-10T03:00:00.000Z');
@@ -72,7 +74,7 @@ const setup = () => {
     sendLink: new SendEmailLinkUseCase(accounts, links, emails, clock),
     confirmEmail: new ConfirmEmailUseCase(accounts, links, clock),
     changePassword: new ChangePasswordUseCase(accounts, check, fakeHasher, sessions, links, clock),
-    resetPassword: new ResetPasswordUseCase(accounts, links, sessions, fakeHasher, new InMemoryAdminAuditLog(), clock),
+    resetPassword: new ResetPasswordUseCase(accounts, links, sessions, new SessionIssuer(sessions, new FakeAccessTokenSigner(clock), clock), fakeHasher, new InMemoryAdminAuditLog(), clock),
     requestPhone: new RequestPhoneChangeUseCase(accounts, check, issuer),
     confirmPhone: new ConfirmPhoneChangeUseCase(accounts, sessions, clock),
     deleteAccount: new DeleteAccountUseCase(accounts, check, checks, clock),

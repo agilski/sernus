@@ -59,6 +59,9 @@ export function LogInScreen() {
         returnKeyType="go"
         onSubmitEditing={submit}
       />
+      <View style={styles.forgot}>
+        <TextLink label={t('auth.logIn.forgotPassword')} onPress={() => router.push('/forgot-password')} />
+      </View>
       <Button label={t('auth.logIn.submit')} onPress={submit} loading={logIn.isPending} />
       <View style={styles.switch}>
         <Text tone="muted">{t('auth.logIn.newHere')} </Text>
@@ -85,5 +88,6 @@ function bannerFor(problem: ReturnType<typeof problemOf>, t: T): string | null {
 }
 
 const styles = StyleSheet.create({
+  forgot: { alignSelf: 'flex-start' },
   switch: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: spacing[1] },
 });

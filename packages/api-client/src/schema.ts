@@ -302,7 +302,7 @@ export interface paths {
         put?: never;
         /**
          * Set a new password with the token from the reset link
-         * @description Logs every device out.
+         * @description Logs every other device out and logs this one in.
          */
         post: operations["AuthController_resetPassword"];
         delete?: never;
@@ -4899,12 +4899,23 @@ export interface operations {
             };
         };
         responses: {
-            /** @description New password set; every device is logged out */
-            204: {
+            /** @description New password set; every other device is logged out and this one is logged in */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        userId: string;
+                        accessToken: string;
+                        /** Format: date-time */
+                        accessTokenExpiresAt: string;
+                        refreshToken: string;
+                        /** Format: date-time */
+                        refreshTokenExpiresAt: string;
+                    };
+                };
             };
             /** @description EMAIL_LINK_EXPIRED: ask for a new link */
             401: {

@@ -106,9 +106,9 @@ describe('Sernus admin auth (e2e, roadmap 1.6)', () => {
     const message = mail.sent.find((m) => m.to === email)!;
     expect(message).toMatchObject({ kind: 'admin', purpose: 'reset_password' });
 
-    await http().post('/auth/reset-password').send({ token: message.token, password: 'an-even-newer-pass' }).expect(204);
+    await http().post('/auth/reset-password').send({ token: message.token, password: 'an-even-newer-pass' }).expect(200);
     expect((await logIn(email, 'an-even-newer-pass')).status).toBe(200);
-    expect((await entriesOf(adminId)).map((e) => e.action)).toEqual(['admin.password_reset', 'admin.logged_in']);
+    expect((await entriesOf(adminId)).map((e) => e.action)).toEqual(['admin.password_reset', 'admin.logged_in', 'admin.logged_in']);
   });
 
   it('the admin log is append-only in the database', async () => {

@@ -65,6 +65,39 @@ export const common = {
       /** * */
       sendFailed: 'We couldn’t send the code. Try again in a moment.',
     },
+    /** C08 Forgot password: Enter email, Check your email, New password (the email link opens the last). */
+    reset: {
+      title: 'Reset your password',
+      body: 'Enter the email on your account. We will send you a link to set a new password.',
+      emailLabel: 'Email',
+      submit: 'Send reset link',
+      noEmail: 'Can’t get to your email?',
+      contactSupport: 'Contact support',
+      /** * */
+      emailInvalid: 'Enter a valid email address.',
+      sentTitle: 'Check your email',
+      sentBody: 'We sent a reset link to {email}. The link works for 30 minutes.',
+      openEmail: 'Open email app',
+      resend: 'Resend link',
+      /** * */
+      resent: 'We sent a new link. Only the newest one works.',
+      /** * */
+      tooMany: 'Too many tries. Wait a minute and try again.',
+      newTitle: 'Set a new password',
+      newBody: 'Choose a new password for your account.',
+      newPasswordLabel: 'New password',
+      newPasswordHelper: 'At least 8 characters.',
+      confirmLabel: 'Confirm new password',
+      save: 'Save and log in',
+      /** * */
+      passwordShort: 'Use at least 8 characters.',
+      /** * */
+      mismatch: 'The passwords don’t match.',
+      /** * */
+      linkExpired: 'This link has expired or was already used. Ask for a new one.',
+      /** * */
+      newLink: 'Send a new link',
+    },
   },
   /** How a status pill reads to screen readers. */
   statusLabel: 'Status: {status}',

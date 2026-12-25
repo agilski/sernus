@@ -22,7 +22,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-08 | Sign up with a phone already registered as a customer | Negative | Refused; offer log in or forgot password | Rule only |
 | CA-09 | Log in with phone and password | Positive | Logged in | C08 Log in |
 | CA-10 | 5 wrong passwords | Negative | Log in paused 15 minutes | Rule only |
-| CA-11 | Forgot password | Positive | Email link (30 min) → new password | C08 Forgot password |
+| CA-11 | Forgot password | Positive | Email link (30 min, opens the app on Android) → new password → this device logged in, every other one logged out | C08 Forgot password |
 | CA-12 | Reset link expired or already used | Negative | Ask for a new link | Rule only |
 | CA-13 | Customer can't reach their email | Edge | Contact support: Sernus changes the email after a check (see SA-09); it applies at once, unconfirmed, a link goes to it and the old confirmed address is told | S01 Account support |
 | CA-14 | Email not confirmed yet | Edge | Nothing blocked; Profile shows a reminder and resend | C08 Email not confirmed |

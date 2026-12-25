@@ -207,13 +207,13 @@ export class AuthController {
   }
 
   @Public()
-  @ApiOperation({ summary: 'Set a new password with the token from the reset link', description: 'Logs every device out.' })
+  @ApiOperation({ summary: 'Set a new password with the token from the reset link', description: 'Logs every other device out and logs this one in.' })
   @Post('reset-password')
-  @HttpCode(204)
+  @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
-  @ApiResponse({ status: 204, description: 'New password set; every device is logged out' })
+  @ApiResponse({ status: 200, description: 'New password set; every other device is logged out and this one is logged in', standardSchema: AuthSession })
   @ApiResponse({ status: 401, description: 'EMAIL_LINK_EXPIRED: ask for a new link' })
-  async resetPassword(@Body({ schema: ResetPasswordRequest }) body: ResetPasswordRequest): Promise<void> {
-    await this.resetPasswordWith.execute(body);
+  resetPassword(@Body({ schema: ResetPasswordRequest }) body: ResetPasswordRequest): Promise<AuthSession> {
+    return this.resetPasswordWith.execute(body);
   }
 }

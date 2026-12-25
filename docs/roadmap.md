@@ -474,7 +474,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 
 For each item: build from Figma with `figma-screen`, test first, MSW in tests, then against the real API.
 
-- [ ] 15.1 Log in, sign up, phone code, forgot password, profile, addresses (C08) — log in, sign up and phone code done (decided 2027-01-27); forgot password, profile, addresses to do
+- [ ] 15.1 Log in, sign up, phone code, forgot password, profile, addresses (C08) — log in, sign up and phone code done (decided 2027-01-27); forgot password done (decided 2027-01-28); profile, addresses to do
 - [ ] 15.2 Home, search, providers list and filters, provider profile, saved providers (C01, C02)
 - [ ] 15.3 Book Now form, summary, confirmation, booking detail with timeline, reschedule and cancel (C03)
 - [ ] 15.4 My Bookings tabs (C04)
@@ -515,7 +515,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 
 ## Phase 18: Customer web and provider web
 
-- [ ] 18.1 Customer web: SEO provider and category pages (server components, cached), PWA, the flows from Phase 15
+- [ ] 18.1 Customer web: SEO provider and category pages (server components, cached), PWA, the flows from Phase 15, including the `/reset-password` and `/confirm-email` pages for email links and `/.well-known/assetlinks.json` for Android App Links (customer app `/reset-password`, provider app `/j`; SHA-256 of each app's EAS signing certificate)
 - [ ] 18.2 Provider web `/provider`: left rail with Team and Settings, the flows from Phase 16
 - [ ] 18.3 Playwright key flows: sign-in, search, Book Now, Request a Quote, pay and confirm, provider confirm and assign
 

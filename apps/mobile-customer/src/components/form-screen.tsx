@@ -10,16 +10,18 @@ export interface FormScreenProps {
   title: string;
   body: string;
   children: ReactNode;
+  /** What the back chevron does; by default it leaves the screen. */
+  onBack?: () => void;
 }
 
 /** A pushed form (log in, sign up, verify): back chevron, page title, grey intro, then the fields. */
-export function FormScreen({ title, body, children }: FormScreenProps) {
+export function FormScreen({ title, body, children, onBack }: FormScreenProps) {
   const { t } = useTranslation('common');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <TopBar backLabel={t('auth.back')} onBack={() => router.back()} />
+      <TopBar backLabel={t('auth.back')} onBack={onBack ?? (() => router.back())} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}>
         <Text variant="h1" weight="bold" accessibilityRole="header">
           {title}

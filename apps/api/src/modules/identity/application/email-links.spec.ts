@@ -52,7 +52,7 @@ const setup = () => {
     request: new RequestEmailConfirmationUseCase(accounts, links, clock),
     confirm: new ConfirmEmailUseCase(accounts, links, clock),
     forgot: new ForgotPasswordUseCase(accounts, clock),
-    reset: new ResetPasswordUseCase(accounts, links, sessions, fakeHasher, new InMemoryAdminAuditLog(), clock),
+    reset: new ResetPasswordUseCase(accounts, links, sessions, issuer, fakeHasher, new InMemoryAdminAuditLog(), clock),
   };
 };
 
@@ -252,9 +252,11 @@ describe('Forgot password and reset (CA-11, CA-12, PA-03, roadmap 1.4)', () => {
     await issuer.start(user);
     await forgot.execute('customer', { email });
     await runOutbox();
-    await reset.execute({ token: sender.lastTokenTo(email, 'reset_password')!, password: 'new-password' });
+    const session = await reset.execute({ token: sender.lastTokenTo(email, 'reset_password')!, password: 'new-password' });
     expect(accounts.users.get(user.id)).toMatchObject({ passwordHash: 'hashed:new-password', failedLogIns: 0, logInLockedUntil: null });
-    expect(sessions.forUser(user.id).map((s) => s.endReason)).toEqual(['password_reset', 'password_reset']);
+    // The device that set the password is logged in; every other session has ended.
+    expect(session).toMatchObject({ userId: user.id, accessToken: expect.any(String), refreshToken: expect.any(String) });
+    expect(sessions.forUser(user.id).map((s) => s.endReason)).toEqual(['password_reset', 'password_reset', null]);
   });
 
   it('a reset link works once, for 30 minutes, and only the newest one (CA-12)', async () => {

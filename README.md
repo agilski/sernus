@@ -90,6 +90,8 @@ The first local Android build downloads the NDK and Gradle caches (about 6–10 
 
 All three use the same package id, so installing one replaces the other.
 
+**Email links on a development build.** Until sernus.com serves `assetlinks.json`, a link reaches the app only through its scheme, for example `adb shell am start -a android.intent.action.VIEW -d "sernus://reset-password#token=<token>"`. No real reset email is sent until an email provider is chosen, so a made-up 43-character token shows the screen and saving answers that the link has expired.
+
 ## Scripts
 
 | Command | Does |
