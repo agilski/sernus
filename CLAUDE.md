@@ -115,6 +115,7 @@ Raise these with the owner when preparing a release candidate, a store submissio
 - `packages/mobile-ui` has `Text`, `StatusBadge`, `ButtonBar` (button order rule) and `usePageTransitions` (one page transition in both apps); Button, Header and cards come from Figma with their screens.
 - Web test tooling is installed (Vitest + React Testing Library + jsdom with the shared MSW server, Playwright end-to-end in its own CI job).
 - Error reporting: Sentry in the API, worker, web and both Expo apps (no DSN = off; source maps from deploy builds with `SENTRY_AUTH_TOKEN`). Logs (`nestjs-pino`) and OpenTelemetry metrics in the API and worker.
+- EAS build profiles in both apps (`eas.json`: development dev client APK, preview APK on staging, production app bundle; `expo-dev-client` installed); not yet linked to EAS projects (`eas init` needs the owner's login). README → Running the mobile apps.
 - Not installed yet: Maestro for mobile (decided, see architecture.md → Testing), a maps provider, WhatsApp/SMS and email providers, tracing (pre-launch checklist), masked calls, a payment gateway.
 
 ## Project skills (`.claude/skills/`)

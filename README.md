@@ -66,6 +66,30 @@ pnpm dev                     # api :3000, web :3001, Expo dev server
 - Regenerate the API client after adding endpoints: `pnpm --filter @sernus/api-client generate`
 - Add a mobile package: run `npx expo install <pkg>` inside the app's folder (`apps/mobile-customer` or `apps/mobile-provider`), so you get SDK-compatible versions
 
+## Running the mobile apps
+
+**Android emulator (no Android Studio).** Install with Homebrew: `brew install openjdk@17` and `brew install --cask android-commandlinetools`. Set `JAVA_HOME` to `/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` and `ANDROID_HOME` to `/opt/homebrew/share/android-commandlinetools`, and add `$ANDROID_HOME/emulator` and `$ANDROID_HOME/platform-tools` to `PATH`. Then:
+
+```bash
+sdkmanager --licenses
+sdkmanager "platform-tools" "emulator" "system-images;android-36;google_apis_playstore;arm64-v8a"
+avdmanager create avd -n pixel -d pixel_7 -k "system-images;android-36;google_apis_playstore;arm64-v8a"
+emulator -avd pixel                      # then, in an app folder: npx expo run:android
+adb reverse tcp:3000 tcp:3000            # the emulator's localhost:3000 reaches the API on your machine
+```
+
+The first local Android build downloads the NDK and Gradle caches (about 6–10 GB of disk).
+
+**EAS builds (cloud, installable on a real phone).** Each app has an `eas.json` with three profiles. Once: `npx eas-cli@latest login`, then `npx eas-cli@latest init` in each app folder (links it to an EAS project), and set `EXPO_PUBLIC_API_URL` in each EAS environment, for example `npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value <staging API URL> --visibility plaintext`.
+
+| Profile | Command (in the app folder) | Gives |
+| --- | --- | --- |
+| `development` | `npx eas-cli@latest build -p android --profile development` | A development build APK. Install it once, then `npx expo start` on your machine; the phone loads the JavaScript over Wi-Fi (set `EXPO_PUBLIC_API_URL` in `.env` to your machine's LAN address) |
+| `preview` | `npx eas-cli@latest build -p android --profile preview` | A stand-alone APK on the staging API; open the install link or QR code on the phone |
+| `production` | `npx eas-cli@latest build -p android --profile production` | A Google Play app bundle (needs the Sentry variables, roadmap Phase 18) |
+
+All three use the same package id, so installing one replaces the other.
+
 ## Scripts
 
 | Command | Does |

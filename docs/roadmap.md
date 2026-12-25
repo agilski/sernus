@@ -536,7 +536,9 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [ ] Tracing (CLAUDE.md pre-launch checklist)
 - [ ] Mobile performance pass (CLAUDE.md pre-launch checklist)
 - [ ] Maestro flows for both apps
-- [ ] EAS build profiles, Play internal testing for both apps, store listings
+- [x] EAS build profiles for both apps: development (dev client APK), preview (internal APK), production (app bundle); decided 2027-01-26
+- [ ] Link both apps to EAS projects (`eas init`) and set `EXPO_PUBLIC_API_URL` in each EAS environment
+- [ ] Play internal testing for both apps, store listings
 - [ ] Terms of use and privacy policy content
 - [ ] Indonesian trademark filing for Sernus (classes 9, 35, 37, 42)
 - [ ] Onboard the first Bekasi providers
