@@ -105,6 +105,10 @@ export const common = {
       newLink: 'Send a new link',
     },
   },
+  cancel: 'Cancel',
+  close: 'Close',
+  /** Each language in its own name, for language pickers. */
+  languageName: { en: 'English', id: 'Bahasa Indonesia' },
   /** How a status pill reads to screen readers. */
   statusLabel: 'Status: {status}',
   /** Status names as in Figma (design.md → Booking status names); the customer app calls `finished` "Payment due". */

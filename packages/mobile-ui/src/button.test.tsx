@@ -28,6 +28,13 @@ describe('Button', () => {
     expect(StyleSheet.flatten(screen.getByText('Create account').props.style).color).toBe(colors.neutral.ink);
   });
 
+  it('draws the danger button filled red with a white label (Log out, Delete account confirms)', async () => {
+    await render(<Button label="Delete account" variant="danger" onPress={() => {}} testID="btn" />);
+
+    expect(styleOf('btn').backgroundColor).toBe(colors.action.delete);
+    expect(StyleSheet.flatten(screen.getByText('Delete account').props.style).color).toBe(colors.neutral.white);
+  });
+
   it('greys out and ignores presses while disabled', async () => {
     const onPress = jest.fn();
     await render(<Button label="Verify" disabled onPress={onPress} testID="btn" />);

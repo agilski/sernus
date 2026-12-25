@@ -16,6 +16,26 @@ jest.mock('expo-secure-store', () => {
 });
 // Safe-area insets of zero, without a native provider.
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+// Sheets (@expo/ui's native BottomSheet) as a plain view that shows while presented.
+jest.mock('@expo/ui', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    BottomSheet: ({ isPresented, children }: { isPresented: boolean; children?: unknown }) =>
+      isPresented ? createElement(View, { testID: 'bottom-sheet' }, children as never) : null,
+  };
+});
+// ButtonBar measures its buttons before showing them, and Jest has no layout: show them in the bar's
+// order instead (its own tests in mobile-ui cover measuring).
+jest.mock('@sernus/mobile-ui', () => {
+  const actual = jest.requireActual<typeof import('@sernus/mobile-ui')>('@sernus/mobile-ui');
+  const { createElement, Fragment } = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...actual,
+    ButtonBar: ({ buttons }: import('@sernus/mobile-ui').ButtonBarProps) =>
+      createElement(Fragment, null, ...actual.arrangeButtons(buttons, { width: null, gap: 0, natural: {} }).buttons.map((b) => createElement(Fragment, { key: b.key }, b.node))),
+  };
+});
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 declare global {

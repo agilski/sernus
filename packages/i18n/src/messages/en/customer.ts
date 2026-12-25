@@ -32,5 +32,76 @@ export const customer = {
   },
   home: {
     tagline: 'Service Nusantara: book trusted providers for AC, stoves, massage and events.',
+    /** The avatar at the top right opens Profile. * */
+    openProfile: 'Open profile',
+  },
+  /** C08 Profile. Rows for screens not built yet (Saved providers, Help, Terms) come with them. */
+  profile: {
+    title: 'Profile',
+    accountDetails: 'Account details',
+    savedAddresses: 'Saved addresses',
+    settings: 'Settings',
+    language: 'Language',
+    logOut: 'Log out',
+    deleteAccount: 'Delete account',
+    loggedOut: {
+      title: 'You are not logged in',
+      body: 'Log in to book services, chat with providers and keep track of your bookings.',
+      logIn: 'Log in',
+      createAccount: 'Create account',
+    },
+    confirmEmail: {
+      title: 'Confirm your email',
+      body: 'We sent a link to {email}. Confirm it so you can get receipts and reset your password by email.',
+      resend: 'Resend link',
+      change: 'Change email',
+      /** * */
+      resent: 'We sent a new link. Only the newest one works.',
+      /** * */
+      tooSoon: 'You can ask for a new link once a minute.',
+    },
+    logOutSheet: {
+      title: 'Log out?',
+      body: 'You will need your phone number and password to log in again.',
+      confirm: 'Log out',
+      unsentTitle: '{count, plural, one {Log out and lose # change?} other {Log out and lose # changes?}}',
+      unsentBody: '{count, plural, one {# change not sent yet will be lost.} other {# changes not sent yet will be lost.}} Stay logged in and they send when you’re back online.',
+      unsentConfirm: 'Log out anyway',
+    },
+    deleteSheet: {
+      title: 'Delete your account?',
+      body: 'This permanently removes your account, saved addresses and chats. Past bookings stay with the providers for their records. This cannot be undone.',
+      passwordLabel: 'Enter your password to confirm',
+      confirm: 'Delete account',
+      /** * */
+      passwordRequired: 'Enter your password.',
+      /** * */
+      wrongPassword: 'That password is not right. After 5 wrong tries, it is paused for 15 minutes.',
+      blockedTitle: 'You cannot delete your account yet',
+      /** The API doesn't say which booking, so no provider, date or View booking yet. * */
+      blockedOngoing: 'You have an ongoing booking or quote. You can delete your account once it is completed or cancelled.',
+      /** * */
+      blockedBanned: 'Your account is restricted. Contact Sernus support to delete it.',
+    },
+  },
+  /** C08 Settings. Only English ships at launch; the list grows with `locales`. */
+  settings: {
+    title: 'Settings',
+    language: 'Language',
+    notifications: 'Notifications',
+    channels: {
+      bookings_quotes: 'Bookings and quotes',
+      bookings_quotesHelp: 'Confirmations, reminders and updates',
+      payments: 'Payments',
+      paymentsHelp: 'Invoices, payment reminders and receipts',
+      chat: 'Chat',
+      chatHelp: 'New messages from providers',
+      news: 'News from Sernus',
+      newsHelp: 'Tips and offers',
+    },
+    note: 'These switch phone notifications on or off. Everything still shows in Notifications in the app.',
+    quietHours: 'Quiet hours: no phone notifications from 19:00 to 06:00.',
+    /** * */
+    saveFailed: 'Couldn’t save that change. Try again.',
   },
 } as const;

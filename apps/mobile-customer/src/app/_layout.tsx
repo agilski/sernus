@@ -57,6 +57,9 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       {/* Opened by the emailed reset link, logged in or not. */}
       <Stack.Screen name="reset-password" />
+      {/* Profile shows its logged-out state to guests, and Settings its language part. */}
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="settings" />
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>

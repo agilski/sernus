@@ -2,3 +2,7 @@
 export const sessionKeys = {
   me: ['session', 'me'] as const,
 };
+
+export const notificationKeys = {
+  preferences: ['notifications', 'preferences'] as const,
+};

@@ -3,13 +3,13 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from './text.js';
 
-export type ButtonVariant = 'primary' | 'secondary';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger';
 export type ButtonSize = 'lg' | 'md';
 
 export interface ButtonProps {
   label: string;
   onPress: () => void;
-  /** `primary` is the main action (Very Peri); `secondary` is white with a line border. */
+  /** `primary` is the main action (Very Peri); `secondary` is white with a line border; `danger` is a filled red confirm (Log out, Delete account). */
   variant?: ButtonVariant;
   /** `lg` 52 tall (forms, bottom bars), `md` 48 (inside cards). */
   size?: ButtonSize;
@@ -47,6 +47,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'lg', disab
 const looks = {
   primary: { box: { backgroundColor: colors.brand.primary }, text: colors.neutral.white },
   secondary: { box: { backgroundColor: colors.neutral.white, borderWidth: 1.5, borderColor: colors.neutral.line }, text: colors.neutral.ink },
+  danger: { box: { backgroundColor: colors.action.delete }, text: colors.neutral.white },
   disabled: { box: { backgroundColor: colors.grey.fill }, text: colors.grey.placeholder },
 } as const;
 
