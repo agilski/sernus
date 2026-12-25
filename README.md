@@ -17,7 +17,7 @@ pnpm workspaces + Turborepo, TypeScript everywhere.
 | `packages/contracts` | Zod schemas and shared types: booking states and transitions, requests, socket events | Zod 4 |
 | `packages/api-client` | Typed client generated from the API's OpenAPI spec; `@sernus/api-client/realtime`, the socket client (reconnect, catch-up from the updates feed) | openapi-fetch + openapi-typescript, socket.io-client |
 | `packages/api-mocks` | MSW handlers for client tests, keyed by the API's routes; `createApiServer` for Vitest and Jest | MSW 3 |
-| `packages/mobile-ui` | React Native components shared by both Expo apps: `Text`, `StatusBadge`, `ButtonBar`, page transitions | React Native, Jest + jest-expo |
+| `packages/mobile-ui` | React Native components shared by both Expo apps: `Text`, `Button`, `TextField`, `CodeInput`, `FormBanner`, `TopBar`, `StatusBadge`, `ButtonBar`, page transitions | React Native, react-native-svg, Jest + jest-expo |
 | `packages/mobile-core` | Session and offline outbox for both Expo apps: Secure Store tokens, encrypted outbox, `AuthProvider`/`useAuth` | TanStack Query persist, expo-crypto, expo-secure-store |
 | `packages/ui-tokens` | Brand colors, Figtree type scale, spacing, `formatRupiah` | — |
 | `packages/tsconfig` | Shared TypeScript config for the packages | — |

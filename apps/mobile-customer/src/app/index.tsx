@@ -1,8 +1,6 @@
-import { useAuth } from '@sernus/mobile-core';
 import { Redirect } from 'expo-router';
 
-/** Home when signed in, sign-in otherwise. */
+/** Browsing is open (product.md → Customer accounts): everyone starts on Home. */
 export default function Index() {
-  const { status } = useAuth();
-  return <Redirect href={status === 'signedIn' ? '/home' : '/sign-in'} />;
+  return <Redirect href="/home" />;
 }

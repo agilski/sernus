@@ -115,7 +115,9 @@ Don't add Jotai or any other state library.
 - Shared components come from `@sernus/mobile-ui`: `Text` for every piece of text (`variant` from the type scale, `weight`, `tone`; never a plain React Native `Text` with hand-set font styles), `StatusBadge` for a booking's status pill, `ButtonBar` for any two or three buttons that belong together (it applies the button order rule: give each button a `role` of `main`, `other` or `danger`). A component a second app needs moves there, test first (Jest inside the package).
 - Status pills and status lines use `colors.bookingStatus[status]` (`fg` text on `bg`) keyed by the contracts `BookingStatus`; countdown lines use `colors.countdown`, info notes `colors.infoNote`, the Owner tag `colors.ownerTag`. They stay distinct from brand colours.
 - Pick other colours by meaning: notification icons and banners use `colors.tone.<info|action|problem|done>` (`bg`, `fill`, `text`), the opening line `colors.availability`, destructive buttons `colors.action.delete`, disabled and inactive states `colors.grey.*`. Text uses `Text` tones (`default` ink, `muted`, `brand`, `danger`, `inverse`).
-- Font is Figtree, loaded once at app start.
+- Font is Figtree in four weights (400, 500, 600, 700), loaded once at app start. Text goes through `Text` from `@sernus/mobile-ui` with a `typeScale` role (`label` 13, `button` 15, `h1` 26 …); corners from `radius` (`control` 12 for inputs and buttons, `card` 14, `sheet` 22).
+- Forms use `@sernus/mobile-ui`: `TextField` (label, helper, red error, `prefix="+62"`, `secure` with the eye), `Button` (primary or secondary, `loading`, `disabled`), `FormBanner` (problem or info, read out), `CodeInput`, `TopBar`. Map API refusals with `unwrap` (`ApiRequestError` code) and `problemOf` (`OFFLINE`, `FAILED`) in `src/utils/`.
+- Screen tests mock Expo Router with `jest.mock('expo-router', () => jest.requireActual<typeof import('@/utils/test-router')>('@/utils/test-router').expoRouter)` and assert on `router.push` / `replace` / `back`. RNTL 14's `fireEvent` is async: `await` it.
 - Check layouts on a small Android phone; Android is the launch platform.
 
 ## Errors (Sentry)

@@ -97,9 +97,12 @@
   --color-owner-tag: #8e2b9e;
   --color-owner-tag-bg: #f7e6fa;
 
-  --radius-sm: 6px;
+  --radius-sm: 8px;
   --radius-md: 10px;
+  --radius-control: 12px;
+  --radius-card: 14px;
   --radius-lg: 16px;
+  --radius-sheet: 22px;
 }
 
 body {

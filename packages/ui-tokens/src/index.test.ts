@@ -1,6 +1,6 @@
 import { BookingStatus } from '@sernus/contracts';
 import { describe, expect, it } from 'vitest';
-import { colors, formatRupiah } from './index.js';
+import { colors, formatRupiah, nativeFontFamily, radius, typeScale } from './index.js';
 
 describe('booking status colours', () => {
   it('have a colour pair for every booking status', () => {
@@ -36,5 +36,40 @@ describe('formatRupiah', () => {
   it('refuses a non-integer: money is whole Rupiah', () => {
     expect(() => formatRupiah(1500.5)).toThrow(RangeError);
     expect(() => formatRupiah(Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe('type scale', () => {
+  // The sizes the Figma frames use, named by role; line heights from the frames' line spacing
+  // (owner chose "follow Figma", 2026-12-25).
+  it('is the Figma sizes, smallest to largest', () => {
+    expect(Object.fromEntries(Object.entries(typeScale).map(([role, { size, lineHeight }]) => [role, [size, lineHeight]]))).toEqual({
+      micro: [11, 14],
+      caption: [12, 16],
+      label: [13, 18],
+      body: [14, 20],
+      button: [15, 20],
+      bodyLg: [16, 22],
+      title: [17, 22],
+      titleLg: [18, 24],
+      h3: [20, 26],
+      h2: [22, 28],
+      h1: [26, 32],
+    });
+  });
+
+  it('has a Figtree font on mobile for each Figma weight', () => {
+    expect(nativeFontFamily).toEqual({
+      regular: 'Figtree_400Regular',
+      medium: 'Figtree_500Medium',
+      semibold: 'Figtree_600SemiBold',
+      bold: 'Figtree_700Bold',
+    });
+  });
+});
+
+describe('corner radius', () => {
+  it('is the Figma corners, named by what uses them', () => {
+    expect(radius).toEqual({ sm: 8, md: 10, control: 12, card: 14, lg: 16, sheet: 22, full: 9999 });
   });
 });

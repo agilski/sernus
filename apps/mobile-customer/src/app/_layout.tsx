@@ -1,4 +1,4 @@
-import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@sernus/mobile-core';
 import { usePageTransitions } from '@sernus/mobile-ui';
@@ -21,7 +21,7 @@ SplashScreen.preventAutoHideAsync();
 export default Sentry.wrap(RootLayout);
 
 function RootLayout() {
-  const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold });
+  const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold });
 
   useEffect(() => connectQueryClientToPhone(), []);
 
@@ -38,7 +38,10 @@ function RootLayout() {
   );
 }
 
-/** Signed-in screens only while signed in, sign-in only while signed out; the splash stays until we know. */
+/**
+ * Browsing is open, so the tabs are always there; log in, sign up and the phone code only while logged
+ * out (once logged in, the guard takes the customer back to where they were). The splash stays until we know.
+ */
 function RootStack() {
   const { status } = useAuth();
   const { stack } = usePageTransitions();
@@ -48,14 +51,11 @@ function RootStack() {
   }, [status]);
 
   if (status === 'loading') return null;
-  const signedIn = status === 'signedIn';
 
   return (
     <Stack screenOptions={{ headerShown: false, ...stack }}>
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" />
-      </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
     </Stack>

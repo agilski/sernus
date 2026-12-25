@@ -131,10 +131,11 @@ export const fontFamily = {
 /**
  * Figtree font names on mobile, as registered by `@expo-google-fonts/figtree`.
  * React Native picks a weight by font name, so use these instead of fontFamily + fontWeight.
- * Each app loads these three in its root layout.
+ * Each app loads these four (the weights Figma uses) in its root layout.
  */
 export const nativeFontFamily = {
   regular: 'Figtree_400Regular',
+  medium: 'Figtree_500Medium',
   semibold: 'Figtree_600SemiBold',
   bold: 'Figtree_700Bold',
 } as const;
@@ -146,15 +147,30 @@ export const fontWeight = {
   bold: '700',
 } as const;
 
-/** Type scale in px (size / line height). */
+/**
+ * Type scale in px (size / line height): the sizes the Figma frames use, named by role (owner chose
+ * "follow Figma", 2026-12-25). Line heights come from the frames' line spacing.
+ */
 export const typeScale = {
+  /** Tags, tab labels, counters. */
+  micro: { size: 11, lineHeight: 14 },
+  /** Helper and hint lines under fields, small meta. */
   caption: { size: 12, lineHeight: 16 },
+  /** Field labels, banner text, secondary lines. */
+  label: { size: 13, lineHeight: 18 },
   body: { size: 14, lineHeight: 20 },
-  bodyLg: { size: 16, lineHeight: 24 },
-  title: { size: 18, lineHeight: 26 },
-  h3: { size: 20, lineHeight: 28 },
-  h2: { size: 24, lineHeight: 32 },
-  h1: { size: 30, lineHeight: 38 },
+  /** Buttons, list row titles, prices. */
+  button: { size: 15, lineHeight: 20 },
+  /** Card titles. */
+  bodyLg: { size: 16, lineHeight: 22 },
+  /** Header titles. */
+  title: { size: 17, lineHeight: 22 },
+  titleLg: { size: 18, lineHeight: 24 },
+  /** Sheet titles. */
+  h3: { size: 20, lineHeight: 26 },
+  h2: { size: 22, lineHeight: 28 },
+  /** Page titles. */
+  h1: { size: 26, lineHeight: 32 },
 } as const;
 
 export const spacing = {
@@ -170,10 +186,17 @@ export const spacing = {
   12: 48,
 } as const;
 
+/** Corner radius in px, as the Figma frames use them. */
 export const radius = {
-  sm: 6,
+  sm: 8,
   md: 10,
+  /** Inputs, buttons, code boxes, form banners. */
+  control: 12,
+  /** White cards and status banners. */
+  card: 14,
   lg: 16,
+  /** Bottom sheets (top corners). */
+  sheet: 22,
   full: 9999,
 } as const;
 

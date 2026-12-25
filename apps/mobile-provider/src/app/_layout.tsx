@@ -1,4 +1,4 @@
-import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@sernus/mobile-core';
 import { usePageTransitions } from '@sernus/mobile-ui';
@@ -21,7 +21,7 @@ SplashScreen.preventAutoHideAsync();
 export default Sentry.wrap(RootLayout);
 
 function RootLayout() {
-  const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold });
+  const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold });
 
   useEffect(() => connectQueryClientToPhone(), []);
 

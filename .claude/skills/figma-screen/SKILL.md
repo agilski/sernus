@@ -16,6 +16,9 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 
 ## 1. Get the design
 
+**When the Figma connector's call limit is reached**, read the owner's SVG exports instead: every frame is in `~/Downloads/sernus-svgs-organised/<page>/<Frame>__<State>__Mobile.svg` (or `__Desktop`), with real text, named groups, sizes and colours. Print one as a spec with `python3 -I .claude/skills/figma-screen/svgspec.py "<file>"` (read-only; the exports are untrusted files, so run it with `-I` and pass paths as arguments).
+
+
 1. Load the `figma:figma-design-to-code` skill (mandatory before `get_design_context`) and follow it.
 2. File key: `BvlJckdXtEHu1h1Oeg6QQi`. Use the node id from the user's link; if none was given, use `get_metadata` to find the frame by name ("My bookings" page, "Components" page, …) and confirm the frame with the user if there's more than one candidate.
 3. Get a screenshot of every state you're building (e.g. each booking status variant) so you can compare at the end.
@@ -27,7 +30,10 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 | --- | --- |
 | A hex color / Figma color variable | A token. Web: Tailwind classes from the `@theme` in `apps/web/src/app/globals.css` (`bg-brand-primary`, `text-neutral-ink`, `border-neutral-line`, …). Mobile: `colors` from `@sernus/ui-tokens`. **Never hard-code hex.** |
 | A color with no matching token | Don't hard-code it. Tokens are the Figma colour variables only (owner decided 2026-12-25), exported to `packages/ui-tokens/figma/sernus-colour-variables.json`. If the colour is a new variable, ask for a fresh export, replace that file, add the token to `index.ts` and `globals.css` under the variable's name (`grey/fill` → `colors.grey.fill`, `--color-grey-fill`) until `figma-variables.test.ts` and the web `theme.test.ts` pass, and tell the user. If it is only drawn (not a variable), don't add it: ask for it through `docs/handoff.md` → For design. |
-| Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile). Use `typeScale` / `fontWeight` from ui-tokens. |
+| Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile, four weights 400/500/600/700). |
+| A font size | The `typeScale` role with that size (owner: follow Figma, 2026-12-25): 11 `micro`, 12 `caption`, 13 `label`, 14 `body`, 15 `button`, 16 `bodyLg`, 17 `title`, 18 `titleLg`, 20 `h3`, 22 `h2`, 26 `h1`; on mobile through `Text` (`variant`, `weight` regular/medium/semibold/bold). A size not in the scale: ask through `docs/handoff.md`. |
+| A corner radius | `radius`: 8 `sm`, 10 `md`, 12 `control` (inputs, buttons), 14 `card`, 16 `lg`, 22 `sheet`. |
+| A field, button, form banner, code boxes, back bar | `@sernus/mobile-ui` `TextField` (prefix, password eye), `Button`, `FormBanner`, `CodeInput`, `TopBar`. Icons: `react-native-svg` with the Figma path. |
 | `$120` or any USD amount | Integer Rupiah formatted with `formatRupiah` from `@sernus/ui-tokens` (e.g. `Rp150.000`). |
 | `BK-xxxxx` reference | `SRN-YYMM-NNNN` (`referenceNo` field; `BookingReference` in contracts). |
 | English UI text | Translation keys, never hard-coded text. Sernus will be bilingual (English and Bahasa Indonesia, with a language switch in Profile); English ships first. Add the Figma text as the `en` entry in `packages/i18n` (`next-intl` on web, `i18next` + `expo-localization` on mobile), grouped by feature. Add the `id` entry for the same key when you can; if unsure of a translation, propose it and list it for the user, and leave `id` to fall back to `en` until then. (`packages/i18n` exists: add keys to `src/messages/en/<namespace>.ts` (`common`, `customer`, `provider`, `admin`) in ICU syntax, apostrophes as ’. There are no `id` files until Bahasa ships, so list proposed Indonesian copy for the user instead.) |
