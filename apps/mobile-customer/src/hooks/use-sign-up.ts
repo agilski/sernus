@@ -2,6 +2,7 @@ import { useAuth } from '@sernus/mobile-core';
 import type { VerificationChannel } from '@sernus/contracts';
 import { useMutation } from '@tanstack/react-query';
 
+import { authMutationOptions } from '@/hooks/auth-mutation-options';
 import { api } from '@/utils/api';
 import { unwrap } from '@/utils/api-error';
 import { i18n } from '@/utils/i18n';
@@ -21,6 +22,7 @@ export interface SignUpInput {
  */
 export function useSignUp() {
   return useMutation({
+    ...authMutationOptions,
     mutationFn: async (input: SignUpInput) =>
       unwrap(await api.POST('/auth/customer/sign-up', { body: { ...input, locale: i18n.language === 'id' ? 'id' : 'en' } })),
   });
@@ -33,6 +35,7 @@ export function useSignUp() {
 export function useVerifyPhone() {
   const { signIn } = useAuth();
   return useMutation({
+    ...authMutationOptions,
     mutationFn: async (input: { verificationToken: string; code: string }) => {
       const session = unwrap(await api.POST('/auth/phone-verification/verify', { body: input }));
       await signIn({ accessToken: session.accessToken, refreshToken: session.refreshToken });
@@ -43,6 +46,7 @@ export function useVerifyPhone() {
 /** Resend code, or Send by SMS. Refusal: `VERIFICATION_RESEND_TOO_SOON` before `resendAvailableAt`. */
 export function useResendCode() {
   return useMutation({
+    ...authMutationOptions,
     mutationFn: async (input: { verificationToken: string; channel?: VerificationChannel }) =>
       unwrap(await api.POST('/auth/phone-verification/resend', { body: input })),
   });

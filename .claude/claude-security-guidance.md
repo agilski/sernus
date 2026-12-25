@@ -83,6 +83,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   session it was made in and dropped if that session changed: a request resent, a write replayed or
   a sign-out triggered under another account's tokens, or a refresh result saved after sign-out or
   sign-in, is a finding. Writing tokens around `signIn`/`signOut` by hand skips this.
+- A mobile request that sends a password, a sign-up `verificationToken`, a phone or email code, or
+  a password-reset token spreads `authMutationOptions` (`networkMode: 'always'`, `gcTime: 0`): it
+  fails at once offline and is never paused. A mutation like that which can pause, and so be saved
+  by the offline outbox and replayed later, or which keeps its variables cached after the screen
+  closes, is a finding.
 
 ## Concurrency and money
 
