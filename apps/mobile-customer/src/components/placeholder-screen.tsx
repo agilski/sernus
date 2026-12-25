@@ -8,7 +8,7 @@ export function PlaceholderScreen({ tab }: { tab: 'home' | 'providers' | 'bookin
   const { t } = useTranslation();
   return (
     <View style={styles.container}>
-      <Text weight="semibold" tone="secondary">
+      <Text weight="semibold" tone="muted">
         {t(`tabs.${tab}`)}
       </Text>
     </View>
@@ -16,5 +16,5 @@ export function PlaceholderScreen({ tab }: { tab: 'home' | 'providers' | 'bookin
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral[50] },
+  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral.bg },
 });

@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }: LayoutProps<'/admin'>) {
     <HtmlShell lang={lang}>
       <NextIntlClientProvider messages={messagesFor(lang, 'admin')}>
         <div className="flex min-h-full flex-1">
-          <aside className="w-56 border-r border-neutral-100 bg-neutral-0 p-4 font-semibold text-neutral-900">{t('adminAppName')}</aside>
+          <aside className="w-56 border-r border-neutral-line bg-neutral-white p-4 font-semibold text-neutral-ink">{t('adminAppName')}</aside>
           <main className="flex-1 p-8">{children}</main>
         </div>
       </NextIntlClientProvider>

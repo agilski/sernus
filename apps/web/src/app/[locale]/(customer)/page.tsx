@@ -5,7 +5,7 @@ export default async function HomePage() {
   return (
     <section>
       <h1 className="text-3xl font-bold">{common('appName')}</h1>
-      <p className="mt-2 text-neutral-500">{home('tagline')}</p>
+      <p className="mt-2 text-neutral-muted">{home('tagline')}</p>
     </section>
   );
 }

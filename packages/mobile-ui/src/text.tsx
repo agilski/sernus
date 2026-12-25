@@ -6,12 +6,11 @@ export type TextWeight = keyof typeof nativeFontFamily;
 export type TextTone = keyof typeof tones;
 
 const tones = {
-  default: colors.neutral[900],
-  secondary: colors.neutral[700],
-  muted: colors.neutral[500],
+  default: colors.neutral.ink,
+  muted: colors.neutral.muted,
   brand: colors.brand.primary,
-  danger: colors.status.danger,
-  inverse: colors.neutral[0],
+  danger: colors.red.text,
+  inverse: colors.neutral.white,
 } as const;
 
 const headings: ReadonlySet<TextVariant> = new Set(['h1', 'h2', 'h3']);

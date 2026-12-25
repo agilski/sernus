@@ -1,0 +1,221 @@
+{
+ "collection": "Sernus colours",
+ "variables": [
+  {
+   "name": "color/ink",
+   "value": "#16212B",
+   "description": "Main text and icon lines"
+  },
+  {
+   "name": "color/muted",
+   "value": "#5B6770",
+   "description": "Secondary text"
+  },
+  {
+   "name": "color/line",
+   "value": "#E3E7EA",
+   "description": "Borders and dividers"
+  },
+  {
+   "name": "color/bg",
+   "value": "#F5F7F7",
+   "description": "Screen background, grey cards and rows"
+  },
+  {
+   "name": "brand/primary",
+   "value": "#6667AA",
+   "description": "Very Peri: buttons, links, active tabs"
+  },
+  {
+   "name": "brand/primary-light",
+   "value": "#E4F1F0",
+   "description": "Pale Eggshell: avatars, tiles, info tone"
+  },
+  {
+   "name": "brand/eggshell",
+   "value": "#9CC9C6",
+   "description": "Eggshell Blue"
+  },
+  {
+   "name": "color/white",
+   "value": "#FFFFFF",
+   "description": "Cards, sheets, text on Very Peri"
+  },
+  {
+   "name": "brand/primary-soft",
+   "value": "#EFEFF7",
+   "description": "Selected rows, pickers and chips"
+  },
+  {
+   "name": "brand/primary-mid",
+   "value": "#A9AADB",
+   "description": "Icon offset fill (info icons)"
+  },
+  {
+   "name": "brand/eggshell-deep",
+   "value": "#5E9E9A",
+   "description": "Logo second shape, \"nus\""
+  },
+  {
+   "name": "grey/icon",
+   "value": "#8A949B",
+   "description": "Inactive tabs, Closed"
+  },
+  {
+   "name": "grey/placeholder",
+   "value": "#98A2AA",
+   "description": "Placeholders, not-reached steps"
+  },
+  {
+   "name": "grey/border",
+   "value": "#B8C0C6",
+   "description": "Radio and checkbox outlines, counters"
+  },
+  {
+   "name": "grey/disabled",
+   "value": "#C9D1D6",
+   "description": "Disabled buttons and steppers, sheet handle, empty stars"
+  },
+  {
+   "name": "grey/fill",
+   "value": "#F0F2F4",
+   "description": "Grey pills (Full this week), quiet buttons"
+  },
+  {
+   "name": "red/solid",
+   "value": "#D64545",
+   "description": "Delete, error borders, unread dots"
+  },
+  {
+   "name": "red/text",
+   "value": "#B3261E",
+   "description": "Red text: Cancelled, Problem, errors"
+  },
+  {
+   "name": "red/bg",
+   "value": "#FDECEC",
+   "description": "Problem banners and icon tint"
+  },
+  {
+   "name": "red/mid",
+   "value": "#EF8A8A",
+   "description": "Problem icon fill"
+  },
+  {
+   "name": "green/text",
+   "value": "#1E7B45",
+   "description": "Completed, Open, Done"
+  },
+  {
+   "name": "green/bg",
+   "value": "#DDF3E4",
+   "description": "Done banners and icon tint"
+  },
+  {
+   "name": "green/mid",
+   "value": "#7CC489",
+   "description": "Done icon fill"
+  },
+  {
+   "name": "amber/text",
+   "value": "#7A4B00",
+   "description": "Needs action, Closes soon, countdowns"
+  },
+  {
+   "name": "amber/bg",
+   "value": "#FFF0D6",
+   "description": "Needs action banners and icon tint"
+  },
+  {
+   "name": "amber/mid",
+   "value": "#F2B544",
+   "description": "Needs action icon fill, rating stars"
+  },
+  {
+   "name": "orange/text",
+   "value": "#A33F00",
+   "description": "Payment due, Deposit due"
+  },
+  {
+   "name": "orchid/text",
+   "value": "#8E2B9E",
+   "description": "On the way, On progress, Owner tag"
+  },
+  {
+   "name": "blue/text",
+   "value": "#0A6083",
+   "description": "Booked, info notes"
+  },
+  {
+   "name": "blue/bg",
+   "value": "#DDF1FA",
+   "description": "Info notes"
+  }
+ ],
+ "aliases": [
+  {
+   "name": "tone/info/bg",
+   "target": "brand/primary-light"
+  },
+  {
+   "name": "tone/info/fill",
+   "target": "brand/primary-mid"
+  },
+  {
+   "name": "tone/info/text",
+   "target": "brand/primary"
+  },
+  {
+   "name": "tone/action/bg",
+   "target": "amber/bg"
+  },
+  {
+   "name": "tone/action/fill",
+   "target": "amber/mid"
+  },
+  {
+   "name": "tone/action/text",
+   "target": "amber/text"
+  },
+  {
+   "name": "tone/problem/bg",
+   "target": "red/bg"
+  },
+  {
+   "name": "tone/problem/fill",
+   "target": "red/mid"
+  },
+  {
+   "name": "tone/problem/text",
+   "target": "red/text"
+  },
+  {
+   "name": "tone/done/bg",
+   "target": "green/bg"
+  },
+  {
+   "name": "tone/done/fill",
+   "target": "green/mid"
+  },
+  {
+   "name": "tone/done/text",
+   "target": "green/text"
+  },
+  {
+   "name": "availability/open",
+   "target": "green/text"
+  },
+  {
+   "name": "availability/closes-soon",
+   "target": "amber/text"
+  },
+  {
+   "name": "availability/closed",
+   "target": "grey/icon"
+  },
+  {
+   "name": "action/delete",
+   "target": "red/solid"
+  }
+ ]
+}

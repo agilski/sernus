@@ -14,7 +14,7 @@ describe('Text', () => {
       fontFamily: nativeFontFamily.regular,
       fontSize: typeScale.body.size,
       lineHeight: typeScale.body.lineHeight,
-      color: colors.neutral[900],
+      color: colors.neutral.ink,
     });
   });
 
@@ -34,12 +34,11 @@ describe('Text', () => {
   });
 
   it.each([
-    ['default', colors.neutral[900]],
-    ['secondary', colors.neutral[700]],
-    ['muted', colors.neutral[500]],
+    ['default', colors.neutral.ink],
+    ['muted', colors.neutral.muted],
     ['brand', colors.brand.primary],
-    ['danger', colors.status.danger],
-    ['inverse', colors.neutral[0]],
+    ['danger', colors.red.text],
+    ['inverse', colors.neutral.white],
   ] as const)('writes the %s tone in its token colour', async (tone, color) => {
     await render(<Text tone={tone}>Tone</Text>);
 

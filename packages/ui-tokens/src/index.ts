@@ -1,39 +1,97 @@
 /**
  * Sernus design tokens, shared by apps/web (Tailwind theme) and the mobile apps (StyleSheet).
- * Brand (Dec 2026): Very Peri with Eggshell Blue, Figtree. Matches the Figma variables
- * (brand #6667AA, brand-dark #4F5090, brand-light #E4F1F0, eggshell #9CC9C6).
- * Booking status colours follow design.md (Dec 2026). Neutrals and the generic `status`
- * colours are still placeholders: sync them with the Figma variables before building screens.
+ * Brand (Dec 2026): Very Peri with Eggshell Blue, Figtree.
+ * Colours are the Figma colour variables only (owner decided 2026-12-25), by name:
+ * `figma/sernus-colour-variables.json` holds the design chat's export, and figma-variables.test.ts
+ * checks every variable and alias against these tokens (`color/ink` → `neutral.ink`,
+ * `tone/info/bg` → `tone.info.bg`). Booking status chips are the Figma `status/…` variables.
+ * Leaf (#4CC9A0, old hand logo only) is left out on purpose.
  */
 import type { BookingStatus } from '@sernus/contracts';
 
+const brand = {
+  /** Very Peri: buttons, links, active tabs. */
+  primary: '#6667AA',
+  /** Pale Eggshell: avatars, tiles, info tone. */
+  primaryLight: '#E4F1F0',
+  /** Selected rows, pickers and chips. */
+  primarySoft: '#EFEFF7',
+  /** Icon offset fill (info icons). */
+  primaryMid: '#A9AADB',
+  /** Eggshell Blue. */
+  eggshell: '#9CC9C6',
+  /** Logo second shape and "nus" in the wordmark. */
+  eggshellDeep: '#5E9E9A',
+} as const;
+
+const red = {
+  /** Delete, error borders, unread dots. */
+  solid: '#D64545',
+  /** Red text: Cancelled, Problem, errors. */
+  text: '#B3261E',
+  /** Problem banners and icon tint. */
+  bg: '#FDECEC',
+  /** Problem icon fill. */
+  mid: '#EF8A8A',
+} as const;
+
+/** Completed, Open, Done. */
+const green = { text: '#1E7B45', bg: '#DDF3E4', mid: '#7CC489' } as const;
+/** Needs action, Closes soon, countdowns; `mid` also for rating stars. */
+const amber = { text: '#7A4B00', bg: '#FFF0D6', mid: '#F2B544' } as const;
+
+const grey = {
+  /** Inactive tabs, Closed. */
+  icon: '#8A949B',
+  /** Placeholders, not-reached steps. */
+  placeholder: '#98A2AA',
+  /** Radio and checkbox outlines, counters. */
+  border: '#B8C0C6',
+  /** Disabled buttons and steppers, sheet handle, empty stars. */
+  disabled: '#C9D1D6',
+  /** Grey pills (Full this week), quiet buttons. */
+  fill: '#F0F2F4',
+} as const;
+
 export const colors = {
-  brand: {
-    /** Very Peri: buttons, links, active tabs, selected items. */
-    primary: '#6667AA',
-    primaryDark: '#4F5090',
-    /** Eggshell pale: selected surfaces, chips, category tiles, the app icon tile. */
-    primaryLight: '#E4F1F0',
-    /** Eggshell Blue: avatars, photo placeholders. */
-    eggshell: '#9CC9C6',
-    /** Deeper Eggshell: the logo's second shape and "nus" in the wordmark. */
-    eggshellDeep: '#5E9E9A',
-  },
+  brand,
+  /** Figma color/white, /bg, /line, /muted, /ink. */
   neutral: {
-    0: '#FFFFFF',
-    50: '#F7F9F9',
-    100: '#EEF2F2',
-    300: '#C9D3D2',
-    500: '#7A8B89',
-    700: '#3E4C4A',
-    900: '#142321',
+    /** Cards, sheets, text on Very Peri. */
+    white: '#FFFFFF',
+    /** Screen background, grey cards and rows. */
+    bg: '#F5F7F7',
+    /** Borders and dividers. */
+    line: '#E3E7EA',
+    /** Secondary text. */
+    muted: '#5B6770',
+    /** Main text and icon lines. */
+    ink: '#16212B',
   },
-  status: {
-    success: '#1F9D55',
-    warning: '#E8A317',
-    danger: '#D64545',
-    info: '#2F80ED',
+  grey,
+  red,
+  green,
+  amber,
+  /** Payment due, Deposit due. */
+  orange: { text: '#A33F00' },
+  /** On the way, On progress, Owner tag. */
+  orchid: { text: '#8E2B9E' },
+  /** Booked, info notes. */
+  blue: { text: '#0A6083', bg: '#DDF1FA' },
+  /**
+   * How urgent a notification or banner is (Figma tone/…): background, the icon's offset fill, text.
+   * Info: updates that need nothing; action: something to do; problem: went wrong; done: finished.
+   */
+  tone: {
+    info: { bg: brand.primaryLight, fill: brand.primaryMid, text: brand.primary },
+    action: { bg: amber.bg, fill: amber.mid, text: amber.text },
+    problem: { bg: red.bg, fill: red.mid, text: red.text },
+    done: { bg: green.bg, fill: green.mid, text: green.text },
   },
+  /** The provider profile's opening line: open, about to change, closed. */
+  availability: { open: green.text, closesSoon: amber.text, closed: grey.icon },
+  /** Destructive actions such as Delete account. */
+  action: { delete: red.solid },
   /**
    * Booking status pills and status lines (design.md, Dec 2026): text `fg` on `bg`.
    * Keys match `BookingStatus` in @sernus/contracts. "Payment due" is the display label
@@ -55,7 +113,7 @@ export const colors = {
     expired: { fg: '#3B4650', bg: '#E8EBED' },
   } satisfies Record<BookingStatus, { fg: string; bg: string }>,
   /** Amber for Requested (quotes) and countdown lines such as "Auto-cancels in 6h". */
-  countdown: { fg: '#7A4B00', bg: '#FFF0D6' },
+  countdown: { fg: amber.text, bg: amber.bg },
   /** Sky, for confirmed and info notes (same as Booked). */
   infoNote: { fg: '#0A6083', bg: '#DDF1FA' },
   /** Orchid, for the Owner tag (same as On the way / On progress). */

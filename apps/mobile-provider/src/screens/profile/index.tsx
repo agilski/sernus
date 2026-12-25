@@ -12,11 +12,11 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral[50] },
+  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral.bg },
   title: {
     fontFamily: nativeFontFamily.semibold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.lineHeight,
-    color: colors.neutral[900],
+    color: colors.neutral.ink,
   },
 });

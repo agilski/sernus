@@ -25,8 +25,8 @@ This wraps the Figma plugin's design-to-code workflow with Sernus-specific rules
 
 | Figma shows | Build with |
 | --- | --- |
-| A hex color / Figma color variable | A token. Web: Tailwind classes from the `@theme` in `apps/web/src/app/globals.css` (`bg-brand-teal`, `text-neutral-900`, …). Mobile: `colors` from `@sernus/ui-tokens`. **Never hard-code hex.** |
-| A color with no matching token (e.g. status amber-bg `#FFF1D6`, ink `#16212B`) | Don't hard-code it. Add the token to **both** `packages/ui-tokens/src/index.ts` and `globals.css` using the Figma variable name, and tell the user. Placeholder neutrals/status/leaf values are a known mismatch — flag it, don't silently "fix" the whole palette. |
+| A hex color / Figma color variable | A token. Web: Tailwind classes from the `@theme` in `apps/web/src/app/globals.css` (`bg-brand-primary`, `text-neutral-ink`, `border-neutral-line`, …). Mobile: `colors` from `@sernus/ui-tokens`. **Never hard-code hex.** |
+| A color with no matching token | Don't hard-code it. Tokens are the Figma colour variables only (owner decided 2026-12-25), exported to `packages/ui-tokens/figma/sernus-colour-variables.json`. If the colour is a new variable, ask for a fresh export, replace that file, add the token to `index.ts` and `globals.css` under the variable's name (`grey/fill` → `colors.grey.fill`, `--color-grey-fill`) until `figma-variables.test.ts` and the web `theme.test.ts` pass, and tell the user. If it is only drawn (not a variable), don't add it: ask for it through `docs/handoff.md` → For design. |
 | Inter or any other font | Figtree (already wired: `next/font` on web, `@expo-google-fonts/figtree` on mobile). Use `typeScale` / `fontWeight` from ui-tokens. |
 | `$120` or any USD amount | Integer Rupiah formatted with `formatRupiah` from `@sernus/ui-tokens` (e.g. `Rp150.000`). |
 | `BK-xxxxx` reference | `SRN-YYMM-NNNN` (`referenceNo` field; `BookingReference` in contracts). |

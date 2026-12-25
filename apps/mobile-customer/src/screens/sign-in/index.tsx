@@ -11,7 +11,7 @@ export function SignInScreen() {
       <Text variant="h1" weight="bold" tone="brand">
         {t('appName')}
       </Text>
-      <Text variant="bodyLg" tone="secondary" style={styles.body}>
+      <Text variant="bodyLg" tone="muted" style={styles.body}>
         {t('auth.signInBody')}
       </Text>
     </View>
@@ -19,6 +19,6 @@ export function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: spacing[6], backgroundColor: colors.neutral[0] },
+  container: { flex: 1, justifyContent: 'center', padding: spacing[6], backgroundColor: colors.neutral.white },
   body: { marginTop: spacing[2] },
 });

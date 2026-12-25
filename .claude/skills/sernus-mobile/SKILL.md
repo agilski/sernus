@@ -114,6 +114,7 @@ Don't add Jotai or any other state library.
 - Use `StyleSheet` with values from `packages/ui-tokens`. No raw hex colours, font sizes or spacing numbers in components.
 - Shared components come from `@sernus/mobile-ui`: `Text` for every piece of text (`variant` from the type scale, `weight`, `tone`; never a plain React Native `Text` with hand-set font styles), `StatusBadge` for a booking's status pill, `ButtonBar` for any two or three buttons that belong together (it applies the button order rule: give each button a `role` of `main`, `other` or `danger`). A component a second app needs moves there, test first (Jest inside the package).
 - Status pills and status lines use `colors.bookingStatus[status]` (`fg` text on `bg`) keyed by the contracts `BookingStatus`; countdown lines use `colors.countdown`, info notes `colors.infoNote`, the Owner tag `colors.ownerTag`. They stay distinct from brand colours.
+- Pick other colours by meaning: notification icons and banners use `colors.tone.<info|action|problem|done>` (`bg`, `fill`, `text`), the opening line `colors.availability`, destructive buttons `colors.action.delete`, disabled and inactive states `colors.grey.*`. Text uses `Text` tones (`default` ink, `muted`, `brand`, `danger`, `inverse`).
 - Font is Figtree, loaded once at app start.
 - Check layouts on a small Android phone; Android is the launch platform.
 

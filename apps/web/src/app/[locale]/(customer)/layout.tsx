@@ -13,11 +13,11 @@ export default async function CustomerLayout({ children }: LayoutProps<'/[locale
   const [t, common] = await Promise.all([getTranslations('customer.tabs'), getTranslations('common')]);
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-neutral-100 bg-neutral-0">
+      <header className="border-b border-neutral-line bg-neutral-white">
         <nav className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
           <span className="text-lg font-bold text-brand-primary">{common('appName')}</span>
           {tabs.map((tab) => (
-            <Link key={tab.href} href={tab.href} className="text-sm text-neutral-700 hover:text-brand-primary">
+            <Link key={tab.href} href={tab.href} className="text-sm text-neutral-muted hover:text-brand-primary">
               {t(tab.key)}
             </Link>
           ))}

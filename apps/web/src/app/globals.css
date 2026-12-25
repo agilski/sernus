@@ -1,27 +1,67 @@
 @import "tailwindcss";
 
-/* Mirrors packages/ui-tokens. Keep both in sync with the Figma variables. */
+/* Mirrors packages/ui-tokens (theme.test.ts checks it); the colours are the Figma variables. */
 @theme {
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
 
+  /* Figma colour variables (ui-tokens colors; figma/sernus-colour-variables.json) */
   --color-brand-primary: #6667aa;
-  --color-brand-primary-dark: #4f5090;
   --color-brand-primary-light: #e4f1f0;
+  --color-brand-primary-soft: #efeff7;
+  --color-brand-primary-mid: #a9aadb;
   --color-brand-eggshell: #9cc9c6;
   --color-brand-eggshell-deep: #5e9e9a;
 
-  --color-neutral-0: #ffffff;
-  --color-neutral-50: #f7f9f9;
-  --color-neutral-100: #eef2f2;
-  --color-neutral-300: #c9d3d2;
-  --color-neutral-500: #7a8b89;
-  --color-neutral-700: #3e4c4a;
-  --color-neutral-900: #142321;
+  --color-neutral-white: #ffffff;
+  --color-neutral-bg: #f5f7f7;
+  --color-neutral-line: #e3e7ea;
+  --color-neutral-muted: #5b6770;
+  --color-neutral-ink: #16212b;
 
-  --color-success: #1f9d55;
-  --color-warning: #e8a317;
-  --color-danger: #d64545;
-  --color-info: #2f80ed;
+  --color-grey-icon: #8a949b;
+  --color-grey-placeholder: #98a2aa;
+  --color-grey-border: #b8c0c6;
+  --color-grey-disabled: #c9d1d6;
+  --color-grey-fill: #f0f2f4;
+
+  --color-red-solid: #d64545;
+  --color-red-text: #b3261e;
+  --color-red-bg: #fdecec;
+  --color-red-mid: #ef8a8a;
+
+  --color-green-text: #1e7b45;
+  --color-green-bg: #ddf3e4;
+  --color-green-mid: #7cc489;
+
+  --color-amber-text: #7a4b00;
+  --color-amber-bg: #fff0d6;
+  --color-amber-mid: #f2b544;
+
+  --color-orange-text: #a33f00;
+
+  --color-orchid-text: #8e2b9e;
+
+  --color-blue-text: #0a6083;
+  --color-blue-bg: #ddf1fa;
+
+  --color-tone-info-bg: #e4f1f0;
+  --color-tone-info-fill: #a9aadb;
+  --color-tone-info-text: #6667aa;
+  --color-tone-action-bg: #fff0d6;
+  --color-tone-action-fill: #f2b544;
+  --color-tone-action-text: #7a4b00;
+  --color-tone-problem-bg: #fdecec;
+  --color-tone-problem-fill: #ef8a8a;
+  --color-tone-problem-text: #b3261e;
+  --color-tone-done-bg: #ddf3e4;
+  --color-tone-done-fill: #7cc489;
+  --color-tone-done-text: #1e7b45;
+
+  --color-availability-open: #1e7b45;
+  --color-availability-closes-soon: #7a4b00;
+  --color-availability-closed: #8a949b;
+
+  --color-action-delete: #d64545;
 
   /* Booking status pills (ui-tokens colors.bookingStatus, countdown, infoNote, ownerTag) */
   --color-status-quote-requested: #7a4b00;
@@ -59,7 +99,7 @@
 }
 
 body {
-  background: var(--color-neutral-50);
-  color: var(--color-neutral-900);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-ink);
   font-family: var(--font-sans);
 }

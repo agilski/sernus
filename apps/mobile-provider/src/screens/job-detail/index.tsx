@@ -27,17 +27,17 @@ export function JobDetailScreen({ id }: { id: unknown }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral[50] },
+  container: { flex: 1, padding: spacing[4], backgroundColor: colors.neutral.bg },
   title: {
     fontFamily: nativeFontFamily.semibold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.lineHeight,
-    color: colors.neutral[900],
+    color: colors.neutral.ink,
   },
   error: {
     fontFamily: nativeFontFamily.regular,
     fontSize: typeScale.body.size,
     lineHeight: typeScale.body.lineHeight,
-    color: colors.status.danger,
+    color: colors.red.text,
   },
 });

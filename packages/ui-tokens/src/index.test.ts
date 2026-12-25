@@ -8,6 +8,13 @@ describe('booking status colours', () => {
   });
 });
 
+describe('neutral colours', () => {
+  // The Figma colour variables color/ink, /muted, /line, /bg (owner chose variables only, 2026-12-25).
+  it('are the Figma variables, by name', () => {
+    expect(colors.neutral).toEqual({ white: '#FFFFFF', bg: '#F5F7F7', line: '#E3E7EA', muted: '#5B6770', ink: '#16212B' });
+  });
+});
+
 describe('formatRupiah', () => {
   // "Rp 250.000" in every language (owner decided 2026-12-24); a no-break space keeps Rp with the number.
   it('writes Rp, a space and dot thousands, in every language', () => {

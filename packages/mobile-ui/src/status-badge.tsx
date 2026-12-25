@@ -16,7 +16,7 @@ export function StatusBadge({ status }: { status: BookingStatus }) {
   const name = t(`bookingStatus.${status}`);
   return (
     <View testID="status-badge" accessible accessibilityLabel={t('statusLabel', { status: name })} style={[styles.badge, { backgroundColor: bg }]}>
-      <Text variant="caption" weight="semibold" style={{ color: fg }}>
+      <Text variant="caption" weight="bold" style={{ color: fg }}>
         {name}
       </Text>
     </View>
@@ -24,5 +24,6 @@ export function StatusBadge({ status }: { status: BookingStatus }) {
 }
 
 const styles = StyleSheet.create({
-  badge: { alignSelf: 'flex-start', paddingHorizontal: spacing[2], paddingVertical: spacing[1] / 2, borderRadius: radius.full },
+  // Figma chip: 24 tall (caption line 16 + 4 + 4), 12 either side, fully round.
+  badge: { alignSelf: 'flex-start', paddingHorizontal: spacing[3], paddingVertical: spacing[1], borderRadius: radius.full },
 });

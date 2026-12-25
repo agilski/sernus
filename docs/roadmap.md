@@ -458,7 +458,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Socket client helper with reconnect and fetch-since-last-id (`createRealtime` in `@sernus/api-client/realtime`: token at each connect, refresh on refusal (3 at most), re-watch bookings, catch up from the newest update id through the feed, each update once, `onResync` when the gap can't be filled, payloads checked against contracts; decided 2027-01-19)
 
 ### 14.3 Shared UI and tooling
-- [ ] Align neutrals and generic status colours with the Figma variables; leaf-green placeholder resolved
+- [x] Align neutrals and status colours with the Figma variables; leaf-green placeholder resolved (tokens from Figma variables only, `figma/sernus-colour-variables.json` checked by tests; status badge 24 px chip; button bar gap 12 px; decided 2027-01-24)
 - [x] `packages/mobile-ui` for components shared by both Expo apps (`Text`, `StatusBadge`, `ButtonBar` with the button order rule; Jest in the package; Button, Header and cards come from Figma with their screens; decided 2027-01-22)
 - [x] Web test tooling: Vitest + React Testing Library + jsdom, Playwright (MSW through `@sernus/api-mocks`, `renderWithIntl`; Playwright against a production build, desktop and Pixel 7; new CI job; decided 2027-01-20)
 - [x] Mobile offline outbox (TanStack Query paused mutations) and session handling (`useSession`, Secure Store) (`@sernus/mobile-core`, token refresh in `@sernus/api-client`, outbox encrypted on the device, warn then discard at sign-out; decided 2027-01-21)
