@@ -172,6 +172,7 @@ function Account({ profile, language }: { profile: Profile; language: string }) 
       )}
 
       <MenuCard>
+        <MenuRow icon="account" label={t('profile.accountDetails')} onPress={() => router.push('/account')} />
         <MenuRow icon="settings" label={t('profile.settings')} value={language} onPress={() => router.push('/settings')} />
       </MenuCard>
       <MenuCard>

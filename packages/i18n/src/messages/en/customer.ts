@@ -85,6 +85,66 @@ export const customer = {
     },
   },
   /** C08 Settings. Only English ships at launch; the list grows with `locales`. */
+  /** C08 Account details, Change phone number, Change password. Phone, email and password changes ask for the current password. */
+  account: {
+    title: 'Account details',
+    nameLabel: 'Full name',
+    /** * */
+    nameRequired: 'Enter your name.',
+    phoneHelper: 'Changing it needs a code sent to the new number.',
+    /** * */
+    changePhone: 'Change phone number',
+    emailLabel: 'Email',
+    /** * */
+    emailInvalid: 'Enter a valid email address.',
+    /** * */
+    emailPending: 'Waiting for you to open the link. Until then, {email} stays in use.',
+    /** No frame yet (decided 2027-01-29). * */
+    changePassword: 'Change password',
+    save: 'Save changes',
+    /** * */
+    saved: 'Changes saved.',
+    /** * */
+    emailSent: 'We sent a link to {email}. Open it to start using this email.',
+    /** * */
+    passwordSheet: { title: 'Enter your password', body: 'Your email is where password reset links go, so we ask for your password to change it.', confirm: 'Save changes' },
+    /** * */
+    currentPasswordLabel: 'Current password',
+    /** * */
+    passwordRequired: 'Enter your password.',
+    /** * */
+    wrongPassword: 'That password is not right. After 5 wrong tries, it is paused for 15 minutes.',
+    /** * */
+    locked: 'Paused after 5 wrong passwords. Try again at {time}.',
+    /** * */
+    emailTooSoon: 'You can ask for a new link once a minute.',
+    /** * */
+    emailSendLimit: 'Too many links this hour. Try again at {time}.',
+    phone: {
+      title: 'Change phone number',
+      body: 'We will send a code by WhatsApp to the new number. Your old number stops working for log in once it is verified.',
+      newLabel: 'New phone number',
+      submit: 'Send code',
+      /** * */
+      unchanged: 'This is already your phone number.',
+      /** * */
+      taken: 'This number already has a Sernus account.',
+      /** * */
+      banned: 'Your account is suspended. Contact Sernus support to change your number.',
+      /** * */
+      changed: 'Your phone number is now {phone}. Other devices were logged out.',
+      /** * */
+      startAgain: 'This code is no longer waiting. Send a new one.',
+    },
+    password: {
+      /** No frame yet (decided 2027-01-29). * */
+      title: 'Change password',
+      /** * */
+      body: 'Enter your current password, then a new one. Your other devices will be logged out.',
+      /** * */
+      changed: 'Password changed. Your other devices were logged out.',
+    },
+  },
   settings: {
     title: 'Settings',
     language: 'Language',

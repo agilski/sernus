@@ -28,6 +28,12 @@ describe('TextField', () => {
     expect(screen.getByLabelText('Email')).toHaveAccessibilityValue({ text: 'Enter a valid email address.' });
   });
 
+  it('can show a value that can’t be typed over', async () => {
+    await render(<TextField label="Phone number" prefix="+62" value="812 9876 5432" onChangeText={() => {}} editable={false} />);
+
+    expect(screen.getByLabelText('Phone number')).not.toBeEnabled();
+  });
+
   it('shows a prefix box before the input', async () => {
     await render(<TextField label="Phone number" value="" onChangeText={() => {}} prefix="+62" />);
 

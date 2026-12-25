@@ -107,6 +107,7 @@ export const common = {
   },
   cancel: 'Cancel',
   close: 'Close',
+  done: 'Done',
   /** Each language in its own name, for language pickers. */
   languageName: { en: 'English', id: 'Bahasa Indonesia' },
   /** How a status pill reads to screen readers. */

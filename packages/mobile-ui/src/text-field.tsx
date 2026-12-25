@@ -7,7 +7,7 @@ import { Text } from './text.js';
 
 type InputProps = Pick<
   TextInputProps,
-  'autoCapitalize' | 'autoComplete' | 'autoCorrect' | 'keyboardType' | 'placeholder' | 'returnKeyType' | 'onSubmitEditing' | 'textContentType' | 'onBlur' | 'maxLength'
+  'autoCapitalize' | 'autoComplete' | 'autoCorrect' | 'keyboardType' | 'placeholder' | 'returnKeyType' | 'onSubmitEditing' | 'textContentType' | 'onBlur' | 'maxLength' | 'editable'
 >;
 
 export interface TextFieldProps extends InputProps {

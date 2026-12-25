@@ -51,7 +51,7 @@ describe('ProfileScreen, logged out', () => {
 });
 
 describe('ProfileScreen, logged in', () => {
-  it('shows the name, phone and initials, and opens Settings', async () => {
+  it('shows the name, phone and initials, and opens Account details and Settings', async () => {
     await loggedIn();
     await render(<ProfileScreen />, { wrapper: createTestWrapper() });
 
@@ -61,6 +61,8 @@ describe('ProfileScreen, logged in', () => {
     expect(screen.queryByText(messages.en.customer.profile.confirmEmail.title)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: `${copy.settings}, English` }));
     expect(router.push).toHaveBeenCalledWith('/settings');
+    await fireEvent.press(screen.getByRole('button', { name: copy.accountDetails }));
+    expect(router.push).toHaveBeenCalledWith('/account');
   });
 
   it('asks to confirm the email, and resends the link', async () => {

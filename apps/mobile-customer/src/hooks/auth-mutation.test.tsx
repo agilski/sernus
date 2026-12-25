@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { createTestWrapper } from '@/utils/test-providers';
 import { server } from '@/utils/test-server';
 
+import { useChangeEmail, useChangePassword, useConfirmPhoneChange, useDeleteAccount, useRequestPhoneChange } from './use-account';
 import { useLogIn } from './use-log-in';
 import { useForgotPassword, useResetPassword } from './use-password-reset';
 import { useResendCode, useSignUp, useVerifyPhone } from './use-sign-up';
@@ -26,6 +27,11 @@ const cases = [
   ['resend', () => useResendCode(), { verificationToken: token }, '/auth/phone-verification/resend'],
   ['forgot password', () => useForgotPassword(), { email: 'tara@example.com' }, '/auth/customer/forgot-password'],
   ['reset password', () => useResetPassword(), { token, password: 'brand-new-pass' }, '/auth/reset-password'],
+  ['delete account', () => useDeleteAccount(), { password: 'rahasia123' }, '/user/delete'],
+  ['change email', () => useChangeEmail(), { email: 'tara@new.example', password: 'rahasia123' }, '/user/email'],
+  ['change password', () => useChangePassword(), { currentPassword: 'rahasia123', newPassword: 'brand-new-pass' }, '/user/password'],
+  ['change phone', () => useRequestPhoneChange(), { phone: '+6281311223344', password: 'rahasia123' }, '/user/phone'],
+  ['confirm phone change', () => useConfirmPhoneChange(), { code: '123456' }, '/user/phone/verify'],
 ] as const;
 
 describe.each(cases)('%s while offline', (_name, useHook, input, path) => {

@@ -60,6 +60,11 @@ function RootStack() {
       {/* Profile shows its logged-out state to guests, and Settings its language part. */}
       <Stack.Screen name="profile" />
       <Stack.Screen name="settings" />
+      <Stack.Protected guard={status === 'signedIn'}>
+        <Stack.Screen name="account" />
+        <Stack.Screen name="change-phone" />
+        <Stack.Screen name="change-password" />
+      </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
