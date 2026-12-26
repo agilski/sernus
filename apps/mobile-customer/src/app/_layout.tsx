@@ -65,7 +65,10 @@ function RootStack() {
       <Stack.Screen name="settings" />
       {/* Search and provider profiles are open to guests, like the tabs. */}
       <Stack.Screen name="search" />
-      <Stack.Screen name="provider/[id]" />
+      <Stack.Screen name="provider/[id]/index" />
+      <Stack.Screen name="provider/[id]/gallery" />
+      <Stack.Screen name="provider/[id]/reviews" />
+      <Stack.Screen name="coming-soon" />
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="account" />
         <Stack.Screen name="change-phone" />

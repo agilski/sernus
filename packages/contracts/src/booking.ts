@@ -25,6 +25,11 @@ export const BookingStatus = z.enum([
 ]);
 export type BookingStatus = z.infer<typeof BookingStatus>;
 
+/** Statuses still going: a customer has at most one booking or quote in these per provider (DS-07). */
+export const ONGOING_STATUSES = ['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished'] as const satisfies readonly BookingStatus[];
+export const OngoingStatus = z.enum(ONGOING_STATUSES);
+export type OngoingStatus = z.infer<typeof OngoingStatus>;
+
 /** A booking's type is the `service_type` of the listing it was made from. */
 export const BookingType = ServiceType;
 export type BookingType = ServiceType;

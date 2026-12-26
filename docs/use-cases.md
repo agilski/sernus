@@ -58,6 +58,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-13 | Pick a date (and a time of day) | Positive | The phone's date picker offers today and the next 29 days; sort switches to Earliest available; cards show "1 slot left" (one free), "2 slots" / "3 slots", or "From 10:30" (four or more) for that day; the date shows as a removable chip | C02 |
 | DS-14 | A provider has no free slot in the window | Edge | Still listed, at the bottom and greyed out; quote-only providers come before it | Rule only |
 | DS-15 | Profile during opening hours | Positive | "Open now · 08:00 - 17:00 today · Next free slot 13:00"; no Open now on a day it doesn't open | C02 |
+| DS-16 | Open a new provider's profile (no photos, no reviews, no links) | Edge | Gallery and Reviews cards left out; "No reviews yet" instead of the stars; empty About rows left out | Rule only |
+| DS-17 | Open Provider details | Positive | Team size in the category's word ("6 technicians"), Member since (month of approval), "ID and phone verified" | C02 Details expanded |
+| DS-18 | Tap the opening line | Positive | Opening hours sheet: Monday to Sunday with hours, closed dates and their reason, Day off, today highlighted, the week's free slots | C02 Weekly schedule |
+| DS-19 | A provider that only offers quote services | Edge | Footer offers Request a quote instead of Book now | Rule only |
 
 ## 3. Standard booking (C03)
 

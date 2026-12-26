@@ -19,6 +19,8 @@ export interface ProviderOrgRepository {
   save(org: ProviderOrg, audit?: readonly AdminAuditRecord[]): Promise<boolean>;
   /** Active members of the business (step 9 counts as done with more than the Owner). */
   countMembers(orgId: string): Promise<number>;
+  /** Active members who take jobs: every Operator, plus the Owner and Admins with Takes jobs on (profile Team size). */
+  countJobTakers(orgId: string): Promise<number>;
   /** The active Owner's user id. */
   ownerOf(orgId: string): Promise<string | null>;
   /**

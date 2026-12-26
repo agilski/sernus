@@ -4,11 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
-import { aCard, aResult } from '@/utils/test-catalog';
+import { aCard, aProfile, aResult, aReview, aReviewPage, PROVIDER, REVIEW_1, REVIEW_2 } from '@/utils/test-catalog';
 import { createTestWrapper } from '@/utils/test-providers';
 import { server } from '@/utils/test-server';
 
-import { usePickedAddress, useProviderSearch, useProviderSuggestions, useToggleSaved } from './use-providers';
+import { usePickedAddress, useProviderProfile, useProviderReviews, useProviderSearch, useProviderSuggestions, useProviderWeek, useToggleSaved } from './use-providers';
+
+const ADDRESS = '0190a000-0000-7000-8000-0000000000a9';
 
 afterEach(async () => {
   await tokens.clear();
@@ -108,5 +110,61 @@ describe('usePickedAddress', () => {
     const { result } = await renderHook(() => usePickedAddress(), { wrapper: createTestWrapper() });
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.address).toBeNull();
+  });
+});
+
+describe('useProviderProfile', () => {
+  it('asks for the profile with the picked address, and waits until it is known', async () => {
+    const asked = jest.fn();
+    server.use(
+      mockApi.get('/providers/{id}', ({ params, query }) => {
+        asked(params.id, query.get('addressId'));
+        return aProfile({ servesAddress: true });
+      }),
+    );
+    const { result, rerender } = await renderHook(({ ready }: { ready: boolean }) => useProviderProfile(PROVIDER, ADDRESS, { enabled: ready }), {
+      wrapper: createTestWrapper(),
+      initialProps: { ready: false },
+    });
+    expect(result.current.fetchStatus).toBe('idle');
+    await rerender({ ready: true });
+
+    await waitFor(() => expect(result.current.data?.servesAddress).toBe(true));
+    expect(asked).toHaveBeenCalledWith(PROVIDER, ADDRESS);
+  });
+});
+
+describe('useProviderWeek', () => {
+  it('asks for seven days from the given Monday', async () => {
+    const asked = jest.fn();
+    server.use(
+      mockApi.get('/providers/{id}/availability', ({ query }) => {
+        asked(query.get('from'), query.get('days'));
+        return { timeZone: 'Asia/Jakarta', days: [] };
+      }),
+    );
+    const { result } = await renderHook(() => useProviderWeek(PROVIDER, '2026-11-16', { enabled: true }), { wrapper: createTestWrapper() });
+    await waitFor(() => expect(result.current.data?.days).toEqual([]));
+    expect(asked).toHaveBeenCalledWith('2026-11-16', '7');
+  });
+});
+
+describe('useProviderReviews', () => {
+  it('pages through the reviews with the star filter', async () => {
+    const asked: (string | null)[][] = [];
+    server.use(
+      mockApi.get('/providers/{id}/reviews', ({ query }) => {
+        asked.push([query.get('stars'), query.get('cursor')]);
+        const first = !query.get('cursor');
+        return aReviewPage([aReview({ id: first ? REVIEW_1 : REVIEW_2 })], { nextCursor: first ? 'c2' : null });
+      }),
+    );
+    const { result } = await renderHook(() => useProviderReviews(PROVIDER, '4'), { wrapper: createTestWrapper() });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.data?.pages.flatMap((p) => p.items.map((r) => r.id))).toEqual([REVIEW_1, REVIEW_2]));
+    expect(asked).toEqual([['4', null], ['4', 'c2']]);
+    expect(result.current.hasNextPage).toBe(false);
   });
 });

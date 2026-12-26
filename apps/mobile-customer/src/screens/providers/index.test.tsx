@@ -34,6 +34,15 @@ const results = (answer: (query: URLSearchParams) => ReturnType<typeof aResult> 
   });
 
 const lastSearch = () => searches.at(-1)!;
+
+/** A time later today in Jakarta (UTC+7 all year), however late the test runs. */
+const laterToday = () => {
+  const now = Date.now();
+  const WIB = 7 * 3600_000;
+  const DAY = 86_400_000;
+  const midnight = Math.floor((now + WIB) / DAY) * DAY + DAY - WIB;
+  return new Date(Math.min(now + 3 * 3600_000, midnight - 1000)).toISOString();
+};
 const sheet = () => within(screen.getByTestId('bottom-sheet'));
 
 beforeEach(() => {
@@ -53,7 +62,7 @@ describe('ProvidersScreen, logged in with a saved address', () => {
       results(() =>
         aResult(
           [
-            aCard({ nextFreeSlot: new Date(Date.now() + 3 * 3600_000).toISOString() }),
+            aCard({ nextFreeSlot: laterToday() }),
             aCard({ id: '0190a000-0000-7000-8000-0000000000b2', name: 'Pesta Ceria', serviceTypes: ['quote'], fromPrice: null, available: false, rating: { average: null, count: 0 } }),
           ],
           { total: 24 },

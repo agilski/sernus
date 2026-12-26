@@ -1,8 +1,27 @@
 import { colors } from '@sernus/ui-tokens';
 import type { ReactNode } from 'react';
-import { Circle, G, Path, Svg } from 'react-native-svg';
+import { Circle, G, Path, Rect, Svg } from 'react-native-svg';
 
-export type LineIconName = 'pin' | 'chevronDown' | 'search' | 'filter' | 'clock' | 'close' | 'back' | 'plus' | 'heart' | 'star';
+export type LineIconName =
+  | 'pin'
+  | 'chevronDown'
+  | 'chevronRight'
+  | 'search'
+  | 'filter'
+  | 'clock'
+  | 'close'
+  | 'back'
+  | 'plus'
+  | 'heart'
+  | 'star'
+  | 'check'
+  | 'globe'
+  | 'instagram'
+  | 'facebook'
+  | 'map'
+  | 'shield'
+  | 'image'
+  | 'external';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -37,6 +56,37 @@ const SHAPES: Record<LineIconName, ReactNode> = {
   plus: <Path d="M12 5v14M5 12h14" />,
   heart: <Path d="M12 20s-8-5.2-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 14.8 12 20 12 20z" />,
   star: <Path d="M12 2l3 6.5 7 .9-5.2 4.9 1.4 7L12 17.8 5.8 21.3l1.4-7L2 9.4l7-.9z" />,
+  chevronRight: <Path d="M9 6l6 6-6 6" />,
+  check: <Path d="M5 12.5l4.5 4.5L19 7.5" />,
+  globe: (
+    <>
+      <Circle cx={12} cy={12} r={9} />
+      <Path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" />
+    </>
+  ),
+  instagram: (
+    <>
+      <Rect x={3.5} y={3.5} width={17} height={17} rx={5} />
+      <Circle cx={12} cy={12} r={4} />
+      <Circle cx={17.2} cy={6.8} r={0.6} />
+    </>
+  ),
+  facebook: <Path d="M14 21v-8h2.7l.4-3H14V8.2c0-.9.3-1.5 1.6-1.5h1.6V4.1A21 21 0 0 0 14.9 4C12.6 4 11 5.4 11 8v2H8.5v3H11v8" />,
+  map: (
+    <>
+      <Path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z" />
+      <Path d="M9 4v13.5M15 6.5V20" />
+    </>
+  ),
+  shield: <Path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />,
+  image: (
+    <>
+      <Rect x={3.5} y={4.5} width={17} height={15} rx={2.5} />
+      <Circle cx={9} cy={10} r={1.6} />
+      <Path d="M20.5 16l-5-5-8.5 8.5" />
+    </>
+  ),
+  external: <Path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
 };
 
 export interface LineIconProps {

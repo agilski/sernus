@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ChatBookingCard } from '@sernus/contracts';
+import { OngoingStatus, type ChatBookingCard, type OngoingService } from '@sernus/contracts';
 import type { Booking } from '../domain/booking.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 
@@ -26,5 +26,14 @@ export class BookingCards {
     const id = await this.bookings.ongoingFor(customerId, orgId);
     const booking = id ? await this.bookings.get(id) : null;
     return booking ? cardOf(booking) : null;
+  }
+
+  /** The provider profile's "You have an ongoing service" (15.2): the booking or quote going with the business, else null. */
+  async ongoingService(customerId: string, orgId: string): Promise<OngoingService | null> {
+    const id = await this.bookings.ongoingFor(customerId, orgId);
+    const b = id ? (await this.bookings.get(id))?.snapshot() : undefined;
+    const status = OngoingStatus.safeParse(b?.status);
+    if (!b || !status.success) return null;
+    return { bookingId: b.id, type: b.type, serviceTitle: b.serviceTitle, status: status.data, scheduledAt: b.startsAt.toISOString(), allDay: b.allDay };
   }
 }

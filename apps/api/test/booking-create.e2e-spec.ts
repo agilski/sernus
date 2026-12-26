@@ -177,9 +177,9 @@ describe('Book Now (e2e, roadmap 6.2)', () => {
     await expect(sneaky).rejects.toMatchObject({ code: 'ONGOING_SERVICE', details: { bookingId: first.id } });
 
     const profile = PublicProviderProfile.parse((await http().get(`/providers/${orgId}`).set('authorization', ana.auth).expect(200)).body);
-    expect(profile.ongoingBookingId).toBe(first.id);
+    expect(profile.ongoing).toMatchObject({ bookingId: first.id, type: 'standard', status: 'pending', allDay: false });
     const guest = PublicProviderProfile.parse((await http().get(`/providers/${orgId}`).expect(200)).body);
-    expect(guest.ongoingBookingId).toBeNull();
+    expect(guest.ongoing).toBeNull();
 
     expect(await app.get<AccountDeletionChecks>(ACCOUNT_DELETION_CHECKS).blockerFor({ userId: ana.userId, kind: 'customer' })).toBe('ongoing_service');
     expect(errorOf((await http().delete(`/provider/services/${serviceId}`).set('authorization', owner.auth).expect(422)).body).code).toBe('SERVICE_IN_USE');

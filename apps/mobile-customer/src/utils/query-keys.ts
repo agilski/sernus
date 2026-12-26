@@ -20,6 +20,9 @@ export const providerKeys = {
   all: ['providers'] as const,
   search: (params: object) => ['providers', 'search', params] as const,
   suggestions: (q: string) => ['providers', 'suggestions', q] as const,
+  profile: (id: string, addressId: string | null) => ['providers', 'profile', id, addressId] as const,
+  week: (id: string, from: string) => ['providers', 'week', id, from] as const,
+  reviews: (id: string, stars: string) => ['providers', 'reviews', id, stars] as const,
 };
 
 /** The location button's pick, kept on the phone. */

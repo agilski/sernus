@@ -60,4 +60,19 @@ describe('booking cards for chat (roadmap 7.2)', () => {
     put(1);
     expect((await cards.openWith(CUSTOMER, ORG))?.id).toBe(id(1));
   });
+
+  it("the provider profile's ongoing service: what, when and where it stands (15.2)", async () => {
+    const cards = new BookingCards(bookings);
+    expect(await cards.ongoingService(CUSTOMER, ORG)).toBeNull();
+    put(1);
+    expect(await cards.ongoingService(CUSTOMER, ORG)).toEqual({
+      bookingId: id(1),
+      type: 'standard',
+      serviceTitle: 'AC cleaning',
+      status: 'pending',
+      scheduledAt: '2026-12-21T03:00:00.000Z',
+      allDay: false,
+    });
+    expect(await cards.ongoingService(CUSTOMER, '0190a000-0000-7000-8000-0000000000ab')).toBeNull();
+  });
 });

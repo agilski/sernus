@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BookingFactsRegistry } from './booking-facts-registry.js';
 
-const source = { ongoingWith: async () => 'b1', hasOngoing: async () => true, serviceInUse: async () => false, awaitingAnswer: async () => [] };
+const source = { ongoingWith: async () => null, hasOngoing: async () => true, serviceInUse: async () => false, awaitingAnswer: async () => [] };
 
 describe('BookingFactsRegistry', () => {
   it('answers from the registered source', async () => {
     const registry = new BookingFactsRegistry();
     registry.use(source);
-    expect(await registry.ongoingWith('c', 'o')).toBe('b1');
+    expect(await registry.ongoingWith('c', 'o')).toBeNull();
     expect(await registry.hasOngoing('c')).toBe(true);
     expect(await registry.serviceInUse('s')).toBe(false);
   });

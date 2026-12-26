@@ -1,0 +1,171 @@
+import type { OngoingService, PublicProviderProfile } from '@sernus/contracts';
+import { formatDate, formatDateTime, isLocale, type Locale } from '@sernus/i18n';
+import { useAuth } from '@sernus/mobile-core';
+import { Button, FormBanner, Text } from '@sernus/mobile-ui';
+import { colors, radius, spacing } from '@sernus/ui-tokens';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { LogInGate } from '@/components/log-in-gate';
+import { useNow } from '@/hooks/use-now';
+import { useAreas, useCategories, usePickedAddress, useProviderProfile, useToggleSaved } from '@/hooks/use-providers';
+import { ApiRequestError } from '@/utils/api-error';
+import { footerMode, mainAction, servedCityNames } from '@/utils/profile-rules';
+
+import { AboutCard } from './about-card';
+import { GalleryCard } from './gallery-card';
+import { ProfileFooter } from './profile-footer';
+import { ProfileHeader } from './profile-header';
+import { ReviewsCard } from './reviews-card';
+import { ScheduleSheet } from './schedule-sheet';
+import { ServicesCard } from './services-card';
+
+/** The calendar date (YYYY-MM-DD) of an instant on a clock. */
+const dayOn = (at: Date, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+
+/** "AC cleaning · Fri 14 Nov, 10:30" (the banner) or "AC cleaning · Fri 14 Nov" (the footer); a quote shows its status. */
+function ongoingLine(ongoing: OngoingService, withTime: boolean, t: TFunction<'customer'>, tc: TFunction<'common'>, locale: Locale, timeZone: string) {
+  const when =
+    ongoing.type === 'quote'
+      ? tc(`bookingStatus.${ongoing.status}`)
+      : withTime && !ongoing.allDay
+        ? formatDateTime(ongoing.scheduledAt, locale, timeZone)
+        : formatDate(dayOn(new Date(ongoing.scheduledAt), timeZone), locale);
+  return t('providerProfile.ongoingLine', { service: ongoing.serviceTitle, when });
+}
+
+/**
+ * C02 Provider Profile: cover and identity, the ongoing service banner, About (with Provider details
+ * and Warranty), Services, Gallery and Reviews, then the footer. Book now, Request a quote, Ask a
+ * question and View booking open the coming soon page until those flows are built (owner decided 2026-12-26).
+ */
+export function ProviderProfileScreen({ id }: { id: string }) {
+  const { t, i18n } = useTranslation('customer');
+  const { t: tc } = useTranslation('common');
+  const locale = isLocale(i18n.language) ? i18n.language : 'en';
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { status } = useAuth();
+  const picked = usePickedAddress();
+  const profile = useProviderProfile(id, picked.address?.id ?? null, { enabled: picked.ready });
+  const categories = useCategories().data ?? [];
+  const areas = useAreas().data ?? [];
+  const toggleSaved = useToggleSaved();
+  const now = new Date(useNow(false));
+  const [hoursOpen, setHoursOpen] = useState(false);
+  const [gateOpen, setGateOpen] = useState(false);
+
+  const soon = () => router.push('/coming-soon');
+
+  if (!profile.data) {
+    const notFound = profile.error instanceof ApiRequestError && profile.error.status === 404;
+    return (
+      <View style={[styles.screen, styles.center, { paddingTop: insets.top }]}>
+        {profile.isError ? (
+          <View style={styles.problem}>
+            <FormBanner tone="problem" message={notFound ? t('providerProfile.notFound') : t('providerProfile.loadFailed')} />
+            {notFound ? (
+              <Button variant="secondary" label={t('providerProfile.back')} onPress={() => router.back()} />
+            ) : (
+              <Button variant="secondary" label={t('providerProfile.tryAgain')} onPress={() => void profile.refetch()} />
+            )}
+          </View>
+        ) : (
+          <ActivityIndicator color={colors.brand.primary} />
+        )}
+      </View>
+    );
+  }
+
+  const p: PublicProviderProfile = profile.data;
+  const category = categories.find((c) => c.id === p.categoryId);
+  const cities = servedCityNames(p.areaIds, areas, locale);
+  const mode = footerMode(p);
+  const addressName = picked.address?.label ?? '';
+
+  const toggleSave = () => {
+    if (status !== 'signedIn') return setGateOpen(true);
+    toggleSaved.mutate({ providerId: p.id, saved: p.saved });
+  };
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <ProfileHeader
+          profile={p}
+          cities={cities}
+          outOfAreaAddress={mode === 'outOfArea' ? addressName : null}
+          locale={locale}
+          now={now}
+          onBack={() => router.back()}
+          onToggleSaved={toggleSave}
+          onOpenHours={() => setHoursOpen(true)}
+        />
+        <View style={styles.cards}>
+          {p.ongoing ? (
+            <View style={styles.ongoing}>
+              <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Text variant="button" weight="bold" style={styles.markText}>
+                  !
+                </Text>
+              </View>
+              <View style={styles.ongoingText}>
+                <Text variant="button" weight="bold" accessibilityRole="header">
+                  {t('providerProfile.ongoingTitle')}
+                </Text>
+                <Text variant="label" weight="medium" tone="muted">
+                  {ongoingLine(p.ongoing, true, t, tc, locale, p.timeZone)}
+                </Text>
+                <Text variant="label" style={styles.ongoingBody}>
+                  {t('providerProfile.ongoingBody', { provider: p.name })}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          <AboutCard profile={p} cities={cities} doerTitle={category?.doerTitle ?? 'technician'} locale={locale} />
+          <ServicesCard services={p.services} onOpenService={soon} onCustomQuote={soon} />
+          {p.photos.gallery.length > 0 ? <GalleryCard photos={p.photos.gallery} onSeeAll={() => router.push({ pathname: '/provider/[id]/gallery', params: { id: p.id } })} /> : null}
+          {p.rating.count > 0 ? (
+            <ReviewsCard providerId={p.id} provider={p.name} count={p.rating.count} now={now} onSeeAll={() => router.push({ pathname: '/provider/[id]/reviews', params: { id: p.id } })} />
+          ) : null}
+        </View>
+      </ScrollView>
+      <ProfileFooter
+        mode={mode}
+        main={mainAction(p)}
+        ongoing={p.ongoing}
+        ongoingLine={p.ongoing ? ongoingLine(p.ongoing, false, t, tc, locale, p.timeZone) : null}
+        outOfAreaLine={mode === 'outOfArea' ? t('providerProfile.outOfArea', { provider: p.name, address: addressName }) : null}
+        onMain={soon}
+        onAsk={soon}
+        onViewOngoing={soon}
+      />
+      <ScheduleSheet
+        open={hoursOpen}
+        onClose={() => setHoursOpen(false)}
+        providerId={p.id}
+        today={dayOn(now, p.timeZone)}
+        locale={locale}
+        onBook={mode === 'book' && mainAction(p) === 'book' ? soon : null}
+      />
+      <LogInGate open={gateOpen} onClose={() => setGateOpen(false)} title={t('gate.saveTitle')} body={t('gate.saveBody', { name: p.name })} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.neutral.bg },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  problem: { alignSelf: 'stretch', padding: spacing[4], gap: spacing[3] },
+  scroll: { paddingBottom: spacing[6] },
+  cards: { padding: spacing[4], gap: spacing[3] },
+  ongoing: { flexDirection: 'row', gap: spacing[3], backgroundColor: colors.tone.action.bg, borderRadius: radius.lg, padding: spacing[4] },
+  mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tone.action.bg },
+  markText: { color: colors.tone.action.text },
+  ongoingText: { flex: 1, gap: 2 },
+  ongoingBody: { marginTop: spacing[2] },
+});

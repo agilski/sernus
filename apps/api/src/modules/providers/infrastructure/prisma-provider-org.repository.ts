@@ -167,6 +167,10 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     return this.prisma.providerMember.count({ where: { orgId, removedAt: null } });
   }
 
+  async countJobTakers(orgId: string): Promise<number> {
+    return this.prisma.providerMember.count({ where: { orgId, removedAt: null, OR: [{ role: 'operator' }, { takesJobs: true }] } });
+  }
+
   async ownerOf(orgId: string): Promise<string | null> {
     const owner = await this.prisma.providerMember.findFirst({ where: { orgId, role: 'owner', removedAt: null }, select: { userId: true } });
     return owner?.userId ?? null;

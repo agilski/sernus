@@ -109,6 +109,10 @@ export class InMemoryProviderOrgs implements ProviderOrgRepository, MembershipLo
     return this.members.filter((m) => m.orgId === orgId && m.removedAt === null).length;
   }
 
+  async countJobTakers(orgId: string) {
+    return this.members.filter((m) => m.orgId === orgId && m.removedAt === null && (m.role === 'operator' || m.takesJobs)).length;
+  }
+
   async findActive(userId: string): Promise<{ orgId: string; role: ProviderMemberRole } | null> {
     const member = this.members.find((m) => m.userId === userId && m.removedAt === null);
     return member ? { orgId: member.orgId, role: member.role } : null;

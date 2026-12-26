@@ -1,5 +1,5 @@
 import { FakeReviewFacts } from '../../../../test/fakes/reviews.fakes.js';
-import type { ProviderOrgStatus, PublicListing } from '@sernus/contracts';
+import type { OngoingService, ProviderOrgStatus, PublicListing } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { NotFoundError } from '../../../shared/domain/errors.js';
 import { FakeClock } from '../../../../test/fakes/identity.fakes.js';
@@ -85,7 +85,7 @@ const setup = () => {
     return org.id;
   };
 
-  const ongoing = new Map<string, string>();
+  const ongoing = new Map<string, OngoingService>();
   const reviews = new FakeReviewFacts();
   const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false, awaitingAnswer: async () => [] };
 
@@ -430,7 +430,9 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       distanceMeters: null,
       servesAddress: null,
       saved: false,
-      ongoingBookingId: null,
+      ongoing: null,
+      teamSize: 0,
+      memberSince: null,
       timeZone: 'Asia/Jakarta',
       openToday: { opens: '08:00', closes: '17:00' },
       openNow: true,
@@ -472,10 +474,27 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
   it('a customer with a service going there gets View booking instead of Book now', async () => {
     const s = setup();
     const org = s.business('Cool AC');
-    s.ongoing.set(`${ana.userId}:${org}`, id(700));
-    expect((await s.profile.execute(ana, org, {})).ongoingBookingId).toBe(id(700));
-    expect((await s.profile.execute(null, org, {})).ongoingBookingId).toBeNull();
-    expect((await s.profile.execute(ana, s.business('Other AC'), {})).ongoingBookingId).toBeNull();
+    const going = { bookingId: id(700), type: 'standard' as const, serviceTitle: 'AC cleaning', status: 'booked' as const, scheduledAt: wib('2026-12-14', '10:30'), allDay: false };
+    s.ongoing.set(`${ana.userId}:${org}`, going);
+    expect((await s.profile.execute(ana, org, {})).ongoing).toEqual(going);
+    expect((await s.profile.execute(null, org, {})).ongoing).toBeNull();
+    expect((await s.profile.execute(ana, s.business('Other AC'), {})).ongoing).toBeNull();
+  });
+
+  it('Provider details: team size counts the members who take jobs, member since is the first approval', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    const approved = new Date('2022-03-07T02:00:00.000Z');
+    s.orgs.orgs.set(org, ProviderOrg.restore({ ...s.orgs.orgs.get(org)!.snapshot(), approvedAt: approved }));
+    const member = (n: number, role: 'owner' | 'admin' | 'operator', takesJobs: boolean, removedAt: Date | null = null) =>
+      s.orgs.members.push({ id: id(1500 + n), orgId: org, userId: id(1600 + n), role, joinedAt: T0, removedAt, takesJobs });
+    member(1, 'owner', true);
+    member(2, 'admin', false);
+    member(3, 'admin', true);
+    member(4, 'operator', false);
+    member(5, 'operator', false, T0);
+    s.orgs.members.push({ id: id(1599), orgId: id(999), userId: id(1699), role: 'operator', joinedAt: T0, removedAt: null, takesJobs: false });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ teamSize: 3, memberSince: approved.toISOString() });
   });
 
   it('from an address outside its cities: out of area (Book now blocked, Ask a question stays)', async () => {

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { paths } from '@sernus/api-client';
+import type { ReviewStarsFilter } from '@sernus/contracts';
 import { useAuth } from '@sernus/mobile-core';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -61,6 +62,34 @@ export function useToggleSaved() {
   });
 }
 
+/** C02 provider profile; with the picked address it says how far it is and whether it serves there. Off until `enabled`. */
+export function useProviderProfile(id: string, addressId: string | null, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: providerKeys.profile(id, addressId),
+    enabled,
+    queryFn: async () => unwrap(await api.GET('/providers/{id}', { params: { path: { id }, query: addressId ? { addressId } : {} } })),
+  });
+}
+
+/** Opening hours: seven days from a Monday, with each day's hours and free slots. */
+export function useProviderWeek(id: string, from: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: providerKeys.week(id, from),
+    enabled,
+    queryFn: async () => unwrap(await api.GET('/providers/{id}/availability', { params: { path: { id }, query: { from, days: 7 } } })),
+  });
+}
+
+/** Provider Reviews, newest first, 20 a page, with the star filter. */
+export function useProviderReviews(id: string, stars: ReviewStarsFilter) {
+  return useInfiniteQuery({
+    queryKey: providerKeys.reviews(id, stars),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => unwrap(await api.GET('/providers/{id}/reviews', { params: { path: { id }, query: { stars, ...(pageParam && { cursor: pageParam }) } } })),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
 
 /**
  * The location button's address (product.md → Location button): the one the customer picked, else

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PublicWarranty } from './warranty.js';
+import { OngoingStatus } from './booking.js';
 import { ServiceType } from './catalog.js';
 import { Id, UtcTimestamp } from './common.js';
 import { QuoteListing, StandardListing } from './listings.js';
@@ -141,6 +142,18 @@ const publicMeta = { id: Id, description: z.string().nullable() };
 export const PublicListing = z.discriminatedUnion('serviceType', [StandardListing.extend(publicMeta), QuoteListing.extend(publicMeta)]);
 export type PublicListing = z.infer<typeof PublicListing>;
 
+/** The customer's booking or quote still going with a provider (one at most, DS-07). */
+export const OngoingService = z.object({
+  bookingId: Id,
+  type: ServiceType,
+  /** As booked; a custom quote request's project name. */
+  serviceTitle: z.string(),
+  status: OngoingStatus,
+  scheduledAt: UtcTimestamp,
+  allDay: z.boolean(),
+});
+export type OngoingService = z.infer<typeof OngoingService>;
+
 /** C02 provider profile: what any visitor sees of a live provider. */
 export const PublicProviderProfile = z.object({
   id: Id,
@@ -166,9 +179,14 @@ export const PublicProviderProfile = z.object({
   saved: z.boolean(),
   /**
    * The logged-in customer's booking or quote still going with this provider: Book now / Request a
-   * quote become View booking and Chat ("You have an ongoing service"). Null otherwise.
+   * quote become View booking (or View quote) and Chat ("You have an ongoing service", "AC cleaning ·
+   * Fri 14 Nov, 10:30" or "New building AC setup · Quote requested"). Null otherwise.
    */
-  ongoingBookingId: Id.nullable(),
+  ongoing: OngoingService.nullable(),
+  /** Provider details → Team size: active members who take jobs ("6 technicians"). */
+  teamSize: z.number().int().nonnegative(),
+  /** Provider details → Member since: when Sernus first approved the business ("March 2022"). */
+  memberSince: UtcTimestamp.nullable(),
   /** IANA zone of its hours. */
   timeZone: z.string(),
   /** Today's hours on its calendar; null when it doesn't open today (or it's a closed date). */

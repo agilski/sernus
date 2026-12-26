@@ -206,6 +206,7 @@ export class BookingModule implements OnModuleInit {
   constructor(
     @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
     private readonly facts: BookingFactsRegistry,
+    private readonly cards: BookingCards,
     private readonly handlers: OutboxHandlers,
     private readonly tasks: HousekeepingTasks,
     private readonly scheduleTimers: ScheduleBookingTimersUseCase,
@@ -227,7 +228,7 @@ export class BookingModule implements OnModuleInit {
 
   onModuleInit(): void {
     this.facts.use({
-      ongoingWith: (customerId, orgId) => this.bookings.ongoingFor(customerId, orgId),
+      ongoingWith: (customerId, orgId) => this.cards.ongoingService(customerId, orgId),
       hasOngoing: (customerId) => this.bookings.hasOngoing(customerId),
       serviceInUse: (serviceId) => this.bookings.serviceInUse(serviceId),
       awaitingAnswer: (serviceId) => this.bookings.awaitingAnswer(serviceId, 20),

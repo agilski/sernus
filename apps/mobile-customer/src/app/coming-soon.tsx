@@ -5,17 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-/** Provider profile: a placeholder until roadmap 15.2's profile slice builds the C02 screen. */
-export default function ProviderProfileRoute() {
-  const { t } = useTranslation();
-  const { t: tc } = useTranslation('common');
+/** Where Book now, Request a quote, chat and bookings lead until they are built (owner decided 2026-12-26). */
+export default function ComingSoonRoute() {
+  const { t } = useTranslation('customer');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <TopBar title={t('tabs.providers')} backLabel={tc('auth.back')} onBack={() => router.back()} />
+      <TopBar title={t('comingSoon.title')} backLabel={t('providerProfile.back')} onBack={() => router.back()} />
       <Text tone="muted" style={styles.body}>
-        {t('tabs.providers')}
+        {t('comingSoon.body')}
       </Text>
     </View>
   );

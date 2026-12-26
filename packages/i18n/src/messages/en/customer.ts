@@ -285,6 +285,138 @@ export const customer = {
     },
   },
   /** C02 Search. */
+  /** C02 Provider Profile, Provider Gallery and Provider Reviews. Lines marked * aren't in Figma. */
+  providerProfile: {
+    back: 'Back',
+    save: 'Save',
+    saved: 'Saved',
+    coverPhoto: 'Cover photo of {provider}',
+    verified: 'Verified',
+    rating: '{average} ({count, plural, one {# review} other {# reviews}})',
+    /** * */
+    noReviews: 'No reviews yet',
+    open: 'Open',
+    /** * */
+    closed: 'Closed',
+    hoursToday: '·  {opens} - {closes} today',
+    /** * */
+    closedToday: '·  closed today',
+    nextFree: 'Next free {time}',
+    /** The opening line opens the Opening hours sheet. * */
+    seeHours: 'See opening hours',
+    experience: 'Experience',
+    years: '{count, plural, one {# yr} other {# yrs}}',
+    away: 'Away',
+    awayFrom: 'From {address}',
+    noDistance: 'No distance',
+    km: '{km} km',
+    about: 'About',
+    serviceArea: 'Service area',
+    findUsOnline: 'Find us online',
+    googleMaps: 'Google Maps',
+    details: 'Provider details',
+    show: 'Show',
+    hide: 'Hide',
+    teamSize: 'Team size',
+    team: {
+      technician: '{count, plural, one {# technician} other {# technicians}}',
+      therapist: '{count, plural, one {# therapist} other {# therapists}}',
+      person_in_charge: '{count, plural, one {# person in charge} other {# people in charge}}',
+    },
+    memberSince: 'Member since',
+    verification: 'Verification',
+    verificationValue: 'ID and phone verified',
+    warranty: 'Warranty',
+    warrantySummary: 'Up to {length} · from {provider}, not Sernus',
+    length: {
+      days: '{count, plural, one {# day} other {# days}}',
+      months: '{count, plural, one {# month} other {# months}}',
+      years: '{count, plural, one {# year} other {# years}}',
+    },
+    covers: 'Covers: {services}',
+    services: 'Services',
+    standardLine: 'Standard service · {duration}',
+    hours: '{count, plural, one {# hour} other {# hours}}',
+    /** * */
+    fullDay: 'full day',
+    quoteLine: "By quote · {days, plural, =0 {no notice} one {# day’s notice} other {# days’ notice}}",
+    from: 'From',
+    /** A quote service with no starting price. */
+    custom: 'Custom',
+    customQuoteTitle: 'Need something not listed?',
+    customQuoteLink: 'Request a custom quote',
+    gallery: 'Gallery',
+    seeAllPhotos: 'See all {count} photos',
+    reviews: 'Reviews',
+    reviewCount: '{count, plural, one {# review} other {# reviews}}',
+    booked: 'Booked: {service}',
+    seeAllReviews: 'See all {count, plural, one {# review} other {# reviews}}',
+    /** A review whose account has no name. */
+    aCustomer: 'A customer',
+    stars: '{count, plural, one {# star} other {# stars}}',
+    ago: {
+      /** * */
+      today: 'Today',
+      days: '{count, plural, one {# day ago} other {# days ago}}',
+      weeks: '{count, plural, one {# week ago} other {# weeks ago}}',
+      months: '{count, plural, one {# month ago} other {# months ago}}',
+      years: '{count, plural, one {# year ago} other {# years ago}}',
+    },
+    ongoingTitle: 'You have an ongoing service',
+    ongoingBody: 'Check your ongoing booking or service by quote in My Bookings. You can book or request a quote from {provider} again once it is completed or cancelled.',
+    ongoingLine: '{service} · {when}',
+    ongoingLabel: 'Ongoing service',
+    viewBooking: 'View booking',
+    viewQuote: 'View quote',
+    chat: 'Chat',
+    outOfArea: '{provider} doesn’t serve your {address} address',
+    askQuestion: 'Ask a question',
+    bookNow: 'Book now',
+    requestQuote: 'Request a quote',
+    schedule: {
+      title: 'Opening hours',
+      closed: 'Closed',
+      dayOff: 'Day off',
+      today: 'Today',
+      freeThisWeek: 'Free slots this week: {count}',
+    },
+    /** * */
+    notFound: 'This provider isn’t on Sernus right now.',
+    /** * */
+    loadFailed: 'We couldn’t load this provider. Check your connection and try again.',
+    /** * */
+    tryAgain: 'Try again',
+    galleryPage: {
+      title: 'Gallery · {provider}',
+      intro: '{count, plural, one {# photo} other {# photos}} from {provider}. Tap a photo to see it full size.',
+      showing: 'Showing {shown} of {count}',
+      loadMore: 'Load more',
+      position: '{index} of {count}',
+      swipe: 'Swipe for more',
+      /** * */
+      close: 'Close',
+      photo: 'Photo {index} of {count}',
+    },
+    reviewsPage: {
+      title: 'Reviews · {provider}',
+      all: 'All',
+      threeAndBelow: '3 stars and below',
+      newestFirst: 'Newest first',
+      reply: 'Reply from {provider}',
+      filtered: '{count, plural, one {# review} other {# reviews}} with {stars}',
+      /** * */
+      filteredLow: '{count, plural, one {# review} other {# reviews}} with 3 stars or less',
+      /** * */
+      none: 'No reviews with this rating yet.',
+      /** * */
+      loadFailed: 'We couldn’t load the reviews. Check your connection and try again.',
+    },
+  },
+  /** Book now, Request a quote, chat and bookings open this until they are built (owner decided 2026-12-26). * */
+  comingSoon: {
+    title: 'Coming soon',
+    body: 'This part of Sernus is still being built.',
+  },
   search: {
     /** * */
     back: 'Back',

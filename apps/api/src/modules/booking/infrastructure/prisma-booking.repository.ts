@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PENDING_CANCEL_BEFORE_START_MINUTES, QUOTE_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
+import { ONGOING_STATUSES, PENDING_CANCEL_BEFORE_START_MINUTES, QUOTE_CANCEL_BEFORE_START_MINUTES, type BookingStatus, type ProviderMemberRole } from '@sernus/contracts';
 import { Prisma as PrismaNamespace, type Prisma } from '../../../generated/prisma/client.js';
 import { RuleViolationError } from '../../../shared/domain/errors.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
@@ -52,7 +52,7 @@ const briefData = (b: QuoteBrief) => ({
 });
 
 /** Statuses that count as a service still going (the partial index bookings_one_ongoing_key). */
-const ONGOING = ['quote_requested', 'quote_sent', 'deposit_due', 'pending', 'booked', 'on_the_way', 'on_progress', 'finished'] as const satisfies readonly BookingStatus[];
+const ONGOING = ONGOING_STATUSES;
 
 const isUniqueViolation = (error: unknown, index: string) =>
   error instanceof PrismaNamespace.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes(index);

@@ -125,10 +125,15 @@ describe('Provider card and profile', () => {
       openToday: { opens: '08:00', closes: '17:00' },
       openNow: true,
       nextFreeSlot: null,
-      ongoingBookingId: null,
+      ongoing: null,
+      teamSize: 6,
+      memberSince: '2022-03-01T03:00:00.000Z',
       acceptingBookings: true,
     };
     expect(PublicProviderProfile.parse(profile)).toEqual(profile);
+    const ongoing = { bookingId: id, type: 'quote', serviceTitle: 'New building AC setup', status: 'quote_requested', scheduledAt: '2026-12-20T01:00:00.000Z', allDay: true };
+    expect(PublicProviderProfile.parse({ ...profile, ongoing }).ongoing).toEqual(ongoing);
+    expect(PublicProviderProfile.safeParse({ ...profile, ongoing: { ...ongoing, status: 'completed' } }).success).toBe(false);
     expect(PublicProviderProfile.safeParse({ ...profile, acceptingBookings: undefined }).success).toBe(false);
   });
 

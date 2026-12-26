@@ -192,8 +192,17 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
       await prisma.providerOrg.update({ where: { id: org }, data: { links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false } } } });
       await service(org, 'AC cleaning');
       await service(org, 'AC repair', 'paused');
+      await prisma.providerMember.createMany({
+        data: [
+          { id: newId(), orgId: org, userId: newId(), role: 'operator', joinedAt: new Date() },
+          { id: newId(), orgId: org, userId: newId(), role: 'admin', joinedAt: new Date() },
+          { id: newId(), orgId: org, userId: newId(), role: 'operator', joinedAt: new Date(), removedAt: new Date() },
+        ],
+      });
 
       const profile = PublicProviderProfile.parse((await http().get(`/providers/${org}`).expect(200)).body);
+      expect(profile.teamSize).toBe(1);
+      expect(profile.memberSince).not.toBeNull();
       expect(profile.services.map((s) => s.title)).toEqual(['AC cleaning']);
       expect(profile.photos.cover?.url).toContain(`media/${cover}/full.webp`);
       expect(profile.photos.gallery).toEqual([]);

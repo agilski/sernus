@@ -6534,8 +6534,21 @@ export interface operations {
                         distanceMeters: number | null;
                         servesAddress: boolean | null;
                         saved: boolean;
-                        /** Format: uuid */
-                        ongoingBookingId: string | null;
+                        ongoing: {
+                            /** Format: uuid */
+                            bookingId: string;
+                            /** @enum {string} */
+                            type: "standard" | "quote";
+                            serviceTitle: string;
+                            /** @enum {string} */
+                            status: "quote_requested" | "quote_sent" | "deposit_due" | "pending" | "booked" | "on_the_way" | "on_progress" | "finished";
+                            /** Format: date-time */
+                            scheduledAt: string;
+                            allDay: boolean;
+                        } | null;
+                        teamSize: number;
+                        /** Format: date-time */
+                        memberSince: string | null;
                         timeZone: string;
                         openToday: {
                             opens: string;
