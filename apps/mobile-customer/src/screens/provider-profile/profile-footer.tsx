@@ -23,7 +23,7 @@ export interface ProfileFooterProps {
 
 /**
  * The profile's bottom bar: Ask a question + Book now (or Request a quote); greyed outside its cities
- * (with the line why) or while bookings are paused (no reason shown); View booking / View quote + Chat
+ * (with the line why) or while bookings are paused ("Not taking bookings right now", no reason); View booking / View quote + Chat
  * while a service is going.
  */
 export function ProfileFooter({ mode, main, ongoing, ongoingLine, outOfAreaLine, onMain, onAsk, onViewOngoing }: ProfileFooterProps) {
@@ -41,6 +41,11 @@ export function ProfileFooter({ mode, main, ongoing, ongoingLine, outOfAreaLine,
             {ongoingLine}
           </Text>
         </View>
+      ) : null}
+      {mode === 'paused' ? (
+        <Text variant="caption" weight="semibold" tone="muted" style={[styles.line, styles.center]}>
+          {t(`${copy}.notTaking`)}
+        </Text>
       ) : null}
       {mode === 'outOfArea' && outOfAreaLine ? (
         <Text variant="caption" weight="bold" style={[styles.line, styles.warning]}>
@@ -74,6 +79,7 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: colors.neutral.white, borderTopWidth: 1, borderColor: colors.neutral.line, paddingHorizontal: spacing[4], paddingTop: spacing[4], gap: spacing[3] },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing[3] },
   ongoing: { flexShrink: 1 },
+  center: { textAlign: 'center' },
   warning: { color: colors.amber.text },
   /** Figma: the other button 140 wide, the main one 208 (main on the right, design.md → Button order). */
   buttons: { flexDirection: 'row', gap: spacing[3] },

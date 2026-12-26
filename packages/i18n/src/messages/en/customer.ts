@@ -139,7 +139,7 @@ export const customer = {
       wrongPassword: 'That password is not right. After 5 wrong tries, it is paused for 15 minutes.',
       blockedTitle: 'You cannot delete your account yet',
       /** The API doesn't say which booking, so no provider, date or View booking yet. * */
-      blockedOngoing: 'You have an ongoing booking or quote. You can delete your account once it is completed or cancelled.',
+      blockedOngoing: 'You have a service that isn’t finished yet. You can delete your account once it’s completed or cancelled.',
       /** * */
       blockedBanned: 'Your account is restricted. Contact Sernus support to delete it.',
     },
@@ -182,8 +182,9 @@ export const customer = {
     emailSendLimit: 'Too many links this hour. Try again at {time}.',
     phone: {
       title: 'Change phone number',
-      body: 'We will send a code by WhatsApp to the new number. Your old number stops working for log in once it is verified.',
+      body: 'We’ll send a code by WhatsApp to the new number. Your old number stops working for log in once it’s verified.',
       newLabel: 'New phone number',
+      passwordHelper: 'We ask for your password to keep your account safe.',
       submit: 'Send code',
       /** * */
       unchanged: 'This is already your phone number.',
@@ -274,8 +275,8 @@ export const customer = {
       tomorrow: 'Tomorrow',
       next: 'Next: {date}',
       full: 'Full this week',
-      /** A date is picked and the provider has nothing free then. * */
-      noSlots: 'No free slots',
+      /** A date is picked and the provider has nothing free then. */
+      noSlots: 'Fully booked',
       lastSlot: '1 slot left',
       slots: '{count} slots',
       from: 'From {time}',
@@ -426,6 +427,8 @@ export const customer = {
     ongoingBody: 'Check your ongoing booking or service by quote in My Bookings. You can book or request a quote from {provider} again once it is completed or cancelled.',
     ongoingLine: '{service} · {when}',
     ongoingLabel: 'Ongoing service',
+    /** Above the greyed Book now while the business's bookings are paused (no reason given). */
+    notTaking: 'Not taking bookings right now',
     viewBooking: 'View booking',
     viewQuote: 'View quote',
     chat: 'Chat',

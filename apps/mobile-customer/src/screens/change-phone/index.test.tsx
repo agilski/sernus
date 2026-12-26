@@ -33,6 +33,12 @@ const fillAndSend = async (phone = '813 1122 3344', password = 'rahasia123') => 
 };
 
 describe('ChangePhoneScreen', () => {
+  it('says why it asks for the password', async () => {
+    await render(<ChangePhoneScreen />, { wrapper: createTestWrapper() });
+
+    expect(screen.getByText('We ask for your password to keep your account safe.')).toBeOnTheScreen();
+  });
+
   it('asks for a mobile number and the password', async () => {
     await render(<ChangePhoneScreen />, { wrapper: createTestWrapper() });
 

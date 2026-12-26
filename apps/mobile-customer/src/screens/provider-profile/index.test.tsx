@@ -114,9 +114,10 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(screen.queryByRole('button', { name: copy.bookNow })).toBeNull();
   });
 
-  it('greys Book now while bookings are paused, without a reason', async () => {
+  it('greys Book now while bookings are paused, saying it isn’t taking bookings (no reason)', async () => {
     await show(aProfile({ acceptingBookings: false }));
     expect(await screen.findByRole('button', { name: copy.bookNow })).toBeDisabled();
+    expect(screen.getByText('Not taking bookings right now')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: copy.askQuestion })).toBeEnabled();
   });
 

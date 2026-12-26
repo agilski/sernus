@@ -121,6 +121,7 @@ export function ChangePhoneScreen() {
         value={password}
         onChangeText={setPassword}
         error={passwordError}
+        helper={t('account.phone.passwordHelper')}
         secure
         showSecureLabel={tc('auth.showPassword')}
         hideSecureLabel={tc('auth.hidePassword')}
