@@ -174,6 +174,138 @@ export const customer = {
     /** Until the 10-address state is designed. * */
     limit: 'You can save up to 10 addresses.',
   },
+  /** C02 Providers: results, filter sheet, empty states; C01 Choose location. Lines marked * aren't in Figma. */
+  providers: {
+    title: 'Providers',
+    searchPlaceholder: 'Search for a service or provider',
+    /** The search bar opens Search. * */
+    openSearch: 'Search for a service or provider',
+    /** * */
+    clearSearch: 'Clear search text',
+    filters: 'Filters',
+    /** * */
+    filtersOn: '{count, plural, one {Filters, # on} other {Filters, # on}}',
+    all: 'All',
+    /** A removable chip in the chip row. * */
+    remove: 'Remove {name}',
+    countNear: '{count, plural, one {# provider near you} other {# providers near you}}',
+    /** No address picked, no search, no city. * */
+    count: '{count, plural, one {# provider} other {# providers}}',
+    countFor: '{count, plural, one {# provider for "{q}"} other {# providers for "{q}"}}',
+    countIn: '{count, plural, one {# provider in {cities}} other {# providers in {cities}}}',
+    sortedBy: 'Sorted by',
+    /** Nearest is the default (owner decided 2026-12-26). */
+    sorts: { relevance: 'Nearest', earliest: 'Earliest available', rating: 'Highest rating', price: 'Lowest price' },
+    card: {
+      from: 'From {price}',
+      priceByQuote: 'Price by quote',
+      km: '{km} km',
+      distanceUnknown: 'Distance unknown',
+      /** "4.9 · 2.8 km": the dot joins the distance to the rating. */
+      afterRating: '· {text}',
+      /** * */
+      save: 'Save {name}',
+      /** * */
+      unsave: 'Remove {name} from saved providers',
+    },
+    label: {
+      quoteOnly: 'Quote only',
+      today: 'Available today',
+      tomorrow: 'Tomorrow',
+      next: 'Next: {date}',
+      full: 'Full this week',
+      /** A date is picked and the provider has nothing free then. * */
+      noSlots: 'No free slots',
+      lastSlot: '1 slot left',
+      slots: '{count} slots',
+      from: 'From {time}',
+    },
+    location: {
+      add: 'Add address',
+      /** * */
+      choose: 'Location: {label}. Change',
+      title: 'Where do you need a service?',
+      body: 'Providers, distances and booking use this address.',
+      default: 'Default',
+      addNew: 'Add new address',
+      emptyTitle: 'No saved address yet',
+      emptyBody: 'Add one to see how far providers are.',
+      emptyAdd: 'Add an address',
+      emptyNote: 'You can also add it when you book.',
+    },
+    banner: {
+      title: 'See how far providers are',
+      body: 'Add an address, or filter by city.',
+      action: 'Add address',
+    },
+    noResults: {
+      title: 'No results for “{q}”',
+      body: 'Check the spelling, or try a broader word like “cleaning” or “repair”.',
+      browse: 'Or browse what Sernus offers',
+      clear: 'Clear search',
+    },
+    noMatch: {
+      title: 'No providers match your filters',
+      /** Figma names the filters (“none available today within 5 km”); this says it generally. * */
+      body: 'None of them match every filter you picked. Try removing a filter.',
+      clear: 'Clear filters',
+    },
+    /** No search, no filters, nobody listed yet. * */
+    noneYet: {
+      title: 'No providers here yet',
+      body: 'New providers join Sernus all the time. Check back soon.',
+    },
+    /** * */
+    loadFailed: 'Couldn’t load providers. Check your connection and try again.',
+    sheet: {
+      title: 'Filters',
+      clearAll: 'Clear all',
+      sortBy: 'Sort by',
+      category: 'Category',
+      city: 'City',
+      cityHint: 'Pick one or more',
+      citySoon: 'Other cities are coming soon.',
+      /** * */
+      cityComingSoon: '{city}, coming soon',
+      availability: 'Availability',
+      availabilityHint: 'Based on free booking slots',
+      when: { any: 'Any time', today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', pick: 'Pick a date' },
+      timeOfDay: 'Time of day',
+      times: { any: 'Any', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' },
+      timesHint: 'Morning before 12:00 · Afternoon 12:00 - 17:00 · Evening after 17:00',
+      distance: 'Distance',
+      distanceFrom: 'From {address}',
+      /** No address picked: the distance does nothing. * */
+      distanceNeedsAddress: 'Needs an address',
+      km: '{km} km',
+      any: 'Any',
+      show: '{count, plural, one {Show # provider} other {Show # providers}}',
+      /** The date picker's confirm button. * */
+      pickDone: 'Done',
+    },
+  },
+  /** C02 Search. */
+  search: {
+    /** * */
+    back: 'Back',
+    placeholder: 'Search for a service or provider',
+    /** * */
+    submit: 'Search',
+    suggestions: 'Suggestions',
+    recent: 'Recent searches',
+    clear: 'Clear',
+    browse: 'Browse categories',
+    searchFor: 'Search for “{q}”',
+    none: 'No services or providers match this yet.',
+  },
+  /** C08 Log in gate. */
+  gate: {
+    saveTitle: 'Log in to save providers',
+    saveBody: 'Log in or create an account to keep {name} in your saved providers. It only takes a minute.',
+    logIn: 'Log in',
+    createAccount: 'Create account',
+    keepBrowsing: 'You can keep browsing without an account.',
+  },
   settings: {
     title: 'Settings',
     language: 'Language',

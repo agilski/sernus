@@ -109,6 +109,8 @@ export const ProviderCard = z.object({
   fromPrice: z.number().int().nonnegative().nullable(),
   /** From the picked address to the provider's base, in metres; null shows "Distance unknown". */
   distanceMeters: z.number().int().nonnegative().nullable(),
+  /** IANA zone of its calendar: "Available today" and "From 10:30" are on its clock. */
+  timeZone: z.string(),
   rating: RatingSummary,
   /** Saved by the logged-in customer (the heart); false for guests. */
   saved: z.boolean(),

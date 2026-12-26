@@ -25,6 +25,15 @@ jest.mock('@expo/ui', () => {
       isPresented ? createElement(View, { testID: 'bottom-sheet' }, children as never) : null,
   };
 });
+// The phone's date picker as a plain view: a test picks a day with
+// fireEvent(screen.getByTestId('date-picker'), 'valueChange', {}, new Date(2026, 10, 21)).
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    DateTimePicker: (props: { onValueChange?: unknown; onDismiss?: unknown; minimumDate?: Date; maximumDate?: Date }) => createElement(View, { testID: 'date-picker', ...props } as object),
+  };
+});
 // ButtonBar measures its buttons before showing them, and Jest has no layout: show them in the bar's
 // order instead (its own tests in mobile-ui cover measuring).
 jest.mock('@sernus/mobile-ui', () => {

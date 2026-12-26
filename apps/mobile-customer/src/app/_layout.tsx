@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AppProviders } from '@/components/app-providers';
+import { providerSearch } from '@/utils/provider-search-store';
 import { connectQueryClientToPhone, outbox, queryClient } from '@/utils/query-client';
 import { startSentry } from '@/utils/sentry';
 
@@ -24,6 +25,8 @@ function RootLayout() {
   const [fontsLoaded] = useFonts({ Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold });
 
   useEffect(() => connectQueryClientToPhone(), []);
+  // The Providers tab's remembered category and filters.
+  useEffect(() => void providerSearch.restore(), []);
 
   if (!fontsLoaded) return null;
 
@@ -60,6 +63,9 @@ function RootStack() {
       {/* Profile shows its logged-out state to guests, and Settings its language part. */}
       <Stack.Screen name="profile" />
       <Stack.Screen name="settings" />
+      {/* Search and provider profiles are open to guests, like the tabs. */}
+      <Stack.Screen name="search" />
+      <Stack.Screen name="provider/[id]" />
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="account" />
         <Stack.Screen name="change-phone" />

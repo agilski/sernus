@@ -200,6 +200,7 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
       serviceTypes: ['standard', 'quote'],
       fromPrice: 150_000,
       distanceMeters: null,
+      timeZone: 'Asia/Jakarta',
       rating: { average: null, count: 0 },
       saved: true,
       available: true,

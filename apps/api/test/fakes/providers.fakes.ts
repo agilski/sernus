@@ -294,6 +294,7 @@ export class InMemoryProviderSearch implements ProviderSearch {
         coverMediaId: o.photos.coverMediaId,
         profileMediaId: o.photos.profileMediaId,
         distanceMeters: from && o.location ? metres(from, o.location) : null,
+        timeZone: o.timeZone,
       }));
   }
 

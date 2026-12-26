@@ -6279,6 +6279,7 @@ export interface operations {
                             serviceTypes: ("standard" | "quote")[];
                             fromPrice: number | null;
                             distanceMeters: number | null;
+                            timeZone: string;
                             rating: {
                                 average: number | null;
                                 count: number;
@@ -6383,6 +6384,7 @@ export interface operations {
                         serviceTypes: ("standard" | "quote")[];
                         fromPrice: number | null;
                         distanceMeters: number | null;
+                        timeZone: string;
                         rating: {
                             average: number | null;
                             count: number;

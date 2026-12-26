@@ -14,6 +14,8 @@ export interface ListedProvider {
   profileMediaId: string | null;
   /** From `from` to the provider's base, whole metres; null without `from`. */
   distanceMeters: number | null;
+  /** IANA zone of its calendar. */
+  timeZone: string;
 }
 
 export interface SearchFilter {

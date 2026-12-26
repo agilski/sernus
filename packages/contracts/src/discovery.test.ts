@@ -92,6 +92,7 @@ describe('Provider card and profile', () => {
       serviceTypes: ['standard'],
       fromPrice: 150_000,
       distanceMeters: null,
+      timeZone: 'Asia/Jakarta',
       rating: { average: null, count: 0 },
       saved: false,
       available: true,

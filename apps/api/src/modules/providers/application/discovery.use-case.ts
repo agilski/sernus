@@ -97,6 +97,7 @@ const cardsFor = async (
       serviceTypes: (['standard', 'quote'] as const).filter((t: ServiceType) => types.has(t)),
       fromPrice: fromPriceOf(listings),
       distanceMeters: p.distanceMeters,
+      timeZone: p.timeZone,
       rating: ratings.get(p.id) ?? NO_RATING,
       saved: saved.has(p.id),
       ...cardAvailability(takesBookings(listings), known.availability.get(p.id)),

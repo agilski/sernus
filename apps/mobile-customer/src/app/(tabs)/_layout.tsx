@@ -21,7 +21,8 @@ export default function CustomerTabsLayout() {
       }}
     >
       <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerRight: () => (status === 'signedOut' ? <LogInPill /> : <ProfileButton />) }} />
-      <Tabs.Screen name="providers" options={{ title: t('tabs.providers') }} />
+      {/* Providers draws its own header: title, location button, search bar. */}
+      <Tabs.Screen name="providers" options={{ title: t('tabs.providers'), headerShown: false }} />
       <Tabs.Screen name="bookings" options={{ title: t('tabs.bookings') }} />
       <Tabs.Screen name="chat" options={{ title: t('tabs.chat') }} />
     </Tabs>

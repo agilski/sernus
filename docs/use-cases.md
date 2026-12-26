@@ -55,7 +55,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-10 | See all reviews, filter by stars | Positive | Rating breakdown, filters, provider replies | C02 Provider Reviews |
 | DS-11 | See all photos | Positive | Gallery grid and photo viewer | C02 Provider Gallery |
 | DS-12 | Browse with no date picked | Positive | Cards show "Available today", "Tomorrow", "Next: Mon 23 Nov" or "Full this week" (next 7 days); quote-only shows "Quote only" | C02 |
-| DS-13 | Pick a date (and a time of day) | Positive | Sort switches to Earliest available; cards show "3 slots", "From 10:30" or "1 slot left" for that day | C02 |
+| DS-13 | Pick a date (and a time of day) | Positive | The phone's date picker offers today and the next 29 days; sort switches to Earliest available; cards show "1 slot left" (one free), "2 slots" / "3 slots", or "From 10:30" (four or more) for that day; the date shows as a removable chip | C02 |
 | DS-14 | A provider has no free slot in the window | Edge | Still listed, at the bottom and greyed out; quote-only providers come before it | Rule only |
 | DS-15 | Profile during opening hours | Positive | "Open now · 08:00 - 17:00 today · Next free slot 13:00"; no Open now on a day it doesn't open | C02 |
 

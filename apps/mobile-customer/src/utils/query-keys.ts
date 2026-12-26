@@ -10,3 +10,19 @@ export const notificationKeys = {
 export const addressKeys = {
   list: ['addresses'] as const,
 };
+
+export const catalogKeys = {
+  categories: ['categories'] as const,
+  areas: ['areas'] as const,
+};
+
+export const providerKeys = {
+  all: ['providers'] as const,
+  search: (params: object) => ['providers', 'search', params] as const,
+  suggestions: (q: string) => ['providers', 'suggestions', q] as const,
+};
+
+/** The location button's pick, kept on the phone. */
+export const pickedAddressKeys = {
+  id: ['pickedAddressId'] as const,
+};

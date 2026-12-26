@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { ProvidersScreen } from '@/screens/providers';
 
 export default function ProvidersRoute() {
-  return <PlaceholderScreen tab="providers" />;
+  return <ProvidersScreen />;
 }

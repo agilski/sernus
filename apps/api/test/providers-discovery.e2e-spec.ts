@@ -144,6 +144,8 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
     const ana = await customerWithHome();
     const within = await search({ q: `${tag} Radius`, addressId: ana.addressId, maxKm: '5' }, ana.auth);
     expect([within.items.map((c) => c.id), within.total]).toEqual([[near], 1]);
+    // Its labels ("Available today", "From 10:30") are on its own clock.
+    expect(within.items[0]?.timeZone).toBe('Asia/Jakarta');
     expect((await search({ q: `${tag} Radius`, addressId: ana.addressId }, ana.auth)).total).toBe(2);
     expect((await search({ q: `${tag} Radius`, sort: 'rating' })).items).toHaveLength(2);
   });
