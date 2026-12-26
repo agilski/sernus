@@ -4,6 +4,7 @@ import { useAuth } from '@sernus/mobile-core';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useSavedAddresses } from '@/hooks/use-addresses';
+import { PICKED_ADDRESS_KEY as PICKED_KEY } from '@/utils/account-data';
 import { api } from '@/utils/api';
 import { unwrap } from '@/utils/api-error';
 import { catalogKeys, pickedAddressKeys, providerKeys } from '@/utils/query-keys';
@@ -60,8 +61,6 @@ export function useToggleSaved() {
   });
 }
 
-/** The address the location button picked; only its id is kept on the phone. */
-const PICKED_KEY = 'sernus.pickedAddressId';
 
 /**
  * The location button's address (product.md → Location button): the one the customer picked, else

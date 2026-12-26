@@ -75,6 +75,11 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - Mobile apps keep tokens in Secure Store only, and personal data on the phone only encrypted
   (`createEncryptedStorage` / the outbox in `@sernus/mobile-core`); personal data in plain AsyncStorage
   is a finding.
+- Anything a mobile app keeps on the phone for whoever uses it (AsyncStorage, files, caches outside
+  TanStack Query: recent searches, remembered filters, the picked address) is forgotten when the
+  account leaves the phone, through `AuthProvider`'s `onForget` (the customer app's
+  `forgetAccountData()`): log out, account deletion, a session the server ended, and log in over
+  another account. A new kind of stored data not cleared there is a finding.
 - Errors go to Sentry only through the shared privacy settings (API `sentry-options.ts`, web
   `src/lib/sentry-options.ts`, mobile-core `sentryOptions`): `Sentry.setUser`, personal data in an
   error's extras, tags, contexts or breadcrumbs, turning on replay, screenshots or the view hierarchy,

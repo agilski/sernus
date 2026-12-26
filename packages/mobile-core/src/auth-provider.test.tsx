@@ -24,7 +24,7 @@ function Probe() {
   );
 }
 
-async function setup({ signedIn = false, logOut = vi.fn(async () => {}) } = {}) {
+async function setup({ signedIn = false, logOut = vi.fn(async () => {}), onForget = vi.fn(async () => {}) } = {}) {
   const secure = memoryKeyValue();
   const tokens = createTokenStore(secure);
   if (signedIn) await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
@@ -39,11 +39,11 @@ async function setup({ signedIn = false, logOut = vi.fn(async () => {}) } = {}) 
     return () => {};
   };
   render(
-    <AuthProvider tokens={tokens} queryClient={queryClient} outbox={outbox} logOut={logOut} subscribeSessionEnded={subscribeSessionEnded}>
+    <AuthProvider tokens={tokens} queryClient={queryClient} outbox={outbox} logOut={logOut} subscribeSessionEnded={subscribeSessionEnded} onForget={onForget}>
       <Probe />
     </AuthProvider>,
   );
-  return { tokens, secure, queryClient, outbox, outboxStorage, outboxSecure, logOut, endSession: () => act(() => endSession()) };
+  return { tokens, secure, queryClient, outbox, outboxStorage, outboxSecure, logOut, onForget, endSession: () => act(() => endSession()) };
 }
 
 const status = () => screen.getByTestId('status').textContent;
@@ -190,5 +190,46 @@ describe('AuthProvider', () => {
     expect(queryClient.getQueryData(['me'])).toBeUndefined();
     expect(screen.getByTestId('unsent').textContent).toBe('0');
     expect(logOut).not.toHaveBeenCalled();
+  });
+
+  describe('onForget: what the app keeps on the phone for an account (recent searches, remembered filters)', () => {
+    it('runs when signing out', async () => {
+      const { onForget } = await setup({ signedIn: true });
+      await waitFor(() => expect(status()).toBe('signedIn'));
+      act(() => screen.getByText('sign out').click());
+      await waitFor(() => expect(status()).toBe('signedOut'));
+      expect(onForget).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs when the server ended the session', async () => {
+      const { onForget, endSession } = await setup({ signedIn: true });
+      await waitFor(() => expect(status()).toBe('signedIn'));
+      endSession();
+      await waitFor(() => expect(status()).toBe('signedOut'));
+      expect(onForget).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs when signing in over another session, but not when nobody was signed in', async () => {
+      const first = await setup({ signedIn: true });
+      await waitFor(() => expect(status()).toBe('signedIn'));
+      act(() => screen.getByText('sign in').click());
+      await waitFor(async () => expect(await first.tokens.read()).toEqual({ accessToken: 'a2', refreshToken: 'r2' }));
+      expect(first.onForget).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      const guest = await setup();
+      await waitFor(() => expect(status()).toBe('signedOut'));
+      act(() => screen.getByText('sign in').click());
+      await waitFor(() => expect(status()).toBe('signedIn'));
+      expect(guest.onForget).not.toHaveBeenCalled();
+    });
+
+    it('a failing onForget still signs out', async () => {
+      const { tokens } = await setup({ signedIn: true, onForget: vi.fn(async () => Promise.reject(new Error('disk'))) });
+      await waitFor(() => expect(status()).toBe('signedIn'));
+      act(() => screen.getByText('sign out').click());
+      await waitFor(() => expect(status()).toBe('signedOut'));
+      expect(await tokens.read()).toBeNull();
+    });
   });
 });

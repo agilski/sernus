@@ -24,6 +24,12 @@ export interface AuthProviderProps {
   logOut: (refreshToken: string) => Promise<unknown>;
   /** The API client's session-ended signal (the tokens are already cleared). */
   subscribeSessionEnded: (listener: () => void) => () => void;
+  /**
+   * Forgets what the app keeps on the phone for the account (recent searches, remembered filters):
+   * on sign-out (account deletion too), when the server ends the session, and on sign-in over
+   * another session. A failure never stops the sign-out.
+   */
+  onForget?: () => Promise<void> | void;
   children: ReactNode;
 }
 
@@ -31,14 +37,23 @@ export interface AuthProviderProps {
  * Whether someone is signed in on this phone. Who they are comes from the server (`useSession`);
  * this only holds the status for the route guards, and the sign-in and sign-out steps.
  */
-export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSessionEnded, children }: AuthProviderProps) {
+export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSessionEnded, onForget, children }: AuthProviderProps) {
   const [status, setStatus] = useState<AuthStatus>('loading');
+
+  const forgetAppData = useCallback(async () => {
+    try {
+      await onForget?.();
+    } catch {
+      // Never blocks signing out.
+    }
+  }, [onForget]);
 
   const forget = useCallback(async () => {
     await discardUnsentWrites(queryClient, outbox).catch(() => {});
+    await forgetAppData();
     queryClient.clear();
     setStatus('signedOut');
-  }, [queryClient, outbox]);
+  }, [queryClient, outbox, forgetAppData]);
 
   useEffect(() => {
     let active = true;
@@ -70,6 +85,7 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
         const previous = await tokens.read();
         if (previous) {
           await logOut(previous.refreshToken).catch(() => {});
+          await forgetAppData();
           await queryClient.cancelQueries();
         }
         // Writes someone left on the phone never go out under this account.
@@ -86,13 +102,14 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
         try {
           await discardUnsentWrites(queryClient, outbox);
         } finally {
+          await forgetAppData();
           await tokens.clear();
           queryClient.clear();
           setStatus('signedOut');
         }
       },
     }),
-    [status, unsent, tokens, logOut, queryClient, outbox],
+    [status, unsent, tokens, logOut, queryClient, outbox, forgetAppData],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

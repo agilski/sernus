@@ -56,6 +56,12 @@ export const providerSearch = {
       // A broken value is ignored: the tab starts with no filters.
     }
   },
+  /** Signing out: back to the start, and nothing remembered on the phone. */
+  async forget() {
+    await saving;
+    set(START, false);
+    await AsyncStorage.removeItem(KEY);
+  },
   /** Resolves once the last change is on the phone (for tests). */
   saved: () => saving,
   /** Back to the start, in memory only (for tests). */
