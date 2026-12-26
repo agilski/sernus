@@ -22,6 +22,12 @@ describe('Provider search query', () => {
     expect(ProviderSearchQuery.safeParse({ areaIds: 'bekasi' }).success).toBe(false);
   });
 
+  it('takes the rating and price sorts, and a distance in whole km up to 100', () => {
+    expect(ProviderSearchQuery.parse({ sort: 'rating', maxKm: '10' })).toMatchObject({ sort: 'rating', maxKm: 10 });
+    expect(ProviderSearchQuery.parse({ sort: 'price' }).sort).toBe('price');
+    for (const maxKm of ['0', '101', '2.5', 'far']) expect(ProviderSearchQuery.safeParse({ maxKm }).success).toBe(false);
+  });
+
   it('trims the search text; blank means no search', () => {
     expect(ProviderSearchQuery.parse({ q: '  ac cleaning ' }).q).toBe('ac cleaning');
     expect(ProviderSearchQuery.parse({ q: '   ' }).q).toBeUndefined();
@@ -40,7 +46,7 @@ describe('Provider search query', () => {
     for (const when of ['soon', '2026-13-01', '20-12-2026']) expect(ProviderSearchQuery.safeParse({ when }).success).toBe(false);
     expect(ProviderSearchQuery.parse({ timeOfDay: 'evening', sort: 'earliest' })).toMatchObject({ timeOfDay: 'evening', sort: 'earliest' });
     expect(ProviderSearchQuery.safeParse({ timeOfDay: 'night' }).success).toBe(false);
-    expect(ProviderSearchQuery.safeParse({ sort: 'rating' }).success).toBe(false);
+    expect(ProviderSearchQuery.safeParse({ sort: 'cheapest' }).success).toBe(false);
   });
 
   it('takes a category and a saved address by id', () => {
@@ -49,7 +55,7 @@ describe('Provider search query', () => {
   });
 
   it('rejects fields it does not know', () => {
-    expect(ProviderSearchQuery.safeParse({ sort: 'rating' }).success).toBe(false);
+    expect(ProviderSearchQuery.safeParse({ radius: 5 }).success).toBe(false);
   });
 
   it('pages 20 providers at a time', () => {
@@ -84,6 +90,7 @@ describe('Provider card and profile', () => {
       profilePhoto: null,
       photoUrlsExpireAt: '2026-12-11T10:00:00.000Z',
       serviceTypes: ['standard'],
+      fromPrice: 150_000,
       distanceMeters: null,
       rating: { average: null, count: 0 },
       saved: false,

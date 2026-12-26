@@ -6234,7 +6234,8 @@ export interface operations {
                 addressId?: string;
                 when?: ("today" | "tomorrow" | "weekend") | string;
                 timeOfDay?: "morning" | "afternoon" | "evening";
-                sort?: "relevance" | "earliest";
+                sort?: "relevance" | "earliest" | "rating" | "price";
+                maxKm?: number;
                 page?: number;
             };
             header?: never;
@@ -6276,6 +6277,7 @@ export interface operations {
                             /** Format: date-time */
                             photoUrlsExpireAt: string | null;
                             serviceTypes: ("standard" | "quote")[];
+                            fromPrice: number | null;
                             distanceMeters: number | null;
                             rating: {
                                 average: number | null;
@@ -6293,6 +6295,7 @@ export interface operations {
                         }[];
                         page: number;
                         hasMore: boolean;
+                        total: number;
                     };
                 };
             };
@@ -6378,6 +6381,7 @@ export interface operations {
                         /** Format: date-time */
                         photoUrlsExpireAt: string | null;
                         serviceTypes: ("standard" | "quote")[];
+                        fromPrice: number | null;
                         distanceMeters: number | null;
                         rating: {
                             average: number | null;

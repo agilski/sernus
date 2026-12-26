@@ -12,6 +12,8 @@ export const PROVIDER_PAGE_SIZE = 20;
 export const MAX_RANKED_PROVIDERS = 1000;
 /** Deepest page a search can ask for (all 1,000 ranked results). */
 export const MAX_PROVIDER_PAGE = MAX_RANKED_PROVIDERS / PROVIDER_PAGE_SIZE;
+/** The widest Distance filter a search takes, in km. */
+export const MAX_SEARCH_KM = 100;
 /** Each kind of suggestion (categories, services, providers) lists at most this many. */
 export const SUGGESTIONS_PER_KIND = 5;
 
@@ -34,8 +36,12 @@ const areaIdList = z
 export const ProviderWhen = z.union([z.enum(['today', 'tomorrow', 'weekend']), LocalDate]);
 export type ProviderWhen = z.infer<typeof ProviderWhen>;
 
-/** relevance: nearest first from an address, else A–Z; earliest: the first free slot in the window first. */
-export const ProviderSort = z.enum(['relevance', 'earliest']);
+/**
+ * relevance: nearest first from an address, else A–Z; earliest: the first free slot in the window
+ * first; rating: highest average first (more reviews first on a tie, unrated last); price: lowest
+ * Book now price first (quote-only last). Every sort works inside the availability groups.
+ */
+export const ProviderSort = z.enum(['relevance', 'earliest', 'rating', 'price']);
 export type ProviderSort = z.infer<typeof ProviderSort>;
 
 /**
@@ -55,6 +61,8 @@ export const ProviderSearchQuery = z.strictObject({
   when: ProviderWhen.optional(),
   timeOfDay: TimeOfDayFilter.optional(),
   sort: ProviderSort.optional(),
+  /** Only providers within this many km of the picked address; ignored without `addressId`. */
+  maxKm: z.coerce.number().int().min(1).max(MAX_SEARCH_KM).optional(),
   page: z.coerce.number().int().min(1).max(MAX_PROVIDER_PAGE).default(1),
 });
 export type ProviderSearchQuery = z.infer<typeof ProviderSearchQuery>;
@@ -97,6 +105,8 @@ export const ProviderCard = z.object({
   photoUrlsExpireAt: UtcTimestamp.nullable(),
   /** Of its active services: `['quote']` alone shows "Quote only". */
   serviceTypes: z.array(ServiceType),
+  /** "From Rp 150.000": the lowest unit price of its Book now services; null when it has none (quote-only). */
+  fromPrice: z.number().int().nonnegative().nullable(),
   /** From the picked address to the provider's base, in metres; null shows "Distance unknown". */
   distanceMeters: z.number().int().nonnegative().nullable(),
   rating: RatingSummary,
@@ -118,6 +128,8 @@ export const ProviderSearchResult = z.object({
   items: z.array(ProviderCard),
   page: z.number().int().min(1),
   hasMore: z.boolean(),
+  /** Every match ("Show 8 providers"), up to MAX_RANKED_PROVIDERS. */
+  total: z.number().int().nonnegative(),
 });
 export type ProviderSearchResult = z.infer<typeof ProviderSearchResult>;
 

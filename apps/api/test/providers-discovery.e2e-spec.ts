@@ -138,6 +138,16 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
     expect(Math.abs(m2! - 7240)).toBeLessThan(50);
   });
 
+  it('15.2: the Distance filter keeps providers near the picked address, and the count says how many match', async () => {
+    await business('Radius Far', { lat: -6.3, lng: 106.99 });
+    const near = await business('Radius Near', { lat: -6.2349, lng: 106.9935 });
+    const ana = await customerWithHome();
+    const within = await search({ q: `${tag} Radius`, addressId: ana.addressId, maxKm: '5' }, ana.auth);
+    expect([within.items.map((c) => c.id), within.total]).toEqual([[near], 1]);
+    expect((await search({ q: `${tag} Radius`, addressId: ana.addressId }, ana.auth)).total).toBe(2);
+    expect((await search({ q: `${tag} Radius`, sort: 'rating' })).items).toHaveLength(2);
+  });
+
   it("refuses an address that isn't the customer's own, and a guest's", async () => {
     const ana = await customerWithHome();
     const budi = await account('customer');

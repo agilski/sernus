@@ -46,6 +46,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-02 | Pick a Coming soon city (Jakarta, Bogor, Depok, Tangerang) | Negative | Not selectable; shown as Coming soon | C01 |
 | DS-03 | Browse a category, search, filter results | Positive | Matching live providers only | C02 |
 | DS-04 | Search or filter with no results | Edge | Empty results state | Rule only |
+| DS-04a | Sort by Highest rating or Lowest price, or filter by distance | Positive | Sorted inside the availability groups; Distance keeps providers within that many km of the picked address (no address: no effect); the sheet says how many match | C02 Filter sheet |
 | DS-05 | Open a provider profile, pick a standard service | Positive | Book Now shown | C02 |
 | DS-06 | Pick a quote service | Positive | Request a Quote shown; price "on quote" | C02 |
 | DS-07 | Customer already has an ongoing service with this provider | Edge | "You have an ongoing service"; View booking / View quote and Chat replace the buttons | C02 Ongoing service |

@@ -198,6 +198,7 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
       profilePhoto: null,
       photoUrlsExpireAt: '2026-12-11T04:00:00.000Z',
       serviceTypes: ['standard', 'quote'],
+      fromPrice: 150_000,
       distanceMeters: null,
       rating: { average: null, count: 0 },
       saved: true,
@@ -284,6 +285,73 @@ describe('Availability on search (roadmap 5.1)', () => {
     standard(s, org);
     await s.customers.saveProvider(ana.userId, org);
     expect((await s.saved.execute(ana, {}))[0]).toMatchObject({ available: true, nextFreeSlot: wib('2026-12-11', '12:00') });
+  });
+});
+
+describe('Card price, rating and price sorts, distance filter and count (roadmap 15.2)', () => {
+  const priced = (s: ReturnType<typeof setup>, org: string, ...prices: number[]) =>
+    s.catalog.publicListings.set(org, prices.map((price) => ({ ...ac('AC cleaning'), price })));
+  const quoteOnly = (s: ReturnType<typeof setup>, org: string) =>
+    s.catalog.publicListings.set(org, [{ ...ac('AC install'), serviceType: 'quote', priceFrom: null, minimumNoticeDays: 1, deposit: null } as PublicListing]);
+
+  it('a card says the lowest Book now price; quote-only providers have none', async () => {
+    const s = setup();
+    priced(s, s.business('Alpha AC'), 280_000, 150_000);
+    quoteOnly(s, s.business('Beta Quote'));
+    const { items } = await s.search.execute(null, { areaIds: [], page: 1 });
+    expect(items.map((c) => [c.name, c.fromPrice])).toEqual([
+      ['Alpha AC', 150_000],
+      ['Beta Quote', null],
+    ]);
+  });
+
+  it('counts every match, not just the page', async () => {
+    const s = setup();
+    for (let i = 0; i < 23; i += 1) s.business(`AC ${String(i).padStart(2, '0')}`);
+    const first = await s.search.execute(null, { areaIds: [], page: 1 });
+    expect([first.items.length, first.total]).toEqual([20, 23]);
+    expect((await s.search.execute(null, { areaIds: [], page: 2 })).total).toBe(23);
+  });
+
+  it('highest rating first (unrated last), still after availability: free, quote-only, full', async () => {
+    const s = setup();
+    const unrated = s.business('Alpha New');
+    const good = s.business('Beta Good');
+    const best = s.business('Gamma Best');
+    const fullBest = s.business('Delta Full', { jobTakers: 0 });
+    for (const org of [unrated, good, best, fullBest]) priced(s, org, 150_000);
+    s.reviews.ratings.set(good, { average: 4.5, count: 10 }).set(best, { average: 4.9, count: 3 }).set(fullBest, { average: 5, count: 8 });
+    const { items } = await s.search.execute(null, { areaIds: [], sort: 'rating', page: 1 });
+    expect(names({ items })).toEqual(['Gamma Best', 'Beta Good', 'Alpha New', 'Delta Full']);
+  });
+
+  it('the same rating: more reviews first', async () => {
+    const s = setup();
+    const few = s.business('Alpha Few');
+    const many = s.business('Beta Many');
+    s.reviews.ratings.set(few, { average: 4.8, count: 2 }).set(many, { average: 4.8, count: 20 });
+    const { items } = await s.search.execute(null, { areaIds: [], sort: 'rating', page: 1 });
+    expect(names({ items })).toEqual(['Beta Many', 'Alpha Few']);
+  });
+
+  it('lowest price first within each availability group', async () => {
+    const s = setup();
+    priced(s, s.business('Alpha Dear'), 300_000);
+    priced(s, s.business('Beta Cheap'), 120_000);
+    quoteOnly(s, s.business('Gamma Quote'));
+    priced(s, s.business('Delta Full Cheapest', { jobTakers: 0 }), 50_000);
+    const { items } = await s.search.execute(null, { areaIds: [], sort: 'price', page: 1 });
+    expect(names({ items })).toEqual(['Beta Cheap', 'Alpha Dear', 'Gamma Quote', 'Delta Full Cheapest']);
+  });
+
+  it('keeps providers within the distance from the picked address; ignored without one', async () => {
+    const s = setup();
+    s.business('Near AC', { lat: -6.2383, lng: 106.9766 });
+    s.business('Far AC', { lat: -6.3, lng: 106.98 });
+    const near = await s.search.execute(ana, { areaIds: [], addressId: HOME, maxKm: 5, page: 1 });
+    expect([names(near), near.total]).toEqual([['Near AC'], 1]);
+    expect(names(await s.search.execute(ana, { areaIds: [], addressId: HOME, maxKm: 10, page: 1 }))).toEqual(['Near AC', 'Far AC']);
+    expect(names(await s.search.execute(null, { areaIds: [], maxKm: 5, page: 1 }))).toEqual(['Far AC', 'Near AC']);
   });
 });
 

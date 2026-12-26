@@ -51,6 +51,12 @@ const pickedAddress = async (customers: Customers, viewer: AuthUser | null, addr
 
 const takesBookings = (listings: readonly PublicListing[] | undefined) => (listings ?? []).some((l) => l.serviceType === 'standard');
 
+/** The lowest unit price of the Book now services; null for quote-only. */
+const fromPriceOf = (listings: readonly PublicListing[] | undefined): number | null => {
+  const prices = (listings ?? []).flatMap((l) => (l.serviceType === 'standard' ? [l.price] : []));
+  return prices.length > 0 ? Math.min(...prices) : null;
+};
+
 /** The When filter on each business's own calendar. */
 const whenOf = (when: ProviderWhen | undefined): When | undefined =>
   when === undefined ? undefined : when === 'today' || when === 'tomorrow' || when === 'weekend' ? { kind: when } : { kind: 'date', date: when };
@@ -89,6 +95,7 @@ const cardsFor = async (
       profilePhoto: (p.profileMediaId && links.get(p.profileMediaId)) || null,
       photoUrlsExpireAt: expiresAt,
       serviceTypes: (['standard', 'quote'] as const).filter((t: ServiceType) => types.has(t)),
+      fromPrice: fromPriceOf(listings),
       distanceMeters: p.distanceMeters,
       rating: ratings.get(p.id) ?? NO_RATING,
       saved: saved.has(p.id),
@@ -128,8 +135,8 @@ export class SearchProvidersUseCase {
     // A city Sernus hid is no filter any more (13.3); picked alone it matches nobody, not everybody.
     const hidden = new Set(query.areaIds.length > 0 ? await this.catalog.hiddenAreas(query.areaIds) : []);
     const areaIds = query.areaIds.filter((id) => !hidden.has(id));
-    if (query.areaIds.length > 0 && areaIds.length === 0) return { items: [], page: query.page, hasMore: false };
-    const found = await this.search.search({
+    if (query.areaIds.length > 0 && areaIds.length === 0) return { items: [], page: query.page, hasMore: false, total: 0 };
+    const matched = await this.search.search({
       categoryId: query.categoryId,
       areaIds,
       text,
@@ -137,27 +144,52 @@ export class SearchProvidersUseCase {
       offset: 0,
       limit: MAX_RANKED_PROVIDERS,
     });
+    // The Distance filter needs a picked address; without one it is ignored.
+    const maxMeters = from && query.maxKm ? query.maxKm * 1000 : null;
+    const found = maxMeters === null ? matched : matched.filter((p) => p.distanceMeters !== null && p.distanceMeters <= maxMeters);
     const ids = found.map((p) => p.id);
-    const [listings, availability] = await Promise.all([
+    const [listings, availability, ratings] = await Promise.all([
       this.catalog.publicListingsOf(ids),
       this.availability.summaries(ids, { when: whenOf(query.when), timeOfDay: query.timeOfDay }),
+      query.sort === 'rating' && ids.length > 0 ? this.reviews.ratingsOf(ids) : Promise.resolve(new Map<string, RatingSummary>()),
     ]);
-    const earliest = (query.sort ?? (query.when ? 'earliest' : 'relevance')) === 'earliest';
+    const sort = query.sort ?? (query.when ? 'earliest' : 'relevance');
     const ranked = found
       .map((p, order) => {
         const summary = availability.get(p.id);
-        return { p, order, rank: rankOf(takesBookings(listings.get(p.id)), summary), first: summary?.window.first ?? null };
+        const providerListings = listings.get(p.id);
+        return {
+          p,
+          order,
+          rank: rankOf(takesBookings(providerListings), summary),
+          first: summary?.window.first ?? null,
+          price: fromPriceOf(providerListings),
+          rating: ratings.get(p.id) ?? NO_RATING,
+        };
       })
-      .sort((a, b) => a.rank - b.rank || (earliest ? byFirst(a.first, b.first) : 0) || a.order - b.order);
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          (sort === 'earliest' ? byFirst(a.first, b.first) : sort === 'rating' ? byRating(a.rating, b.rating) : sort === 'price' ? byPrice(a.price, b.price) : 0) ||
+          a.order - b.order,
+      );
     const offset = (query.page - 1) * PROVIDER_PAGE_SIZE;
     const page = ranked.slice(offset, offset + PROVIDER_PAGE_SIZE).map((r) => r.p);
     return {
       items: await cardsFor(page, viewer, { catalog: this.catalog, media: this.media, customers: this.customers, reviews: this.reviews }, { listings, availability }),
       page: query.page,
       hasMore: ranked.length > offset + PROVIDER_PAGE_SIZE,
+      total: ranked.length,
     };
   }
 }
+
+/** Higher average first, then more reviews; unrated after. */
+const byRating = (a: RatingSummary, b: RatingSummary) =>
+  a.average === b.average ? b.count - a.count : a.average === null ? 1 : b.average === null ? -1 : b.average - a.average;
+
+/** Lower price first; no price (quote-only) after. */
+const byPrice = (a: number | null, b: number | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b);
 
 /** Earlier first slot first; providers without one keep their place after. */
 const byFirst = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
