@@ -27,7 +27,7 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-13 | Customer can't reach their email | Edge | Contact support: Sernus changes the email after a check (see SA-09); it applies at once, unconfirmed, a link goes to it and the old confirmed address is told | S01 Account support |
 | CA-14 | Email not confirmed yet | Edge | Nothing blocked; Profile shows a reminder and resend | C08 Email not confirmed |
 | CA-15 | Change phone number | Positive | Code sent to the new number | C08 Account details |
-| CA-16 | Manage saved addresses and default address | Positive | Default prefilled in the booking form | C08 Saved addresses |
+| CA-16 | Manage saved addresses and default address | Positive | Pin placed on the map (starts at the phone's location), optional note for the provider; default prefilled in the booking form | C08 Saved addresses |
 | CA-17 | Save and unsave a provider | Positive | Listed under Saved providers | C08 Saved providers |
 | CA-18 | Delete account with password | Positive | Account deleted; bookings stay with providers | C08 |
 | CA-19 | Delete account during an ongoing service | Negative | Blocked with an explanation | C08 |

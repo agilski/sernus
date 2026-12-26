@@ -63,6 +63,8 @@ describe('ProfileScreen, logged in', () => {
     expect(router.push).toHaveBeenCalledWith('/settings');
     await fireEvent.press(screen.getByRole('button', { name: copy.accountDetails }));
     expect(router.push).toHaveBeenCalledWith('/account');
+    await fireEvent.press(screen.getByRole('button', { name: copy.savedAddresses }));
+    expect(router.push).toHaveBeenCalledWith('/addresses');
   });
 
   it('asks to confirm the email, and resends the link', async () => {

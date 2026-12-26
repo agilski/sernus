@@ -261,6 +261,8 @@ export const SavedAddress = z.object({
   address: z.string(),
   lat: z.number(),
   lng: z.number(),
+  /** For the provider ("Blue gate, next to the bakery"); null when none. */
+  note: z.string().nullable(),
   isDefault: z.boolean(),
 });
 export type SavedAddress = z.infer<typeof SavedAddress>;
@@ -271,6 +273,8 @@ const AddressFields = z.object({
   /** From the map pin; required, so distance and service-area checks always work. */
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
+  /** Optional, for the provider; blank or null clears it. */
+  note: z.string().trim().max(200).nullable().optional(),
 });
 
 /** The first address becomes the default; `makeDefault` moves the default to this one. */

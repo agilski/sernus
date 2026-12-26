@@ -393,9 +393,9 @@ describe('Saved addresses (CA-16)', () => {
       ['Office', true],
       ['Home', false],
     ]);
-    await addresses.update('u1', first.id, { label: 'Rumah' });
+    await addresses.update('u1', first.id, { label: 'Rumah', note: 'Blue gate' });
     await addresses.remove('u1', second.id);
-    expect(await addresses.list('u1')).toEqual([{ id: first.id, ...home, label: 'Rumah', isDefault: true }]);
+    expect(await addresses.list('u1')).toEqual([{ id: first.id, ...home, label: 'Rumah', note: 'Blue gate', isDefault: true }]);
   });
 
   it("another customer's address is not found", async () => {

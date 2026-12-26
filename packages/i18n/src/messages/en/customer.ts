@@ -145,6 +145,35 @@ export const customer = {
       changed: 'Password changed. Your other devices were logged out.',
     },
   },
+  /** C08 Saved Addresses: List, Empty, Add address. Edit and delete wait for frames (2027-01-31). */
+  addresses: {
+    title: 'Saved addresses',
+    default: 'Default',
+    note: 'Note: {note}',
+    emptyTitle: 'No saved addresses yet',
+    emptyBody: 'Save the places you book for most, like home or the office.',
+    add: 'Add address',
+    addTitle: 'Add address',
+    moveMap: 'Move the map to place the pin',
+    /** How screen readers hear the map. * */
+    mapLabel: 'Map. Move it to place the pin on your address.',
+    labelHeading: 'Label',
+    labels: { home: 'Home', office: 'Office', other: 'Other' },
+    labelName: 'Label name',
+    labelNamePlaceholder: 'Mom’s house',
+    /** * */
+    labelNameRequired: 'Name this place.',
+    addressLabel: 'Address',
+    /** * */
+    addressRequired: 'Enter the address.',
+    noteLabel: 'Note for the provider',
+    /** Figma says “the technician”; no provider is picked here, so it can’t use a category’s word. * */
+    noteHelper: 'Optional. Helps the provider find you.',
+    makeDefault: 'Set as default address',
+    save: 'Save address',
+    /** Until the 10-address state is designed. * */
+    limit: 'You can save up to 10 addresses.',
+  },
   settings: {
     title: 'Settings',
     language: 'Language',

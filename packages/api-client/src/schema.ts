@@ -6102,6 +6102,7 @@ export interface operations {
                         address: string;
                         lat: number;
                         lng: number;
+                        note: string | null;
                         isDefault: boolean;
                     }[];
                 };
@@ -6122,6 +6123,7 @@ export interface operations {
                     address: string;
                     lat: number;
                     lng: number;
+                    note?: string | null;
                     makeDefault?: boolean;
                 };
             };
@@ -6140,6 +6142,7 @@ export interface operations {
                         address: string;
                         lat: number;
                         lng: number;
+                        note: string | null;
                         isDefault: boolean;
                     };
                 };
@@ -6189,6 +6192,7 @@ export interface operations {
                     address?: string;
                     lat?: number;
                     lng?: number;
+                    note?: string | null;
                     makeDefault?: boolean;
                 };
             };
@@ -6207,6 +6211,7 @@ export interface operations {
                         address: string;
                         lat: number;
                         lng: number;
+                        note: string | null;
                         isDefault: boolean;
                     };
                 };

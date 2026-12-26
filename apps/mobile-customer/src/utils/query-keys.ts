@@ -6,3 +6,7 @@ export const sessionKeys = {
 export const notificationKeys = {
   preferences: ['notifications', 'preferences'] as const,
 };
+
+export const addressKeys = {
+  list: ['addresses'] as const,
+};

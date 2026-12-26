@@ -80,7 +80,7 @@ adb reverse tcp:3000 tcp:3000            # the emulator's localhost:3000 reaches
 
 The first local Android build downloads the NDK and Gradle caches (about 6–10 GB of disk).
 
-**EAS builds (cloud, installable on a real phone).** Each app has an `eas.json` with three profiles. Once: `npx eas-cli@latest login`, then `npx eas-cli@latest init` in each app folder (links it to an EAS project), and set `EXPO_PUBLIC_API_URL` in each EAS environment, for example `npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value <staging API URL> --visibility plaintext`.
+**EAS builds (cloud, installable on a real phone).** Each app has an `eas.json` with three profiles. Once: `npx eas-cli@latest login`, then `npx eas-cli@latest init` in each app folder (links it to an EAS project), and set `EXPO_PUBLIC_API_URL` in each EAS environment, for example `npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value <staging API URL> --visibility plaintext`. The customer app's map (Add address) needs `GOOGLE_MAPS_ANDROID_API_KEY` in each environment (`--visibility sensitive`): a Google Cloud key with the Maps SDK for Android enabled, limited to `id.sernus.app` and the app's signing certificate SHA-1s (EAS shows them with `npx eas-cli@latest credentials`). Without it the map is blank. Adding a native module (such as `expo-maps`) needs a new development build.
 
 | Profile | Command (in the app folder) | Gives |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ All three use the same package id, so installing one replaces the other.
 
 ## Not installed yet (open decisions in the architecture doc)
 
-- Maps provider for geocoding and the tracking map
+- Address search and server-side geocoding (in-app maps are Google Maps through `expo-maps`)
 - WhatsApp/SMS provider for verification codes, and a transactional email service for confirmation links, password resets and receipts
 - Logging and monitoring: OpenTelemetry, `nestjs-pino`, Grafana Cloud and Sentry (decided 2026-12-08, see `docs/architecture.md`)
 - Masked-number provider for calls

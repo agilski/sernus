@@ -169,6 +169,15 @@ describe('Profile (e2e, roadmap 1.5)', () => {
     expect((await c.me.post('/user/addresses', { ...home, lat: 91 })).status).toBe(400);
   });
 
+  it('CA-16: a saved address keeps an optional note for the provider', async () => {
+    const c = await customer();
+    const added = SavedAddress.parse((await c.me.post('/user/addresses', { ...home, note: ' Blue gate, next to the bakery ' }).expect(201)).body);
+    expect(added.note).toBe('Blue gate, next to the bakery');
+    const cleared = SavedAddress.parse((await c.me.patch(`/user/addresses/${added.id}`, { note: null }).expect(200)).body);
+    expect(cleared.note).toBeNull();
+    expect((await c.me.post('/user/addresses', { ...home, note: 'x'.repeat(201) })).status).toBe(400);
+  });
+
   it("CA-16: another customer's address is not found", async () => {
     const [owner, other] = [await customer(), await customer()];
     const address = SavedAddress.parse((await owner.me.post('/user/addresses', home)).body);

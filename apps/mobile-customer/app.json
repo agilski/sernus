@@ -59,7 +59,14 @@
       ],
       "expo-secure-store",
       "expo-localization",
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "expo-maps",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Sernus uses your location to place the pin when you add an address."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

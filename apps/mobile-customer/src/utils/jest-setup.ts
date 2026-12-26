@@ -36,6 +36,21 @@ jest.mock('@sernus/mobile-ui', () => {
       createElement(Fragment, null, ...actual.arrangeButtons(buttons, { width: null, gap: 0, natural: {} }).buttons.map((b) => createElement(Fragment, { key: b.key }, b.node))),
   };
 });
+// Google Maps as a plain view: a test moves the map with fireEvent(screen.getByTestId('map'), 'cameraMove', { coordinates, zoom }).
+jest.mock('expo-maps', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    GoogleMaps: { View: ({ onCameraMove, children }: { onCameraMove?: (e: unknown) => void; children?: unknown }) => createElement(View, { testID: 'map', onCameraMove } as object, children as never) },
+  };
+});
+// Location: allowed, the phone is at Jl. Melati 5 in Bekasi; tests change these with mockResolvedValueOnce.
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: -6.2383, longitude: 106.9756 } })),
+  reverseGeocodeAsync: jest.fn(async () => [{ formattedAddress: 'Jl. Melati No. 5, Bekasi Selatan, Bekasi' }]),
+  Accuracy: { Balanced: 3 },
+}));
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 declare global {

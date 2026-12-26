@@ -5,12 +5,13 @@ import { newId } from '../../../shared/domain/index.js';
 import type { SavedAddressProps } from '../domain/address-book.js';
 import { ADDRESS_BOOK_REPOSITORY, type AddressBookRepository } from './ports/address-book.repository.js';
 
-const toSavedAddress = ({ id, label, address, lat, lng, isDefault }: SavedAddressProps): SavedAddress => ({
+const toSavedAddress = ({ id, label, address, lat, lng, note, isDefault }: SavedAddressProps): SavedAddress => ({
   id,
   label,
   address,
   lat,
   lng,
+  note,
   isDefault,
 });
 

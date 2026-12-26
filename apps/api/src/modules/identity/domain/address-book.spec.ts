@@ -47,6 +47,30 @@ describe('AddressBook (CA-16)', () => {
     expect(defaults(book)).toEqual(['a1']);
   });
 
+  it('keeps an optional note for the provider, blank meaning none', () => {
+    const book = AddressBook.restore(USER, []);
+    book.add({ id: 'a0', ...home, note: '  Blue gate, next to the bakery ', now: T(0) });
+    book.add({ id: 'a1', ...home, note: '   ', now: T(1) });
+    book.add({ id: 'a2', ...home, now: T(2) });
+    expect(book.find('a0').note).toBe('Blue gate, next to the bakery');
+    expect(book.find('a1').note).toBeNull();
+    expect(book.find('a2').note).toBeNull();
+  });
+
+  it('changes or clears the note, and leaves it alone when not sent', () => {
+    const book = AddressBook.restore(USER, []);
+    book.add({ id: 'a0', ...home, note: 'Blue gate', now: T(0) });
+    book.update('a0', { label: 'Mom' }, T(1));
+    expect(book.find('a0').note).toBe('Blue gate');
+    book.update('a0', { note: 'Green gate' }, T(2));
+    expect(book.find('a0').note).toBe('Green gate');
+    book.update('a0', { note: null }, T(3));
+    expect(book.find('a0').note).toBeNull();
+    book.update('a0', { note: 'x' }, T(4));
+    book.update('a0', { note: '' }, T(5));
+    expect(book.find('a0').note).toBeNull();
+  });
+
   it('refuses to unset the default by editing (pick another default instead)', () => {
     const book = bookWith(2);
     expect(ruleCode(() => book.update('a0', { makeDefault: false }, T(10)))).toBe('DEFAULT_ADDRESS_REQUIRED');

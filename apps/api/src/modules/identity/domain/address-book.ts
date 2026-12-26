@@ -13,6 +13,8 @@ export interface SavedAddressProps {
   /** The map point, required: distance and service-area checks need it. */
   lat: number;
   lng: number;
+  /** For the provider ("Blue gate, next to the bakery"); null when none. */
+  note: string | null;
   isDefault: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -23,7 +25,11 @@ export interface AddressDetails {
   address: string;
   lat: number;
   lng: number;
+  /** Blank or null means no note. */
+  note?: string | null;
 }
+
+const cleanNote = (note: string | null | undefined): string | null => note?.trim() || null;
 
 /**
  * A customer's saved addresses (CA-16): at most 10 and, when there is any, exactly one default
@@ -65,15 +71,17 @@ export class AddressBook {
       throw new RuleViolationError('ADDRESS_LIMIT', `Up to ${MAX_SAVED_ADDRESSES} saved addresses`, { max: MAX_SAVED_ADDRESSES });
     }
     const { id, label, address, lat, lng, now } = input;
+    const note = cleanNote(input.note);
     const isDefault = this.#items.size === 0 || input.makeDefault === true;
     if (isDefault) this.#clearDefault(now);
-    this.#items.set(id, { id, userId: this.userId, label, address, lat, lng, isDefault, createdAt: now, updatedAt: now });
+    this.#items.set(id, { id, userId: this.userId, label, address, lat, lng, note, isDefault, createdAt: now, updatedAt: now });
     return this.find(id);
   }
 
   /** `makeDefault: true` moves the default here; the default can't be unset, only moved. */
   update(id: string, changes: Partial<AddressDetails> & { makeDefault?: boolean }, now: Date): SavedAddressProps {
-    const { makeDefault, ...details } = changes;
+    const { makeDefault, note, ...rest } = changes;
+    const details = note === undefined ? rest : { ...rest, note: cleanNote(note) };
     const current = this.find(id);
     if (makeDefault === false && current.isDefault) {
       throw new RuleViolationError('DEFAULT_ADDRESS_REQUIRED', 'Make another address the default instead');
