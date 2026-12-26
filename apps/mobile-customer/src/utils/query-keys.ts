@@ -5,6 +5,12 @@ export const sessionKeys = {
 
 export const notificationKeys = {
   preferences: ['notifications', 'preferences'] as const,
+  summary: ['notifications', 'summary'] as const,
+};
+
+export const bookingKeys = {
+  all: ['bookings'] as const,
+  active: ['bookings', 'active'] as const,
 };
 
 export const addressKeys = {

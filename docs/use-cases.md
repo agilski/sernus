@@ -64,6 +64,10 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-17 | Open Provider details | Positive | Team size in the category's word ("6 technicians"), Member since (month of approval), "ID and phone verified" | C02 Details expanded |
 | DS-18 | Tap the opening line | Positive | Opening hours sheet: Monday to Sunday with hours, closed dates and their reason, Day off, today highlighted, the week's free slots | C02 Weekly schedule |
 | DS-19 | A provider that only offers quote services | Edge | Footer offers Request a quote instead of Book now | Rule only |
+| DS-20 | Open Home logged in with a booking on the way | Positive | "Good morning, Tara" (by the phone's clock), bell with unread dot, Your active booking with service, provider · day · time and On the way; two featured providers; How it works | C01 Home Logged in |
+| DS-21 | Open Home as a guest | Positive | "Welcome", Log in instead of bell and avatar, no active booking; categories, featured providers and How it works | C01 Home Logged out |
+| DS-22 | Tap a Home category tile | Positive | Providers opens with only that category (search text and other filters cleared) | C01 |
+| DS-23 | No booking from Pending to On progress | Edge | Your active booking is left out | Rule only |
 
 ## 3. Standard booking (C03)
 

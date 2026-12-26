@@ -44,8 +44,8 @@ export const providerSearch = {
   },
   setQuery: (q: string) => set({ ...state, q }, false),
   setFilters: (filters: ProviderFilters) => set({ ...state, filters }, true),
-  /** A Home category tile: that category, no text, no other filters. */
-  startFresh: ({ categoryId }: { categoryId: string | null }) => set({ q: '', filters: { ...NO_FILTERS, categoryId } }, true),
+  /** A Home category tile (that category) or See all (Highest rating): no text, no other filters. */
+  startFresh: ({ categoryId, sort = null }: { categoryId: string | null; sort?: ProviderSort | null }) => set({ q: '', filters: { ...NO_FILTERS, categoryId, sort } }, true),
   /** Loads the remembered choices once, at start. */
   async restore() {
     try {

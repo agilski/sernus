@@ -1,0 +1,193 @@
+import { mockApi } from '@sernus/api-mocks';
+import { formatDate, formatTime, messages } from '@sernus/i18n';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+
+import { deviceTimeZone } from '@/utils/clock';
+import { localDay } from '@/utils/home-rules';
+import { providerSearch } from '@/utils/provider-search-store';
+import { tokens } from '@/utils/session';
+import { anAddress } from '@/utils/test-address';
+import { aBookingCard, aBookingPage } from '@/utils/test-bookings';
+import { MASSAGE, aCard, aCategory, aResult } from '@/utils/test-catalog';
+import { aProfile } from '@/utils/test-profile';
+import { createTestWrapper } from '@/utils/test-providers';
+import { router } from '@/utils/test-router';
+import { server } from '@/utils/test-server';
+
+import { HomeScreen } from './index';
+
+jest.mock('expo-router', () => jest.requireActual<typeof import('@/utils/test-router')>('@/utils/test-router').expoRouter);
+
+const copy = messages.en.customer.home;
+const gate = messages.en.customer.gate;
+const EVENT = '0190a000-0000-7000-8000-0000000000c3';
+const HIDDEN = '0190a000-0000-7000-8000-0000000000c9';
+
+/** Each provider search the screen made, as its query string. */
+let searches: URLSearchParams[] = [];
+
+const catalog = () =>
+  mockApi.get('/categories', [
+    aCategory(),
+    aCategory({ id: MASSAGE, slug: 'massage', name: { en: 'Massage' } }),
+    aCategory({ id: EVENT, slug: 'event_organizer', name: { en: 'Event Organizer' } }),
+    aCategory({ id: HIDDEN, slug: 'old', name: { en: 'Old' }, hidden: true }),
+  ]);
+
+const featured = (cards = [aCard(), aCard({ id: '0190a000-0000-7000-8000-0000000000b2', name: 'Pijat Sehat Bekasi', categoryId: MASSAGE }), aCard({ id: '0190a000-0000-7000-8000-0000000000b3', name: 'Third' })]) =>
+  mockApi.get('/providers', ({ query }) => {
+    searches.push(query);
+    return aResult(cards, { total: cards.length });
+  });
+
+const render_ = () => render(<HomeScreen />, { wrapper: createTestWrapper() });
+
+beforeEach(() => {
+  searches = [];
+  providerSearch.reset();
+});
+afterEach(() => tokens.clear());
+
+describe('HomeScreen, guest', () => {
+  beforeEach(() => server.use(catalog(), featured()));
+
+  it('welcomes the guest with Log in, the visible categories, two top-rated providers and How it works; no booking or bell', async () => {
+    const bookings = jest.fn();
+    server.use(mockApi.get('/bookings', () => (bookings(), aBookingPage())));
+    await render_();
+
+    expect(await screen.findByRole('button', { name: 'Massage' })).toBeOnTheScreen();
+    expect(screen.getByText(copy.welcome)).toBeOnTheScreen();
+    expect(screen.getByText(copy.guestTitle)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: messages.en.common.auth.logIn.submit })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'AC' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Event Organizer' })).toBeOnTheScreen();
+    expect(screen.queryByText('Old')).toBeNull();
+
+    expect(await screen.findByText('Pijat Sehat Bekasi')).toBeOnTheScreen();
+    expect(screen.getByText('AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.queryByText('Third')).toBeNull();
+    expect(searches.at(-1)?.get('sort')).toBe('rating');
+    expect(searches.at(-1)?.has('addressId')).toBe(false);
+
+    expect(screen.getByText(copy.howItWorks.find.title)).toBeOnTheScreen();
+    expect(screen.getByText(copy.howItWorks.rate.title)).toBeOnTheScreen();
+    expect(screen.getByText('1 of 5')).toBeOnTheScreen();
+
+    expect(screen.queryByText(copy.active.title)).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.notifications })).toBeNull();
+    expect(bookings).not.toHaveBeenCalled();
+  });
+
+  it('a category tile opens Providers with only that category', async () => {
+    providerSearch.setQuery('old words');
+    await render_();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Massage' }));
+
+    expect(providerSearch.get()).toEqual({ q: '', filters: expect.objectContaining({ categoryId: MASSAGE, areaIds: [], sort: null }) });
+    expect(router.navigate).toHaveBeenCalledWith('/providers');
+  });
+
+  it('See all opens Providers sorted by Highest rating', async () => {
+    await render_();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.featured.seeAll }));
+
+    expect(providerSearch.get().filters).toEqual(expect.objectContaining({ categoryId: null, sort: 'rating' }));
+    expect(router.navigate).toHaveBeenCalledWith('/providers');
+  });
+
+  it('the search bar opens Search, and a provider card its profile', async () => {
+    await render_();
+
+    await fireEvent.press(screen.getByRole('button', { name: copy.search }));
+    expect(router.push).toHaveBeenCalledWith('/search');
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Pijat Sehat Bekasi/ }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/provider/[id]', params: { id: '0190a000-0000-7000-8000-0000000000b2' } });
+  });
+
+  it('the heart asks a guest to log in', async () => {
+    await render_();
+
+    await fireEvent.press(await screen.findByRole('button', { name: messages.en.customer.providers.card.save.replace('{name}', 'AC Teknik Jaya') }));
+
+    expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.saveTitle)).toBeOnTheScreen();
+  });
+});
+
+describe('HomeScreen, logged in', () => {
+  const home = anAddress();
+
+  beforeEach(async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    server.use(mockApi.get('/user', aProfile()), mockApi.get('/user/addresses', [home]), mockApi.get('/notifications/summary', { bellCount: 3, dots: {} }), catalog(), featured());
+  });
+
+  it('greets by first name and shows the bell with the unread count, opening Coming soon', async () => {
+    server.use(mockApi.get('/bookings', aBookingPage([])));
+    await render_();
+
+    expect(await screen.findByText(/^Good (morning|afternoon|evening), Tara$/)).toBeOnTheScreen();
+    expect(screen.getByText(copy.title)).toBeOnTheScreen();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+
+    await fireEvent.press(screen.getByRole('button', { name: copy.openProfile }));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it('shows the soonest active booking: service, provider, day and time, status; it opens Coming soon', async () => {
+    const card = aBookingCard();
+    server.use(mockApi.get('/bookings', aBookingPage([card])));
+    await render_();
+
+    expect(await screen.findByText(copy.active.title)).toBeOnTheScreen();
+    expect(screen.getByText('AC cleaning')).toBeOnTheScreen();
+    const tz = deviceTimeZone();
+    expect(screen.getByText(`AC Teknik Jaya · ${formatDate(localDay(card.startsAt, tz), 'en')} · ${formatTime(card.startsAt, 'en', tz)}`)).toBeOnTheScreen();
+    expect(screen.getByText('On the way')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Open booking: AC cleaning' }));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+
+    await fireEvent.press(screen.getByRole('button', { name: copy.active.all }));
+    expect(router.navigate).toHaveBeenCalledWith('/bookings');
+  });
+
+  it('an all-day booking shows the day only', async () => {
+    const card = aBookingCard({ allDay: true, status: 'booked', provider: { orgId: '0190a000-0000-7000-8000-0000000000b1', name: 'Pesta Ceria' } });
+    server.use(mockApi.get('/bookings', aBookingPage([card])));
+    await render_();
+
+    expect(await screen.findByText(`Pesta Ceria · ${formatDate(localDay(card.startsAt, deviceTimeZone()), 'en')}`)).toBeOnTheScreen();
+  });
+
+  it('hides the active booking section when nothing is active', async () => {
+    server.use(mockApi.get('/bookings', aBookingPage([])));
+    await render_();
+
+    await screen.findByText(/^Good/);
+    await waitFor(() => expect(screen.getByText('Pijat Sehat Bekasi')).toBeOnTheScreen());
+    expect(screen.queryByText(copy.active.title)).toBeNull();
+  });
+
+  it('asks for featured providers near the picked address', async () => {
+    server.use(mockApi.get('/bookings', aBookingPage([])));
+    await render_();
+
+    await waitFor(() => expect(searches.at(-1)?.get('addressId')).toBe(home.id));
+    expect(searches.at(-1)?.get('sort')).toBe('rating');
+  });
+
+  it('hides Featured providers when there are none', async () => {
+    server.use(mockApi.get('/bookings', aBookingPage([])), featured([]));
+    await render_();
+
+    await waitFor(() => expect(searches.length).toBeGreaterThan(0));
+    await screen.findByText(/^Good/);
+    expect(screen.queryByText(copy.featured.title)).toBeNull();
+  });
+});

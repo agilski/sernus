@@ -30,10 +30,69 @@ export const customer = {
     termsRequired: 'Please accept the terms to continue.',
     phoneTaken: 'This number already has a Sernus account.',
   },
+  /** C01 Home. */
   home: {
     tagline: 'Service Nusantara: book trusted providers for AC, stoves, massage and events.',
     /** The avatar at the top right opens Profile. * */
     openProfile: 'Open profile',
+    /** The bell; the notifications list comes later (Coming soon until then). */
+    notifications: 'Notifications',
+    notificationsUnread: '{count, plural, one {Notifications, # unread} other {Notifications, # unread}}',
+    /** By the phone's clock: morning before 12:00, afternoon until 18:00, evening after (owner decided 2026-12-26). */
+    greeting: {
+      morning: 'Good morning, {name}',
+      afternoon: 'Good afternoon, {name}',
+      evening: 'Good evening, {name}',
+    },
+    greetingNoName: {
+      morning: 'Good morning',
+      afternoon: 'Good afternoon',
+      evening: 'Good evening',
+    },
+    title: 'What do you need today?',
+    welcome: 'Welcome',
+    guestTitle: 'Find a trusted pro and book in minutes',
+    search: 'Search for a service or provider',
+    categories: 'Browse categories',
+    active: {
+      title: 'Your active booking',
+      all: 'All bookings',
+      line: '{provider} · {date} · {time}',
+      lineAllDay: '{provider} · {date}',
+      open: 'Open booking: {service}',
+    },
+    featured: {
+      title: 'Featured providers',
+      seeAll: 'See all',
+    },
+    howItWorks: {
+      title: 'How it works',
+      counter: '{current} of {total}',
+      step: 'Step {n}',
+      find: { title: 'Find the right provider', body: 'Compare prices, reviews and distance.' },
+      book: { title: 'Book a set price', body: 'See the price first, then pick a time.' },
+      track: { title: 'Track your technician', body: 'Follow them on the map on the day.' },
+      pay: { title: 'Pay after the job', body: 'Bank transfer, QRIS or cash.' },
+      rate: { title: 'Rate the job', body: 'Your review helps others choose.' },
+      /** The sample screens drawn in each step's picture. */
+      sample: {
+        search: 'AC cleaning near Bekasi',
+        providerA: 'AC Teknik Jaya',
+        providerB: 'Sejuk Abadi AC',
+        service: 'AC cleaning',
+        serviceMeta: '1 hour · per unit',
+        technician: 'Rudi · 6 min away',
+        lineA: '1 × AC cleaning',
+        lineB: '1 × Freon top-up',
+        total: 'Total',
+        bank: 'Bank transfer',
+        qris: 'QRIS',
+        cash: 'Cash',
+        stars: '5 of 5',
+        review: 'On time and the AC is cold again.',
+        post: 'Post review',
+      },
+    },
   },
   /** C08 Profile. Rows for screens not built yet (Help, Terms) come with them. */
   profile: {

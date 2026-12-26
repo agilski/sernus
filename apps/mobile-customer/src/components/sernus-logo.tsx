@@ -1,0 +1,46 @@
+import { Text } from '@sernus/mobile-ui';
+import { colors } from '@sernus/ui-tokens';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
+import { G, Path, Svg } from 'react-native-svg';
+
+const LOOP_A = 'M41.92 37.61 C39.93 38.88 37.81 39.98 35.4 40.6 C29.4 42.2 24.4 39 25.4 34.4 C26.2 30.6 31 29.4 34 31.4';
+const LOOP_B = 'M22.08 32.39 C24.07 31.12 26.19 30.02 28.6 29.4 C34.6 27.8 39.6 31 38.6 35.6 C37.8 39.4 33 40.6 30 38.6';
+const OVERLAP = 'M25.4 34.4 C26.2 30.6 31 29.4 34 31.4';
+
+/** One stroke of the mark with its white keyline underneath. */
+const Stroke = ({ d, color }: { d: string; color: string }) => (
+  <>
+    <Path d={d} stroke={colors.neutral.white} strokeWidth={10} />
+    <Path d={d} stroke={color} strokeWidth={6.4} />
+  </>
+);
+
+/**
+ * The Sernus logo for the Home header (C01): the two-loop mark and the "sernus" wordmark ("nus" in
+ * Eggshell Deep). The wordmark is the logo, not copy, so it is drawn as is in every language.
+ */
+export function SernusLogo() {
+  const { t } = useTranslation('common');
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={t('appName')} style={styles.row}>
+      <Svg width={26} height={20} viewBox="17 25 30 20">
+        <G fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Stroke d={LOOP_A} color={colors.brand.primary} />
+          <Stroke d={LOOP_B} color={colors.brand.eggshellDeep} />
+          <Stroke d={OVERLAP} color={colors.brand.primary} />
+        </G>
+      </Svg>
+      {/* Figma draws it 24/800; the app loads Figtree up to 700, so the nearest scale step. */}
+      <Text variant="h2" weight="bold" style={styles.word} accessibilityRole="none">
+        ser<Text variant="h2" weight="bold" style={styles.nus}>nus</Text>
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  word: { letterSpacing: -0.6, color: colors.brand.primary },
+  nus: { color: colors.brand.eggshellDeep },
+});

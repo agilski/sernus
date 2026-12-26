@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { HomeScreen } from '@/screens/home';
 
 export default function HomeRoute() {
-  return <PlaceholderScreen tab="home" />;
+  return <HomeScreen />;
 }

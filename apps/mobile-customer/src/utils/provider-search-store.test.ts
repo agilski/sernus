@@ -28,6 +28,12 @@ describe('the Providers tab search', () => {
     expect(providerSearch.get()).toEqual({ q: '', filters: { ...NO_FILTERS, categoryId: MASSAGE } });
   });
 
+  it('Home’s See all starts a fresh list sorted by Highest rating', () => {
+    providerSearch.setFilters({ ...NO_FILTERS, categoryId: AC, maxKm: 5 });
+    providerSearch.startFresh({ categoryId: null, sort: 'rating' });
+    expect(providerSearch.get()).toEqual({ q: '', filters: { ...NO_FILTERS, sort: 'rating' } });
+  });
+
   it('ignores a broken stored value', async () => {
     await AsyncStorage.setItem('sernus.providerFilters', '{"maxKm": 7}');
     await providerSearch.restore();
