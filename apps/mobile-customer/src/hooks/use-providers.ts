@@ -62,6 +62,29 @@ export function useToggleSaved() {
   });
 }
 
+/** C08 Saved providers, newest saved first, as cards measured from the picked address (providers no longer live are left out). */
+export function useSavedProviders(addressId: string | null, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: providerKeys.saved(addressId),
+    enabled,
+    queryFn: async () => unwrap(await api.GET('/providers/saved', { params: { query: addressId ? { addressId } : {} } })),
+  });
+}
+
+/** Select → Remove: unsaves each picked provider; fails if any could not be removed (the rest stay removed). */
+export function useRemoveSaved() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async (providerIds: string[]) => {
+      const results = await Promise.allSettled(providerIds.map(async (id) => unwrap(await api.DELETE('/providers/{id}/saved', { params: { path: { id } } }))));
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: providerKeys.all }),
+  });
+}
+
 /** C02 provider profile; with the picked address it says how far it is and whether it serves there. Off until `enabled`. */
 export function useProviderProfile(id: string, addressId: string | null, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({

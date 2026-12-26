@@ -2,7 +2,7 @@ import { colors } from '@sernus/ui-tokens';
 import type { ReactNode } from 'react';
 import { Circle, G, Path, Svg } from 'react-native-svg';
 
-export type MenuIconName = 'account' | 'address' | 'settings' | 'logOut' | 'delete';
+export type MenuIconName = 'account' | 'address' | 'heart' | 'settings' | 'logOut' | 'delete';
 
 /** The blob behind every menu icon (Components → Icons / Menu and tabs), drawn for a 38 × 36 box. */
 const BLOB = 'M58.0 200.8Q53.6 205.6 48.8 209.5Q44.0 213.3 39.0 209.7Q33.9 206.1 29.6 201.0Q25.3 196.0 30.0 191.3Q34.6 186.6 39.3 182.8Q44.0 179.0 49.2 182.3Q54.3 185.7 58.3 190.8Q62.4 196.0 58.0 200.8Z';
@@ -31,6 +31,10 @@ const SHAPES: Record<MenuIconName, { fill: ReactNode; line: ReactNode }> = {
         <Circle cx={12} cy={9.5} r={2.5} />
       </>
     ),
+  },
+  heart: {
+    fill: <Path d="M12 20s-8-5.2-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 14.8 12 20 12 20z" />,
+    line: <Path d="M12 20s-8-5.2-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 14.8 12 20 12 20z" />,
   },
   settings: {
     fill: <Path d="M12 3.5l1.6 2 2.5-.6.8 2.4 2.4.8-.6 2.5 2 1.4-2 1.4.6 2.5-2.4.8-.8 2.4-2.5-.6L12 20.5l-1.6-2-2.5.6-.8-2.4-2.4-.8.6-2.5-2-1.4 2-1.4-.6-2.5 2.4-.8.8-2.4 2.5.6z" />,

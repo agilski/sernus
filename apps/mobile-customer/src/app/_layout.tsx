@@ -75,6 +75,7 @@ function RootStack() {
         <Stack.Screen name="change-password" />
         <Stack.Screen name="addresses" />
         <Stack.Screen name="add-address" />
+        <Stack.Screen name="saved-providers" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />

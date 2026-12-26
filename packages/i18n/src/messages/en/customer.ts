@@ -35,11 +35,12 @@ export const customer = {
     /** The avatar at the top right opens Profile. * */
     openProfile: 'Open profile',
   },
-  /** C08 Profile. Rows for screens not built yet (Saved providers, Help, Terms) come with them. */
+  /** C08 Profile. Rows for screens not built yet (Help, Terms) come with them. */
   profile: {
     title: 'Profile',
     accountDetails: 'Account details',
     savedAddresses: 'Saved addresses',
+    savedProviders: 'Saved providers',
     settings: 'Settings',
     language: 'Language',
     logOut: 'Log out',
@@ -411,6 +412,35 @@ export const customer = {
       /** * */
       loadFailed: 'We couldn’t load the reviews. Check your connection and try again.',
     },
+  },
+  /** C08 Saved Providers: List, Select, Remove – Confirm, Empty. Lines marked * aren't in Figma. */
+  savedProviders: {
+    title: 'Saved providers',
+    select: 'Select',
+    cancel: 'Cancel',
+    selected: '{count} selected',
+    footnote: 'Tap the heart on any provider to save them here.',
+    remove: '{count, plural, one {Remove # provider} other {Remove # providers}}',
+    /** The heart on a row. * */
+    unsave: 'Remove {name} from saved providers',
+    /** A row in Select mode. * */
+    pick: 'Select {name}',
+    confirmTitle: '{count, plural, one {Remove # saved provider?} other {Remove # saved providers?}}',
+    confirmBody: '{names} leave your list. You can save them again from their profile.',
+    /** The single-provider form of the line above. * */
+    confirmBodyOne: '{names} leaves your list. You can save them again from their profile.',
+    confirm: 'Remove',
+    /** Joins names: "A, B and C". */
+    namesJoin: '{rest} and {last}',
+    emptyTitle: 'No saved providers yet',
+    emptyBody: 'Tap the heart on a provider to find them here later.',
+    browse: 'Browse providers',
+    /** * */
+    loadFailed: 'We couldn’t load your saved providers. Check your connection and try again.',
+    /** * */
+    removeFailed: 'Some providers couldn’t be removed. Check your connection and try again.',
+    /** * */
+    tryAgain: 'Try again',
   },
   /** Book now, Request a quote, chat and bookings open this until they are built (owner decided 2026-12-26). * */
   comingSoon: {

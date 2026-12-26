@@ -21,8 +21,7 @@ type OpenSheet = 'logOut' | 'delete' | 'blocked' | null;
 
 /**
  * C08 Profile, opened from the avatar on Home: logged out (Log in, Create account, language) or the
- * account menu. Rows for screens not built yet come with them (Account details, Saved addresses,
- * Saved providers, Help, Terms).
+ * account menu. Rows for screens not built yet come with them (Help, Terms).
  */
 export function ProfileScreen() {
   const { t } = useTranslation('customer');
@@ -174,6 +173,7 @@ function Account({ profile, language }: { profile: Profile; language: string }) 
       <MenuCard>
         <MenuRow icon="account" label={t('profile.accountDetails')} onPress={() => router.push('/account')} />
         <MenuRow icon="address" label={t('profile.savedAddresses')} onPress={() => router.push('/addresses')} />
+        <MenuRow icon="heart" label={t('profile.savedProviders')} onPress={() => router.push('/saved-providers')} />
         <MenuRow icon="settings" label={t('profile.settings')} value={language} onPress={() => router.push('/settings')} />
       </MenuCard>
       <MenuCard>

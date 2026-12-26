@@ -29,6 +29,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-15 | Change phone number | Positive | Code sent to the new number | C08 Account details |
 | CA-16 | Manage saved addresses and default address | Positive | Pin placed on the map (starts at the phone's location), optional note for the provider; default prefilled in the booking form | C08 Saved addresses |
 | CA-17 | Save and unsave a provider | Positive | Listed under Saved providers | C08 Saved providers |
+| CA-17a | Remove several saved providers | Positive | Select, pick them, Remove N providers, confirm: they leave the list (save again from the profile) | C08 Saved providers Select, Remove – Confirm |
+| CA-17b | No saved providers | Edge | "No saved providers yet" with Browse providers | C08 Saved providers Empty |
 | CA-18 | Delete account with password | Positive | Account deleted; bookings stay with providers | C08 |
 | CA-19 | Delete account during an ongoing service | Negative | Blocked with an explanation | C08 |
 | CA-19a | A banned customer deletes their account or changes their phone | Negative | Blocked (`ACCOUNT_DELETION_BLOCKED`, reason `banned`; phone: `CUSTOMER_BANNED`): ask Sernus support, which can still delete it; a ban landing during either wins | C08 |
