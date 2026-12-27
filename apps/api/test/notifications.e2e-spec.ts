@@ -98,7 +98,7 @@ describe('In-app notifications (e2e, roadmap 10.1)', () => {
     const operator = await member(orgId, 'operator', 'Agus');
     const customer = await account('customer', 'Tara');
     const booking = CustomerBooking.parse(
-      (await post('/bookings', customer.auth, { serviceId, start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+      (await post('/bookings', customer.auth, { services: [{ serviceId }], start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
     return { orgId, owner, admin, admin2, operator, customer, id: booking.id, ref: booking.referenceNo };
   };

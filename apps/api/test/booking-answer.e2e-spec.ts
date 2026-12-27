@@ -71,7 +71,7 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
     const customer = await account('customer');
     const start = at(day(3), '10:00');
     const booking = CustomerBooking.parse(
-      (await http().post('/bookings').set('authorization', customer.auth).set('idempotency-key', newId()).send({ serviceId, start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+      (await http().post('/bookings').set('authorization', customer.auth).set('idempotency-key', newId()).send({ services: [{ serviceId }], start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
     const { id: ownerMemberId } = await prisma.providerMember.findFirstOrThrow({ where: { orgId, role: 'owner' } });
     return { orgId, owner, ownerMemberId, serviceId, customer, booking, start };
@@ -139,7 +139,7 @@ describe('Confirm or decline (e2e, roadmap 6.3)', () => {
     // Declined is final, and the time is free for someone else.
     expect(errorOf((await confirm(owner.auth, booking.id, { version: 1, memberId: ownerMemberId }).expect(422)).body).code).toBe('INVALID_TRANSITION');
     const next = await account('customer');
-    await http().post('/bookings').set('authorization', next.auth).set('idempotency-key', newId()).send({ serviceId, start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201);
+    await http().post('/bookings').set('authorization', next.auth).set('idempotency-key', newId()).send({ services: [{ serviceId }], start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201);
   });
 
   it('a screen with an older version gets 409; confirm and decline at once: exactly one wins', async () => {

@@ -95,7 +95,7 @@ describe('Suspend and reinstate (e2e, roadmap 13.3)', () => {
     const book = async (time: string) => {
       const who = await account('customer');
       const booking = CustomerBooking.parse(
-        (await post('/bookings', who.auth, { serviceId, start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+        (await post('/bookings', who.auth, { services: [{ serviceId }], start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
       );
       return { ...booking, customer: who };
     };

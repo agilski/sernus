@@ -34,7 +34,7 @@ const codeOf = async (p: Promise<unknown>) => {
 };
 
 const sentInvoice = () => {
-  const i = Invoice.draft({ id: B1.replace('b', 'f'), bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: true, service: null, by: ADMIN, now: T0 });
+  const i = Invoice.draft({ id: B1.replace('b', 'f'), bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: true, booked: null, by: ADMIN, now: T0 });
   i.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: T0, warranties: [] });
   i.pullEvents();
   invoices.rows.set(B1, i);

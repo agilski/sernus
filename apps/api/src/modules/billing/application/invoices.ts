@@ -7,7 +7,7 @@ import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
 import { localDate } from '../../../shared/domain/zoned-time.js';
-import { Invoice, type InvoiceLineData } from '../domain/invoice.js';
+import { Invoice, type CoveredWarranty, type InvoiceLineData } from '../domain/invoice.js';
 import {
   ADMIN_FEE_LEDGER,
   BILLING_JOBS,
@@ -25,8 +25,8 @@ const isManager = (member: MemberContext) => member.role === 'owner' || member.r
 
 /**
  * Finish (9.1): On progress → Finished and the draft final invoice, in one transaction. The lines
- * are the booked service unless the Owner or an Admin writes them (extras agreed on site). The
- * draft keeps the booked service and the day it finished on the business's calendar: warranties
+ * are the booked services unless the Owner or an Admin writes them (extras agreed on site). The
+ * draft keeps the booked services and the day it finished on the business's calendar: warranties
  * run from that day (11.2).
  */
 @Injectable()
@@ -44,10 +44,10 @@ export class FinishAndInvoiceUseCase {
     return this.uow.run(async () => {
       let invoice: Invoice | null = null;
       const change = await this.jobs.finish(member, bookingId, body.version, async (job) => {
-        // A quote job (12.5) starts from its accepted quote's lines; a standard job from the booked service.
-        const lines = body.lines ?? job.quoteLines ?? [{ description: job.serviceTitle, qty: job.quantity, unitPrice: job.unitPrice }];
-        const service = job.listingId ? { listingId: job.listingId, title: job.serviceTitle, finishedOn: localDate(job.now, timeZone) } : null;
-        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', service, deposit: job.depositPaid, by: job.by, now: job.now });
+        // A quote job (12.5) starts from its accepted quote's lines; a standard job from the booked services, one line each.
+        const lines = body.lines ?? job.quoteLines ?? job.services.map((l) => ({ description: l.title, qty: l.quantity, unitPrice: l.unitPrice }));
+        const booked = job.services.length > 0 ? { services: job.services.map((l) => ({ listingId: l.listingId, title: l.title })), finishedOn: localDate(job.now, timeZone) } : null;
+        invoice = Invoice.draft({ id: newId(), bookingId: job.bookingId, orgId: job.orgId, customerId: job.customerId, lines, adminFee: job.adminFee, allowsCash: job.type === 'standard', booked, deposit: job.depositPaid, by: job.by, now: job.now });
         await this.invoices.create(invoice);
       });
       return { ...change, invoice: viewOf(invoice!) };
@@ -93,14 +93,16 @@ export class InvoicesUseCase {
 
   /**
    * Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the
-   * warranties covering the booked service. A quote's invoice equal to its deposit (12.5) leaves
+   * warranties covering each booked service. A quote's invoice equal to its deposit (12.5) leaves
    * nothing to pay: it is paid and the booking completes in the same transaction.
    */
   send(member: MemberContext, bookingId: string, body: SendInvoiceRequest): Promise<InvoiceView> {
     return this.uow.run(async () => {
       const invoice = await this.ofBusiness(member, bookingId);
-      const service = invoice.snapshot().service;
-      const warranties = service ? await this.warranties.forService(member.orgId, service.listingId) : [];
+      const warranties: CoveredWarranty[] = [];
+      for (const service of invoice.snapshot().booked?.services ?? []) {
+        for (const terms of await this.warranties.forService(member.orgId, service.listingId)) warranties.push({ ...terms, serviceTitle: service.title });
+      }
       const now = this.clock.now();
       invoice.send({ by: member.userId, role: member.role, seenVersion: body.version, now, warranties });
       await this.save(invoice, body.version);

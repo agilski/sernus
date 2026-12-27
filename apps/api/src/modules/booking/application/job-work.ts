@@ -54,11 +54,11 @@ export interface FinishingJob {
   customerId: string;
   /** Cash is offered on standard bookings only. */
   type: BookingType;
-  /** The booked service (its warranties go on the invoice once it is sent). */
-  listingId: string | null;
-  serviceTitle: string;
-  quantity: number;
-  unitPrice: number;
+  /**
+   * What was booked, in order: a Book Now booking's 1–5 services (15.3), or a quote job's one
+   * service; none for a custom quote request (12.1). Their warranties go on the invoice once it is sent.
+   */
+  services: { listingId: string; title: string; quantity: number; unitPrice: number }[];
   adminFee: { amount: number; waived: boolean };
   /** A quote job's accepted quote lines (12.5): the invoice starts from them; null on a standard job. */
   quoteLines: { description: string; qty: number; unitPrice: number }[] | null;
@@ -107,10 +107,12 @@ export class FinishJobUseCase {
         orgId: b.orgId,
         customerId: b.customerId,
         type: b.type,
-        listingId: b.listingId,
-        serviceTitle: b.serviceTitle,
-        quantity: b.quantity,
-        unitPrice: b.unitPrice,
+        services:
+          b.type === 'standard'
+            ? b.services.map((l) => ({ listingId: l.listingId, title: l.title, quantity: l.quantity, unitPrice: l.unitPrice }))
+            : b.listingId
+              ? [{ listingId: b.listingId, title: b.serviceTitle, quantity: 1, unitPrice: b.unitPrice }]
+              : [],
         adminFee: { amount: b.adminFee, waived: b.adminFeeWaived },
         quoteLines: b.quote ? b.quote.lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice })) : null,
         depositPaid: b.deposit?.paidAt ? b.deposit.amount : 0,

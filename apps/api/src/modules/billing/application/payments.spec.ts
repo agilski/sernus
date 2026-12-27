@@ -56,7 +56,7 @@ const invoice = (bookingId = B1, { draft = false, allowsCash = true, deposit = 0
     lines: [{ description: 'AC cleaning', qty: 2, unitPrice: 100_000 }],
     adminFee: { amount: 5_000, waived: true },
     allowsCash,
-    service: null,
+    booked: null,
     deposit,
     by: ADMIN,
     now: T0,

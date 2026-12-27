@@ -16,8 +16,8 @@ const event = (total: number, occurredAt: Date, balance = total) => ({
   payload: { invoiceId: ids.id, bookingId: ids.bookingId, orgId: ids.orgId, customerId: ids.customerId, total, balance },
 });
 
-const job = { listingId: '0190a000-0000-7000-8000-0000000000e1', title: 'AC cleaning', finishedOn: '2026-12-22' };
-const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, allowsCash: true, service: job, by: OP, now: AT });
+const job = { services: [{ listingId: '0190a000-0000-7000-8000-0000000000e1', title: 'AC cleaning' }], finishedOn: '2026-12-22' };
+const draft = (lines = [service], waived = true) => Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived }, allowsCash: true, booked: job, by: OP, now: AT });
 const sent = () => {
   const invoice = draft();
   invoice.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [] });
@@ -81,28 +81,28 @@ describe('Invoice warranties (11.2)', () => {
   const freon = { title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' as const } };
   const guarantee = { title: '30-day service guarantee', covered: 'The same fault again', length: { value: 30, unit: 'days' as const } };
 
-  it('a draft keeps the booked service and the day the job finished, and shows no warranty', () => {
-    expect(draft().snapshot()).toMatchObject({ service: job, warranties: [] });
+  it('a draft keeps the booked services and the day the job finished, and shows no warranty', () => {
+    expect(draft().snapshot()).toMatchObject({ booked: job, warranties: [] });
   });
 
-  it('sending keeps a copy of the warranties covering the service, each ending the length after the job finished', () => {
+  it('sending keeps a copy of the warranties covering the services, each ending the length after the job finished', () => {
     const invoice = draft();
-    invoice.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [freon, guarantee] });
+    invoice.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [{ ...freon, serviceTitle: 'AC cleaning' }, { ...guarantee, serviceTitle: 'AC freon refill' }] });
     expect(invoice.snapshot().warranties).toEqual([
       { ...freon, serviceTitle: 'AC cleaning', endsOn: '2027-12-22' },
-      { ...guarantee, serviceTitle: 'AC cleaning', endsOn: '2027-01-21' },
+      { ...guarantee, serviceTitle: 'AC freon refill', endsOn: '2027-01-21' },
     ]);
   });
 
-  it('an invoice drafted before warranties existed (no service kept) sends none', () => {
-    const old = Invoice.restore({ ...draft().snapshot(), service: null });
-    old.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [freon] });
+  it('an invoice drafted before warranties existed (no services kept) sends none', () => {
+    const old = Invoice.restore({ ...draft().snapshot(), booked: null });
+    old.send({ by: ADMIN, role: 'admin', seenVersion: 0, now: SENT, warranties: [{ ...freon, serviceTitle: 'AC cleaning' }] });
     expect(old.snapshot().warranties).toEqual([]);
   });
 
   it('a refused send keeps no copy', () => {
     const invoice = draft();
-    expect(code(() => invoice.send({ by: OP, role: 'operator', seenVersion: 0, now: SENT, warranties: [freon] }))).toBe('FORBIDDEN');
+    expect(code(() => invoice.send({ by: OP, role: 'operator', seenVersion: 0, now: SENT, warranties: [{ ...freon, serviceTitle: 'AC cleaning' }] }))).toBe('FORBIDDEN');
     expect(invoice.snapshot().warranties).toEqual([]);
   });
 });
@@ -178,7 +178,7 @@ describe('Invoice.adminFeeEntry (written when the booking completes, 9.3)', () =
 
 describe('a quote job’s balance (roadmap 12.5)', () => {
   const quoteDraft = (lines = [service], deposit = 60_000) =>
-    Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived: true }, allowsCash: false, service: null, deposit, by: OP, now: AT });
+    Invoice.draft({ ...ids, lines, adminFee: { amount: 5_000, waived: true }, allowsCash: false, booked: null, deposit, by: OP, now: AT });
   const send = (invoice: Invoice) => invoice.send({ by: ADMIN, role: 'admin', seenVersion: invoice.snapshot().version, now: SENT, warranties: [] });
 
   it('the balance is the total minus the deposit paid; the event carries both', () => {
@@ -204,7 +204,7 @@ describe('a quote job’s balance (roadmap 12.5)', () => {
   });
 
   it('the deposit counts against the total with the admin fee charged', () => {
-    const invoice = Invoice.draft({ ...ids, lines: [{ description: 'Setup', qty: 1, unitPrice: 55_000 }], adminFee: { amount: 5_000, waived: false }, allowsCash: false, service: null, deposit: 60_000, by: OP, now: AT });
+    const invoice = Invoice.draft({ ...ids, lines: [{ description: 'Setup', qty: 1, unitPrice: 55_000 }], adminFee: { amount: 5_000, waived: false }, allowsCash: false, booked: null, deposit: 60_000, by: OP, now: AT });
     expect(invoice.balance()).toBe(0);
     expect(code(() => send(invoice))).toBe('none');
   });

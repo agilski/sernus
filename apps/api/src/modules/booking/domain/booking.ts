@@ -5,6 +5,7 @@ import {
   depositDueBy,
   depositRetryDueBy,
   INVOICE_SUBTOTAL_MAX,
+  MAX_BOOKING_SERVICES,
   invoiceTotals,
   pendingDeadline,
   quoteDeadline,
@@ -137,11 +138,13 @@ export interface BookingProps {
   orgId: string;
   /** The booked service; null for a custom quote request. */
   listingId: string | null;
-  /** Snapshots of the service at Submit: later edits don't change the booking. */
+  /** Snapshots at Submit: later edits don't change the booking. The first service (a quote: the requested one). */
   serviceTitle: string;
   quantity: number;
   unitPrice: number;
   total: number;
+  /** Book Now: every booked service in order (1–5), done back to back in one visit; a quote: none. */
+  services: BookedLine[];
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
@@ -165,15 +168,22 @@ export interface BookingProps {
   version: number;
 }
 
+/** One booked service, as it was at Submit. `hours` per unit; null for a full-day service. */
+export interface BookedLine {
+  listingId: string;
+  title: string;
+  quantity: number;
+  unitPrice: number;
+  hours: number | null;
+}
+
 export interface NewBooking {
   id: string;
   referenceNo: string;
   customerId: string;
   orgId: string;
-  listingId: string;
-  serviceTitle: string;
-  quantity: number;
-  unitPrice: number;
+  /** 1–5 different services, in the order the customer added them. */
+  services: BookedLine[];
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
@@ -322,19 +332,27 @@ export class Booking extends AggregateRoot {
 
   /** A customer's Book Now: Pending until the provider confirms or declines it. */
   static create(input: NewBooking): Booking {
-    const { now, adminFee, address, notes, photoMediaId, ...rest } = input;
-    if (!Number.isInteger(rest.quantity) || rest.quantity < 1) throw invalid('Quantity must be a whole number from 1');
-    if (!isMoney(rest.unitPrice) || !isMoney(adminFee.amount)) throw invalid('Prices are whole Rupiah, not negative');
+    const { now, adminFee, address, notes, photoMediaId, services, ...rest } = input;
+    if (services.length < 1 || services.length > MAX_BOOKING_SERVICES) throw invalid(`A booking holds 1 to ${MAX_BOOKING_SERVICES} services`);
+    if (new Set(services.map((l) => l.listingId)).size !== services.length) throw invalid('Each service once, with its quantity');
+    if (services.some((l) => !Number.isInteger(l.quantity) || l.quantity < 1)) throw invalid('Quantity must be a whole number from 1');
+    if (services.some((l) => !isMoney(l.unitPrice)) || !isMoney(adminFee.amount)) throw invalid('Prices are whole Rupiah, not negative');
+    const first = services[0]!;
     if (rest.endsAt <= rest.startsAt) throw invalid('A booking must end after it starts');
     if (rest.startsAt <= now) throw invalid('A booking must start in the future');
     if (!address.address.trim()) throw invalid('A booking needs an address');
     const booking = new Booking({
       ...rest,
+      listingId: first.listingId,
+      serviceTitle: first.title,
+      quantity: first.quantity,
+      unitPrice: first.unitPrice,
+      services: services.map((l) => ({ ...l })),
       address: { address: address.address.trim(), details: blankToNull(address.details), lat: address.lat, lng: address.lng },
       notes: blankToNull(notes),
       photoMediaId: photoMediaId ?? null,
       type: 'standard',
-      total: rest.unitPrice * rest.quantity,
+      total: services.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
       status: 'pending',
       adminFee: adminFee.amount,
       adminFeeWaived: adminFee.waived,
@@ -370,6 +388,7 @@ export class Booking extends AggregateRoot {
       quantity: 1,
       unitPrice: 0,
       total: 0,
+      services: [],
       allDay: true,
       address: { address: address.address.trim(), details: blankToNull(address.details), lat: address.lat, lng: address.lng },
       notes: blankToNull(notes),
@@ -396,11 +415,11 @@ export class Booking extends AggregateRoot {
   }
 
   static restore(props: BookingProps): Booking {
-    return new Booking({ ...props, address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null, brief: props.brief ? copyBrief(props.brief) : null, quote: props.quote ? copyQuote(props.quote) : null });
+    return new Booking({ ...props, services: props.services.map((l) => ({ ...l })), address: { ...props.address }, reschedule: props.reschedule ? { ...props.reschedule } : null, brief: props.brief ? copyBrief(props.brief) : null, quote: props.quote ? copyQuote(props.quote) : null });
   }
 
   snapshot(): BookingProps {
-    return { ...this.props, address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null, quote: this.props.quote ? copyQuote(this.props.quote) : null, deposit: this.props.deposit ? { ...this.props.deposit } : null };
+    return { ...this.props, services: this.props.services.map((l) => ({ ...l })), address: { ...this.props.address }, reschedule: this.reschedule(), brief: this.props.brief ? copyBrief(this.props.brief) : null, quote: this.props.quote ? copyQuote(this.props.quote) : null, deposit: this.props.deposit ? { ...this.props.deposit } : null };
   }
 
   /** True once after a quote (or a revision) was sent in this unit of work: the repository adds its row. */

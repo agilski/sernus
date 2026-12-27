@@ -1082,11 +1082,32 @@ model Booking {
   reschedules    RescheduleRequest[]
   brief          QuoteBrief?
   quotes         Quote[]
+  services       BookingServiceLine[]
 
   @@index([orgId, status, scheduledAt])
   @@index([customerId, status])
   @@index([customerId, scheduledAt, id])
   @@map("bookings")
+  @@schema("booking")
+}
+
+/// 15.3 The services of a Book Now booking (1–5), done back to back in one visit, as they were at
+/// Submit: the catalog listing (no relation across schemas), its title, units, price per unit and
+/// hours per unit (null for a full-day service). The booking's listing_id, service_title, quantity
+/// and unit_price repeat the first line; its total adds them all up. Quote bookings have none.
+model BookingServiceLine {
+  bookingId String  @map("booking_id") @db.Uuid
+  position  Int     @db.SmallInt
+  listingId String  @map("listing_id") @db.Uuid
+  title     String
+  quantity  Int
+  unitPrice Int     @map("unit_price")
+  hours     Int?    @db.SmallInt
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@id([bookingId, position])
+  @@index([listingId])
+  @@map("booking_services")
   @@schema("booking")
 }
 
@@ -1438,9 +1459,8 @@ model Invoice {
   updatedBy      String            @map("updated_by") @db.Uuid
   /// Cash is offered on standard bookings only (snapshotted from the booking at Finish).
   allowsCash     Boolean           @default(true) @map("allows_cash")
-  /// 11.2 The booked service (a catalog listing id, no relation across schemas) and its title, kept at Finish; null on invoices drafted before 11.2.
-  listingId      String?           @map("listing_id") @db.Uuid
-  serviceTitle   String?           @map("service_title")
+  /// 11.2/15.3 The booked services in order, `[{ listingId, title }]` (catalog listing ids, no relation across schemas), kept at Finish; empty on invoices drafted before 11.2 and on custom quote jobs.
+  bookedServices Json              @default("[]") @map("booked_services")
   /// 11.2 The day the job was marked Finished on the business's calendar: warranties run from it.
   finishedOn     DateTime?         @map("finished_on") @db.Date
   /// 12.5 A quote's deposit already paid, kept at Finish: the customer pays the total minus this.

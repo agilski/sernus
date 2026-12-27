@@ -30,11 +30,11 @@ export interface FinishingJob {
   orgId: string;
   customerId: string;
   type: BookingType;
-  /** Null for a custom quote request (12.1): no service, so no warranties. */
-  listingId: string | null;
-  serviceTitle: string;
-  quantity: number;
-  unitPrice: number;
+  /**
+   * What was booked, in order: a Book Now booking's 1–5 services (15.3), or a quote job's one
+   * service; none for a custom quote request (12.1). Their warranties go on the invoice once it is sent.
+   */
+  services: { listingId: string; title: string; quantity: number; unitPrice: number }[];
   adminFee: { amount: number; waived: boolean };
   /** A quote job's accepted quote lines (12.5): the invoice starts from them; null on a standard job. */
   quoteLines: { description: string; qty: number; unitPrice: number }[] | null;

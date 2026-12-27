@@ -108,7 +108,7 @@ describe('Admin fee statements (e2e, roadmap 13.2)', () => {
     const admin = await member(orgId, 'admin');
     const operator = await member(orgId, 'operator');
     const customer = await account('customer');
-    const booking = CustomerBooking.parse((await post('/bookings', customer.auth, { serviceId, start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body);
+    const booking = CustomerBooking.parse((await post('/bookings', customer.auth, { services: [{ serviceId }], start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body);
     await prisma.adminFeeEntry.create({ data: { id: newId(), bookingId: booking.id, invoiceId: newId(), orgId, amount: 5_000, waived: false, completedAt: now } });
     return { orgId, name, serviceId, owner, admin, operator, booking };
   };
@@ -214,7 +214,7 @@ describe('Admin fee statements (e2e, roadmap 13.2)', () => {
 
     // Customers can't book it, don't find it, and its profile says so.
     const customer = await account('customer');
-    expect(errorOf((await post('/bookings', customer.auth, { serviceId: s.serviceId, start: at(day(4), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(422)).body).code).toBe('BOOKINGS_PAUSED');
+    expect(errorOf((await post('/bookings', customer.auth, { services: [{ serviceId: s.serviceId }], start: at(day(4), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(422)).body).code).toBe('BOOKINGS_PAUSED');
     const found = ProviderSearchResult.parse((await http().get('/providers').query({ q: s.name }).expect(200)).body);
     expect(found.items.map((c) => c.id)).not.toContain(s.orgId);
     const profile = PublicProviderProfile.parse((await http().get(`/providers/${s.orgId}`).expect(200)).body);

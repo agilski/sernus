@@ -27,7 +27,7 @@ import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { localDate } from '../../../shared/domain/zoned-time.js';
 import { confirmByOf, type Booking, type BookingProps, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
-import { briefView, depositView, quoteView } from './create-booking.use-case.js';
+import { bookedServicesView, briefView, depositView, quoteView } from './create-booking.use-case.js';
 import { cancellationOf, timelineOf, type StepActorRef } from '../domain/timeline.js';
 import { BOOKING_REPOSITORY, type BookingListQuery, type BookingRepository } from './ports/booking.repository.js';
 import { BOOKING_PROVIDERS, BOOKING_TEAM, type BookingProviders, type BookingTeam } from './ports/booking-sources.port.js';
@@ -184,6 +184,7 @@ export class BookingReads {
       customer: { name: customers.get(b.customerId) ?? null },
       service: { id: b.listingId, title: b.serviceTitle },
       quantity: b.quantity,
+      services: b.services.map((l) => ({ id: l.listingId, title: l.title, quantity: l.quantity, hours: l.hours })),
       startsAt: b.startsAt.toISOString(),
       endsAt: b.endsAt.toISOString(),
       allDay: b.allDay,
@@ -283,6 +284,7 @@ export class BookingReads {
       status: b.status,
       service: { id: b.listingId, title: b.serviceTitle },
       quantity: b.quantity,
+      services: bookedServicesView(b.services),
       startsAt: b.startsAt.toISOString(),
       endsAt: b.endsAt.toISOString(),
       allDay: b.allDay,

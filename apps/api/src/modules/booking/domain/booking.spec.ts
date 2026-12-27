@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ForbiddenError, RuleViolationError } from '../../../shared/domain/errors.js';
-import { Booking, confirmByOf, type BookingActor, type NewBooking, type NewQuoteRequest, type QuoteBrief, type QuoteInput } from './booking.js';
+import { Booking, confirmByOf, type BookedLine, type BookingActor, type NewBooking, type NewQuoteRequest, type QuoteBrief, type QuoteInput } from './booking.js';
 import { bookingReference, referenceMonth } from './booking-reference.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -24,15 +24,13 @@ const admin = member('admin');
 const operator = member('operator', { assigned: true });
 const system: BookingActor = { kind: 'system' };
 
+const line = (o: Partial<BookedLine> = {}): BookedLine => ({ listingId: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 2, unitPrice: 75_000, hours: 1, ...o });
 const newBooking = (o: Partial<NewBooking> = {}): NewBooking => ({
   id: '0190a000-0000-7000-8000-0000000000b1',
   referenceNo: 'SRN-2612-4821',
   customerId: CUSTOMER,
   orgId: ORG,
-  listingId: '0190a000-0000-7000-8000-0000000000d1',
-  serviceTitle: 'AC cleaning',
-  quantity: 2,
-  unitPrice: 75_000,
+  services: [line()],
   startsAt: start,
   endsAt: new Date(start.getTime() + 2 * 3_600_000),
   allDay: false,
@@ -93,10 +91,26 @@ describe('create', () => {
     expect((event!.payload as { changeId: string }).changeId).toBe(row!.id);
   });
 
+  it('holds every booked service in order; the total adds them up and the first names the booking', () => {
+    const freon = line({ listingId: '0190a000-0000-7000-8000-0000000000d2', title: 'AC freon refill', quantity: 1, unitPrice: 250_000 });
+    const s = Booking.create(newBooking({ services: [line(), freon], endsAt: new Date(start.getTime() + 3 * 3_600_000) })).snapshot();
+    expect(s.services).toEqual([line(), freon]);
+    expect(s).toMatchObject({ total: 400_000, listingId: line().listingId, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 75_000 });
+  });
+
+  it('takes 1 to 5 different services', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => line({ listingId: `0190a000-0000-7000-8000-0000000000e${i}` }));
+    expect(code(() => Booking.create(newBooking({ services: many(5) })))).toBe('no error');
+    expect(code(() => Booking.create(newBooking({ services: many(6) })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [] })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [line(), line({ quantity: 1 })] })))).toBe('INVALID_BOOKING');
+  });
+
   it('refuses a bad quantity, price, span or a start in the past', () => {
-    expect(code(() => Booking.create(newBooking({ quantity: 0 })))).toBe('INVALID_BOOKING');
-    expect(code(() => Booking.create(newBooking({ quantity: 1.5 })))).toBe('INVALID_BOOKING');
-    expect(code(() => Booking.create(newBooking({ unitPrice: -1 })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [line({ quantity: 0 })] })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [line({ quantity: 1.5 })] })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [line({ unitPrice: -1 })] })))).toBe('INVALID_BOOKING');
+    expect(code(() => Booking.create(newBooking({ services: [line(), line({ listingId: '0190a000-0000-7000-8000-0000000000d2', unitPrice: 1.5 })] })))).toBe('INVALID_BOOKING');
     expect(code(() => Booking.create(newBooking({ endsAt: start })))).toBe('INVALID_BOOKING');
     expect(code(() => Booking.create(newBooking({ now: start })))).toBe('INVALID_BOOKING');
   });
@@ -715,6 +729,7 @@ describe('quote requests (12.1)', () => {
       quantity: 1,
       unitPrice: 0,
       total: 0,
+      services: [],
       startsAt: firstDay,
       endsAt: lastEnd,
       allDay: true,

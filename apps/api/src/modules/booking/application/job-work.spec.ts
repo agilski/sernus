@@ -82,10 +82,7 @@ beforeEach(() => {
     referenceNo: 'SRN-2612-0001',
     customerId: CUSTOMER,
     orgId: ORG,
-    listingId: '0190a000-0000-7000-8000-0000000000d1',
-    serviceTitle: 'AC cleaning',
-    quantity: 1,
-    unitPrice: 150_000,
+    services: [{ listingId: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 1, unitPrice: 150_000, hours: 1 }],
     startsAt: start,
     endsAt: at(60),
     allDay: false,
@@ -231,7 +228,7 @@ describe('FinishJobUseCase (On progress → Finished, 9.1)', () => {
     expect(await finishJob.execute(operator, B1, { version: 2 }, issue)).toEqual({ id: B1, status: 'finished', version: 3, operatorMemberId: OP_MEMBER });
     expect(bookings.announced.at(-1)).toMatchObject({ type: 'BookingStatusChanged', payload: { from: 'on_progress', to: 'finished', actorId: OP_USER, actorRole: 'operator' } });
     expect(issued).toEqual([
-      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: '0190a000-0000-7000-8000-0000000000d1', serviceTitle: 'AC cleaning', quantity: 1, unitPrice: 150_000, adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0, by: OP_USER, role: 'operator', now: at(70) },
+      { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', services: [{ listingId: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 1, unitPrice: 150_000 }], adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0, by: OP_USER, role: 'operator', now: at(70) },
     ]);
     expect(evidence.locks).toEqual([B1]);
   });

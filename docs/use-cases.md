@@ -107,6 +107,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | BK-19 | The only members who take jobs are off or busy (or nobody takes jobs: Admins with the switch off) | Edge | No slots that day; the day still shows its hours | Rule only |
 | BK-15 | Longer booking at a late start time (2 hours at 17:30) | Edge | Start times are not limited; if it won't fit the team's day, the Admin can decline it | Rule only |
 | BK-16 | Quantity after booking | Positive | The service reads "1 × AC cleaning" on the confirmation, booking detail, invoice and the provider's booking and job screens | C03 Confirmation, P01, P02, P04 |
+| BK-30 | Add a second service (AC cleaning × 2, 1 hour each, and AC freon refill × 1, 2 hours) | Positive | One visit of 4 hours from the start, total Rp 550.000; the booking, its details and the invoice draft list one line per service; only starts someone can cover for all 4 hours are offered | C03 Booking / Form – 2 services |
+| BK-31 | A sixth service, or the same service twice | Negative | Refused (at most 5, each once with its quantity) | Rule only |
+| BK-32 | One of the services was paused or deleted, or belongs to another provider, while the form was open | Negative | Refused (`SERVICE_UNAVAILABLE` naming that service, or not found); nothing is held | Rule only |
+| BK-33 | A full-day service with a service by the hour | Negative | Refused (`SERVICE_UNAVAILABLE`): full-day services share one day and don't mix with hourly ones | Rule only |
+| BK-34 | A service of a booking still going is paused or deleted, whichever line it is | Negative | Delete refused (`SERVICE_IN_USE`); pause refused while that booking waits for an answer | Rule only |
 
 ## 4. Standard booking lifecycle (C03 Booking Detail, P01, P02)
 

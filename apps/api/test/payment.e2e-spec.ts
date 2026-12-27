@@ -117,7 +117,7 @@ describe('Paying the final invoice (e2e, roadmap 9.2)', () => {
     const other = await member(orgId, 'operator');
     const customer = await account('customer');
     const booking = CustomerBooking.parse(
-      (await post('/bookings', customer.auth, { serviceId, start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+      (await post('/bookings', customer.auth, { services: [{ serviceId }], start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
     const id = booking.id;
     await post(`/provider/bookings/${id}/confirm`, admin.auth, { version: 0, memberId: operator.memberId }).expect(200);

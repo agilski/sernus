@@ -8,7 +8,12 @@ import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma
 import type { BookingChangesQuery, BookingListQuery, BookingRepository } from '../application/ports/booking.repository.js';
 import { Booking, type CancelCode, type Quote, type QuoteBrief, type RescheduleRequest, type StatusChange } from '../domain/booking.js';
 
-const WITH_WAITING = { reschedules: { where: { status: 'pending' }, take: 1 }, brief: true, quotes: { orderBy: { revision: 'desc' }, take: 1 } } as const;
+const WITH_WAITING = {
+  reschedules: { where: { status: 'pending' }, take: 1 },
+  brief: true,
+  quotes: { orderBy: { revision: 'desc' }, take: 1 },
+  services: { orderBy: { position: 'asc' } },
+} as const;
 type Row = Prisma.BookingGetPayload<{ include: typeof WITH_WAITING }>;
 type RequestRow = Prisma.RescheduleRequestGetPayload<object>;
 type BriefRow = Prisma.QuoteBriefGetPayload<object>;
@@ -51,6 +56,9 @@ const briefData = (b: QuoteBrief) => ({
   fileIds: b.fileIds,
 });
 
+/** Bookings with this service: a quote's requested one, or any line of a Book Now booking (15.3). */
+const usesService = (serviceId: string) => ({ AND: [{ OR: [{ listingId: serviceId }, { services: { some: { listingId: serviceId } } }] }] });
+
 /** Statuses that count as a service still going (the partial index bookings_one_ongoing_key). */
 const ONGOING = ONGOING_STATUSES;
 
@@ -59,11 +67,12 @@ const isUniqueViolation = (error: unknown, index: string) =>
 
 const toRequest = ({ bookingId: _bookingId, status, ...r }: RequestRow): RescheduleRequest => ({ ...r, status: status as RescheduleRequest['status'] });
 
-const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, depositAmount, depositDueBy, depositLatest, depositProofAt, depositPaidAt, photosRequired: _photosRequired, ...r }: Row) =>
+const toBooking = ({ scheduledAt, total, updatedAt: _updatedAt, addressText, addressDetails, addressLat, addressLng, reschedules, brief, quotes, services, depositAmount, depositDueBy, depositLatest, depositProofAt, depositPaidAt, photosRequired: _photosRequired, ...r }: Row) =>
   Booking.restore({
     ...r,
     startsAt: scheduledAt,
     total: Number(total),
+    services: services.map(({ listingId, title, quantity, unitPrice, hours }) => ({ listingId, title, quantity, unitPrice, hours })),
     address: { address: addressText, details: addressDetails, lat: addressLat, lng: addressLng },
     reschedule: reschedules[0] ? toRequest(reschedules[0]) : null,
     brief: brief ? toBrief(brief) : null,
@@ -87,7 +96,7 @@ export class PrismaBookingRepository implements BookingRepository {
     booking.pullBriefWrite();
     booking.pullQuoteWrite();
     booking.pullDepositWrite();
-    const { startsAt, total, address, reschedule: _reschedule, brief, quote: _quote, deposit: _deposit, ...b } = booking.snapshot();
+    const { startsAt, total, address, reschedule: _reschedule, brief, quote: _quote, deposit: _deposit, services, ...b } = booking.snapshot();
     const data = {
       ...b,
       scheduledAt: startsAt,
@@ -98,6 +107,7 @@ export class PrismaBookingRepository implements BookingRepository {
       addressLng: address.lng,
       updatedAt: b.submittedAt,
       ...(brief && { brief: { create: briefData(brief) } }),
+      ...(services.length > 0 && { services: { create: services.map((l, position) => ({ ...l, position })) } }),
     };
     return this.tx.run(async () => {
       try {
@@ -264,13 +274,13 @@ export class PrismaBookingRepository implements BookingRepository {
   }
 
   async serviceInUse(serviceId: string) {
-    return (await this.tx.client.booking.count({ where: { listingId: serviceId, status: { in: [...ONGOING] } } })) > 0;
+    return (await this.tx.client.booking.count({ where: { ...usesService(serviceId), status: { in: [...ONGOING] } } })) > 0;
   }
 
   async awaitingAnswer(serviceId: string, limit: number) {
     // Pending bookings, quote requests with no quote yet (12.1), and Booked ones with a reschedule request waiting (6.6).
     const rows = await this.tx.client.booking.findMany({
-      where: { listingId: serviceId, OR: [{ status: 'pending' }, { status: 'quote_requested' }, { status: 'booked', reschedules: { some: { status: 'pending' } } }] },
+      where: { ...usesService(serviceId), OR: [{ status: 'pending' }, { status: 'quote_requested' }, { status: 'booked', reschedules: { some: { status: 'pending' } } }] },
       orderBy: { submittedAt: 'asc' },
       take: limit,
       select: { id: true },

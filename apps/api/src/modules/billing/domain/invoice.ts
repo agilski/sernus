@@ -38,9 +38,9 @@ export interface InvoiceProps {
   updatedBy: string;
   /** Cash is offered on standard bookings only (quote deposits and balances are transfer or QRIS). */
   allowsCash: boolean;
-  /** The booked service and the day the job was marked Finished (provider's calendar); null on invoices drafted before 11.2. */
-  service: InvoiceService | null;
-  /** The warranties covering the service as they were when it was sent (11.2); empty on a draft. */
+  /** The booked services and the day the job was marked Finished (provider's calendar); null on invoices drafted before 11.2 and on custom quote jobs. */
+  booked: BookedServices | null;
+  /** The warranties covering the booked services as they were when it was sent (11.2); empty on a draft. */
   warranties: InvoiceWarranty[];
   /** A quote's deposit already paid (12.5), kept at Finish; 0 without one. The customer pays the rest. */
   deposit: number;
@@ -48,19 +48,22 @@ export interface InvoiceProps {
   reopenedAt: Date | null;
 }
 
-export interface InvoiceService {
-  listingId: string;
-  title: string;
+/** What was booked (a Book Now booking: 1–5 services, 15.3; a quote job: its one service) and when the job finished. */
+export interface BookedServices {
+  services: { listingId: string; title: string }[];
   /** YYYY-MM-DD in the provider's time zone: warranties run from it. */
   finishedOn: string;
 }
 
-/** A warranty of the business covering the booked service, as the catalog has it at sending. */
+/** A warranty of the business covering a booked service, as the catalog has it at sending. */
 export interface WarrantyTermsData {
   title: string;
   covered: string;
   length: WarrantyLength;
 }
+
+/** A warranty and the booked service it covers (one per service it covers). */
+export type CoveredWarranty = WarrantyTermsData & { serviceTitle: string };
 
 /** The final invoice was submitted to the customer: ids, the total and what is left to pay after a deposit (the lines stay in billing). */
 /** Sernus reopened it (13.1): the customer is told; the Owner and Admins fix and send it again. */
@@ -82,7 +85,7 @@ export class Invoice extends AggregateRoot {
     super();
   }
 
-  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'service'> & { deposit?: number; by: string; now: Date }): Invoice {
+  static draft(input: Pick<InvoiceProps, 'id' | 'bookingId' | 'orgId' | 'customerId' | 'adminFee' | 'lines' | 'allowsCash' | 'booked'> & { deposit?: number; by: string; now: Date }): Invoice {
     const { by, now, deposit = 0, ...rest } = input;
     checkLines(rest.lines);
     return new Invoice({ ...rest, deposit, lines: rest.lines.map(copy), status: 'draft', version: 0, revision: 0, issuedAt: null, updatedAt: now, updatedBy: by, warranties: [], reopenedAt: null });
@@ -104,15 +107,15 @@ export class Invoice extends AggregateRoot {
 
   /**
    * Submit (Send invoice): the draft goes to the customer, locked for good, with a copy of the
-   * warranties covering the booked service (later edits or deletes don't change it).
+   * warranties covering the booked services (later edits or deletes don't change it).
    */
-  send({ by, role, seenVersion, now, warranties }: Change & { warranties: readonly WarrantyTermsData[] }): void {
+  send({ by, role, seenVersion, now, warranties }: Change & { warranties: readonly CoveredWarranty[] }): void {
     this.check(role, seenVersion);
     if (this.props.status !== 'draft') throw new RuleViolationError('INVOICE_SENT', 'The invoice was already sent');
     if (this.balance() < 0) throw new RuleViolationError('INVOICE_BELOW_DEPOSIT', 'The invoice can’t be less than the deposit paid', { deposit: this.props.deposit });
-    const service = this.props.service;
-    const kept = service
-      ? warranties.map((w) => ({ title: w.title, covered: w.covered, length: { ...w.length }, serviceTitle: service.title, endsOn: warrantyEndsOn(service.finishedOn, w.length) }))
+    const booked = this.props.booked;
+    const kept = booked
+      ? warranties.map((w) => ({ title: w.title, covered: w.covered, length: { ...w.length }, serviceTitle: w.serviceTitle, endsOn: warrantyEndsOn(booked.finishedOn, w.length) }))
       : [];
     this.props = { ...this.props, status: 'issued', version: this.props.version + 1, revision: this.props.reopenedAt ? 2 : 1, issuedAt: now, updatedAt: now, updatedBy: by, warranties: kept };
     this.issued();

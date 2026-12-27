@@ -79,7 +79,7 @@ describe('Assign an operator (e2e, roadmap 6.4)', () => {
     const book = async (time = '10:00') => {
       const customer = await account('customer');
       return CustomerBooking.parse(
-        (await http().post('/bookings').set('authorization', customer.auth).set('idempotency-key', newId()).send({ serviceId, start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+        (await http().post('/bookings').set('authorization', customer.auth).set('idempotency-key', newId()).send({ services: [{ serviceId }], start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
       );
     };
     return { orgId, owner: { ...owner, memberId: ownerMemberId }, admin, operator, book };

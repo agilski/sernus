@@ -97,7 +97,7 @@ describe('Live updates (e2e, roadmap 7.1)', () => {
     const book = async (time = '10:00', customer?: { auth: string; userId: string; token: string }) => {
       const who = customer ?? (await account('customer'));
       const booking = CustomerBooking.parse(
-        (await http().post('/bookings').set('authorization', who.auth).set('idempotency-key', newId()).send({ serviceId, start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+        (await http().post('/bookings').set('authorization', who.auth).set('idempotency-key', newId()).send({ services: [{ serviceId }], start: at(day(3), time), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
       );
       return { ...booking, customer: who };
     };

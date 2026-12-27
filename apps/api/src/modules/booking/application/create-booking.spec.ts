@@ -45,13 +45,25 @@ beforeEach(() => {
   book = new CreateBookingUseCase(store, bookings, services, providers, customers, slots, photos, uow, { now: () => now });
 });
 
+const FREON = '0190a000-0000-7000-8000-0000000000d2';
+const units = (quantity: number) => [{ serviceId: aService().id, quantity }];
 const request = (o: Partial<CreateBookingRequest> = {}): CreateBookingRequest => ({
-  serviceId: aService().id,
-  quantity: 1,
+  services: units(1),
   start: start.toISOString(),
   address: { savedAddressId: SAVED },
   ...o,
 });
+
+/** The refusal's details, with SERVICE_UNAVAILABLE's code alongside (its details name the service). */
+const detailsOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof RuleViolationError) return e.code === 'SERVICE_UNAVAILABLE' ? { code: e.code, ...e.details } : e.details;
+    throw e;
+  }
+  return 'no error';
+};
 
 const codeOf = async (p: Promise<unknown>) => {
   try {
@@ -67,13 +79,14 @@ const codeOf = async (p: Promise<unknown>) => {
 
 describe('Book Now', () => {
   it('makes a Pending booking for the slot, holding its whole span (quantity × hours)', async () => {
-    const made = await book.execute(customer, request({ quantity: 2, notes: 'Two split units' }));
+    const made = await book.execute(customer, request({ services: units(2), notes: 'Two split units' }));
     expect(made).toMatchObject({
       referenceNo: 'SRN-2612-0001',
       status: 'pending',
       service: { id: aService().id, title: 'AC cleaning' },
       quantity: 2,
       unitPrice: 150_000,
+      services: [{ id: aService().id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }],
       total: 300_000,
       startsAt: start.toISOString(),
       endsAt: new Date(start.getTime() + 2 * 3_600_000).toISOString(),
@@ -126,8 +139,56 @@ describe('Book Now', () => {
 
   it('more units than the service allows is refused (BK-13)', async () => {
     services.services.set(aService().id, aService({ maxQuantity: 3 }));
-    expect(await codeOf(book.execute(customer, request({ quantity: 4 })))).toBe('QUANTITY_TOO_HIGH');
-    expect(await codeOf(book.execute(customer, request({ quantity: 3 })))).toBe('no error');
+    expect(await codeOf(book.execute(customer, request({ services: units(4) })))).toBe('QUANTITY_TOO_HIGH');
+    expect(await detailsOf(book.execute(customer, request({ services: units(4) })))).toEqual({ serviceId: aService().id, max: 3 });
+    expect(await codeOf(book.execute(customer, request({ services: units(3) })))).toBe('no error');
+  });
+
+  describe('several services in one visit (decided 2026-12-23)', () => {
+    beforeEach(() => {
+      services.services.set(FREON, aService({ id: FREON, title: 'AC freon refill', unitPrice: 250_000, durationHours: 2, maxQuantity: 5 }));
+    });
+
+    it('books them back to back: the total adds up and the hold covers every hour', async () => {
+      const made = await book.execute(customer, request({ services: [{ serviceId: aService().id, quantity: 2 }, { serviceId: FREON, quantity: 1 }] }));
+      expect(made.services).toEqual([
+        { id: aService().id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 },
+        { id: FREON, title: 'AC freon refill', quantity: 1, unitPrice: 250_000, hours: 2 },
+      ]);
+      expect(made).toMatchObject({ total: 550_000, service: { id: aService().id, title: 'AC cleaning' }, endsAt: new Date(start.getTime() + 4 * 3_600_000).toISOString() });
+      expect(slots.held[0]!.time).toEqual({ start, hours: 4 });
+    });
+
+    it('names the service that can’t be booked: paused, a quote service or another provider’s', async () => {
+      for (const bad of [aService({ id: FREON, active: false }), aService({ id: FREON, type: 'quote', unitPrice: null }), aService({ id: FREON, orgId: '0190a000-0000-7000-8000-0000000000bb' })]) {
+        services.services.set(FREON, bad);
+        const p = book.execute(customer, request({ services: [...units(1), { serviceId: FREON, quantity: 1 }] }));
+        expect(await detailsOf(p)).toEqual({ code: 'SERVICE_UNAVAILABLE', serviceId: FREON });
+      }
+      expect(bookings.rows.size).toBe(0);
+    });
+
+    it('an unknown second service is not found', async () => {
+      expect(await codeOf(book.execute(customer, request({ services: [...units(1), { serviceId: '0190a000-0000-7000-8000-0000000000d9', quantity: 1 }] })))).toBe('NOT_FOUND');
+    });
+
+    it('a full-day service doesn’t mix with services by the hour', async () => {
+      services.services.set(FREON, aService({ id: FREON, durationKind: 'full_day', durationHours: null }));
+      expect(await codeOf(book.execute(customer, request({ services: [...units(1), { serviceId: FREON, quantity: 1 }] })))).toBe('SERVICE_UNAVAILABLE');
+      // The other way round, with a date: the day isn't booked with an hourly service in it.
+      slots.opening = { opens: new Date('2026-12-20T01:00:00Z'), closes: new Date('2026-12-20T10:00:00Z') };
+      const dayFirst = book.execute(customer, request({ start: undefined, date: '2026-12-20', services: [{ serviceId: FREON, quantity: 1 }, ...units(1)] }));
+      expect(await detailsOf(dayFirst)).toEqual({ code: 'SERVICE_UNAVAILABLE', serviceId: aService().id });
+    });
+
+    it('full-day services share the one day', async () => {
+      services.services.set(aService().id, aService({ durationKind: 'full_day', durationHours: null }));
+      services.services.set(FREON, aService({ id: FREON, title: 'AC freon refill', durationKind: 'full_day', durationHours: null }));
+      slots.opening = { opens: new Date('2026-12-20T01:00:00Z'), closes: new Date('2026-12-20T10:00:00Z') };
+      const made = await book.execute(customer, request({ start: undefined, date: '2026-12-20', services: [...units(1), { serviceId: FREON, quantity: 1 }] }));
+      expect(made.services.map((l) => l.hours)).toEqual([null, null]);
+      expect(slots.held[0]!.time).toEqual({ date: '2026-12-20', allDay: true });
+    });
   });
 
   it('a provider that is not live is not found; an address outside its area is refused', async () => {

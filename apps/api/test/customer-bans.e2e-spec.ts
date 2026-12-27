@@ -91,7 +91,7 @@ describe('Customer warnings and bans (e2e, roadmap 13.3)', () => {
     };
     const admin = await staff('admin');
     const operator = await staff('operator');
-    const book = (auth: string, time: string) => post('/bookings', auth, { serviceId, start: at(day(3), time), address: ADDRESS });
+    const book = (auth: string, time: string) => post('/bookings', auth, { services: [{ serviceId }], start: at(day(3), time), address: ADDRESS });
     const requestQuote = (auth: string) =>
       post('/quote-requests', auth, { providerId: orgId, serviceId: quoteId, startDate: day(10), days: 1, address: ADDRESS, budget: { min: 5_000_000, max: 10_000_000 }, notes: 'Three floors', answers: { units: 12 } });
     return { orgId, admin, operator, book, requestQuote };

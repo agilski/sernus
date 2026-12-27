@@ -164,7 +164,7 @@ describe('A standard booking from sign-up to Completed (e2e, Phase 9 done when)'
     const days = ProviderAvailability.parse((await http().get(`/providers/${orgId}/availability`).query({ from: date, days: '1' }).expect(200)).body).days;
     const slot = days[0]!.slots.find((s) => s.time === '10:00')!;
     expect(slot).toBeDefined();
-    const booked = CustomerBooking.parse((await post('/bookings', customer.auth, { serviceId: service.id, start: slot.start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body);
+    const booked = CustomerBooking.parse((await post('/bookings', customer.auth, { services: [{ serviceId: service.id }], start: slot.start, address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body);
     expect(booked.status).toBe('pending');
     const id = booked.id;
 

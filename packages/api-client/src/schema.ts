@@ -12350,6 +12350,14 @@ export interface operations {
                                 title: string;
                             };
                             quantity: number;
+                            services: {
+                                /** Format: uuid */
+                                id: string | null;
+                                title: string;
+                                quantity: number;
+                                unitPrice: number;
+                                hours: number | null;
+                            }[];
                             /** Format: date-time */
                             startsAt: string;
                             /** Format: date-time */
@@ -12405,10 +12413,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: uuid */
-                    serviceId: string;
-                    /** @default 1 */
-                    quantity?: number;
+                    services: {
+                        /** Format: uuid */
+                        serviceId: string;
+                        /** @default 1 */
+                        quantity?: number;
+                    }[];
                     /** Format: date-time */
                     start?: string;
                     /** Format: date */
@@ -12455,6 +12465,14 @@ export interface operations {
                         };
                         quantity: number;
                         unitPrice: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            unitPrice: number;
+                            hours: number | null;
+                        }[];
                         total: number;
                         /** Format: date-time */
                         startsAt: string;
@@ -12870,6 +12888,14 @@ export interface operations {
                         };
                         quantity: number;
                         unitPrice: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            unitPrice: number;
+                            hours: number | null;
+                        }[];
                         total: number;
                         /** Format: date-time */
                         startsAt: string;
@@ -13007,6 +13033,14 @@ export interface operations {
                         };
                         quantity: number;
                         unitPrice: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            unitPrice: number;
+                            hours: number | null;
+                        }[];
                         total: number;
                         /** Format: date-time */
                         startsAt: string;
@@ -13992,6 +14026,14 @@ export interface operations {
                             title: string;
                         };
                         quantity: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            unitPrice: number;
+                            hours: number | null;
+                        }[];
                         /** Format: date-time */
                         startsAt: string;
                         /** Format: date-time */
@@ -14230,6 +14272,14 @@ export interface operations {
                                 title: string;
                             };
                             quantity: number;
+                            services: {
+                                /** Format: uuid */
+                                id: string | null;
+                                title: string;
+                                quantity: number;
+                                unitPrice: number;
+                                hours: number | null;
+                            }[];
                             /** Format: date-time */
                             startsAt: string;
                             /** Format: date-time */
@@ -14311,6 +14361,14 @@ export interface operations {
                             title: string;
                         };
                         quantity: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            unitPrice: number;
+                            hours: number | null;
+                        }[];
                         /** Format: date-time */
                         startsAt: string;
                         /** Format: date-time */
@@ -14507,6 +14565,13 @@ export interface operations {
                             title: string;
                         };
                         quantity: number;
+                        services: {
+                            /** Format: uuid */
+                            id: string | null;
+                            title: string;
+                            quantity: number;
+                            hours: number | null;
+                        }[];
                         /** Format: date-time */
                         startsAt: string;
                         /** Format: date-time */

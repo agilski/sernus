@@ -156,7 +156,7 @@ describe('paying a quote’s deposit (12.3)', () => {
   });
 
   it('the deposit stays what there is to pay while the final invoice is a draft; once sent, the invoice is', async () => {
-    const draft = Invoice.draft({ id: '0190a000-0000-7000-8000-0000000000f1', bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'Rest', qty: 1, unitPrice: 6_300_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: false, service: null, by: ADMIN, now });
+    const draft = Invoice.draft({ id: '0190a000-0000-7000-8000-0000000000f1', bookingId: B1, orgId: ORG, customerId: CUSTOMER, lines: [{ description: 'Rest', qty: 1, unitPrice: 6_300_000 }], adminFee: { amount: 5_000, waived: true }, allowsCash: false, booked: null, by: ADMIN, now });
     invoices.rows.set(B1, draft);
     expect((await pay.forCustomer(customer(), B1)).purpose).toBe('deposit');
     draft.send({ by: ADMIN, role: 'admin', seenVersion: 0, now, warranties: [] });

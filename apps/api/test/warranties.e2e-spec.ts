@@ -162,7 +162,7 @@ describe('Provider warranties (e2e, roadmap 11.2)', () => {
 
     const customer = await account('customer');
     const booking = CustomerBooking.parse(
-      (await post('/bookings', customer.auth, { serviceId: s.serviceId, start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+      (await post('/bookings', customer.auth, { services: [{ serviceId: s.serviceId }], start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
     await post(`/provider/bookings/${booking.id}/confirm`, s.admin.auth, { version: 0, memberId: s.operator.memberId }).expect(200);
     await prisma.booking.update({ where: { id: booking.id }, data: { scheduledAt: new Date(Date.now() + 2 * HOUR - 60_000), endsAt: new Date(Date.now() + 3 * HOUR) } });
@@ -188,7 +188,7 @@ describe('Provider warranties (e2e, roadmap 11.2)', () => {
     const row = await prisma.invoice.findUniqueOrThrow({ where: { bookingId: booking.id } });
     const finishedOn = row.finishedOn!.toISOString().slice(0, 10);
     expect([before, after]).toContain(finishedOn);
-    expect(row).toMatchObject({ listingId: s.serviceId, serviceTitle: 'AC cleaning' });
+    expect(row.bookedServices).toEqual([{ listingId: s.serviceId, title: 'AC cleaning' }]);
 
     // Never on the draft.
     expect(InvoiceView.parse((await get(`/provider/bookings/${booking.id}/invoice`, s.admin.auth).expect(200)).body).warranties).toEqual([]);

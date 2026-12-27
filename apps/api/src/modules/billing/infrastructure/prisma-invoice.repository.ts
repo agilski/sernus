@@ -2,10 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
 import type { InvoiceRepository } from '../application/ports/billing.ports.js';
-import { Invoice } from '../domain/invoice.js';
+import { Invoice, type BookedServices } from '../domain/invoice.js';
 
 /** A DATE column as YYYY-MM-DD (Prisma reads it as midnight UTC). */
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/** Null without a finish day or services (invoices before 11.2, custom quote jobs). */
+const bookedOf = (services: BookedServices['services'], finishedOn: Date | null): BookedServices | null =>
+  finishedOn && services.length > 0 ? { services: services.map(({ listingId, title }) => ({ listingId, title })), finishedOn: day(finishedOn) } : null;
 
 /**
  * billing.invoices, invoice_revisions, invoice_lines and invoice_warranties. Revision 0 holds the draft's lines (rewritten
@@ -39,9 +42,8 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           updatedBy: s.updatedBy,
           allowsCash: s.allowsCash,
           depositPaid: s.deposit,
-          listingId: s.service?.listingId ?? null,
-          serviceTitle: s.service?.title ?? null,
-          finishedOn: s.service ? new Date(`${s.service.finishedOn}T00:00:00Z`) : null,
+          bookedServices: s.booked?.services ?? [],
+          finishedOn: s.booked ? new Date(`${s.booked.finishedOn}T00:00:00Z`) : null,
         },
       });
       await this.writeLines(invoice);
@@ -72,7 +74,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       allowsCash: row.allowsCash,
       deposit: row.depositPaid,
       reopenedAt: row.reopenedAt,
-      service: row.listingId && row.serviceTitle && row.finishedOn ? { listingId: row.listingId, title: row.serviceTitle, finishedOn: day(row.finishedOn) } : null,
+      booked: bookedOf(row.bookedServices as BookedServices['services'], row.finishedOn),
       warranties: row.warranties.map((w) => ({
         title: w.title,
         covered: w.covered,

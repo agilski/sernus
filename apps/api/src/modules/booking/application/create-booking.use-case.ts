@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { depositAmount, invoiceTotals, type BookingAddressInput, type CreateBookingRequest, type CustomerBooking, type QuoteBriefView, type DepositView, type QuoteView } from '@sernus/contracts';
+import { depositAmount, invoiceTotals, type BookedService, type BookingAddressInput, type CreateBookingRequest, type CustomerBooking, type QuoteBriefView, type DepositView, type QuoteView } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
 import { CLOCK, type Clock } from '../../../shared/application/clock.js';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/id.js';
-import { confirmByOf, type Booking, type BookingProps, type QuoteBrief } from '../domain/booking.js';
+import { confirmByOf, type BookedLine, type Booking, type BookingProps, type QuoteBrief } from '../domain/booking.js';
 import { BookingStore } from './booking-store.js';
 import { BOOKING_REPOSITORY, type BookingRepository } from './ports/booking.repository.js';
 import {
@@ -25,7 +25,7 @@ import {
 
 const HOUR_MS = 3_600_000;
 const refuse = (code: string, message: string, details?: Record<string, unknown>) => new RuleViolationError(code, message, details);
-const unavailable = () => refuse('SERVICE_UNAVAILABLE', 'This service can’t be booked now');
+const unavailable = (serviceId?: string) => refuse('SERVICE_UNAVAILABLE', 'This service can’t be booked now', serviceId ? { serviceId } : undefined);
 
 /** A quote request's brief as both sides see it (12.1). */
 export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, questions: b.questions.map((q) => ({ ...q, label: { ...q.label } })), answers: { ...b.answers }, fileIds: [...b.fileIds] });
@@ -59,6 +59,10 @@ export const quoteView = (b: Pick<BookingProps, 'quote' | 'adminFee' | 'adminFee
   };
 };
 
+/** The booked services as the apps show them (layout A). */
+export const bookedServicesView = (lines: readonly BookedLine[]): BookedService[] =>
+  lines.map((l) => ({ id: l.listingId, title: l.title, quantity: l.quantity, unitPrice: l.unitPrice, hours: l.hours }));
+
 /** A booking as its customer sees it (the confirmation screen); never the admin fee (BK-09). */
 export const customerView = (booking: Booking, addressSaved: boolean | null = null): CustomerBooking => {
   const b = booking.snapshot();
@@ -71,6 +75,7 @@ export const customerView = (booking: Booking, addressSaved: boolean | null = nu
     service: { id: b.listingId, title: b.serviceTitle },
     quantity: b.quantity,
     unitPrice: b.unitPrice,
+    services: bookedServicesView(b.services),
     total: b.total,
     startsAt: b.startsAt.toISOString(),
     endsAt: b.endsAt.toISOString(),
@@ -86,7 +91,7 @@ export const customerView = (booking: Booking, addressSaved: boolean | null = nu
 };
 
 /**
- * Book Now (C03, BK-01–23). Checks the customer, the service and the provider, then holds the time,
+ * Book Now (C03, BK-01–23). Checks the customer, the services (1–5, one visit) and the provider, then holds the time,
  * attaches the photo and saves the booking in one unit of work: a taken time ("This time was just
  * taken"), a photo that isn't theirs or a second ongoing service leaves nothing behind. A new
  * address is saved for next time only after the booking is made.
@@ -108,24 +113,22 @@ export class CreateBookingUseCase {
   async execute(user: AuthUser, body: CreateBookingRequest): Promise<CustomerBooking> {
     if (await this.customers.isBanned(user.userId)) throw new ForbiddenError('This account can’t make bookings', 'CUSTOMER_BANNED');
 
-    const service = await this.services.forBooking(body.serviceId);
-    if (!service) throw new NotFoundError('No such service');
-    if (service.type !== 'standard' || !service.active || service.unitPrice === null) throw unavailable();
-    if (body.quantity > service.maxQuantity) throw refuse('QUANTITY_TOO_HIGH', `Up to ${service.maxQuantity} for this service`, { max: service.maxQuantity });
+    const services = await this.servicesOf(body);
+    const orgId = services[0]!.orgId;
 
     const address = await this.addressOf(user, body);
-    const provider = await this.providers.forBooking(service.orgId, address);
+    const provider = await this.providers.forBooking(orgId, address);
     if (!provider) throw new NotFoundError('No such provider');
     if (!provider.acceptingBookings) throw refuse('BOOKINGS_PAUSED', 'This business isn’t taking new bookings right now');
     if (!provider.servesPoint) throw refuse('OUT_OF_AREA', 'The provider doesn’t serve this address');
 
-    const ongoing = await this.bookings.ongoingFor(user.userId, service.orgId);
+    const ongoing = await this.bookings.ongoingFor(user.userId, orgId);
     if (ongoing) throw ongoingService(ongoing);
 
-    const { time, startsAt, endsAt } = await this.timeOf(service, body);
+    const { time, startsAt, endsAt } = await this.timeOf(orgId, services, body);
     const id = newId();
     const booking = await this.uow.run(async () => {
-      const held = await this.slots.hold(id, service.orgId, time);
+      const held = await this.slots.hold(id, orgId, time);
       if (held === 'taken') throw refuse('SLOT_TAKEN', 'This time was just taken');
       if (held === 'not_offered') throw refuse('SLOT_NOT_OFFERED', 'This time can’t be booked');
       if (body.photoMediaId && !(await this.photos.attach(body.photoMediaId, user.userId, id))) {
@@ -134,11 +137,8 @@ export class CreateBookingUseCase {
       return this.store.create({
         id,
         customerId: user.userId,
-        orgId: service.orgId,
-        listingId: service.id,
-        serviceTitle: service.title,
-        quantity: body.quantity,
-        unitPrice: service.unitPrice!,
+        orgId,
+        services: services.map(({ service, quantity }) => ({ listingId: service.id, title: service.title, quantity, unitPrice: service.unitPrice!, hours: service.durationHours })),
         startsAt,
         endsAt,
         allDay: 'allDay' in time,
@@ -158,16 +158,35 @@ export class CreateBookingUseCase {
     return addressFrom(this.customers, user.userId, body.address);
   }
 
-  private async timeOf(service: BookableService, body: CreateBookingRequest): Promise<{ time: HoldTime; startsAt: Date; endsAt: Date }> {
-    if (service.durationKind === 'full_day') {
+  /**
+   * The services, each checked: standard, active, of one provider and within its most units. A
+   * refusal names the service. Full-day services don't mix with services by the hour.
+   */
+  private async servicesOf(body: CreateBookingRequest): Promise<{ service: BookableService; quantity: number; orgId: string }[]> {
+    const picked: { service: BookableService; quantity: number; orgId: string }[] = [];
+    for (const { serviceId, quantity } of body.services) {
+      const service = await this.services.forBooking(serviceId);
+      if (!service) throw new NotFoundError('No such service');
+      if (service.type !== 'standard' || !service.active || service.unitPrice === null) throw unavailable(serviceId);
+      if (picked.length > 0 && service.orgId !== picked[0]!.orgId) throw unavailable(serviceId);
+      if (picked.length > 0 && service.durationKind !== picked[0]!.service.durationKind) throw unavailable(serviceId);
+      if (quantity > service.maxQuantity) throw refuse('QUANTITY_TOO_HIGH', `Up to ${service.maxQuantity} for this service`, { serviceId, max: service.maxQuantity });
+      picked.push({ service, quantity, orgId: service.orgId });
+    }
+    return picked;
+  }
+
+  /** The visit: services by the hour back to back from the start (each quantity × its hours); full-day services take the day. */
+  private async timeOf(orgId: string, services: readonly { service: BookableService; quantity: number }[], body: CreateBookingRequest): Promise<{ time: HoldTime; startsAt: Date; endsAt: Date }> {
+    if (services[0]!.service.durationKind === 'full_day') {
       if (!body.date) throw unavailable();
-      const opening = await this.slots.openingOn(service.orgId, body.date);
+      const opening = await this.slots.openingOn(orgId, body.date);
       if (!opening) throw refuse('SLOT_NOT_OFFERED', 'This date can’t be booked');
       return { time: { date: body.date, allDay: true }, startsAt: opening.opens, endsAt: opening.closes };
     }
-    if (!body.start || service.durationHours === null) throw unavailable();
+    if (!body.start || services.some(({ service }) => service.durationHours === null)) throw unavailable();
     const start = new Date(body.start);
-    const hours = service.durationHours * body.quantity;
+    const hours = services.reduce((sum, { service, quantity }) => sum + service.durationHours! * quantity, 0);
     return { time: { start, hours }, startsAt: start, endsAt: new Date(start.getTime() + hours * HOUR_MS) };
   }
 }

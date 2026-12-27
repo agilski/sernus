@@ -4,6 +4,7 @@ import { FakeBillingJobs, FakeBillingWarranties, InMemoryAdminFees, InMemoryInvo
 import { FakeUnitOfWork } from '../../../../test/fakes/scheduling.fakes.js';
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from '../../../shared/domain/errors.js';
 import { Invoice } from '../domain/invoice.js';
+import type { FinishingJob } from './ports/billing.ports.js';
 import { FinishAndInvoiceUseCase, InvoicesUseCase } from './invoices.js';
 
 const ORG = '0190a000-0000-7000-8000-0000000000aa';
@@ -22,9 +23,11 @@ const extra = { description: 'Freon refill', qty: 1, unitPrice: 150_000 };
 
 let invoices: InMemoryInvoices;
 let jobs: FakeBillingJobs;
+let standardJob: Omit<FinishingJob, 'by' | 'role' | 'now'>;
 let warranties: FakeBillingWarranties;
 let fees: InMemoryAdminFees;
 const LISTING = '0190a000-0000-7000-8000-0000000000d1';
+const FREON_LISTING = '0190a000-0000-7000-8000-0000000000d2';
 const zones = { timeZoneOf: async (orgId: string) => (orgId === ORG ? 'Asia/Jayapura' : 'Asia/Jakarta') };
 const freon = { title: '1-year freon warranty', covered: 'Freon leaks', length: { value: 1, unit: 'years' as const } };
 let now: Date;
@@ -47,7 +50,7 @@ const codeOf = async (p: Promise<unknown>) => {
 beforeEach(() => {
   invoices = new InMemoryInvoices();
   jobs = new FakeBillingJobs();
-  jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', listingId: LISTING, serviceTitle: 'AC cleaning', quantity: 2, unitPrice: 100_000, adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0 };
+  jobs.job = standardJob = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'standard', services: [{ listingId: LISTING, title: 'AC cleaning', quantity: 2, unitPrice: 100_000 }], adminFee: { amount: 5_000, waived: true }, quoteLines: null, depositPaid: 0 };
   jobs.now = T0;
   jobs.onJob.set(B1, OP);
   now = T1;
@@ -86,7 +89,23 @@ describe('FinishAndInvoiceUseCase (Finish drafts the final invoice)', () => {
   it('the draft keeps the booked service and the day it finished on the provider’s calendar (warranties run from it)', async () => {
     jobs.now = new Date('2026-12-22T16:30:00Z'); // 01:30 on 23 Dec in Jayapura
     await finish.execute(as(OP), B1, { version: 3 });
-    expect(invoices.rows.get(B1)!.snapshot().service).toEqual({ listingId: LISTING, title: 'AC cleaning', finishedOn: '2026-12-23' });
+    expect(invoices.rows.get(B1)!.snapshot().booked).toEqual({ services: [{ listingId: LISTING, title: 'AC cleaning' }], finishedOn: '2026-12-23' });
+  });
+
+  it('several booked services draft one line each, in the order they were booked (15.3)', async () => {
+    jobs.job = { ...standardJob, services: [{ listingId: LISTING, title: 'AC cleaning', quantity: 2, unitPrice: 100_000 }, { listingId: FREON_LISTING, title: 'AC freon refill', quantity: 1, unitPrice: 250_000 }] };
+    const { invoice } = await finish.execute(as(OP), B1, { version: 3 });
+    expect(invoice.lines).toEqual([
+      { description: 'AC cleaning', qty: 2, unitPrice: 100_000, amount: 200_000 },
+      { description: 'AC freon refill', qty: 1, unitPrice: 250_000, amount: 250_000 },
+    ]);
+    expect(invoice.total).toBe(450_000);
+  });
+
+  it('a custom quote job keeps no booked services (no warranties)', async () => {
+    jobs.job = { ...standardJob, type: 'quote', services: [], quoteLines: [{ description: 'Stage', qty: 1, unitPrice: 400_000 }] };
+    await finish.execute(as(OP), B1, { version: 3 });
+    expect(invoices.rows.get(B1)!.snapshot().booked).toBeNull();
   });
 
   it('the Owner or an Admin may write the lines while finishing (extras agreed on site)', async () => {
@@ -159,6 +178,21 @@ describe('InvoicesUseCase', () => {
     expect((await read.forCustomer(customer(), B1)).warranties).toEqual(kept);
   });
 
+  it('with several booked services, each one’s warranties are kept under its name', async () => {
+    const guarantee = { title: '30-day service guarantee', covered: 'The same fault again', length: { value: 30, unit: 'days' as const } };
+    invoices.rows.clear();
+    jobs.job = { ...standardJob, services: [{ listingId: LISTING, title: 'AC cleaning', quantity: 1, unitPrice: 100_000 }, { listingId: FREON_LISTING, title: 'AC freon refill', quantity: 1, unitPrice: 250_000 }] };
+    await finish.execute(as(OP), B1, { version: 3 });
+    warranties.terms.set(`${ORG}|${LISTING}`, [guarantee]);
+    warranties.terms.set(`${ORG}|${FREON_LISTING}`, [freon, guarantee]);
+    const view = await read.send(as(ADMIN, 'admin'), B1, { version: 0 });
+    expect(view.warranties.map((w) => [w.title, w.serviceTitle])).toEqual([
+      ['30-day service guarantee', 'AC cleaning'],
+      ['1-year freon warranty', 'AC freon refill'],
+      ['30-day service guarantee', 'AC freon refill'],
+    ]);
+  });
+
   it('the same lines again: no change', async () => {
     expect((await read.edit(as(ADMIN, 'owner'), B1, { version: 0, lines: [service] })).version).toBe(0);
   });
@@ -204,7 +238,7 @@ describe('InvoicesUseCase', () => {
 describe('a quote job’s final invoice and balance (roadmap 12.5)', () => {
   const quoteLines = [{ description: 'Stage setup', qty: 1, unitPrice: 400_000 }, { description: 'Sound', qty: 2, unitPrice: 50_000 }];
   const quoteJob = (depositPaid: number) => {
-    jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'quote', listingId: null, serviceTitle: 'Wedding stage', quantity: 1, unitPrice: 500_000, adminFee: { amount: 5_000, waived: true }, quoteLines, depositPaid };
+    jobs.job = { bookingId: B1, orgId: ORG, customerId: CUSTOMER, type: 'quote', services: [], adminFee: { amount: 5_000, waived: true }, quoteLines, depositPaid };
   };
 
   it('the draft starts from the quote’s lines, keeps the deposit and shows the balance', async () => {

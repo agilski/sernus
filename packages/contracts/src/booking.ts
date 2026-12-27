@@ -173,21 +173,32 @@ export const BookingAddressInput = z.union([
 ]);
 export type BookingAddressInput = z.infer<typeof BookingAddressInput>;
 
+/** Most services in one Book Now booking: done back to back in one visit (decided 2026-12-23). */
+export const MAX_BOOKING_SERVICES = 5;
+
+/** One standard service of a Book Now booking and how many units of it. */
+export const BookingServiceInput = z.strictObject({
+  serviceId: Id,
+  quantity: z.number().int().min(1).max(MAX_BOOKING_QUANTITY).default(1),
+});
+export type BookingServiceInput = z.infer<typeof BookingServiceInput>;
+
 /**
- * Book Now (C03). `start` for a service by the hour (one of the free slots for `hours` = quantity ×
- * the service's hours); `date` for a full-day service (it starts at that day's opening time).
+ * Book Now (C03). 1–5 different standard services of one provider, done back to back in one visit:
+ * `start` for services by the hour (one of the free slots for `hours` = the sum of quantity × each
+ * service's hours); `date` for full-day services (the visit starts at that day's opening time).
  */
 export const CreateBookingRequest = z
   .object({
-    serviceId: Id,
-    quantity: z.number().int().min(1).max(MAX_BOOKING_QUANTITY).default(1),
+    services: z.array(BookingServiceInput).min(1).max(MAX_BOOKING_SERVICES),
     start: UtcTimestamp.optional(),
     date: LocalDate.optional(),
     address: BookingAddressInput,
     notes: z.string().trim().max(1000).optional(),
     photoMediaId: Id.optional(),
   })
-  .refine((b) => (b.start === undefined) !== (b.date === undefined), { message: 'Give a start time, or a date for a full-day service', path: ['start'] });
+  .refine((b) => (b.start === undefined) !== (b.date === undefined), { message: 'Give a start time, or a date for a full-day service', path: ['start'] })
+  .refine((b) => new Set(b.services.map((s) => s.serviceId)).size === b.services.length, { message: 'Add each service once, with its quantity', path: ['services'] });
 export type CreateBookingRequest = z.infer<typeof CreateBookingRequest>;
 
 /** Why Book Now was refused (422, `error.code`). */
@@ -200,9 +211,9 @@ export const CreateBookingErrorCode = z.enum([
   'ONGOING_SERVICE',
   /** The address's city isn't one the provider serves. */
   'OUT_OF_AREA',
-  /** The service is paused, deleted, a quote service, or the wrong kind of time was given. */
+  /** A service (`details.serviceId`) is paused, deleted, a quote service or another provider's, or the wrong kind of time was given. */
   'SERVICE_UNAVAILABLE',
-  /** More units than the service allows (`details.max`). */
+  /** More units than a service (`details.serviceId`) allows (`details.max`). */
   'QUANTITY_TOO_HIGH',
   /** The photo isn't one of the customer's own uploaded, ready booking photos. */
   'PHOTO_INVALID',
@@ -217,6 +228,20 @@ export const BookingAddress = z.object({
 });
 export type BookingAddress = z.infer<typeof BookingAddress>;
 
+/**
+ * One booked service as both sides see it (layout A: name, "1 × 1 hour", price): a snapshot taken
+ * at Submit, so later edits to the service don't change it. `id` null once the service is unknown;
+ * `hours` per unit, null for a full-day service.
+ */
+export const BookedService = z.object({
+  id: Id.nullable(),
+  title: z.string(),
+  quantity: z.number().int(),
+  unitPrice: z.number().int(),
+  hours: z.number().int().nullable(),
+});
+export type BookedService = z.infer<typeof BookedService>;
+
 /** A booking as its customer sees it after Submit (the confirmation screen). */
 export const CustomerBooking = z.object({
   id: Id,
@@ -224,10 +249,12 @@ export const CustomerBooking = z.object({
   type: BookingType,
   status: BookingStatus,
   providerOrgId: Id,
-  /** `id` null for a custom quote request (its title is the customer's project name). */
+  /** The first service (a quote: the requested one; `id` null for a custom request, its title the project name). */
   service: z.object({ id: Id.nullable(), title: z.string() }),
   quantity: z.number().int(),
   unitPrice: z.number().int(),
+  /** Book Now: every booked service in order (1–5); a quote: empty (its prices are in the quote). */
+  services: z.array(BookedService),
   /** Never includes the admin fee: the form, summary and confirmation don't show it (BK-09). */
   total: z.number().int(),
   startsAt: UtcTimestamp,

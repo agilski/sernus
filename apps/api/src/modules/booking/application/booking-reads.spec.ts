@@ -33,10 +33,7 @@ const put = (n: number, status: BookingStatus, startsAt: Date, o: { orgId?: stri
     referenceNo: `SRN-2612-${String(n).padStart(4, '0')}`,
     customerId: o.customerId ?? CUSTOMER,
     orgId: o.orgId ?? ORG,
-    listingId: '0190a000-0000-7000-8000-0000000000d1',
-    serviceTitle: 'AC cleaning',
-    quantity: 2,
-    unitPrice: 150_000,
+    services: [{ listingId: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }],
     startsAt,
     endsAt: new Date(startsAt.getTime() + 2 * HOUR),
     allDay: false,
@@ -144,6 +141,7 @@ describe('My Bookings (customer)', () => {
     const active = await reads.customerList(asCustomer(), { tab: 'active', filter: 'all', limit: 20 });
     const [p, m] = active.items;
     expect(p).toMatchObject({ id: pending, provider: { orgId: ORG, name: 'Dingin AC' }, confirmBy: at(23).toISOString(), total: 300_000, reschedule: null, cancellation: null });
+    expect(p!.services).toEqual([{ id: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }]);
     expect(p).not.toHaveProperty('adminFee');
     expect(m).toMatchObject({ id: moving, confirmBy: null, reschedule: { status: 'pending', startsAt: at(50).toISOString(), answerBy: at(49).toISOString() } });
     const past = await reads.customerList(asCustomer(), { tab: 'past', filter: 'all', limit: 20 });
@@ -251,6 +249,7 @@ describe('booking inbox (provider)', () => {
     operators.operators.set(b, OP);
     const page = await reads.providerList(asMember(), { tab: 'scheduled', limit: 20 });
     expect(page.items[0]).toMatchObject({ id: b, referenceNo: 'SRN-2612-0001', customer: { name: 'Sari' }, operator: { memberId: OP, name: 'Budi' } });
+    expect(page.items[0]!.services).toEqual([{ id: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }]);
   });
 
   it('the detail adds the admin fee snapshot; another business gets not found', async () => {
@@ -276,6 +275,8 @@ describe('My jobs (operator)', () => {
     const today = await reads.operatorJobs(me, { tab: 'today' });
     expect(today.map((j) => j.id)).toEqual([late, going, tonight]);
     expect(today[0]).toMatchObject({ referenceNo: 'SRN-2612-0004', customer: { name: 'Sari' }, address: { address: 'Jl. Melati 12, Bekasi' }, ending: null });
+    // Operators see the services without prices (P02).
+    expect(today[0]!.services).toEqual([{ id: '0190a000-0000-7000-8000-0000000000d1', title: 'AC cleaning', quantity: 2, hours: 1 }]);
     expect((await reads.operatorJobs(me, { tab: 'upcoming' })).map((j) => j.id)).toEqual([tomorrow]);
   });
 

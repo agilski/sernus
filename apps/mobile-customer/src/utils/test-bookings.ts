@@ -10,6 +10,7 @@ export const aBookingCard = (changes: Partial<CustomerBookingCard> = {}): Custom
   status: 'on_the_way',
   service: { id: '0190a000-0000-7000-8000-0000000000f1', title: 'AC cleaning' },
   quantity: 1,
+  services: [{ id: '0190a000-0000-7000-8000-0000000000f1', title: 'AC cleaning', quantity: 1, unitPrice: 150_000, hours: 1 }],
   // Fri 14 Nov 2025, 10:30 in Jakarta.
   startsAt: '2025-11-14T03:30:00.000Z',
   endsAt: '2025-11-14T04:30:00.000Z',

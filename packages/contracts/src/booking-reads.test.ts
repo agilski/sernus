@@ -13,6 +13,7 @@ import {
   ProviderInboxTab,
   TimelineStep,
 } from './booking-reads.js';
+import { BookedService } from './booking.js';
 
 const id = '0190a000-0000-7000-8000-0000000000b1';
 const org = '0190a000-0000-7000-8000-0000000000aa';
@@ -36,6 +37,7 @@ describe('Booking reads (roadmap 6.7)', () => {
     review: null,
     service: { id, title: 'AC cleaning' },
     quantity: 2,
+    services: [{ id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }],
     startsAt: t,
     endsAt: t2,
     allDay: false,
@@ -51,6 +53,17 @@ describe('Booking reads (roadmap 6.7)', () => {
     expect(CustomerBookingCard.parse({ ...customerCard, status: 'completed', review: { rating: 5, openUntil: null } }).review).toEqual({ rating: 5, openUntil: null });
     expect(CustomerBookingCard.safeParse({ ...customerCard, review: { rating: 6, openUntil: null } }).success).toBe(false);
     expect(CustomerBookingCard.parse({ ...customerCard, status: 'cancelled', reschedule: null, cancellation: 'declined' }).cancellation).toBe('declined');
+  });
+
+  it('a card lists every booked service (Book Now: 1–5; a quote: none, its prices are in the quote)', () => {
+    const two = [
+      { id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 },
+      { id: org, title: 'AC freon refill', quantity: 1, unitPrice: 250_000, hours: 1 },
+    ];
+    expect(CustomerBookingCard.parse({ ...customerCard, services: two }).services).toEqual(two);
+    expect(CustomerBookingCard.parse({ ...customerCard, type: 'quote', services: [] }).services).toEqual([]);
+    expect(CustomerBookingCard.safeParse({ ...customerCard, services: undefined }).success).toBe(false);
+    expect(BookedService.parse({ id: null, title: 'Full-day setup', quantity: 1, unitPrice: 900_000, hours: null }).hours).toBeNull();
   });
 
   it('a timeline step: when and who (a person’s name and role, or Sernus for the system)', () => {
@@ -82,6 +95,7 @@ describe('Booking reads (roadmap 6.7)', () => {
     review: null,
       service: { id, title: 'AC cleaning' },
       quantity: 2,
+      services: [{ id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }],
       unitPrice: 150_000,
       total: 300_000,
       startsAt: t,
@@ -120,6 +134,7 @@ describe('Booking reads (roadmap 6.7)', () => {
     customer: { name: 'Dewi' },
     service: { id, title: 'AC cleaning' },
     quantity: 2,
+    services: [{ id, title: 'AC cleaning', quantity: 2, unitPrice: 150_000, hours: 1 }],
     startsAt: t,
     endsAt: t2,
     allDay: false,
@@ -164,6 +179,7 @@ describe('Booking reads (roadmap 6.7)', () => {
       customer: { name: 'Dewi' },
       service: { id, title: 'AC cleaning' },
       quantity: 1,
+      services: [{ id, title: 'AC cleaning', quantity: 1, hours: 1 }],
       startsAt: t,
       endsAt: t2,
       allDay: false,
@@ -171,6 +187,8 @@ describe('Booking reads (roadmap 6.7)', () => {
       ending: 'waiting_for_payment',
     };
     expect(OperatorJobCard.parse(job)).toEqual(job);
+    // Operators see no prices (layout A, P02).
+    expect(OperatorJobCard.parse({ ...job, services: [{ ...job.services[0], unitPrice: 150_000 }] }).services[0]).not.toHaveProperty('unitPrice');
     for (const ending of ['completed', 'cancelled_by_customer', 'cancelled_by_provider', 'auto_cancelled', null]) {
       expect(OperatorJobCard.safeParse({ ...job, ending }).success).toBe(true);
     }

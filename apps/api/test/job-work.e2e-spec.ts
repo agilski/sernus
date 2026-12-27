@@ -81,7 +81,7 @@ describe('On progress and work evidence (e2e, roadmap 8.2)', () => {
     const other = await member(orgId, 'operator');
     const customer = await account('customer');
     const booking = CustomerBooking.parse(
-      (await post('/bookings', customer.auth, { serviceId, start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
+      (await post('/bookings', customer.auth, { services: [{ serviceId }], start: at(day(3), '10:00'), address: { address: 'Jl. Melati 12, Bekasi', ...PIN } }).expect(201)).body,
     );
     await post(`/provider/bookings/${booking.id}/confirm`, admin.auth, { version: 0, memberId: operator.memberId }).expect(200);
     const startsIn = async (ms: number) => prisma.booking.update({ where: { id: booking.id }, data: { scheduledAt: new Date(Date.now() + ms), endsAt: new Date(Date.now() + ms + HOUR) } });

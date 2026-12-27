@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelReason, RescheduleRequestStatus, RescheduleRequestView } from './booking.js';
+import { BookedService, BookingAddress, BookingStatus, BookingTab, BookingType, CustomerCancelReason, RescheduleRequestStatus, RescheduleRequestView } from './booking.js';
 import { BookingReference, Id, UtcTimestamp } from './common.js';
 import { BookingCardReview } from './review.js';
 import { ProviderMemberRole } from './roles.js';
@@ -48,9 +48,12 @@ const card = {
   id: Id,
   type: BookingType,
   status: BookingStatus,
-  /** `id` null for a custom quote request (its title is the customer's project name). */
+  /** The first service, for a list's "AC cleaning + 1 more" (`id` null for a custom quote request: its title is the project name). */
   service: z.object({ id: Id.nullable(), title: z.string() }),
+  /** The first service's units. */
   quantity: z.number().int(),
+  /** Book Now: every booked service in order (1–5); a quote: empty (its prices are in the quote). */
+  services: z.array(BookedService),
   startsAt: UtcTimestamp,
   endsAt: UtcTimestamp,
   allDay: z.boolean(),
@@ -167,6 +170,8 @@ export const OperatorJobCard = z.object({
   customer: z.object({ name: z.string().nullable() }),
   service: z.object({ id: Id.nullable(), title: z.string() }),
   quantity: z.number().int(),
+  /** Every booked service, without prices: operators see none (P02). */
+  services: z.array(BookedService.omit({ unitPrice: true })),
   startsAt: UtcTimestamp,
   endsAt: UtcTimestamp,
   allDay: z.boolean(),
