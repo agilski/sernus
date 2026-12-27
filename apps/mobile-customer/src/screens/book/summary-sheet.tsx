@@ -9,7 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { LineIcon } from '@/components/line-icon';
 import type { PickedService, StandardService } from '@/utils/booking-form';
 
-import { fullDate } from './dates';
+import { fullDate } from '@/utils/booking-dates';
 import { SubmitButton } from './submit-button';
 
 export interface SummarySheetProps {

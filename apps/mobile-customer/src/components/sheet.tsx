@@ -10,6 +10,8 @@ export interface SheetAction {
   /** `danger` draws the main action filled red (Log out, Delete account). */
   variant?: 'primary' | 'danger';
   loading?: boolean;
+  /** Greyed until the sheet has what it needs (a reason, a new time). */
+  disabled?: boolean;
 }
 
 export interface SheetProps {
@@ -43,7 +45,7 @@ export function Sheet({ open, onClose, title, body, children, main, other }: She
           {main ? (
             <ButtonBar
               buttons={[
-                { key: 'main', role: 'main', node: <Button label={main.label} variant={main.variant ?? 'primary'} onPress={main.onPress} loading={main.loading} /> },
+                { key: 'main', role: 'main', node: <Button label={main.label} variant={main.variant ?? 'primary'} onPress={main.onPress} loading={main.loading} disabled={main.disabled} /> },
                 { key: 'other', role: 'other', node: <Button label={other.label} variant="secondary" onPress={onClose} /> },
               ]}
             />

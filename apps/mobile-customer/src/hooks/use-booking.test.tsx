@@ -8,7 +8,7 @@ import { aCreatedBooking, aMedia } from '@/utils/test-bookings';
 import { createTestWrapper } from '@/utils/test-providers';
 import { server } from '@/utils/test-server';
 
-import { useBookingAvailability, useCreateBooking, useUploadBookingPhoto } from './use-booking';
+import { useBookingAvailability, useCancelBooking, useCreateBooking, useRescheduleBooking, useTechnicianDidntCome, useUploadBookingPhoto } from './use-booking';
 
 const PROVIDER = '0190a000-0000-7000-8000-0000000000b1';
 const MEDIA = '0190a000-0000-7000-8000-0000000000e1';
@@ -133,5 +133,49 @@ describe('useUploadBookingPhoto', () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
+describe('booking actions', () => {
+  const ID = '0190a000-0000-7000-8000-0000000000d1';
+  const change = { id: ID, status: 'cancelled' as const, version: 3, operatorMemberId: null };
+
+  it('cancels with the version the screen showed and the picked reason', async () => {
+    const got = jest.fn();
+    server.use(
+      mockApi.post('/bookings/{id}/cancel', async ({ body: read, params }) => {
+        got(params.id, await read());
+        return change;
+      }),
+    );
+    const { result } = await renderHook(() => useCancelBooking(ID), { wrapper: createTestWrapper() });
+    await act(() => result.current.mutateAsync({ version: 2, reason: 'changed_plans' }));
+    expect(got).toHaveBeenCalledWith(ID, { version: 2, reason: 'changed_plans' });
+  });
+
+  it('asks for a new time', async () => {
+    const got = jest.fn();
+    server.use(
+      mockApi.post('/bookings/{id}/reschedule', async ({ body: read }) => {
+        got(await read());
+        return { id: ID, status: 'booked' as const, version: 3, startsAt: '2026-11-17T06:00:00.000Z', endsAt: '2026-11-17T07:00:00.000Z', allDay: false, reschedule: null };
+      }),
+    );
+    const { result } = await renderHook(() => useRescheduleBooking(ID), { wrapper: createTestWrapper() });
+    await act(() => result.current.mutateAsync({ version: 2, start: '2026-11-17T06:00:00.000Z' }));
+    expect(got).toHaveBeenCalledWith({ version: 2, start: '2026-11-17T06:00:00.000Z' });
+  });
+
+  it('reports that the technician didn’t come', async () => {
+    const got = jest.fn();
+    server.use(
+      mockApi.post('/bookings/{id}/technician-didnt-come', async ({ body: read }) => {
+        got(await read());
+        return change;
+      }),
+    );
+    const { result } = await renderHook(() => useTechnicianDidntCome(ID), { wrapper: createTestWrapper() });
+    await act(() => result.current.mutateAsync({ version: 2 }));
+    expect(got).toHaveBeenCalledWith({ version: 2 });
   });
 });

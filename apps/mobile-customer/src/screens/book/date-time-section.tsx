@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { LineIcon } from '@/components/line-icon';
 import { dayOpenFor, monthGrid, monthsOf, startGrid } from '@/utils/booking-form';
 
-import { fullDate } from './dates';
+import { fullDate } from '@/utils/booking-dates';
 import { SectionTitle } from './section-title';
 
 export interface DateTimeSectionProps {
@@ -27,10 +27,12 @@ export interface DateTimeSectionProps {
   onStart: (start: string) => void;
   /** Set after Submit found the time taken: the red line replaces the heading. */
   taken: boolean;
+  /** A plain title in place of the form's numbered one (the reschedule sheet's "New date and time"). */
+  heading?: string;
 }
 
 /** 2. Date and time: a month calendar of the next 30 days (free days dark), then the day's start times. */
-export function DateTimeSection({ days, locale, loading, failed, onRetry, hours, date, onDate, start, onStart, taken }: DateTimeSectionProps) {
+export function DateTimeSection({ days, locale, loading, failed, onRetry, hours, date, onDate, start, onStart, taken, heading }: DateTimeSectionProps) {
   const { t } = useTranslation('customer');
   const months = monthsOf(days.map((d) => d.date));
   const [shown, setShown] = useState(0);
@@ -41,7 +43,13 @@ export function DateTimeSection({ days, locale, loading, failed, onRetry, hours,
 
   return (
     <View style={styles.section}>
-      <SectionTitle title={t('booking.when.heading')} required />
+      {heading ? (
+        <Text variant="title" weight="bold">
+          {heading}
+        </Text>
+      ) : (
+        <SectionTitle title={t('booking.when.heading')} required />
+      )}
       {loading && <ActivityIndicator color={colors.brand.primary} style={styles.loading} />}
       {failed && (
         <View style={styles.failed}>

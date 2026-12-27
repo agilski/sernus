@@ -1,0 +1,273 @@
+import type { CustomerBookingDetail } from '@sernus/contracts';
+import { formatDate, formatTime, isLocale } from '@sernus/i18n';
+import { Button, FormBanner, StatusBadge, Text, TopBar } from '@sernus/mobile-ui';
+import { colors, radius, spacing } from '@sernus/ui-tokens';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { BookingSummaryCard } from '@/components/booking-summary-card';
+import { useBooking, useCancelBooking, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
+import { useNow } from '@/hooks/use-now';
+import { useCategories, useProviderProfile } from '@/hooks/use-providers';
+import { dateOn } from '@/utils/booking-dates';
+import { detailActions, detailState, type ActionKey, type DetailAction, type DetailState } from '@/utils/booking-detail';
+import { deviceTimeZone } from '@/utils/clock';
+import { problemOf } from '@/utils/problem';
+
+import { DoerCard } from './doer-card';
+import { ProgressCard } from './progress-card';
+import { RequestedCard } from './requested-card';
+import { CancelSheet, LateSheet, RescheduleSheet } from './sheets';
+import { StatusBanner } from './status-banner';
+
+type Open = 'cancel' | 'reschedule' | 'late' | null;
+type Look = 'primary' | 'secondary' | 'secondaryDanger' | 'outlineDanger';
+
+/** The API's refusal, in the customer's words (the server decides; the app only explains). */
+const REFUSALS: Record<string, string> = {
+  BOOKING_LOCKED: 'locked',
+  CONFLICT: 'changed',
+  INVALID_TRANSITION: 'changed',
+  USE_DECLINE: 'changed',
+  NO_RESCHEDULE_REQUEST: 'changed',
+  RESCHEDULE_EXPIRED: 'changed',
+  RESCHEDULE_PENDING: 'requestWaiting',
+  SAME_TIME: 'sameTime',
+  SLOT_TAKEN: 'slotTaken',
+  SLOT_NOT_OFFERED: 'notOffered',
+  NO_SHOW_TOO_EARLY: 'tooEarly',
+};
+
+/** Free changes until 2 hours before; then none; during the job, settle extras with the doer. */
+function noteOf(state: DetailState): 'freeChanges' | 'noChanges' | 'confirmExtras' | null {
+  switch (state) {
+    case 'pending':
+    case 'booked':
+    case 'rescheduleDeclined':
+      return 'freeChanges';
+    case 'bookedLocked':
+    case 'rescheduleExpired':
+    case 'technicianLate':
+      return 'noChanges';
+    case 'onProgress':
+      return 'confirmExtras';
+    default:
+      return null;
+  }
+}
+
+/**
+ * C03 Booking Detail: the status banner, "Step N of 6" with its timeline, who is coming, the booking
+ * (layout A, "Estimated total"), and the actions this state allows: reschedule, cancel, "Technician
+ * didn't come", book again. Chat, the invoice and reviews come with their own phases.
+ */
+export function BookingDetailScreen({ id }: { id: string }) {
+  const { t, i18n } = useTranslation('customer');
+  const { t: tc } = useTranslation('common');
+  const locale = isLocale(i18n.language) ? i18n.language : 'en';
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const zone = deviceTimeZone();
+  const booking = useBooking(id);
+  const b = booking.data;
+  const profile = useProviderProfile(b?.provider.orgId ?? '', null, { enabled: !!b });
+  const categories = useCategories().data ?? [];
+  // Banners count down while the booking can still change on its own.
+  const now = useNow(b?.status === 'pending' || b?.status === 'booked');
+  const cancel = useCancelBooking(id);
+  const reschedule = useRescheduleBooking(id);
+  const late = useTechnicianDidntCome(id);
+  const [open, setOpen] = useState<Open>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  const back = () => (router.canGoBack() ? router.back() : router.navigate('/bookings'));
+
+  if (!b) {
+    const notFound = problemOf(booking.error)?.code === 'NOT_FOUND';
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
+        <TopBar backLabel={tc('auth.back')} onBack={back} />
+        <View style={styles.center}>
+          {booking.isError ? (
+            <View style={styles.problem}>
+              <FormBanner tone="problem" message={notFound ? t('bookingDetail.notFound') : t('bookingDetail.loadFailed')} />
+              {!notFound && <Button variant="secondary" label={t('bookingDetail.tryAgain')} onPress={() => void booking.refetch()} />}
+            </View>
+          ) : (
+            <ActivityIndicator color={colors.brand.primary} />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const providerName = b.provider.name ?? profile.data?.name ?? '';
+  const doer = categories.find((c) => c.id === profile.data?.categoryId)?.doerTitle ?? 'technician';
+  const state = detailState(b, now);
+  const actions = detailActions(state, b, now);
+  const note = noteOf(state);
+  const serviceLabel = b.services.length > 1 ? t('bookingDetail.serviceMore', { service: b.services[0].title, count: b.services.length - 1 }) : b.service.title;
+  const when = (iso: string) => t('bookingDetail.when', { date: formatDate(dateOn(iso, zone), locale), time: formatTime(iso, locale, zone) });
+
+  const refused = (error: unknown) => {
+    setOpen(null);
+    const code = problemOf(error)?.code ?? 'FAILED';
+    const key = REFUSALS[code];
+    setBanner(key ? t(`bookingDetail.errors.${key}` as 'bookingDetail.errors.locked') : code === 'OFFLINE' ? tc('auth.offline') : tc('auth.failed'));
+  };
+  const done = () => {
+    setOpen(null);
+    setBanner(null);
+  };
+
+  const press: Record<ActionKey, () => void> = {
+    cancel: () => setOpen('cancel'),
+    reschedule: () => setOpen('reschedule'),
+    askAgain: () => setOpen('reschedule'),
+    technicianDidntCome: () => setOpen('late'),
+    message: () => router.push('/coming-soon'),
+    chatProvider: () => router.push('/coming-soon'),
+    review: () => router.push('/coming-soon'),
+    findAnother: () => router.navigate('/providers'),
+    bookAgain: () => router.push({ pathname: '/book/[id]', params: { id: b.provider.orgId, ...(b.service.id ? { serviceId: b.service.id } : {}) } }),
+  };
+
+  const labelOf = (key: ActionKey): string => {
+    switch (key) {
+      case 'cancel':
+        return state === 'pending' || state === 'rescheduleDeclined' ? t('bookingDetail.actions.cancelBooking') : t('bookingDetail.actions.cancel');
+      case 'chatProvider':
+        return t('bookingDetail.actions.chatProvider', { provider: providerName });
+      case 'technicianDidntCome':
+        return t('bookingDetail.actions.didntCome', { doer: t(`bookingDetail.doerTitle.${doer}`) });
+      default:
+        return t(`bookingDetail.actions.${key}`);
+    }
+  };
+
+  const lookOf = (key: ActionKey): Look => {
+    switch (key) {
+      case 'cancel':
+        return 'secondaryDanger';
+      case 'technicianDidntCome':
+        return 'outlineDanger';
+      case 'findAnother':
+      case 'review':
+        return 'secondary';
+      case 'message':
+        return state === 'pending' ? 'secondary' : 'primary';
+      default:
+        return 'primary';
+    }
+  };
+
+  // Three buttons (2b): the greyed pair on one row, Message under them.
+  const rows: DetailAction[][] = actions.length > 2 ? [actions.slice(0, 2), actions.slice(2)] : [actions];
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <TopBar backLabel={tc('auth.back')} onBack={back} title={b.referenceNo} trailing={<StatusBadge status={b.status} />} />
+      <ScrollView contentContainerStyle={styles.scroll}>
+        {banner && <FormBanner tone="problem" message={banner} />}
+        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} />
+        {state === 'rescheduleRequested' && b.reschedule && <RequestedCard current={when(b.startsAt)} next={when(b.reschedule.startsAt)} />}
+        <ProgressCard booking={b} providerName={providerName} serviceLabel={serviceLabel} doer={doer} locale={locale} zone={zone} />
+        {b.status !== 'cancelled' && <DoerCard name={b.operator?.name ?? null} doer={doer} providerName={providerName} />}
+        <BookingSummaryCard
+          providerName={providerName}
+          typeLabel={t('bookingDetail.standard')}
+          startsAt={b.startsAt}
+          endsAt={b.endsAt}
+          allDay={b.allDay}
+          address={b.address}
+          services={b.services}
+          total={b.total}
+          totalLabel={t('bookingDetail.estimatedTotal')}
+          locale={locale}
+          zone={zone}
+        />
+        {note && (
+          <Text variant="caption" tone="muted" style={styles.note}>
+            {t(`bookingDetail.note.${note}`, { doer: t(`bookingDetail.doer.${doer}`) })}
+          </Text>
+        )}
+      </ScrollView>
+      <View testID="detail-actions" style={[styles.footer, { paddingBottom: insets.bottom + spacing[3] }]}>
+        {rows.map((row, i) => (
+          <View key={i} style={styles.row}>
+            {row.map((a) => (
+              <ActionButton key={a.key} label={labelOf(a.key)} look={lookOf(a.key)} enabled={a.enabled} onPress={press[a.key]} />
+            ))}
+          </View>
+        ))}
+      </View>
+      <CancelSheet
+        open={open === 'cancel'}
+        onClose={() => setOpen(null)}
+        busy={cancel.isPending}
+        providerName={providerName}
+        onConfirm={(reason) => cancel.mutate({ version: b.version, reason }, { onSuccess: done, onError: refused })}
+      />
+      <RescheduleSheet
+        open={open === 'reschedule'}
+        onClose={() => setOpen(null)}
+        busy={reschedule.isPending}
+        booking={b}
+        providerId={b.provider.orgId}
+        providerName={providerName}
+        locale={locale}
+        zone={zone}
+        onConfirm={(body) => reschedule.mutate({ version: b.version, ...body } as Parameters<typeof reschedule.mutate>[0], { onSuccess: done, onError: refused })}
+      />
+      <LateSheet
+        open={open === 'late'}
+        onClose={() => setOpen(null)}
+        busy={late.isPending}
+        booking={b as CustomerBookingDetail}
+        doer={doer}
+        providerName={providerName}
+        onConfirm={() => late.mutate({ version: b.version }, { onSuccess: done, onError: refused })}
+      />
+    </View>
+  );
+}
+
+const looks: Record<Look, { bg: string; border: string; text: string }> = {
+  primary: { bg: colors.brand.primary, border: colors.brand.primary, text: colors.neutral.white },
+  secondary: { bg: colors.neutral.white, border: colors.neutral.line, text: colors.neutral.ink },
+  secondaryDanger: { bg: colors.neutral.white, border: colors.neutral.line, text: colors.red.text },
+  outlineDanger: { bg: colors.neutral.white, border: colors.red.solid, text: colors.red.text },
+};
+
+/** The footer's buttons: Button has no white-with-red pair, so the detail draws its own four looks. */
+function ActionButton({ label, look, enabled, onPress }: { label: string; look: Look; enabled: boolean; onPress: () => void }) {
+  const l = enabled ? looks[look] : { bg: colors.grey.fill, border: colors.grey.fill, text: colors.grey.disabled };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !enabled }}
+      disabled={!enabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, { backgroundColor: l.bg, borderColor: l.border, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
+    >
+      <Text variant="button" weight="semibold" style={{ color: l.text }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.neutral.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing[4] },
+  problem: { alignSelf: 'stretch', gap: spacing[3] },
+  scroll: { padding: spacing[4], gap: spacing[3] },
+  note: { textAlign: 'center' },
+  footer: { paddingHorizontal: spacing[4], paddingTop: spacing[3], gap: spacing[2], backgroundColor: colors.neutral.white, borderTopWidth: 1, borderTopColor: colors.neutral.line },
+  row: { flexDirection: 'row', gap: spacing[3] },
+  action: { flex: 1, height: 48, borderRadius: radius.control, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+});

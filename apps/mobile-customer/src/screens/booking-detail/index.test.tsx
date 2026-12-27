@@ -1,0 +1,250 @@
+import { apiError, mockApi } from '@sernus/api-mocks';
+import type { AvailabilityDay, CustomerBookingDetail } from '@sernus/contracts';
+import { messages } from '@sernus/i18n';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+
+import { tokens } from '@/utils/session';
+import { BOOKING, aBookingDetail } from '@/utils/test-bookings';
+import { PROVIDER, aCategory, aProfile } from '@/utils/test-catalog';
+import { createTestWrapper } from '@/utils/test-providers';
+import { router } from '@/utils/test-router';
+import { server } from '@/utils/test-server';
+
+import { BookingDetailScreen } from './index';
+
+jest.mock('expo-router', () => jest.requireActual<typeof import('@/utils/test-router')>('@/utils/test-router').expoRouter);
+jest.mock('@/utils/clock', () => ({ deviceTimeZone: () => 'Asia/Jakarta' }));
+// The booking starts Sat 14 Nov 2026 10:30 in Jakarta (03:30 UTC); by default it is a day before.
+let mockNow = Date.parse('2026-11-13T03:30:00.000Z');
+jest.mock('@/hooks/use-now', () => ({ useNow: () => mockNow }));
+
+const copy = messages.en.customer.bookingDetail;
+
+// Sun 15 Nov 2026: 09:00 and 13:00 free.
+const day: AvailabilityDay = {
+  date: '2026-11-15',
+  hours: { opens: '09:00', closes: '15:00' },
+  closed: false,
+  closedReason: null,
+  slots: [
+    { start: '2026-11-15T02:00:00.000Z', time: '09:00' },
+    { start: '2026-11-15T06:00:00.000Z', time: '13:00' },
+  ],
+};
+
+let sent: { path: string; body: unknown }[] = [];
+
+const record = (path: '/bookings/{id}/cancel' | '/bookings/{id}/reschedule' | '/bookings/{id}/technician-didnt-come', answer?: () => Response) =>
+  mockApi.post(path, async ({ body }) => {
+    sent.push({ path, body: await body() });
+    return (answer ? answer() : {}) as never;
+  });
+
+const show = async (booking: CustomerBookingDetail | (() => Response) = aBookingDetail()) => {
+  server.use(
+    mockApi.get('/bookings/{id}', () => (typeof booking === 'function' ? booking() : booking) as never),
+    mockApi.get('/providers/{id}', aProfile()),
+    mockApi.get('/categories', [aCategory()]),
+    mockApi.get('/providers/{id}/availability', { timeZone: 'Asia/Jakarta', days: [day] }),
+  );
+  await render(<BookingDetailScreen id={BOOKING} />, { wrapper: createTestWrapper() });
+};
+
+const footer = () => within(screen.getByTestId('detail-actions'));
+const sheet = () => within(screen.getByTestId('bottom-sheet'));
+
+beforeEach(async () => {
+  sent = [];
+  mockNow = Date.parse('2026-11-13T03:30:00.000Z');
+  await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+});
+afterEach(() => tokens.clear());
+
+describe('BookingDetailScreen', () => {
+  it('shows a Booked booking: the confirmation, step, technician, details and free changes', async () => {
+    await show();
+
+    expect(await screen.findByText('SRN-2611-4821')).toBeOnTheScreen();
+    expect(screen.getByText('Confirmed by AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.getByText('See you Sat 14 Nov at 10:30.')).toBeOnTheScreen();
+    expect(screen.getByText('Step 2 of 6')).toBeOnTheScreen();
+    expect(await screen.findByText('Rudi Alamsyah')).toBeOnTheScreen();
+    expect(screen.getByText('Technician · AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.getByText(copy.estimatedTotal)).toBeOnTheScreen();
+    expect(screen.getByText('Jl. Merdeka No. 12')).toBeOnTheScreen();
+    expect(screen.getByText(copy.note.freeChanges)).toBeOnTheScreen();
+    expect(footer().getByRole('button', { name: copy.actions.reschedule })).toBeEnabled();
+    expect(footer().getByRole('button', { name: copy.actions.cancel })).toBeEnabled();
+  });
+
+  it('counts down to the auto-cancel while Pending, with no technician yet', async () => {
+    await show(aBookingDetail({ status: 'pending', step: 1, confirmBy: '2026-11-14T02:30:00.000Z', operator: null }));
+
+    expect(await screen.findByText('Auto-cancels in 23h, 1 hour before your booking.')).toBeOnTheScreen();
+    expect(screen.getByText(copy.toBeAssigned)).toBeOnTheScreen();
+    expect(screen.getByText(copy.assignedBefore)).toBeOnTheScreen();
+    expect(screen.getByText(copy.note.freeChanges)).toBeOnTheScreen();
+    expect(footer().getByRole('button', { name: copy.actions.cancelBooking })).toBeEnabled();
+    expect(footer().getByRole('button', { name: copy.actions.message })).toBeOnTheScreen();
+  });
+
+  it('counts the last hours before the auto-cancel in hours', async () => {
+    mockNow = Date.parse('2026-11-14T01:20:00.000Z');
+    await show(aBookingDetail({ status: 'pending', step: 1, confirmBy: '2026-11-14T02:30:00.000Z', operator: null }));
+
+    expect(await screen.findByText('Auto-cancels in 1h, 1 hour before your booking.')).toBeOnTheScreen();
+  });
+
+  it('greys out Reschedule and Cancel within 2 hours of the start', async () => {
+    mockNow = Date.parse('2026-11-14T02:00:00.000Z');
+    await show();
+
+    expect(await screen.findByText('Starts in 1 hour 30 min')).toBeOnTheScreen();
+    expect(screen.getByText(copy.note.noChanges)).toBeOnTheScreen();
+    expect(footer().getByRole('button', { name: copy.actions.reschedule })).toBeDisabled();
+    expect(footer().getByRole('button', { name: copy.actions.cancel })).toBeDisabled();
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.message }));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+
+  it('cancels with the picked reason and the version it saw', async () => {
+    server.use(record('/bookings/{id}/cancel'));
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.actions.cancel }));
+    expect(sheet().getByText(copy.cancel.title)).toBeOnTheScreen();
+    await fireEvent.press(sheet().getByRole('radio', { name: copy.cancel.reasons.found_another_provider }));
+    await fireEvent.press(sheet().getByRole('button', { name: copy.cancel.confirm }));
+
+    await waitFor(() => expect(sent).toEqual([{ path: '/bookings/{id}/cancel', body: { version: 2, reason: 'found_another_provider' } }]));
+    await waitFor(() => expect(screen.queryByTestId('bottom-sheet')).toBeNull());
+  });
+
+  it('needs a reason before cancelling', async () => {
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.actions.cancel }));
+    expect(sheet().getByRole('button', { name: copy.cancel.confirm })).toBeDisabled();
+  });
+
+  it('says why when the cancel is refused', async () => {
+    server.use(record('/bookings/{id}/cancel', () => apiError(422, 'BOOKING_LOCKED')));
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.actions.cancel }));
+    await fireEvent.press(sheet().getByRole('radio', { name: copy.cancel.reasons.changed_plans }));
+    await fireEvent.press(sheet().getByRole('button', { name: copy.cancel.confirm }));
+
+    expect(await screen.findByText(copy.errors.locked)).toBeOnTheScreen();
+  });
+
+  it('asks for a new time from the provider’s free starts', async () => {
+    server.use(record('/bookings/{id}/reschedule'));
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.actions.reschedule }));
+    expect(sheet().getByText('Sat, 14 Nov 2026 · 10:30')).toBeOnTheScreen();
+    expect(sheet().getByText(copy.reschedule.heading)).toBeOnTheScreen();
+    expect(sheet().getByRole('button', { name: copy.reschedule.submit })).toBeDisabled();
+    await fireEvent.press(await sheet().findByRole('button', { name: '13:00' }));
+    await fireEvent.press(sheet().getByRole('button', { name: copy.reschedule.submit }));
+
+    await waitFor(() => expect(sent).toEqual([{ path: '/bookings/{id}/reschedule', body: { version: 2, start: '2026-11-15T06:00:00.000Z' } }]));
+  });
+
+  it('says when the new time was just taken', async () => {
+    server.use(record('/bookings/{id}/reschedule', () => apiError(422, 'SLOT_TAKEN')));
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.actions.reschedule }));
+    await fireEvent.press(await sheet().findByRole('button', { name: '09:00' }));
+    await fireEvent.press(sheet().getByRole('button', { name: copy.reschedule.submit }));
+
+    expect(await screen.findByText(copy.errors.slotTaken)).toBeOnTheScreen();
+  });
+
+  it('shows the waiting request with both times, and only Chat', async () => {
+    await show(
+      aBookingDetail({
+        reschedule: {
+          id: '0190a000-0000-7000-8000-0000000000aa',
+          status: 'pending',
+          startsAt: '2026-11-15T06:00:00.000Z',
+          endsAt: '2026-11-15T07:00:00.000Z',
+          allDay: false,
+          requestedAt: '2026-11-13T01:00:00.000Z',
+          answerBy: '2026-11-14T02:30:00.000Z',
+          decidedAt: null,
+          reason: null,
+        },
+      }),
+    );
+
+    expect(await screen.findByText('Waiting for AC Teknik Jaya to confirm')).toBeOnTheScreen();
+    expect(screen.getByText(copy.requested.title)).toBeOnTheScreen();
+    expect(screen.getByText('Sun 15 Nov · 13:00')).toBeOnTheScreen();
+    expect(screen.getAllByText('Sat 14 Nov · 10:30').length).toBeGreaterThan(0);
+    expect(footer().queryByRole('button', { name: copy.actions.reschedule })).toBeNull();
+    await fireEvent.press(footer().getByRole('button', { name: 'Chat with AC Teknik Jaya' }));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+
+  it('reports a technician who didn’t come, an hour after the start', async () => {
+    mockNow = Date.parse('2026-11-14T04:45:00.000Z');
+    server.use(record('/bookings/{id}/technician-didnt-come'));
+    await show();
+
+    expect(await screen.findByText('Rudi Alamsyah hasn’t started the trip')).toBeOnTheScreen();
+    await fireEvent.press(footer().getByRole('button', { name: 'Technician didn’t come' }));
+    expect(sheet().getByText('Technician didn’t come?')).toBeOnTheScreen();
+    await fireEvent.press(sheet().getByRole('button', { name: copy.late.confirm }));
+
+    await waitFor(() => expect(sent).toEqual([{ path: '/bookings/{id}/technician-didnt-come', body: { version: 2 } }]));
+  });
+
+  it('opens the timeline with who did each step', async () => {
+    await show();
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.viewTimeline }));
+    expect(screen.getByText('12 Nov, 19:05 · You booked AC cleaning.')).toBeOnTheScreen();
+    expect(screen.getByText('12 Nov, 20:10 · Confirmed by AC Teknik Jaya. Rudi Alamsyah assigned.')).toBeOnTheScreen();
+    expect(screen.getByText('Your technician shares their live location on the way.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: copy.hideTimeline }));
+    expect(screen.queryByText('12 Nov, 19:05 · You booked AC cleaning.')).toBeNull();
+  });
+
+  it('shows the provider’s reason when they cancelled, then finds another provider or books again', async () => {
+    await show(
+      aBookingDetail({
+        status: 'cancelled',
+        step: null,
+        cancellation: { kind: 'by_provider', at: '2026-11-13T02:00:00.000Z', by: { kind: 'member', name: 'Sari', role: 'admin' }, reasonCode: null, reason: 'Our technician is sick.', photoMediaId: null },
+      }),
+    );
+
+    expect(await screen.findByText('Cancelled by AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.getByText('Their reason: “Our technician is sick.” You weren’t charged.')).toBeOnTheScreen();
+    expect(screen.getByText('Stopped at step 2')).toBeOnTheScreen();
+    expect(screen.queryByText('Rudi Alamsyah')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: copy.viewTimeline }));
+    expect(screen.getByText('12 Nov, 19:05 · You booked AC cleaning.')).toBeOnTheScreen();
+    expect(screen.queryByText('Your technician shares their live location on the way.')).toBeNull();
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.findAnother }));
+    expect(router.navigate).toHaveBeenCalledWith('/providers');
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.bookAgain }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/book/[id]', params: { id: PROVIDER, serviceId: '0190a000-0000-7000-8000-0000000000f1' } });
+  });
+
+  it('offers to try again when the booking can’t load', async () => {
+    await show(() => apiError(500, 'FAILED'));
+
+    expect(await screen.findByText(copy.loadFailed)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: copy.tryAgain })).toBeOnTheScreen();
+  });
+
+  it('says a booking that isn’t the customer’s isn’t there', async () => {
+    await show(() => apiError(404, 'NOT_FOUND'));
+
+    expect(await screen.findByText(copy.notFound)).toBeOnTheScreen();
+  });
+});

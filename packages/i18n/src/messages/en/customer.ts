@@ -636,6 +636,154 @@ export const customer = {
       home: 'Back to home',
     },
   },
+  /** C03 Booking Detail (1 Pending … 7f) and Booking Actions (Reschedule, Cancel confirm sheet). Lines marked * aren't in Figma. */
+  bookingDetail: {
+    /** * */
+    loadFailed: 'We couldn’t load this booking. Check your connection and try again.',
+    /** * */
+    notFound: 'This booking isn’t in your account.',
+    tryAgain: 'Try again',
+    /** A wait: "23h", "40 min" (Auto-cancels in …); "1 hour 30 min" (Starts in …). */
+    wait: {
+      short: '{hours}h',
+      minutes: '{minutes} min',
+      hours: '{hours, plural, one {# hour} other {# hours}}',
+      long: '{hours, plural, one {# hour} other {# hours}} {minutes} min',
+    },
+    /** The category's words for who does the work. */
+    doer: { technician: 'technician', therapist: 'therapist', person_in_charge: 'person in charge' },
+    doerTitle: { technician: 'Technician', therapist: 'Therapist', person_in_charge: 'Person in charge' },
+    yourDoer: { technician: 'Your technician', therapist: 'Your therapist', person_in_charge: 'Your person in charge' },
+    banner: {
+      pendingTitle: 'Waiting for confirmation',
+      pendingBody: 'Auto-cancels in {wait}, 1 hour before your booking.',
+      bookedTitle: 'Confirmed by {provider}',
+      bookedBody: 'See you {date} at {time}.',
+      lockedTitle: 'Starts in {wait}',
+      /** * Between the start and 1 hour after it. */
+      startedTitle: 'Your booking has started',
+      lockedBody: 'New times and cancelling close 2 hours before your appointment.',
+      requestedTitle: 'Waiting for {provider} to confirm',
+      requestedBody: 'You asked to move to {next}. Until {provider} confirms, you stay on {current}. They can accept until {answerBy} that day, 1 hour before your current time. If not, nothing changes.',
+      declinedTitle: 'Your booking stays on {date}',
+      declinedBody: '{provider} could not make the new time, so your booking stays at {time}. Cancel for free or ask for another time until {deadline}.',
+      expiredTitle: 'Reschedule request expired',
+      expiredBody: '{provider} didn’t answer by 1 hour before your booking, so your original time stays: {when}.',
+      lateTitle: '{name} hasn’t started the trip',
+      lateBody: 'Your booking started at {time} and the {doer} isn’t on the way yet. If nobody came, tell us and we’ll cancel it at no charge.',
+      onTheWayTitle: '{name} is on the way',
+      onProgressTitle: 'Work in progress',
+      onProgressBody: 'Started at {start}. Estimated finish {end}.',
+      finishedTitle: 'Work finished',
+      finishedBody: 'Pay the final invoice to complete your booking.',
+      completedTitle: 'Payment received',
+      /** * The amount comes with the invoice (15.8). */
+      completedBody: 'Paid on {when}.',
+      cancelled: {
+        auto_cancelled: { title: 'Automatically cancelled', body: '{provider} didn’t confirm by 1 hour before your booking. You weren’t charged.' },
+        provider_suspended: { title: 'Automatically cancelled', body: '{provider} can’t take {reference} right now, so it was cancelled. Try another provider.' },
+        by_provider: { title: 'Cancelled by {provider}', body: 'Their reason: “{reason}” You weren’t charged.' },
+        /** * */
+        declined: { title: 'Declined by {provider}', body: 'Their reason: “{reason}” You weren’t charged.' },
+        /** * */
+        by_customer: { title: 'You cancelled this booking', body: 'Your reason: {reason}. You weren’t charged.' },
+        customer_not_there: { title: 'Technician marked you as not there', body: '{name} waited 30 minutes at {address} and couldn’t reach you, so the booking was cancelled. You weren’t charged.' },
+        /** * Without the report number until reports are built (15.10). */
+        technician_didnt_come: { title: 'Cancelled: technician didn’t come', body: 'You told us nobody came by {time}. Sernus will look into it and reply within 1 working day. You weren’t charged.' },
+        customer_banned: { title: 'Cancelled by Sernus', body: 'Your account is suspended, so Sernus cancelled this booking. You weren’t charged.' },
+      },
+      /** * A cancel with no words from the provider. */
+      notCharged: 'You weren’t charged.',
+    },
+    step: 'Step {step} of 6',
+    stopped: 'Stopped at step {step}',
+    viewTimeline: 'View timeline',
+    hideTimeline: 'Hide timeline',
+    timeline: {
+      pending: '{at} · You booked {service}.',
+      booked: '{at} · Confirmed by {provider}.',
+      assigned: '{name} assigned.',
+      on_the_way: '{at} · {name} started the trip to your address.',
+      on_progress: '{at} · {name} arrived and started the job.',
+      finished: '{at} · Job finished. Check the work and pay the final invoice.',
+      /** * */
+      completed: '{at} · Payment confirmed.',
+    },
+    ahead: {
+      /** * */
+      booked: 'After {provider} confirms.',
+      /** * */
+      on_the_way: 'Your {doer} shares their live location on the way.',
+      /** * */
+      on_progress: 'When your {doer} arrives.',
+      finished: 'Work evidence and the final invoice show here.',
+      completed: 'After your payment is confirmed.',
+    },
+    /** * The first service when there are several. */
+    serviceMore: '{service} + {count} more',
+    standard: 'Standard',
+    estimatedTotal: 'Estimated total',
+    toBeAssigned: 'To be assigned',
+    assignedBefore: 'Assigned before your visit',
+    doerLine: '{doer} · {provider}',
+    note: {
+      freeChanges: 'Free changes until 2 hours before your appointment.',
+      noChanges: 'Reschedule and cancel are no longer available.',
+      confirmExtras: 'Please confirm the work and any extras with your {doer} before they finish.',
+    },
+    actions: {
+      cancel: 'Cancel',
+      cancelBooking: 'Cancel booking',
+      reschedule: 'Reschedule',
+      message: 'Message',
+      chatProvider: 'Chat with {provider}',
+      askAgain: 'Ask for another time',
+      didntCome: '{doer} didn’t come',
+      bookAgain: 'Book again',
+      review: 'Leave a review',
+      findAnother: 'Find another provider',
+    },
+    requested: {
+      title: 'Requested change',
+      current: 'Current time',
+      next: 'New time',
+    },
+    /** "Fri 21 Nov · 10:00". */
+    when: '{date} · {time}',
+    reschedule: {
+      title: 'Reschedule',
+      current: 'Current appointment',
+      heading: 'New date and time',
+      confirmNote: '{provider} needs to confirm the new time.',
+      staysNote: 'Your time stays until they accept, up to 1 hour before it.',
+      closeNote: 'Requests close 2 hours before.',
+      submit: 'Request new time',
+    },
+    cancel: {
+      title: 'Cancel this booking?',
+      body: 'Tell us why. This helps {provider} improve.',
+      reasons: { changed_plans: 'Changed my plans', found_another_provider: 'Found another provider', wrong_details: 'Booked wrong details', other: 'Other' },
+      confirm: 'Cancel booking',
+      keep: 'Keep booking',
+    },
+    late: {
+      title: '{doer} didn’t come?',
+      body: 'We’ll cancel booking {reference} and send a report to Sernus. You won’t be charged.',
+      hint: 'Only use this if nobody came. If {name} is just late, chat with {provider} first.',
+      confirm: 'Cancel and report',
+      keep: 'Keep waiting',
+    },
+    /** * Why an action was refused, as a banner at the top. */
+    errors: {
+      locked: 'New times and cancelling closed 2 hours before your appointment.',
+      changed: 'This booking just changed. Check it and try again.',
+      slotTaken: 'That time was just taken. Pick another time.',
+      notOffered: 'That time can’t be booked. Pick another time.',
+      sameTime: 'Your booking is already at that time.',
+      requestWaiting: 'You already asked for a new time. Wait for the answer.',
+      tooEarly: 'You can report this from 1 hour after the start.',
+    },
+  },
   search: {
     /** * */
     back: 'Back',

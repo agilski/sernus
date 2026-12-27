@@ -1,4 +1,4 @@
-import type { CustomerBooking, CustomerBookingCard, CustomerBookingPage, MediaView } from '@sernus/contracts';
+import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, MediaView } from '@sernus/contracts';
 
 /** Builders for My Bookings data (C04, Home's active booking): pass what a test changes. */
 
@@ -62,5 +62,33 @@ export const aMedia = (changes: Partial<MediaView> = {}): MediaView => ({
   thumbnailUrl: null,
   urlExpiresAt: null,
   createdAt: '2026-11-13T09:00:00.000Z',
+  ...changes,
+});
+
+/** C03 booking detail: Booked AC cleaning, Fri 14 Nov 2026 10:30-11:30 in Jakarta, Rudi assigned. */
+export const aBookingDetail = (changes: Partial<CustomerBookingDetail> = {}): CustomerBookingDetail => ({
+  ...aBookingCard({ status: 'booked', startsAt: '2026-11-14T03:30:00.000Z', endsAt: '2026-11-14T04:30:00.000Z' }),
+  referenceNo: 'SRN-2611-4821',
+  version: 2,
+  unitPrice: 150_000,
+  address: { address: 'Jl. Merdeka No. 12', details: 'Gate code 1234', lat: -6.24, lng: 106.99 },
+  notes: null,
+  photoMediaId: null,
+  submittedAt: '2026-11-12T12:05:00.000Z',
+  step: 2,
+  timeline: [
+    { status: 'pending', at: '2026-11-12T12:05:00.000Z', by: { kind: 'customer', name: 'Dina', role: null } },
+    { status: 'booked', at: '2026-11-12T13:10:00.000Z', by: { kind: 'member', name: 'Sari', role: 'admin' } },
+    { status: 'on_the_way', at: null, by: null },
+    { status: 'on_progress', at: null, by: null },
+    { status: 'finished', at: null, by: null },
+    { status: 'completed', at: null, by: null },
+  ],
+  reschedule: null,
+  cancellation: null,
+  brief: null,
+  quote: null,
+  deposit: null,
+  operator: { name: 'Rudi Alamsyah' },
   ...changes,
 });

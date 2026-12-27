@@ -1,4 +1,4 @@
-import type { CreateBookingRequest, CustomerBooking, MediaContentType } from '@sernus/contracts';
+import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, RescheduleBookingRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
 import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -40,6 +40,28 @@ export function useCreateBooking() {
 export function useBooking(id: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: bookingKeys.detail(id), enabled, queryFn: async () => unwrap(await api.GET('/bookings/{id}', { params: { path: { id } } })) });
 }
+
+/** After any booking action: the booking and every list showing it are fetched again. */
+function useBookingAction<B>(send: (body: B) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: send,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
+  });
+}
+
+/** Cancel a Pending or Booked booking with a reason, until 2 hours before (6.5). */
+export const useCancelBooking = (id: string) =>
+  useBookingAction(async (body: CustomerCancelRequest) => unwrap(await api.POST('/bookings/{id}/cancel', { params: { path: { id } }, body })));
+
+/** A new time: Pending moves at once; Booked asks the provider (6.6). */
+export const useRescheduleBooking = (id: string) =>
+  useBookingAction(async (body: RescheduleBookingRequest) => unwrap(await api.POST('/bookings/{id}/reschedule', { params: { path: { id } }, body })));
+
+/** Nobody came: cancels a Booked booking from 1 hour after the start and reports it to Sernus (8.3). */
+export const useTechnicianDidntCome = (id: string) =>
+  useBookingAction(async (body: TechnicianDidntComeRequest) => unwrap(await api.POST('/bookings/{id}/technician-didnt-come', { params: { path: { id } }, body })));
 
 /** What Book Now answered and who it went to, kept from Submit for Booking sent. */
 export interface CreatedBooking {

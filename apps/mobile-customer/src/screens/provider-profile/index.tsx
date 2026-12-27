@@ -153,7 +153,8 @@ export function ProviderProfileScreen({ id }: { id: string }) {
         outOfAreaLine={mode === 'outOfArea' ? t('providerProfile.outOfArea', { provider: p.name, address: addressName }) : null}
         onMain={() => (mainAction(p) === 'book' ? book() : soon())}
         onAsk={soon}
-        onViewOngoing={soon}
+        // A quote's detail comes with 15.9.
+        onViewOngoing={() => (p.ongoing?.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: p.ongoing.bookingId } }) : soon())}
       />
       <ScheduleSheet
         open={hoursOpen}

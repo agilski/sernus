@@ -131,7 +131,11 @@ export function HomeScreen() {
         {signedIn && active.data && (
           <View style={styles.section}>
             <SectionHead title={t('home.active.title')} link={t('home.active.all')} onLink={() => router.navigate('/bookings')} />
-            <ActiveBookingCard booking={active.data} onPress={soon} />
+            <ActiveBookingCard
+              booking={active.data}
+              // A quote's detail comes with 15.9.
+              onPress={() => (active.data.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: active.data.id } }) : soon())}
+            />
           </View>
         )}
 

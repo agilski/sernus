@@ -139,7 +139,7 @@ describe('HomeScreen, logged in', () => {
     expect(router.push).toHaveBeenCalledWith('/profile');
   });
 
-  it('shows the soonest active booking: service, provider, day and time, status; it opens Coming soon', async () => {
+  it('shows the soonest active booking: service, provider, day and time, status; it opens the booking', async () => {
     const card = aBookingCard();
     server.use(mockApi.get('/bookings', aBookingPage([card])));
     await render_();
@@ -151,7 +151,7 @@ describe('HomeScreen, logged in', () => {
     expect(screen.getByText('On the way')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Open booking: AC cleaning' }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: card.id } });
 
     await fireEvent.press(screen.getByRole('button', { name: copy.active.all }));
     expect(router.navigate).toHaveBeenCalledWith('/bookings');
