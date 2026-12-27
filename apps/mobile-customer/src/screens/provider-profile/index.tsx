@@ -1,4 +1,4 @@
-import type { OngoingService, PublicProviderProfile } from '@sernus/contracts';
+import type { OngoingService, PublicListing, PublicProviderProfile } from '@sernus/contracts';
 import { formatDate, formatDateTime, isLocale, type Locale } from '@sernus/i18n';
 import { useAuth } from '@sernus/mobile-core';
 import { Button, FormBanner, Text } from '@sernus/mobile-ui';
@@ -40,8 +40,9 @@ function ongoingLine(ongoing: OngoingService, withTime: boolean, t: TFunction<'c
 
 /**
  * C02 Provider Profile: cover and identity, the ongoing service banner, About (with Provider details
- * and Warranty), Services, Gallery and Reviews, then the footer. Book now, Request a quote, Ask a
- * question and View booking open the coming soon page until those flows are built (owner decided 2026-12-26).
+ * and Warranty), Services, Gallery and Reviews, then the footer. Request a quote, Ask a
+ * question and View booking open the coming soon page until those flows are built (owner decided 2026-12-26);
+ * Book now and Book now service rows open the booking form (15.3).
  */
 export function ProviderProfileScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation('customer');
@@ -57,7 +58,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   const toggleSaved = useToggleSaved();
   const now = new Date(useNow(false));
   const [hoursOpen, setHoursOpen] = useState(false);
-  const [gateOpen, setGateOpen] = useState(false);
+  const [gate, setGate] = useState<'save' | 'book' | null>(null);
 
   const soon = () => router.push('/coming-soon');
 
@@ -87,8 +88,18 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   const mode = footerMode(p);
   const addressName = picked.address?.label ?? '';
 
+  // Book now (C03); guests get the log in gate first.
+  const book = (serviceId?: string) => {
+    if (status !== 'signedIn') return setGate('book');
+    router.push({ pathname: '/book/[id]', params: serviceId ? { id: p.id, serviceId } : { id: p.id } });
+  };
+  const openService = (service: PublicListing) => {
+    if (service.serviceType === 'quote') return soon();
+    if (mode === 'book') book(service.id);
+  };
+
   const toggleSave = () => {
-    if (status !== 'signedIn') return setGateOpen(true);
+    if (status !== 'signedIn') return setGate('save');
     toggleSaved.mutate({ providerId: p.id, saved: p.saved });
   };
 
@@ -127,7 +138,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
             </View>
           ) : null}
           <AboutCard profile={p} cities={cities} doerTitle={category?.doerTitle ?? 'technician'} locale={locale} />
-          <ServicesCard services={p.services} onOpenService={soon} onCustomQuote={soon} />
+          <ServicesCard services={p.services} onOpenService={openService} onCustomQuote={soon} />
           {p.photos.gallery.length > 0 ? <GalleryCard photos={p.photos.gallery} onSeeAll={() => router.push({ pathname: '/provider/[id]/gallery', params: { id: p.id } })} /> : null}
           {p.rating.count > 0 ? (
             <ReviewsCard providerId={p.id} provider={p.name} count={p.rating.count} now={now} onSeeAll={() => router.push({ pathname: '/provider/[id]/reviews', params: { id: p.id } })} />
@@ -140,7 +151,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
         ongoing={p.ongoing}
         ongoingLine={p.ongoing ? ongoingLine(p.ongoing, false, t, tc, locale, p.timeZone) : null}
         outOfAreaLine={mode === 'outOfArea' ? t('providerProfile.outOfArea', { provider: p.name, address: addressName }) : null}
-        onMain={soon}
+        onMain={() => (mainAction(p) === 'book' ? book() : soon())}
         onAsk={soon}
         onViewOngoing={soon}
       />
@@ -150,9 +161,21 @@ export function ProviderProfileScreen({ id }: { id: string }) {
         providerId={p.id}
         today={dayOn(now, p.timeZone)}
         locale={locale}
-        onBook={mode === 'book' && mainAction(p) === 'book' ? soon : null}
+        onBook={
+          mode === 'book' && mainAction(p) === 'book'
+            ? () => {
+                setHoursOpen(false);
+                book();
+              }
+            : null
+        }
       />
-      <LogInGate open={gateOpen} onClose={() => setGateOpen(false)} title={t('gate.saveTitle')} body={t('gate.saveBody', { name: p.name })} />
+      <LogInGate
+        open={gate !== null}
+        onClose={() => setGate(null)}
+        title={gate === 'book' ? t('gate.bookTitle') : t('gate.saveTitle')}
+        body={gate === 'book' ? t('gate.bookBody', { name: p.name }) : t('gate.saveBody', { name: p.name })}
+      />
     </View>
   );
 }

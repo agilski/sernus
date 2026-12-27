@@ -42,6 +42,7 @@
     "i18next": "~27.2.16",
     "i18next-icu": "~2.7.1",
     "intl-messageformat": "~12.2.2",
+    "lottie-react-native": "~7.5.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-i18next": "~18.0.4",

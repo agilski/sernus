@@ -61,7 +61,7 @@ export function LocationChip() {
   );
 }
 
-interface LocationSheetProps {
+export interface LocationSheetProps {
   open: boolean;
   onClose: () => void;
   addresses: SavedAddress[];
@@ -71,7 +71,7 @@ interface LocationSheetProps {
 }
 
 /** C01 Choose location: the saved addresses (default first), Add new address; or the empty state. */
-function LocationSheet({ open, onClose, addresses, pickedId, onPick, onAdd }: LocationSheetProps) {
+export function LocationSheet({ open, onClose, addresses, pickedId, onPick, onAdd }: LocationSheetProps) {
   const { t } = useTranslation('customer');
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.neutral.white}>

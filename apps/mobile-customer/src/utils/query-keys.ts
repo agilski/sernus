@@ -11,6 +11,9 @@ export const notificationKeys = {
 export const bookingKeys = {
   all: ['bookings'] as const,
   active: ['bookings', 'active'] as const,
+  detail: (id: string) => ['bookings', 'detail', id] as const,
+  /** What Book Now answered, for Booking sent (set at Submit, never fetched). */
+  created: (id: string) => ['bookingCreated', id] as const,
 };
 
 export const addressKeys = {
@@ -28,6 +31,7 @@ export const providerKeys = {
   suggestions: (q: string) => ['providers', 'suggestions', q] as const,
   profile: (id: string, addressId: string | null) => ['providers', 'profile', id, addressId] as const,
   week: (id: string, from: string) => ['providers', 'week', id, from] as const,
+  availability: (id: string, hours: number) => ['providers', 'availability', id, hours] as const,
   reviews: (id: string, stars: string) => ['providers', 'reviews', id, stars] as const,
   saved: (addressId: string | null) => ['providers', 'saved', addressId] as const,
 };

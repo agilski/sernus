@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiError, mockApi } from '@sernus/api-mocks';
 import { messages } from '@sernus/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import { Linking } from 'react-native';
 
+import { PICKED_ADDRESS_KEY } from '@/utils/account-data';
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
 import { createTestWrapper } from '@/utils/test-providers';
@@ -42,6 +44,15 @@ describe('AddAddressScreen', () => {
 
     await waitFor(() => expect(posted).toHaveBeenCalledWith({ label: 'Home', address: 'Jl. Melati No. 5, Bekasi Selatan, Bekasi', lat: -6.2383, lng: 106.9756 }));
     expect(router.back).toHaveBeenCalled();
+  });
+
+  it('picks the new address for the location button when the booking form opened it', async () => {
+    await render(<AddAddressScreen pickAfterSave />, { wrapper: createTestWrapper() });
+    await screen.findByDisplayValue('Jl. Melati No. 5, Bekasi Selatan, Bekasi');
+    await fireEvent.press(screen.getByRole('button', { name: copy.save }));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await AsyncStorage.getItem(PICKED_ADDRESS_KEY)).toBe('0190a000-0000-7000-8000-0000000000a9');
   });
 
   it('moves the pin with the map, and saves Other with its name, the note and as the default', async () => {

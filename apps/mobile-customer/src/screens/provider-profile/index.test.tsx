@@ -100,12 +100,13 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.saveTitle)).toBeOnTheScreen();
   });
 
-  it('Book now and Ask a question open the coming soon page for now', async () => {
+  it('Book now and a Book now service ask a guest to log in; Ask a question opens the coming soon page for now', async () => {
     await show(aProfile());
     await fireEvent.press(await screen.findByRole('button', { name: copy.bookNow }));
+    expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.bookTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Log in or create an account to book AC Teknik Jaya. It only takes a minute.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: copy.askQuestion }));
-    expect(router.push).toHaveBeenNthCalledWith(1, '/coming-soon');
-    expect(router.push).toHaveBeenNthCalledWith(2, '/coming-soon');
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
   });
 
   it('a provider that only quotes offers Request a quote', async () => {
@@ -190,6 +191,17 @@ describe('ProviderProfileScreen, logged in', () => {
     expect(await screen.findByText('2.8 km')).toBeOnTheScreen();
     expect(screen.getByText(copy.away)).toBeOnTheScreen();
     expect(asked).toEqual([home.id]);
+  });
+
+  it('Book now opens the booking form; a service row opens it with that service; a quote row is coming soon', async () => {
+    await show(aProfile({ services: [aProfile().services[0]!, aQuoteService()], servesAddress: true }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: copy.bookNow }));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/book/[id]', params: { id: PROVIDER } });
+    await fireEvent.press(screen.getByText('AC cleaning'));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/book/[id]', params: { id: PROVIDER, serviceId: aProfile().services[0]!.id } });
+    await fireEvent.press(screen.getByText('New building AC setup'));
+    expect(router.push).toHaveBeenLastCalledWith('/coming-soon');
   });
 
   it('outside its cities: says so and greys Book now; Ask a question stays', async () => {

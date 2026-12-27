@@ -14,6 +14,33 @@ jest.mock('expo-secure-store', () => {
     deleteItemAsync: jest.fn(async (key: string) => void stored.delete(key)),
   };
 });
+// Reanimated has no native side in Jest (and its own mock needs one): the pieces the app uses, with
+// every animation landing at once on its end value.
+jest.mock('react-native-reanimated', () => {
+  const { useRef } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const entering = { delay: () => entering, duration: () => entering, withInitialValues: () => entering, easing: () => entering };
+  return {
+    __esModule: true,
+    default: { View },
+    Easing: { bezier: () => (t: number) => t },
+    FadeIn: entering,
+    FadeInUp: entering,
+    useReducedMotion: () => false,
+    withTiming: <T,>(to: T) => to,
+    useAnimatedStyle: (style: () => object) => style(),
+    useSharedValue: <T,>(initial: T) => {
+      const box = useRef({ value: initial, get: () => box.current.value, set: (next: T) => void (box.current.value = next) });
+      return box.current;
+    },
+  };
+});
+// Lottie draws natively: a plain view in tests.
+jest.mock('lottie-react-native', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { __esModule: true, default: (props: object) => createElement(View, { testID: 'lottie', ...props }) };
+});
 // Safe-area insets of zero, without a native provider.
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 // Sheets (@expo/ui's native BottomSheet) as a plain view that shows while presented.

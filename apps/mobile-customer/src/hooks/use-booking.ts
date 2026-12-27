@@ -1,0 +1,93 @@
+import type { CreateBookingRequest, CustomerBooking, MediaContentType } from '@sernus/contracts';
+import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { api } from '@/utils/api';
+import { ApiRequestError, unwrap } from '@/utils/api-error';
+import { bookingKeys, providerKeys } from '@/utils/query-keys';
+
+/**
+ * The booking form's calendar and start times: today and the next 29 days on the provider's clock,
+ * with the free starts for a visit of `hours` (null for a full-day visit, which only needs a free day).
+ */
+export function useBookingAvailability(providerId: string, hours: number | null, { enabled = true }: { enabled?: boolean } = {}) {
+  const span = hours === null || hours < 1 ? 1 : hours;
+  return useQuery({
+    queryKey: providerKeys.availability(providerId, span),
+    enabled,
+    queryFn: async () => unwrap(await api.GET('/providers/{id}/availability', { params: { path: { id: providerId }, query: { days: BOOKING_HORIZON_DAYS, hours: span } } })),
+  });
+}
+
+/**
+ * Submit Book Now. `key` is made once per booking the customer means to send (Submit), so a retry
+ * after a dropped connection gets the same booking back instead of a second one.
+ */
+export function useCreateBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ body, key }: { body: CreateBookingRequest; key: string; providerName: string }) => unwrap(await api.POST('/bookings', { body, headers: { 'Idempotency-Key': key } })),
+    onSuccess: (booking, { providerName }) => {
+      queryClient.setQueryData<CreatedBooking>(bookingKeys.created(booking.id), { booking, providerName });
+      void queryClient.invalidateQueries({ queryKey: bookingKeys.all });
+      void queryClient.invalidateQueries({ queryKey: providerKeys.all });
+    },
+  });
+}
+
+/** A booking of the customer's, with its steps (C03 booking detail). */
+export function useBooking(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.detail(id), enabled, queryFn: async () => unwrap(await api.GET('/bookings/{id}', { params: { path: { id } } })) });
+}
+
+/** What Book Now answered and who it went to, kept from Submit for Booking sent. */
+export interface CreatedBooking {
+  booking: CustomerBooking;
+  providerName: string;
+}
+
+/** The booking just sent (Booking sent); null once the app has restarted since. */
+export function useCreatedBooking(id: string): CreatedBooking | null {
+  return useQuery<CreatedBooking | null>({ queryKey: bookingKeys.created(id), queryFn: () => null, enabled: false, staleTime: Infinity }).data ?? null;
+}
+
+/** A photo the customer picked, as the image picker gives it. */
+export interface PickedPhoto {
+  uri: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+const POLL_TRIES = 30;
+
+/**
+ * The booking form's photo: ask for an upload, post the file straight to the storage (no Sernus
+ * token goes there), confirm it, then wait while the worker cleans it, since Submit only takes a
+ * ready photo (PHOTO_INVALID). Resolves with the media id.
+ */
+export function useUploadBookingPhoto({ pollMs = 1000 }: { pollMs?: number } = {}) {
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async (photo: PickedPhoto): Promise<string> => {
+      const contentType = photo.mimeType as MediaContentType;
+      const upload = unwrap(await api.POST('/media/uploads', { body: { purpose: 'booking_photo', contentType, size: photo.fileSize } }));
+
+      const form = new FormData();
+      for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);
+      // React Native sends a { uri, name, type } entry as the file itself.
+      form.append('file', { uri: photo.uri, name: 'photo', type: contentType } as unknown as Blob);
+      const stored = await fetch(upload.url, { method: 'POST', body: form });
+      if (!stored.ok) throw new ApiRequestError('UPLOAD_FAILED', stored.status);
+
+      const path = { params: { path: { id: upload.mediaId } } };
+      let media = unwrap(await api.POST('/media/{id}/confirm', path));
+      for (let tries = 0; media.status !== 'ready'; tries += 1) {
+        if (media.status === 'rejected' || tries >= POLL_TRIES) throw new ApiRequestError('UPLOAD_REJECTED', 422);
+        await new Promise((resolve) => setTimeout(resolve, pollMs));
+        media = unwrap(await api.GET('/media/{id}', path));
+      }
+      return upload.mediaId;
+    },
+  });
+}

@@ -22,7 +22,11 @@ export type LineIconName =
   | 'shield'
   | 'image'
   | 'external'
-  | 'bell';
+  | 'bell'
+  | 'minus'
+  | 'trash'
+  | 'chevronLeft'
+  | 'camera';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -89,6 +93,15 @@ const SHAPES: Record<LineIconName, ReactNode> = {
     </>
   ),
   external: <Path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
+  minus: <Path d="M5 12h14" />,
+  trash: <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />,
+  chevronLeft: <Path d="M15 6l-6 6 6 6" />,
+  camera: (
+    <>
+      <Path d="M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+      <Circle cx={12} cy={13} r={3.5} />
+    </>
+  ),
 };
 
 export interface LineIconProps {

@@ -524,6 +524,118 @@ export const customer = {
     title: 'Coming soon',
     body: 'This part of Sernus is still being built.',
   },
+  /** C03 Booking: Form, Summary sheet, Confirmation (Booking sent). Lines marked * aren't in Figma. */
+  booking: {
+    title: 'Book {provider}',
+    services: {
+      heading: '1. Services',
+      hint: 'Add up to {max}. They’re done back to back in one visit.',
+      meta: '{price} · {hours, plural, one {# hour} other {# hours}} each · up to {max}',
+      /** * A service that takes one unit only. */
+      metaOne: '{price} · {hours, plural, one {# hour} other {# hours}}',
+      /** * */
+      metaFullDay: '{price} · full day',
+      add: 'Add',
+      /** * Screen reader labels for the row buttons. */
+      addLabel: 'Add {service}',
+      removeLabel: 'Remove {service}',
+      fewerLabel: 'One fewer {service}',
+      moreLabel: 'One more {service}',
+      unitsLabel: '{count, plural, one {# unit} other {# units}} of {service}',
+      /** * Under a full-day service once hourly ones are added, and the other way round. */
+      otherKind: 'Can’t be in the same visit as the services you added.',
+      summary: '{services, plural, one {# service} other {# services}} · {hours, plural, one {# hour} other {# hours}}',
+      summaryUnits: '{services, plural, one {# service} other {# services}}, {units} units · {hours, plural, one {# hour} other {# hours}}',
+      /** * */
+      summaryFullDay: '{services, plural, one {# service} other {# services}} · full day',
+      empty: 'No services added yet. Add one to see times.',
+    },
+    when: {
+      heading: '2. Date and time',
+      startsFor: '{date} · start times for a {hours}-hour visit',
+      addService: '{date} · add a service to see start times',
+      /** * */
+      fullDay: '{date} · full day from {time}',
+      /** * */
+      pickDay: 'Pick a day to see start times.',
+      /** * */
+      noDays: 'No free days in the next 30 days. Try fewer hours, or check back later.',
+      /** The calendar's weekday row, Monday first, split on spaces. */
+      weekdays: 'Mo Tu We Th Fr Sa Su',
+      /** * */
+      previousMonth: 'Previous month',
+      nextMonth: 'Next month',
+      taken: 'This time was just taken. Pick another time.',
+      takenBanner: 'We couldn’t book {time}. Someone took this time a moment ago. Everything else you entered is kept: just pick another time.',
+      /** * */
+      takenLabel: '{time}, taken',
+      loadFailed: 'We couldn’t load the free times. Check your connection and try again.',
+      tryAgain: 'Try again',
+    },
+    address: {
+      heading: '3. Address',
+      /** * The saved address card (owner decided 2027-02-09) instead of typed fields. */
+      change: 'Change',
+      changeLabel: 'Change address, now {label}',
+      add: 'Add an address',
+      empty: 'Add the address for this visit.',
+    },
+    notes: {
+      heading: '4. Notes',
+      optional: 'Optional',
+      placeholder: 'Gate code, AC unit location, pets...',
+    },
+    photo: {
+      heading: '5. Photo',
+      add: 'Add photo',
+      hint: 'Take a photo or choose from gallery.',
+      limit: 'JPG or PNG, up to 5 MB',
+      /** * The choice sheet and the picked photo. */
+      chooseTitle: 'Add a photo',
+      takePhoto: 'Take a photo',
+      chooseGallery: 'Choose from gallery',
+      uploading: 'Adding photo…',
+      added: 'Photo added',
+      remove: 'Remove',
+      removeLabel: 'Remove photo',
+      tooBig: 'This photo is over 5 MB. Choose a smaller one.',
+      wrongType: 'Choose a JPG or PNG photo.',
+      failed: 'We couldn’t add the photo. Try again, or book without it.',
+      cameraDenied: 'Sernus can’t use the camera. Allow it in your phone’s settings, or choose from gallery.',
+    },
+    total: 'Total',
+    review: 'Review Booking',
+    summary: {
+      title: 'Booking summary',
+      time: '{range} · {hours, plural, one {# hour} other {# hours}}',
+      /** * */
+      fullDay: 'Full day · {range}',
+      line: '{quantity} × {hours, plural, one {# hour} other {# hours}}',
+      /** * */
+      lineFullDay: '{quantity} × full day',
+      total: 'Total',
+      freeCancel: 'Free cancellation up to 2 hours before',
+      submit: 'Submit Booking',
+    },
+    /** * Why Submit was refused, as a banner at the top of the form. */
+    errors: {
+      ongoing: 'You already have a service going with {provider}. You can book again once it is completed or cancelled.',
+      outOfArea: '{provider} doesn’t serve this address. Pick another address.',
+      unavailable: '{service} can’t be booked right now. Take it out to continue.',
+      unavailableAny: 'A service you added can’t be booked right now. Go back and try again.',
+      tooMany: 'You can book up to {max} of {service}.',
+      photo: 'The photo couldn’t be used. Add it again, or remove it.',
+      notOffered: 'This time can’t be booked any more. Pick another time.',
+    },
+    sent: {
+      title: 'Booking sent',
+      status: 'Waiting for confirmation',
+      body: '{provider} will confirm soon. We’ll notify you.',
+      standard: 'Standard',
+      viewBookings: 'View my bookings',
+      home: 'Back to home',
+    },
+  },
   search: {
     /** * */
     back: 'Back',
@@ -541,6 +653,8 @@ export const customer = {
   gate: {
     saveTitle: 'Log in to save providers',
     saveBody: 'Log in or create an account to keep {name} in your saved providers. It only takes a minute.',
+    bookTitle: 'Log in to book',
+    bookBody: 'Log in or create an account to book {name}. It only takes a minute.',
     logIn: 'Log in',
     createAccount: 'Create account',
     keepBrowsing: 'You can keep browsing without an account.',

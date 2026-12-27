@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/checkbox';
 import { MapPicker, type Point } from '@/components/map-picker';
 import { Sheet } from '@/components/sheet';
 import { useAddAddress, useDeleteAddress, useSavedAddresses, useUpdateAddress } from '@/hooks/use-addresses';
+import { usePickedAddress } from '@/hooks/use-providers';
 import { placeAddress } from '@/utils/place-address';
 import { problemOf } from '@/utils/problem';
 
@@ -30,7 +31,7 @@ const SETTLE_MS = 400;
  * customer types in it. Editing: the form starts from the saved address and keeps its text when the
  * pin moves; the default's box is locked; Delete address asks first.
  */
-export function AddressForm({ editing }: { editing?: SavedAddress }) {
+export function AddressForm({ editing, pickAfterSave = false }: { editing?: SavedAddress; pickAfterSave?: boolean }) {
   const { t } = useTranslation('customer');
   const { t: tc } = useTranslation('common');
   const router = useRouter();
@@ -39,6 +40,7 @@ export function AddressForm({ editing }: { editing?: SavedAddress }) {
   const add = useAddAddress();
   const update = useUpdateAddress();
   const remove = useDeleteAddress();
+  const { pick } = usePickedAddress();
 
   const savedPoint = editing ? { latitude: editing.lat, longitude: editing.lng } : null;
   const startKind: LabelKind = !editing ? 'home' : editing.label === t('addresses.labels.home') ? 'home' : editing.label === t('addresses.labels.office') ? 'office' : 'other';
@@ -145,7 +147,15 @@ export function AddressForm({ editing }: { editing?: SavedAddress }) {
     if (editing) {
       update.mutate({ id: editing.id, body: { ...details, note: note.trim() || null, ...(makeDefault && !editing.isDefault && { makeDefault: true }) } }, done);
     } else {
-      add.mutate({ ...details, ...(note.trim() && { note: note.trim() }), ...(makeDefault && !isFirst && { makeDefault: true }) }, done);
+      add.mutate(
+        { ...details, ...(note.trim() && { note: note.trim() }), ...(makeDefault && !isFirst && { makeDefault: true }) },
+        {
+          onSuccess: async (created) => {
+            if (pickAfterSave) await pick(created.id);
+            router.back();
+          },
+        },
+      );
     }
   };
 
