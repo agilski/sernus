@@ -254,6 +254,9 @@ export const AccountDeletionBlocker = z.enum([
 ]);
 export type AccountDeletionBlocker = z.infer<typeof AccountDeletionBlocker>;
 
+/** How many addresses a customer can save (decided 2026-12-10). */
+export const MAX_SAVED_ADDRESSES = 10;
+
 /** A customer's saved address (CA-16): at most 10, exactly one default (prefilled on the booking form). */
 export const SavedAddress = z.object({
   id: Id,

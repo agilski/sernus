@@ -232,8 +232,23 @@ export const customer = {
     noteHelper: 'Optional. Helps the provider find you.',
     makeDefault: 'Set as default address',
     save: 'Save address',
-    /** Until the 10-address state is designed. * */
-    limit: 'You can save up to 10 addresses.',
+    limit: 'You can save up to {max} addresses. Delete one to add another.',
+    /** Edit address (C08 Saved Addresses / Edit address). */
+    edit: 'Edit',
+    /** How screen readers hear a card's Edit. * */
+    editLabel: 'Edit {label}',
+    editTitle: 'Edit address',
+    saveChanges: 'Save changes',
+    defaultLocked: 'To change it, set another address as default.',
+    delete: 'Delete address',
+    deleteTitle: 'Delete {label}?',
+    deleteBodyDefault: '{next} becomes your default address, as it’s the newest one left.',
+    deleteBody: 'It won’t be filled in when you book any more.',
+    cancel: 'Cancel',
+    /** The address was deleted elsewhere, or the link is broken. * */
+    gone: 'This address isn’t saved any more.',
+    locationOff: 'Location is off, so the map starts in Bekasi. Move it to your address.',
+    turnOnLocation: 'Turn on location',
   },
   /** C02 Providers: results, filter sheet, empty states; C01 Choose location. Lines marked * aren't in Figma. */
   providers: {

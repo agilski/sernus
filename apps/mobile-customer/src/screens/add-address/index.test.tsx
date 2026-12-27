@@ -2,6 +2,7 @@ import { apiError, mockApi } from '@sernus/api-mocks';
 import { messages } from '@sernus/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Location from 'expo-location';
+import { Linking } from 'react-native';
 
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
@@ -90,6 +91,28 @@ describe('AddAddressScreen', () => {
     expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
   });
 
+  it('says location is off, and Turn on location asks again and moves the map to the phone', async () => {
+    jest.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValueOnce({ granted: false, status: 'denied', canAskAgain: true } as Location.LocationPermissionResponse);
+    await render(<AddAddressScreen />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByText('Location is off, so the map starts in Bekasi. Move it to your address.')).toBeOnTheScreen();
+    jest.mocked(Location.getCurrentPositionAsync).mockResolvedValueOnce({ coords: kemang } as Location.LocationObject);
+    await fireEvent.press(screen.getByRole('button', { name: 'Turn on location' }));
+
+    await waitFor(() => expect(screen.queryByText('Turn on location')).toBeNull());
+    await waitFor(() => expect(Location.reverseGeocodeAsync).toHaveBeenLastCalledWith(kemang));
+  });
+
+  it('opens the phone’s settings when location was refused for good', async () => {
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    jest.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValueOnce({ granted: false, status: 'denied', canAskAgain: false } as Location.LocationPermissionResponse);
+    await render(<AddAddressScreen />, { wrapper: createTestWrapper() });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Turn on location' }));
+
+    expect(settings).toHaveBeenCalled();
+  });
+
   it('asks for the address and a name for Other', async () => {
     jest.mocked(Location.reverseGeocodeAsync).mockResolvedValueOnce([]);
     await render(<AddAddressScreen />, { wrapper: createTestWrapper() });
@@ -120,6 +143,6 @@ describe('AddAddressScreen', () => {
     await screen.findByDisplayValue('Jl. Melati No. 5, Bekasi Selatan, Bekasi');
     await fireEvent.press(screen.getByRole('button', { name: copy.save }));
 
-    expect(await screen.findByRole('alert', { name: copy.limit })).toBeOnTheScreen();
+    expect(await screen.findByRole('alert', { name: 'You can save up to 10 addresses. Delete one to add another.' })).toBeOnTheScreen();
   });
 });

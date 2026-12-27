@@ -1,7 +1,9 @@
+import { MAX_SAVED_ADDRESSES } from '@sernus/contracts';
+
 import { NotFoundError, RuleViolationError } from '../../../shared/domain/index.js';
 
-/** Product rule (decisions.md, 2026-12-10): up to 10 saved addresses, exactly one default. */
-export const MAX_SAVED_ADDRESSES = 10;
+/** Product rule (decisions.md, 2026-12-10): up to 10 saved addresses (MAX_SAVED_ADDRESSES), exactly one default. */
+export { MAX_SAVED_ADDRESSES };
 
 export interface SavedAddressProps {
   id: string;

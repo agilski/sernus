@@ -37,6 +37,24 @@ describe('AddressesScreen', () => {
     expect(router.push).toHaveBeenCalledWith('/add-address');
   });
 
+  it('opens Edit address from a card’s Edit', async () => {
+    server.use(mockApi.get('/user/addresses', [anAddress(), anAddress({ id: '0190a000-0000-7000-8000-0000000000a2', label: 'Office', isDefault: false })]));
+    await render(<AddressesScreen />, { wrapper: createTestWrapper() });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Edit Office' }));
+
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/edit-address/[id]', params: { id: '0190a000-0000-7000-8000-0000000000a2' } });
+  });
+
+  it('greys Add address at 10 addresses, saying to delete one first', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => anAddress({ id: `0190a000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`, label: `Place ${i}`, isDefault: i === 0 }));
+    server.use(mockApi.get('/user/addresses', ten));
+    await render(<AddressesScreen />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByText('You can save up to 10 addresses. Delete one to add another.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: copy.add })).toBeDisabled();
+  });
+
   it('says there are none yet, with Add address', async () => {
     server.use(mockApi.get('/user/addresses', []));
     await render(<AddressesScreen />, { wrapper: createTestWrapper() });

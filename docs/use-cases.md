@@ -28,6 +28,11 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CA-14 | Email not confirmed yet | Edge | Nothing blocked; Profile shows a reminder and resend | C08 Email not confirmed |
 | CA-15 | Change phone number | Positive | Code sent to the new number | C08 Account details |
 | CA-16 | Manage saved addresses and default address | Positive | Pin placed on the map (starts at the phone's location), optional note for the provider; default prefilled in the booking form | C08 Saved addresses |
+| CA-16a | Edit a saved address | Positive | Form filled in; Save changes keeps the edits; ticking Set as default moves the default here | C08 Edit address – Not default |
+| CA-16b | Edit the default address | Edge | Set as default is ticked and locked: "To change it, set another address as default." | C08 Edit address |
+| CA-16c | Delete the default address | Edge | "{next} becomes your default address, as it’s the newest one left."; after Delete the newest other address is the default | C08 Delete address |
+| CA-16d | 10 addresses saved | Negative | Add address greyed with "You can save up to 10 addresses. Delete one to add another." | C08 List – 10 saved |
+| CA-16e | Location not allowed on Add address | Edge | Map starts in Bekasi with the Location off line; Turn on location asks again, or opens the phone's settings | C08 Add address – Location off |
 | CA-17 | Save and unsave a provider | Positive | Listed under Saved providers | C08 Saved providers |
 | CA-17a | Remove several saved providers | Positive | Select, pick them, Remove N providers, confirm: they leave the list (save again from the profile) | C08 Saved providers Select, Remove – Confirm |
 | CA-17b | No saved providers | Edge | "No saved providers yet" with Browse providers | C08 Saved providers Empty |

@@ -1,15 +1,15 @@
-import type { SavedAddress } from '@sernus/contracts';
+import { MAX_SAVED_ADDRESSES, type SavedAddress } from '@sernus/contracts';
 import { Button, FormBanner, Text, TopBar } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MenuIcon } from '@/components/menu-icon';
 import { useSavedAddresses } from '@/hooks/use-addresses';
 
-/** C08 Saved Addresses: List (default first) and Empty, with Add address. Edit and delete wait for frames. */
+/** C08 Saved Addresses: List (default first) with Edit on each card, Empty, and Add address (greyed at 10 with the line why). */
 export function AddressesScreen() {
   const { t } = useTranslation('customer');
   const { t: tc } = useTranslation('common');
@@ -17,6 +17,7 @@ export function AddressesScreen() {
   const insets = useSafeAreaInsets();
   const addresses = useSavedAddresses();
   const add = () => router.push('/add-address');
+  const full = (addresses.data?.length ?? 0) >= MAX_SAVED_ADDRESSES;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -38,11 +39,16 @@ export function AddressesScreen() {
           <FlatList
             data={addresses.data}
             keyExtractor={(a) => a.id}
-            renderItem={({ item }) => <AddressCard address={item} />}
+            renderItem={({ item }) => <AddressCard address={item} onEdit={() => router.push({ pathname: '/edit-address/[id]', params: { id: item.id } })} />}
             contentContainerStyle={styles.list}
           />
           <View style={[styles.foot, { paddingBottom: insets.bottom + spacing[4] }]}>
-            <Button label={t('addresses.add')} onPress={add} />
+            {full && (
+              <Text variant="caption" tone="muted" style={styles.center}>
+                {t('addresses.limit', { max: MAX_SAVED_ADDRESSES })}
+              </Text>
+            )}
+            <Button label={t('addresses.add')} onPress={add} disabled={full} />
           </View>
         </>
       ) : addresses.isError ? (
@@ -57,7 +63,7 @@ export function AddressesScreen() {
   );
 }
 
-function AddressCard({ address }: { address: SavedAddress }) {
+function AddressCard({ address, onEdit }: { address: SavedAddress; onEdit: () => void }) {
   const { t } = useTranslation('customer');
   return (
     <View style={styles.card}>
@@ -75,13 +81,20 @@ function AddressCard({ address }: { address: SavedAddress }) {
             </View>
           )}
         </View>
-        <Text variant="label">{address.address}</Text>
+        <Text variant="label" numberOfLines={2}>
+          {address.address}
+        </Text>
         {address.note && (
           <Text variant="caption" tone="muted">
             {t('addresses.note', { note: address.note })}
           </Text>
         )}
       </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('addresses.editLabel', { label: address.label })} onPress={onEdit} hitSlop={spacing[3]}>
+        <Text variant="label" weight="bold" tone="brand">
+          {t('addresses.edit')}
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -97,5 +110,5 @@ const styles = StyleSheet.create({
   cardTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
   chip: { backgroundColor: colors.blue.bg, borderRadius: radius.full, paddingHorizontal: spacing[2], paddingVertical: 2 },
   chipText: { color: colors.blue.text },
-  foot: { backgroundColor: colors.neutral.white, borderTopWidth: 1, borderTopColor: colors.neutral.line, paddingHorizontal: spacing[5], paddingTop: spacing[4] },
+  foot: { gap: spacing[3], backgroundColor: colors.neutral.white, borderTopWidth: 1, borderTopColor: colors.neutral.line, paddingHorizontal: spacing[5], paddingTop: spacing[4] },
 });
