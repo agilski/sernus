@@ -1,0 +1,72 @@
+import { SocketEvent, type TrackingView } from '@sernus/contracts';
+import { QueryClient } from '@tanstack/react-query';
+
+import { bookingKeys, trackingKeys } from './query-keys';
+import { api } from './api';
+import { createAppRealtime, realtimeHandlers } from './realtime';
+import { fakeRealtime } from './test-realtime';
+
+const BOOKING = '0190a000-0000-7000-8000-0000000000d1';
+const trip = { bookingId: BOOKING, status: 'active', lastPoint: null, stale: true } as unknown as TrackingView;
+
+let qc: QueryClient;
+beforeEach(() => {
+  qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  qc.setQueryData(bookingKeys.detail(BOOKING), { id: BOOKING });
+  qc.setQueryData(bookingKeys.active, null);
+  qc.setQueryData(trackingKeys.detail(BOOKING), trip);
+});
+afterEach(() => qc.clear());
+const stale = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated;
+
+describe('realtimeHandlers', () => {
+  it('a status change reloads every booking screen and the trip', () => {
+    realtimeHandlers(qc).onBookingUpdate({ id: 'u1', bookingId: BOOKING, from: 'booked', to: 'on_the_way', at: '2026-11-14T03:00:00.000Z' });
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
+    expect(stale(bookingKeys.active)).toBe(true);
+    expect(stale(trackingKeys.detail(BOOKING))).toBe(true);
+  });
+
+  it('a resync reloads every booking screen', () => {
+    realtimeHandlers(qc).onResync();
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
+  });
+
+  it('a live point moves the trip without a reload', () => {
+    realtimeHandlers(qc).onLocation({ bookingId: BOOKING, lat: -6.2, lng: 106.9, accuracy: null, recordedAt: '2026-11-14T03:06:00.000Z', distanceMeters: 900, etaAt: '2026-11-14T03:10:00.000Z' });
+    expect(qc.getQueryData<TrackingView>(trackingKeys.detail(BOOKING))).toMatchObject({ distanceMeters: 900, stale: false, lastPoint: { lat: -6.2 } });
+    expect(stale(trackingKeys.detail(BOOKING))).toBe(false);
+  });
+
+  it('running late and a stopped trip reload the trip and the booking', () => {
+    realtimeHandlers(qc).onRunningLate({ bookingId: BOOKING, lateAt: '2026-11-14T04:00:00.000Z' });
+    expect(stale(trackingKeys.detail(BOOKING))).toBe(true);
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(false);
+
+    realtimeHandlers(qc).onStopped({ bookingId: BOOKING, status: 'on_progress' });
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
+  });
+});
+
+describe('createAppRealtime', () => {
+  it('routes the trip events to the cache', () => {
+    createAppRealtime(qc);
+    fakeRealtime.emit(SocketEvent.LocationUpdated, { bookingId: BOOKING, lat: -6.2, lng: 106.9, accuracy: null, recordedAt: '2026-11-14T03:06:00.000Z', distanceMeters: 900, etaAt: '2026-11-14T03:10:00.000Z' });
+    expect(qc.getQueryData<TrackingView>(trackingKeys.detail(BOOKING))).toMatchObject({ distanceMeters: 900 });
+
+    fakeRealtime.emit(SocketEvent.TrackingRunningLate, { bookingId: BOOKING, lateAt: '2026-11-14T04:00:00.000Z' });
+    expect(stale(trackingKeys.detail(BOOKING))).toBe(true);
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(false);
+
+    fakeRealtime.emit(SocketEvent.TrackingStopped, { bookingId: BOOKING, status: 'on_progress' });
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
+  });
+
+  it('refreshes the session when the socket is refused', async () => {
+    const refresh = jest.spyOn(api, 'refreshSession').mockResolvedValue(true as never);
+    createAppRealtime(qc);
+    await fakeRealtime.options?.onUnauthenticated?.();
+    expect(refresh).toHaveBeenCalled();
+    refresh.mockRestore();
+  });
+});

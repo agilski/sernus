@@ -7,13 +7,15 @@ import { api } from '@/utils/api';
 import { outbox } from '@/utils/query-client';
 import { sessionEnded, tokens } from '@/utils/session';
 
+import { RealtimeProvider } from './realtime-provider';
+
 const logOut = (refreshToken: string) => api.POST('/auth/log-out', { body: { refreshToken } });
 
-/** Sign-in status for the whole app, wired to this app's tokens, outbox and API. */
+/** Sign-in status and the live socket for the whole app, wired to this app's tokens, outbox and API. */
 export function AppProviders({ queryClient, children }: { queryClient: QueryClient; children: ReactNode }) {
   return (
     <AuthProvider tokens={tokens} queryClient={queryClient} outbox={outbox} logOut={logOut} subscribeSessionEnded={sessionEnded.subscribe} onForget={forgetAccountData}>
-      {children}
+      <RealtimeProvider queryClient={queryClient}>{children}</RealtimeProvider>
     </AuthProvider>
   );
 }

@@ -18,6 +18,11 @@ export const bookingKeys = {
   created: (id: string) => ['bookingCreated', id] as const,
 };
 
+/** A booking's live trip (On the way). */
+export const trackingKeys = {
+  detail: (bookingId: string) => ['tracking', bookingId] as const,
+};
+
 export const addressKeys = {
   list: ['addresses'] as const,
 };

@@ -72,6 +72,8 @@ jest.mock('@sernus/mobile-ui', () => {
       createElement(Fragment, null, ...actual.arrangeButtons(buttons, { width: null, gap: 0, natural: {} }).buttons.map((b) => createElement(Fragment, { key: b.key }, b.node))),
   };
 });
+// The app's socket as a fake (utils/test-realtime.ts): no network, events pushed by tests with fakeRealtime.emit.
+jest.mock('@sernus/api-client/realtime', () => jest.requireActual<typeof import('@/utils/test-realtime')>('@/utils/test-realtime').realtimeModule);
 // Google Maps as a plain view: a test moves the map with fireEvent(screen.getByTestId('map'), 'cameraMove', { coordinates, zoom }).
 jest.mock('expo-maps', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
@@ -98,5 +100,6 @@ beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   jest.clearAllMocks();
+  jest.requireActual<typeof import('@/utils/test-realtime')>('@/utils/test-realtime').fakeRealtime.reset();
 });
 afterAll(() => server.close());

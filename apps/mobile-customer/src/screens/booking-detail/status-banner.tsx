@@ -1,12 +1,13 @@
-import type { CustomerBookingDetail, DoerTitle } from '@sernus/contracts';
+import type { CustomerBookingDetail, DoerTitle, TrackingView } from '@sernus/contracts';
 import { formatDate, formatDateTime, formatTime, type Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { dateOn } from '@/utils/booking-dates';
 import { hoursAndMinutes, type DetailState } from '@/utils/booking-detail';
+import { RUNNING_LATE_AFTER_MINUTES } from '@sernus/contracts';
 
 const HOUR_MS = 3_600_000;
 
@@ -18,10 +19,15 @@ export interface StatusBannerProps {
   doer: DoerTitle;
   locale: Locale;
   zone: string;
+  /** On the way: the live trip (arrival time, location unavailable, running late). */
+  trip?: TrackingView;
+  /** Running late's Chat. */
+  onChat?: () => void;
 }
 
 /** Each state's banner colours: the status's own, amber for the waits that need an eye (2d, 2e), grey once a request expired (2f). */
-function looksOf(state: DetailState, b: CustomerBookingDetail) {
+function looksOf(state: DetailState, b: CustomerBookingDetail, trip?: TrackingView) {
+  if (state === 'onTheWay' && trip?.runningLate) return colors.countdown;
   switch (state) {
     case 'rescheduleRequested':
     case 'technicianLate':
@@ -34,7 +40,7 @@ function looksOf(state: DetailState, b: CustomerBookingDetail) {
 }
 
 /** The coloured box under the top bar (C03 Status banner): what is happening now and what comes next. */
-export function StatusBanner({ state, booking: b, now, providerName: provider, doer, locale, zone }: StatusBannerProps) {
+export function StatusBanner({ state, booking: b, now, providerName: provider, doer, locale, zone, trip, onChat }: StatusBannerProps) {
   const { t } = useTranslation('customer');
   const time = (iso: string) => formatTime(iso, locale, zone);
   const day = (iso: string) => formatDate(dateOn(iso, zone), locale);
@@ -79,8 +85,18 @@ export function StatusBanner({ state, booking: b, now, providerName: provider, d
         return { title: t('bookingDetail.banner.expiredTitle'), body: t('bookingDetail.banner.expiredBody', { provider, when: when(b.startsAt) }) };
       case 'technicianLate':
         return { title: t('bookingDetail.banner.lateTitle', { name }), body: t('bookingDetail.banner.lateBody', { time: time(b.startsAt), doer: t(`bookingDetail.doer.${doer}`) }) };
-      case 'onTheWay':
-        return { title: t('bookingDetail.banner.onTheWayTitle', { name }) };
+      case 'onTheWay': {
+        if (trip?.runningLate) {
+          // Due at the later of the first arrival time and the start: running late is 30 minutes past that.
+          const due = Date.parse(trip.lateAt) - RUNNING_LATE_AFTER_MINUTES * 60_000;
+          const minutes = Math.max(0, Math.floor((now - due) / 60_000));
+          return { title: t('bookingDetail.banner.runningLateTitle'), body: t('bookingDetail.banner.runningLateBody', { name, time: time(new Date(due).toISOString()), minutes, provider }) };
+        }
+        const eta = trip?.etaAt;
+        const stale = !!trip?.stale && !!trip.lastPoint;
+        const body = stale ? (eta ? t('bookingDetail.banner.onTheWayStale', { time: time(eta) }) : t('bookingDetail.banner.onTheWayStaleNoEta')) : eta ? t('bookingDetail.banner.onTheWayBody', { time: time(eta) }) : undefined;
+        return { title: t('bookingDetail.banner.onTheWayTitle', { name }), body };
+      }
       case 'onProgress': {
         const started = b.timeline.find((s) => s.status === 'on_progress')?.at;
         return { title: t('bookingDetail.banner.onProgressTitle'), body: started ? t('bookingDetail.banner.onProgressBody', { start: time(started), end: time(b.endsAt) }) : undefined };
@@ -107,21 +123,34 @@ export function StatusBanner({ state, booking: b, now, providerName: provider, d
     }
   })();
 
-  const { fg, bg } = looksOf(state, b);
+  const { fg, bg } = looksOf(state, b, trip);
+  const chat = state === 'onTheWay' && trip?.runningLate && onChat;
   return (
     <View testID="status-banner" accessibilityRole="summary" style={[styles.banner, { backgroundColor: bg }]}>
-      <Text variant="label" weight="bold" style={{ color: fg }}>
-        {text.title}
-      </Text>
-      {text.body ? (
-        <Text variant="caption" style={{ color: fg }}>
-          {text.body}
+      <View style={styles.text}>
+        <Text variant="label" weight="bold" style={{ color: fg }}>
+          {text.title}
         </Text>
+        {text.body ? (
+          <Text variant="caption" style={{ color: fg }}>
+            {text.body}
+          </Text>
+        ) : null}
+      </View>
+      {chat ? (
+        <Pressable accessibilityRole="button" onPress={onChat} hitSlop={spacing[2]} style={[styles.action, { borderColor: fg }]}>
+          <Text variant="label" weight="bold" style={{ color: fg }}>
+            {t('bookingDetail.banner.chat')}
+          </Text>
+        </Pressable>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { borderRadius: radius.card, padding: spacing[4], gap: spacing[1] },
+  banner: { borderRadius: radius.card, padding: spacing[4], flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  text: { flex: 1, gap: spacing[1] },
+  // Figma 3b: a white pill outlined in the banner's text colour.
+  action: { backgroundColor: colors.neutral.white, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing[3], paddingVertical: spacing[1] },
 });

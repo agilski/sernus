@@ -12,12 +12,14 @@ import { BookingSummaryCard } from '@/components/booking-summary-card';
 import { useBooking, useCancelBooking, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
 import { useNow } from '@/hooks/use-now';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
+import { useTracking } from '@/hooks/use-tracking';
 import { dateOn } from '@/utils/booking-dates';
 import { detailActions, detailState, type ActionKey, type DetailAction, type DetailState } from '@/utils/booking-detail';
 import { deviceTimeZone } from '@/utils/clock';
 import { problemOf } from '@/utils/problem';
 
 import { DoerCard } from './doer-card';
+import { LiveLocationCard } from './live-location-card';
 import { ProgressCard } from './progress-card';
 import { RequestedCard } from './requested-card';
 import { CancelSheet, LateSheet, RescheduleSheet } from './sheets';
@@ -51,6 +53,7 @@ function noteOf(state: DetailState): 'freeChanges' | 'noChanges' | 'confirmExtra
     case 'bookedLocked':
     case 'rescheduleExpired':
     case 'technicianLate':
+    case 'onTheWay':
       return 'noChanges';
     case 'onProgress':
       return 'confirmExtras';
@@ -75,8 +78,9 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const b = booking.data;
   const profile = useProviderProfile(b?.provider.orgId ?? '', null, { enabled: !!b });
   const categories = useCategories().data ?? [];
-  // Banners count down while the booking can still change on its own.
-  const now = useNow(b?.status === 'pending' || b?.status === 'booked');
+  // Banners count down while the booking can still change on its own (and Running late counts up).
+  const now = useNow(b?.status === 'pending' || b?.status === 'booked' || b?.status === 'on_the_way');
+  const trip = useTracking(id, { enabled: b?.status === 'on_the_way' });
   const cancel = useCancelBooking(id);
   const reschedule = useRescheduleBooking(id);
   const late = useTechnicianDidntCome(id);
@@ -172,9 +176,10 @@ export function BookingDetailScreen({ id }: { id: string }) {
       <TopBar backLabel={tc('auth.back')} onBack={back} title={b.referenceNo} trailing={<StatusBadge status={b.status} />} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {banner && <FormBanner tone="problem" message={banner} />}
-        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} />
+        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} trip={trip.data} onChat={() => router.push('/coming-soon')} />
         {state === 'rescheduleRequested' && b.reschedule && <RequestedCard current={when(b.startsAt)} next={when(b.reschedule.startsAt)} />}
         <ProgressCard booking={b} providerName={providerName} serviceLabel={serviceLabel} doer={doer} locale={locale} zone={zone} />
+        {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} />}
         {b.status !== 'cancelled' && <DoerCard name={b.operator?.name ?? null} doer={doer} providerName={providerName} />}
         <BookingSummaryCard
           providerName={providerName}

@@ -672,6 +672,13 @@ export const customer = {
       lateTitle: '{name} hasn’t started the trip',
       lateBody: 'Your booking started at {time} and the {doer} isn’t on the way yet. If nobody came, tell us and we’ll cancel it at no charge.',
       onTheWayTitle: '{name} is on the way',
+      onTheWayBody: 'Arriving around {time}.',
+      /** Their live location stopped (no point for 2 minutes): the last arrival time still shows. */
+      onTheWayStale: 'Arriving around {time}. Their live location isn’t coming through right now.',
+      onTheWayStaleNoEta: 'Their live location isn’t coming through right now.',
+      runningLateTitle: 'Running late',
+      runningLateBody: '{name} was due around {time} and is {minutes, plural, one {# minute} other {# minutes}} past that. {provider} has been told. Chat with them for an update.',
+      chat: 'Chat',
       onProgressTitle: 'Work in progress',
       onProgressBody: 'Started at {start}. Estimated finish {end}.',
       finishedTitle: 'Work finished',
@@ -726,6 +733,17 @@ export const customer = {
     toBeAssigned: 'To be assigned',
     assignedBefore: 'Assigned before your visit',
     doerLine: '{doer} · {provider}',
+    /** C03 3 On the way: the live location card (roadmap 15.5). */
+    live: {
+      map: 'Map of {name} on the way to your address',
+      live: '{distance} away · live location',
+      stale: 'Last update {time} · {distance} away',
+      waiting: 'Waiting for their first location',
+      unavailable: 'Location unavailable',
+      lastKnown: 'Last known · {time}',
+      yourAddress: 'Your address',
+      distance: { m: '{value} m', km: '{value} km' },
+    },
     note: {
       freeChanges: 'Free changes until 2 hours before your appointment.',
       noChanges: 'Reschedule and cancel are no longer available.',

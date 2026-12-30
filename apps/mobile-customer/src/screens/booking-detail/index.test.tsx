@@ -1,10 +1,12 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
-import type { AvailabilityDay, CustomerBookingDetail } from '@sernus/contracts';
+import { SocketEvent, type AvailabilityDay, type CustomerBookingDetail, type TrackingView } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
+import { colors } from '@sernus/ui-tokens';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aBookingDetail } from '@/utils/test-bookings';
+import { BOOKING, aBookingDetail, aTrip } from '@/utils/test-bookings';
+import { fakeRealtime } from '@/utils/test-realtime';
 import { PROVIDER, aCategory, aProfile } from '@/utils/test-catalog';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
@@ -246,5 +248,78 @@ describe('BookingDetailScreen', () => {
     await show(() => apiError(404, 'NOT_FOUND'));
 
     expect(await screen.findByText(copy.notFound)).toBeOnTheScreen();
+  });
+});
+
+describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
+  const onTheWay = aBookingDetail({ status: 'on_the_way', step: 3 });
+  const showTrip = async (trip: TrackingView) => {
+    mockNow = Date.parse('2026-11-14T03:15:00.000Z');
+    server.use(mockApi.get('/bookings/{id}/tracking', trip));
+    await show(onTheWay);
+  };
+
+  it('shows who is coming, when, and the live location card; follows the booking live', async () => {
+    await showTrip(aTrip());
+
+    expect(await screen.findByText('Rudi Alamsyah is on the way')).toBeOnTheScreen();
+    expect(await screen.findByText('Arriving around 10:20.')).toBeOnTheScreen();
+    expect(screen.getByText('2.4 km away · live location')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Map of Rudi Alamsyah on the way to your address')).toBeOnTheScreen();
+    expect(screen.getByText(copy.note.noChanges)).toBeOnTheScreen();
+    expect(fakeRealtime.watchBooking).toHaveBeenCalledWith(BOOKING);
+  });
+
+  it('moves with each live point', async () => {
+    await showTrip(aTrip());
+    await screen.findByText('2.4 km away · live location');
+
+    fakeRealtime.emit(SocketEvent.LocationUpdated, { bookingId: BOOKING, lat: -6.242, lng: 106.988, accuracy: 5, recordedAt: '2026-11-14T03:14:00.000Z', distanceMeters: 800, etaAt: '2026-11-14T03:18:00.000Z' });
+
+    expect(await screen.findByText('800 m away · live location')).toBeOnTheScreen();
+    expect(screen.getByText('Arriving around 10:18.')).toBeOnTheScreen();
+  });
+
+  it('location unavailable: the last known point and time, and the banner says so', async () => {
+    await showTrip(aTrip({ stale: true }));
+
+    expect(await screen.findByText('Arriving around 10:20. Their live location isn’t coming through right now.')).toBeOnTheScreen();
+    expect(screen.getByText(copy.live.unavailable)).toBeOnTheScreen();
+    expect(screen.getByText('Last update 10:12 · 2.4 km away')).toBeOnTheScreen();
+  });
+
+  it('before the first point: waiting, no distance', async () => {
+    await showTrip(aTrip({ lastPoint: null, distanceMeters: null, etaAt: null }));
+
+    expect(await screen.findByText(copy.live.waiting)).toBeOnTheScreen();
+    expect(screen.queryByText(/away/)).toBeNull();
+  });
+
+  it('a point with no distance shows no distance line', async () => {
+    await showTrip(aTrip({ distanceMeters: null, etaAt: null }));
+
+    expect(await screen.findByText(copy.live.waiting)).toBeOnTheScreen();
+    expect(screen.queryByText(/away/)).toBeNull();
+  });
+
+  it('running late: amber banner with how late, and Chat', async () => {
+    mockNow = Date.parse('2026-11-14T04:00:00.000Z');
+    server.use(mockApi.get('/bookings/{id}/tracking', aTrip({ runningLate: true })));
+    await show(onTheWay);
+
+    expect(await screen.findByText(copy.banner.runningLateTitle)).toBeOnTheScreen();
+    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.countdown.bg });
+    expect(screen.getByText('Rudi Alamsyah was due around 10:30 and is 30 minutes past that. AC Teknik Jaya has been told. Chat with them for an update.')).toBeOnTheScreen();
+    await fireEvent.press(within(screen.getByTestId('status-banner')).getByRole('button', { name: copy.banner.chat }));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+
+  it('asks for no trip on other statuses', async () => {
+    const asked = jest.fn();
+    server.use(mockApi.get('/bookings/{id}/tracking', () => (asked(), aTrip())));
+    await show();
+    await screen.findByText('Step 2 of 6');
+    expect(asked).not.toHaveBeenCalled();
+    expect(fakeRealtime.watchBooking).not.toHaveBeenCalled();
   });
 });

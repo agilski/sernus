@@ -1,4 +1,4 @@
-import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, MediaView } from '@sernus/contracts';
+import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, MediaView, TrackingView } from '@sernus/contracts';
 
 /** Builders for My Bookings data (C04, Home's active booking): pass what a test changes. */
 
@@ -90,5 +90,23 @@ export const aBookingDetail = (changes: Partial<CustomerBookingDetail> = {}): Cu
   quote: null,
   deposit: null,
   operator: { name: 'Rudi Alamsyah' },
+  ...changes,
+});
+
+/** A live trip for the booking above: last point at 10:12, 2.4 km away, arriving around 10:20 (Jakarta). */
+export const aTrip = (changes: Partial<TrackingView> = {}): TrackingView => ({
+  bookingId: BOOKING,
+  status: 'active',
+  startedAt: '2026-11-14T03:00:00.000Z',
+  endedAt: null,
+  lastPoint: { lat: -6.255, lng: 106.97, accuracy: 10, recordedAt: '2026-11-14T03:12:00.000Z' },
+  distanceMeters: 2_400,
+  etaAt: '2026-11-14T03:20:00.000Z',
+  stale: false,
+  travelledMeters: null,
+  arrivedAt: null,
+  customerNotThereFrom: null,
+  lateAt: '2026-11-14T04:00:00.000Z',
+  runningLate: false,
   ...changes,
 });
