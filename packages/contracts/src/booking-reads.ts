@@ -89,6 +89,11 @@ export type CustomerBookingCard = z.infer<typeof CustomerBookingCard>;
 export const CustomerBookingPage = z.object({ items: z.array(CustomerBookingCard), nextCursor: z.string().nullable() });
 export type CustomerBookingPage = z.infer<typeof CustomerBookingPage>;
 
+const Count = z.number().int().min(0);
+/** My Bookings counts (C04): each tab, and Past by filter for its chips; the Payment due dot shows while `paymentDue` > 0. */
+export const CustomerBookingCounts = z.object({ active: Count, paymentDue: Count, past: z.object({ all: Count, completed: Count, cancelled: Count }) });
+export type CustomerBookingCounts = z.infer<typeof CustomerBookingCounts>;
+
 const detail = {
   referenceNo: BookingReference,
   version: z.number().int(),

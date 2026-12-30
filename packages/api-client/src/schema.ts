@@ -2611,6 +2611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Bookings counts: each tab, and Past by filter (customers)
+         * @description For the Past chips ("Completed · 3") and the Payment due dot (shown while `paymentDue` > 0). Past’s Cancelled includes expired quotes.
+         */
+        get: operations["CustomerBookingReadsController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{id}": {
         parameters: {
             query?: never;
@@ -13993,6 +14013,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    CustomerBookingReadsController_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        active: number;
+                        paymentDue: number;
+                        past: {
+                            all: number;
+                            completed: number;
+                            cancelled: number;
+                        };
+                    };
+                };
             };
         };
     };

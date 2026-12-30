@@ -26,7 +26,8 @@ export type LineIconName =
   | 'minus'
   | 'trash'
   | 'chevronLeft'
-  | 'camera';
+  | 'camera'
+  | 'calendar';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -57,6 +58,12 @@ const SHAPES: Record<LineIconName, ReactNode> = {
     </>
   ),
   close: <Path d="M6 6l12 12M18 6L6 18" />,
+  calendar: (
+    <>
+      <Rect x={3} y={5} width={18} height={16} rx={3} />
+      <Path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
   back: <Path d="M15 5l-7 7 7 7" />,
   bell: <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />,
   plus: <Path d="M12 5v14M5 12h14" />,

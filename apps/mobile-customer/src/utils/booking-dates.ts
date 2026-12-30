@@ -14,3 +14,9 @@ export const stepTime = (iso: string, locale: Locale, timeZone: string): string 
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
   return `${part('day')} ${part('month')}, ${part('hour')}:${part('minute')}`;
 };
+
+/** A list card's date tile (C04): "Nov", "14", "Sat" on the given clock. */
+export const dateTile = (iso: string, locale: Locale, timeZone: string): { month: string; day: string; weekday: string } => {
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone, ...options }).format(new Date(iso));
+  return { month: part({ month: 'short' }), day: part({ day: 'numeric' }), weekday: part({ weekday: 'short' }) };
+};

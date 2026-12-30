@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CustomerBookingCard,
+  CustomerBookingCounts,
   CustomerBookingDetail,
   CustomerBookingPage,
   CustomerBookingsQuery,
@@ -21,6 +22,14 @@ const t = '2026-12-18T03:00:00.000Z';
 const t2 = '2026-12-18T04:00:00.000Z';
 
 describe('Booking reads (roadmap 6.7)', () => {
+  it('My Bookings counts: each tab, and Past by filter (whole numbers, never negative)', () => {
+    const counts = { active: 2, paymentDue: 1, past: { all: 5, completed: 3, cancelled: 2 } };
+    expect(CustomerBookingCounts.parse(counts)).toEqual(counts);
+    expect(CustomerBookingCounts.safeParse({ ...counts, active: -1 }).success).toBe(false);
+    expect(CustomerBookingCounts.safeParse({ ...counts, paymentDue: 1.5 }).success).toBe(false);
+    expect(CustomerBookingCounts.safeParse({ active: 2, paymentDue: 1 }).success).toBe(false);
+  });
+
   it('My Bookings: a tab, Past’s filter, a page size and the next page’s cursor', () => {
     expect(CustomerBookingsQuery.parse({ tab: 'active' })).toEqual({ tab: 'active', filter: 'all', limit: 20 });
     expect(CustomerBookingsQuery.parse({ tab: 'past', filter: 'cancelled', limit: '5', cursor: 'abc' })).toEqual({ tab: 'past', filter: 'cancelled', limit: 5, cursor: 'abc' });

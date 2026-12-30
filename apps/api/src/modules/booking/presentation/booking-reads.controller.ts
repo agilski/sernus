@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import {
   BookingUpdatesPage,
   BookingUpdatesQuery,
+  CustomerBookingCounts,
   CustomerBookingDetail,
   CustomerBookingPage,
   CustomerBookingsQuery,
@@ -52,6 +53,17 @@ export class CustomerBookingReadsController {
   @ApiResponse({ status: 422, description: BAD_CURSOR })
   list(@CurrentUser() user: AuthUser, @Query({ schema: CustomerBookingsQuery }) query: CustomerBookingsQuery): Promise<CustomerBookingPage> {
     return this.reads.customerList(user, query);
+  }
+
+  @ApiOperation({
+    summary: 'My Bookings counts: each tab, and Past by filter (customers)',
+    description: 'For the Past chips ("Completed · 3") and the Payment due dot (shown while `paymentDue` > 0). Past’s Cancelled includes expired quotes.',
+  })
+  @Get('counts')
+  @AccountKind('customer')
+  @ApiResponse({ status: 200, description: 'The counts', standardSchema: CustomerBookingCounts })
+  counts(@CurrentUser() user: AuthUser): Promise<CustomerBookingCounts> {
+    return this.reads.customerCounts(user);
   }
 
   @ApiOperation({ summary: 'A booking of mine with its steps, request and cancellation (customers)', description: 'Never shows the admin fee. The operator is named once Booked.' })

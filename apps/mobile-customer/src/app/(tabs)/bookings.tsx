@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { BookingsScreen } from '@/screens/bookings';
 
 export default function BookingsRoute() {
-  return <PlaceholderScreen tab="bookings" />;
+  return <BookingsScreen />;
 }

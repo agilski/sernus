@@ -107,6 +107,24 @@ describe('My Bookings (customer)', () => {
     expect(ids(await reads.customerList(asCustomer(), { tab: 'past', filter: 'cancelled', limit: 20 }))).toEqual([expired, recent]);
   });
 
+  it('counts each tab and Past by filter, only their own (the chips and the Payment due dot)', async () => {
+    put(1, 'pending', at(24));
+    put(2, 'quote_requested', at(30));
+    put(3, 'on_progress', at(-1));
+    put(4, 'finished', at(-24));
+    put(5, 'deposit_due', at(20));
+    put(6, 'completed', at(-96));
+    put(7, 'cancelled', at(-48));
+    put(8, 'expired', at(-30));
+    put(9, 'pending', at(10), { customerId: OTHER_CUSTOMER });
+    put(10, 'completed', at(-10), { customerId: OTHER_CUSTOMER });
+    expect(await reads.customerCounts(asCustomer())).toEqual({ active: 3, paymentDue: 2, past: { all: 3, completed: 1, cancelled: 2 } });
+  });
+
+  it('counts zero everywhere with no bookings', async () => {
+    expect(await reads.customerCounts(asCustomer())).toEqual({ active: 0, paymentDue: 0, past: { all: 0, completed: 0, cancelled: 0 } });
+  });
+
   it('pages with a cursor until the last page', async () => {
     const all = [1, 2, 3, 4, 5].map((n) => put(n, 'pending', at(10 + n)));
     const first = await reads.customerList(asCustomer(), { tab: 'active', filter: 'all', limit: 2 });

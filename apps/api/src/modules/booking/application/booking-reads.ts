@@ -6,6 +6,7 @@ import {
   type BookingCancellation,
   type BookingStatus,
   type CustomerBookingCard,
+  type CustomerBookingCounts,
   type CustomerBookingDetail,
   type CustomerBookingPage,
   type CustomerBookingsQuery,
@@ -128,6 +129,15 @@ export class BookingReads {
     const { rows, nextCursor } = await this.page({ customerId: user.userId, ...customerTab(q) }, q.limit, q.cursor);
     const [businesses, endings, reviews] = await Promise.all([this.providers.summariesOf([...new Set(rows.map((b) => b.orgId))]), this.endingsOf(rows), this.reviewsOf(rows)]);
     return { items: rows.map((b) => this.customerCard(b, businesses.get(b.orgId)?.name ?? null, endings.get(b.id) ?? null, reviews.get(b.id) ?? null)), nextCursor };
+  }
+
+  /** The tab and chip counts: Active and Payment due as their lists hold them; Past's Cancelled includes Expired. */
+  async customerCounts(user: AuthUser): Promise<CustomerBookingCounts> {
+    const counts = await this.bookings.statusCountsOf(user.userId);
+    const sum = (statuses: readonly BookingStatus[]) => statuses.reduce((n, s) => n + (counts.get(s) ?? 0), 0);
+    const completed = sum(['completed']);
+    const cancelled = sum(['cancelled', 'expired']);
+    return { active: sum(ACTIVE), paymentDue: sum(['deposit_due', 'finished']), past: { all: completed + cancelled, completed, cancelled } };
   }
 
   async customerDetail(user: AuthUser, bookingId: string): Promise<CustomerBookingDetail> {

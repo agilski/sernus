@@ -15,10 +15,10 @@ export default function CustomerTabsLayout() {
         ...tabs,
       }}
     >
-      {/* Home and Providers draw their own headers (logo or title, location button, and more). */}
+      {/* Home, Providers and Bookings draw their own headers (logo or title, location button, tabs and more). */}
       <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerShown: false }} />
       <Tabs.Screen name="providers" options={{ title: t('tabs.providers'), headerShown: false }} />
-      <Tabs.Screen name="bookings" options={{ title: t('tabs.bookings') }} />
+      <Tabs.Screen name="bookings" options={{ title: t('tabs.bookings'), headerShown: false }} />
       <Tabs.Screen name="chat" options={{ title: t('tabs.chat') }} />
     </Tabs>
   );

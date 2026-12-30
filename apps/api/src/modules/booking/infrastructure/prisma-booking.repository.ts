@@ -273,6 +273,11 @@ export class PrismaBookingRepository implements BookingRepository {
     return (await this.tx.client.booking.count({ where: { customerId, status: { in: [...ONGOING] } } })) > 0;
   }
 
+  async statusCountsOf(customerId: string) {
+    const rows = await this.tx.client.booking.groupBy({ by: ['status'], where: { customerId }, _count: { _all: true } });
+    return new Map(rows.map((r) => [r.status as BookingStatus, r._count._all]));
+  }
+
   async serviceInUse(serviceId: string) {
     return (await this.tx.client.booking.count({ where: { ...usesService(serviceId), status: { in: [...ONGOING] } } })) > 0;
   }

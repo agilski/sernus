@@ -1,0 +1,199 @@
+import { useAuth } from '@sernus/mobile-core';
+import type { BookingTab, CustomerBookingCard, CustomerBookingsQuery } from '@sernus/contracts';
+import { formatMonth, isLocale } from '@sernus/i18n';
+import { Button, Text } from '@sernus/mobile-ui';
+import { colors, spacing } from '@sernus/ui-tokens';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Chip } from '@/components/chip';
+import { LineIcon } from '@/components/line-icon';
+import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { ProfileButton } from '@/components/profile-button';
+import { useBookingCounts, useBookingList } from '@/hooks/use-bookings';
+import { useNow } from '@/hooks/use-now';
+import { monthSections, pastActions } from '@/utils/booking-list';
+import { deviceTimeZone } from '@/utils/clock';
+
+import { BookingCard } from './booking-card';
+
+type Filter = CustomerBookingsQuery['filter'];
+const TABS: BookingTab[] = ['active', 'payment_due', 'past'];
+const FILTERS: Filter[] = ['all', 'completed', 'cancelled'];
+
+/** C04 My Bookings. Guests keep the placeholder until their frame is designed (owner decided 2027-02-11). */
+export function BookingsScreen() {
+  const { status } = useAuth();
+  const insets = useSafeAreaInsets();
+  if (status === 'signedIn') return <MyBookings />;
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <PlaceholderScreen tab="bookings" />
+    </View>
+  );
+}
+
+function MyBookings() {
+  const { t, i18n } = useTranslation('customer');
+  const locale = isLocale(i18n.language) ? i18n.language : 'en';
+  const zone = deviceTimeZone();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [tab, setTab] = useState<BookingTab>('active');
+  const [filter, setFilter] = useState<Filter>('all');
+  const list = useBookingList(tab, tab === 'past' ? filter : 'all');
+  const counts = useBookingCounts();
+  const now = useNow(false);
+
+  // No sections at all when empty, so the list shows its empty state.
+  const sections = tab === 'past' ? monthSections(list.items, zone) : list.items.length > 0 ? [{ month: '', data: list.items }] : [];
+
+  const open = (card: CustomerBookingCard) => (card.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: card.id } }) : router.push('/coming-soon'));
+  const again = (card: CustomerBookingCard) => {
+    const { again: next } = pastActions(card, now);
+    if (next === 'book' && card.service.id) router.push({ pathname: '/book/[id]', params: { id: card.provider.orgId, serviceId: card.service.id } });
+    else router.push('/coming-soon');
+  };
+  const refresh = () => {
+    void list.refetch();
+    void counts.refetch();
+  };
+
+  const pastHead =
+    tab === 'past' ? (
+      <View style={styles.pastHead}>
+        <View accessibilityRole="radiogroup" style={styles.chips}>
+          {FILTERS.map((f) => {
+            const count = counts.data?.past[f];
+            const label = t(`bookings.filters.${f}`);
+            return <Chip key={f} label={count === undefined ? label : t('bookings.filterCount', { label, count })} selected={filter === f} onPress={() => setFilter(f)} />;
+          })}
+        </View>
+        {filter === 'cancelled' && (
+          <Text variant="label" tone="muted">
+            {t('bookings.cancelledNote')}
+          </Text>
+        )}
+      </View>
+    ) : undefined;
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <View style={styles.top}>
+        <View style={styles.titleRow}>
+          <Text variant="h3" weight="bold" accessibilityRole="header">
+            {t('bookings.title')}
+          </Text>
+          <ProfileButton />
+        </View>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {TABS.map((key) => {
+            const selected = tab === key;
+            return (
+              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setTab(key)} style={styles.tab}>
+                <View style={styles.tabLabel}>
+                  <Text variant="button" weight={selected ? 'bold' : 'medium'} style={{ color: selected ? colors.brand.primary : colors.neutral.muted }}>
+                    {t(`bookings.tabs.${key}`)}
+                  </Text>
+                  {key === 'payment_due' && (counts.data?.paymentDue ?? 0) > 0 && <View accessible accessibilityLabel={t('bookings.paymentDueDot')} style={styles.dot} />}
+                </View>
+                <View style={[styles.underline, selected && styles.underlineOn]} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <SectionList
+        sections={list.isSuccess ? sections : []}
+        keyExtractor={(card) => card.id}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}
+        ListHeaderComponent={pastHead}
+        renderSectionHeader={({ section }) =>
+          section.month ? (
+            <Text variant="label" weight="bold" tone="muted" style={styles.month}>
+              {formatMonth(section.month, locale)}
+            </Text>
+          ) : null
+        }
+        renderItem={({ item }) => (
+          <View style={styles.item}>
+            <BookingCard card={item} now={now} locale={locale} zone={zone} onOpen={() => open(item)} onReview={() => router.push('/coming-soon')} onAgain={() => again(item)} />
+          </View>
+        )}
+        ListEmptyComponent={
+          list.isPending ? (
+            <ActivityIndicator color={colors.brand.primary} style={styles.loading} />
+          ) : list.isError ? (
+            <View style={styles.empty}>
+              <Text tone="muted" style={styles.center}>
+                {t('bookings.loadFailed')}
+              </Text>
+              <View style={styles.emptyButton}>
+                <Button size="md" label={t('bookings.tryAgain')} onPress={() => void list.refetch()} />
+              </View>
+            </View>
+          ) : (
+            <Empty tab={tab} filter={filter} onFind={() => router.navigate('/providers')} />
+          )
+        }
+        ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator accessibilityLabel={t('bookings.loadingMore')} color={colors.brand.primary} style={styles.more} /> : undefined}
+        onEndReached={() => {
+          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+        }}
+        onEndReachedThreshold={0.5}
+        refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={refresh} colors={[colors.brand.primary]} />}
+      />
+    </View>
+  );
+}
+
+/** Each tab's empty state (C04 Active – Empty, Past – Empty; Payment due follows Active's layout). */
+function Empty({ tab, filter, onFind }: { tab: BookingTab; filter: Filter; onFind: () => void }) {
+  const { t } = useTranslation('customer');
+  const kind = tab === 'past' && filter !== 'all' ? 'pastFiltered' : tab;
+  return (
+    <View style={styles.empty}>
+      <View style={styles.emptyArt}>
+        <LineIcon name="calendar" size={44} color={colors.brand.primary} strokeWidth={1.8} />
+      </View>
+      <Text variant="h3" weight="bold" style={styles.center}>
+        {t(`bookings.empty.${kind}.title`)}
+      </Text>
+      <Text tone="muted" style={styles.center}>
+        {t(`bookings.empty.${kind}.body`)}
+      </Text>
+      {(kind === 'active' || kind === 'past') && (
+        <View style={styles.emptyButton}>
+          <Button size="md" label={t('bookings.empty.findProvider')} onPress={onFind} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.neutral.bg },
+  top: { backgroundColor: colors.neutral.white, borderBottomWidth: 1, borderBottomColor: colors.neutral.line },
+  titleRow: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing[4] },
+  tabs: { flexDirection: 'row', gap: spacing[6], paddingHorizontal: spacing[4] },
+  tab: { paddingTop: spacing[3] },
+  tabLabel: { flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red.solid, marginTop: 1 },
+  underline: { height: 3, borderRadius: 2, marginTop: spacing[2] + 2 },
+  underlineOn: { backgroundColor: colors.brand.primary },
+  content: { padding: spacing[4], flexGrow: 1 },
+  pastHead: { gap: spacing[3], marginBottom: spacing[2] },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
+  month: { marginTop: spacing[3], marginBottom: spacing[2] },
+  item: { marginBottom: spacing[3] },
+  loading: { marginTop: spacing[10] },
+  more: { marginVertical: spacing[4] },
+  empty: { alignItems: 'center', gap: spacing[2], paddingTop: spacing[12], paddingHorizontal: spacing[4] },
+  emptyArt: { width: 112, height: 112, borderRadius: 56, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },
+  center: { textAlign: 'center' },
+  emptyButton: { marginTop: spacing[4], minWidth: 200 },
+});

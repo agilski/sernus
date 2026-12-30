@@ -11,6 +11,8 @@ export const notificationKeys = {
 export const bookingKeys = {
   all: ['bookings'] as const,
   active: ['bookings', 'active'] as const,
+  list: (tab: string, filter: string) => ['bookings', 'list', tab, filter] as const,
+  counts: ['bookings', 'counts'] as const,
   detail: (id: string) => ['bookings', 'detail', id] as const,
   /** What Book Now answered, for Booking sent (set at Submit, never fetched). */
   created: (id: string) => ['bookingCreated', id] as const,

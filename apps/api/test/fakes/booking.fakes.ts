@@ -1,4 +1,4 @@
-import type { BriefFieldDefinition } from '@sernus/contracts';
+import type { BookingStatus, BriefFieldDefinition } from '@sernus/contracts';
 import type { BookingChangesQuery, BookingListQuery, BookingRepository, LastChange } from '../../src/modules/booking/application/ports/booking.repository.js';
 import type { AdminFeePolicy, ReferenceCounter } from '../../src/modules/booking/application/ports/booking-support.port.js';
 import type {
@@ -119,6 +119,15 @@ export class InMemoryBookings implements BookingRepository {
 
   async hasOngoing(customerId: string) {
     return [...this.rows.values()].some((r) => r.snapshot().customerId === customerId && ONGOING.has(r.snapshot().status));
+  }
+
+  async statusCountsOf(customerId: string) {
+    const counts = new Map<BookingStatus, number>();
+    for (const r of this.rows.values()) {
+      const b = r.snapshot();
+      if (b.customerId === customerId) counts.set(b.status, (counts.get(b.status) ?? 0) + 1);
+    }
+    return counts;
   }
 
   async serviceInUse(serviceId: string) {

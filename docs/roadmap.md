@@ -477,7 +477,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [x] 15.1 Log in, sign up, phone code, forgot password, profile, addresses (C08) — log in, sign up and phone code done (decided 2027-01-27); forgot password done (decided 2027-01-28); profile, log out, delete account and settings done (decided 2027-01-29); account details, change phone and change password done (decided 2027-01-30); saved addresses list and add done with Google Maps (decided 2027-01-31); edit and delete address, the 10-address limit and Location off done (decided 2027-02-07)
 - [x] 15.2 Home, search, providers list and filters, provider profile, saved providers (C01, C02) — API for card price, rating and price sorts, distance filter and count done (decided 2027-02-01); Providers tab, Search, filter sheet and Choose location built (decided 2027-02-02); provider profile, Provider Gallery and Provider Reviews built (decided 2027-02-03; Book now and chat open Coming soon); Saved providers built (decided 2027-02-04); Home built (decided 2027-02-05; the bell and the active booking open Coming soon until notifications and booking detail are built)
 - [x] 15.3 Book Now form, summary, confirmation, booking detail with timeline, reschedule and cancel (C03)
-- [ ] 15.4 My Bookings tabs (C04)
+- [x] 15.4 My Bookings tabs (C04)
 - [ ] 15.5 Live tracking card on On the way
 - [ ] 15.6 Chat (C07)
 - [ ] 15.7 Notifications and push (C05)

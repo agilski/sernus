@@ -54,6 +54,8 @@ export interface BookingRepository {
   /** The customer's booking or quote still going with this business, if any (one at a time). */
   ongoingFor(customerId: string, orgId: string): Promise<string | null>;
   hasOngoing(customerId: string): Promise<boolean>;
+  /** How many of the customer's bookings are in each status (statuses with none are left out). */
+  statusCountsOf(customerId: string): Promise<Map<BookingStatus, number>>;
   list(query: BookingListQuery): Promise<Booking[]>;
   /** The status history of these bookings, oldest first. */
   histories(bookingIds: readonly string[]): Promise<Map<string, StatusChange[]>>;

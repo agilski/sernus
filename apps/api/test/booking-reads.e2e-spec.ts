@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { ApiError, CustomerBooking, CustomerBookingDetail, CustomerBookingPage, OperatorJobCard, ProviderBookingDetail, ProviderBookingPage, ProviderBusiness } from '@sernus/contracts';
+import { ApiError, CustomerBooking, CustomerBookingCounts, CustomerBookingDetail, CustomerBookingPage, OperatorJobCard, ProviderBookingDetail, ProviderBookingPage, ProviderBusiness } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -174,8 +174,11 @@ describe('Booking reads (e2e, roadmap 6.7)', () => {
     const detail = ProviderBookingDetail.parse((await get(`/provider/bookings/${booking.id}`, admin.auth).expect(200)).body);
     expect(detail).toMatchObject({ step: null, cancellation: { kind: 'by_customer', reasonCode: 'changed_plans', reason: 'Going away', by: { kind: 'customer', name: 'Siti Rahma' } } });
 
+    expect(CustomerBookingCounts.parse((await get('/bookings/counts', booking.customer.auth).expect(200)).body)).toEqual({ active: 0, paymentDue: 0, past: { all: 1, completed: 0, cancelled: 1 } });
+
     const stranger = await account('customer');
-    expect(code(await get(`/bookings/${booking.id}`, stranger.auth).expect(404))).toBe('NOT_FOUND');
+    expect(CustomerBookingCounts.parse((await get('/bookings/counts', stranger.auth).expect(200)).body)).toEqual({ active: 0, paymentDue: 0, past: { all: 0, completed: 0, cancelled: 0 } });
+    await get('/bookings/counts', admin.auth).expect(403);
     expect(code(await get(`/provider/bookings/${booking.id}`, other.admin.auth).expect(404))).toBe('NOT_FOUND');
     await get('/provider/bookings?tab=new', operator.auth).expect(403);
     await get('/bookings?tab=active', admin.auth).expect(403);

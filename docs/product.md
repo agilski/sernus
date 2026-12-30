@@ -286,7 +286,7 @@ Every provider has exactly one service category, picked in setup and **locked on
 | Past | Completed, Cancelled and Expired, newest first, grouped by month, filtered by All / Completed / Cancelled (Cancelled includes expired or declined quotes) |
 
 - Cards (Dec 2026, option B): date tile, service, provider, time range, price, the status pill and one coloured status line. No type tag and no booking reference on list cards; the type shows in booking detail.
-- Past cards offer the next step: **Leave a review** (or the rating given) and **Book again** (opens the provider profile with the same service), or **Request again** for a quote (new request with the old brief).
+- Past cards offer the next step: **Leave a review** (or the rating given) and **Book again** (opens the booking form with the same service picked), or **Request again** for a quote (new request with the old brief).
 - List cards otherwise have no action buttons; tapping opens the booking detail.
 - No search in history for now.
 
