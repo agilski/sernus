@@ -42,4 +42,9 @@ describe('forgetAccountData', () => {
     await expect(forgetAccountData()).resolves.toBeUndefined();
     expect(await AsyncStorage.getItem('sernus.pickedAddressId')).toBeNull();
   });
+
+  it('returns without waiting for the token drop, so an offline log out never hangs', async () => {
+    jest.mocked(unregisterForNotificationsAsync).mockImplementationOnce(() => new Promise<void>(() => {}));
+    await expect(forgetAccountData()).resolves.toBeUndefined();
+  });
 });

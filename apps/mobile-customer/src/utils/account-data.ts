@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dismissAllNotificationsAsync } from 'expo-notifications';
 
 import { providerSearch } from './provider-search-store';
-import { dropPushToken } from './push-drop';
+import { startPushDrop } from './push-drop';
 import { clearRecentSearches } from './recent-searches';
 
 /** The address the location button picked; only its id is kept on the phone. */
@@ -20,6 +20,6 @@ export async function forgetAccountData(): Promise<void> {
 }
 
 async function forgetPush(): Promise<void> {
-  // A failed drop is retried later (push-drop.ts); nothing else waits on it.
-  await Promise.allSettled([dismissAllNotificationsAsync(), dropPushToken()]);
+  // The drop runs on in the background (it needs the network); a failed one is retried (push-drop.ts).
+  await Promise.allSettled([dismissAllNotificationsAsync(), startPushDrop()]);
 }

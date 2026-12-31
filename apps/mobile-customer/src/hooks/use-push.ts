@@ -31,14 +31,27 @@ export function usePush() {
   useEffect(() => {
     if (status !== 'signedIn') return;
     const justLoggedIn = logIns > 0;
-    // Without the Firebase file in the build, or offline, push is skipped; the next start tries again.
-    // A drop of the last account's token still running must finish first, or it would delete the new one.
-    void pushDropSettled()
-      .then(() => createPushChannels((channel) => t(`settings.channels.${channel}`)))
-      .then(() => registerForPush({ ask: justLoggedIn }))
-      .catch(() => undefined);
+    // A drop of the last account's token (running, or failed and marked) finishes first, or it would
+    // delete the new one. Without the Firebase file push is skipped; offline, it tries again once online.
+    let busy = false;
+    const register = (ask: boolean) => {
+      if (busy) return;
+      busy = true;
+      void pushDropSettled()
+        .then(() => retryPushDrop())
+        .catch(() => undefined)
+        .then(() => createPushChannels((channel) => t(`settings.channels.${channel}`)))
+        .then(() => registerForPush({ ask }))
+        .catch(() => undefined)
+        .finally(() => (busy = false));
+    };
+    register(justLoggedIn);
+    const backOnline = onlineManager.subscribe((online) => online && register(false));
     const tokenChanged = Notifications.addPushTokenListener(({ data }) => void sendPushToken(String(data)).catch(() => undefined));
-    return () => tokenChanged.remove();
+    return () => {
+      tokenChanged.remove();
+      backOnline();
+    };
   }, [status, logIns, t]);
 
   useEffect(() => {

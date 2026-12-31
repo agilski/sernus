@@ -158,10 +158,21 @@ describe('usePush', () => {
   it('waits for a token drop still running before registering the new account', async () => {
     const order: string[] = [];
     jest.mocked(drop.pushDropSettled).mockImplementation(async () => void order.push('settled'));
+    jest.mocked(drop.retryPushDrop).mockImplementation(async () => void order.push('retry'));
     jest.mocked(push.registerForPush).mockImplementation(async () => (order.push('register'), 'registered'));
     await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
     await start();
-    await waitFor(() => expect(order).toEqual(['settled', 'register']));
+    await waitFor(() => expect(order).toEqual(['settled', 'retry', 'register']));
+  });
+
+  it('registers again when the phone comes back online while logged in', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    await start();
+    await waitFor(() => expect(push.registerForPush).toHaveBeenCalledTimes(1));
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(push.registerForPush).toHaveBeenCalledTimes(2));
+    expect(push.registerForPush).toHaveBeenLastCalledWith({ ask: false });
   });
 
   it('does nothing for guests', async () => {
