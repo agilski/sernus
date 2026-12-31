@@ -38,3 +38,12 @@ export function parseSeedInput(raw: string): SeedInput {
   }
   return parsed.data;
 }
+
+/**
+ * The logins' JSON: the DEMO_SEED_OWNERS variable when set (on Railway: `railway ssh` forwards no stdin,
+ * so it's set with `railway variable set --stdin` and deleted after the run), else one line from stdin.
+ */
+export async function ownerLoginsText(env: Record<string, string | undefined>, readLine: () => Promise<string>): Promise<string> {
+  const fromEnv = env.DEMO_SEED_OWNERS?.trim();
+  return fromEnv ? fromEnv : (await readLine()).trim();
+}

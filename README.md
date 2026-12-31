@@ -102,7 +102,7 @@ All three use the same package id, so installing one replaces the other.
 | `pnpm db:generate` | `prisma generate` in apps/api |
 | `pnpm infra:up` / `infra:down` | Starts or stops local Postgres, Redis and MinIO (S3 storage; the API creates its bucket on start) |
 | `pnpm --filter @sernus/api admin:create -- --email <email> --name <name>` | Creates a Sernus admin locally; asks for the password twice at a hidden prompt (12+ characters). On Railway: `railway ssh -s @sernus/api`, then `node dist/admin-cli.js create --email <email> --name <name>`. Never pass the password as an argument |
-| `node dist/demo-seed-cli.js` (on Railway staging, through `railway ssh -s @sernus/api`) | Makes the two live sample providers (AC and Massage) for testing the customer app. Reads the Owner logins as one JSON line on stdin (`{"ac":{"phone","password"},"massage":{…}}`), never as arguments, and prints only ids, names and statuses. Refuses without `VERIFICATION_DEV_CODE` or in production; a second run changes nothing. The logins live in the gitignored `.sernus-provider-accounts` |
+| `node dist/demo-seed-cli.js` (on Railway staging, through `railway ssh -s @sernus/api`) | Makes the two live sample providers (AC and Massage) for testing the customer app. Takes the Owner logins (`{"ac":{"phone","password"},"massage":{…}}`) from a temporary `DEMO_SEED_OWNERS` variable (`railway variable set DEMO_SEED_OWNERS --stdin -s @sernus/api`, delete it after the run; `railway ssh` forwards no stdin) or one line on stdin locally, never as arguments, and prints only ids, names and statuses. Refuses without `VERIFICATION_DEV_CODE` or in production; a second run changes nothing. The logins live in the gitignored `.sernus-provider-accounts` |
 
 ## Notes
 

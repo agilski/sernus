@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSeedInput, seedRefusal } from './seed-input.js';
+import { ownerLoginsText, parseSeedInput, seedRefusal } from './seed-input.js';
 
 describe('seedRefusal (where the demo seed may run)', () => {
   it('runs where a fixed verification code is set (development and staging only)', () => {
@@ -49,5 +49,18 @@ describe('parseSeedInput (the Owner logins piped in on stdin)', () => {
         expect(String(error)).not.toContain('0811');
       }
     }
+  });
+});
+
+describe('ownerLoginsText (where the logins come from)', () => {
+  it('takes the DEMO_SEED_OWNERS variable when set (railway ssh forwards no stdin), without reading stdin', async () => {
+    let read = false;
+    const text = await ownerLoginsText({ DEMO_SEED_OWNERS: ' {"a":1} ' }, async () => ((read = true), 'ignored'));
+    expect(text).toBe('{"a":1}');
+    expect(read).toBe(false);
+  });
+
+  it('otherwise reads one line from stdin', async () => {
+    expect(await ownerLoginsText({}, async () => '{"b":2}\n')).toBe('{"b":2}');
   });
 });
