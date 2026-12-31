@@ -34,6 +34,10 @@ const save = async (password: string, confirm = password) => {
 };
 
 describe('ResetPasswordScreen', () => {
+  it('shows the account brand band (C08)', async () => {
+    await render(<ResetPasswordScreen token={token} />, { wrapper: createTestWrapper() });
+    expect(await screen.findByText(messages.en.customer.accountBand.tagline)).toBeOnTheScreen();
+  });
   it('saves the new password with the link’s token, logs in and opens Home', async () => {
     const sent = jest.fn();
     server.use(

@@ -30,6 +30,10 @@ export const customer = {
     termsRequired: 'Please accept the terms to continue.',
     phoneTaken: 'This number already has a Sernus account.',
   },
+  /** C08 account screens (log in, create account, verify phone, forgot password): the band above the card. */
+  accountBand: {
+    tagline: 'Local services, booked your way',
+  },
   /** C01 Home. */
   home: {
     tagline: 'Service Nusantara: book trusted providers for AC, stoves, massage and events.',

@@ -27,6 +27,10 @@ const ask = async (email: string) => {
 };
 
 describe('ForgotPasswordScreen', () => {
+  it('shows the account brand band (C08)', async () => {
+    await render(<ForgotPasswordScreen />, { wrapper: createTestWrapper() });
+    expect(screen.getByText(messages.en.customer.accountBand.tagline)).toBeOnTheScreen();
+  });
   it('sends a reset link to the email, then says to check it with the email masked', async () => {
     const sent = jest.fn();
     server.use(accepted(sent));

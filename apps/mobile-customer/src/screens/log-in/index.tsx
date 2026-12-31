@@ -33,7 +33,7 @@ export function LogInScreen() {
   };
 
   return (
-    <FormScreen title={t('auth.logIn.title')} body={t('auth.logIn.body')}>
+    <FormScreen band="tall" title={t('auth.logIn.title')} body={t('auth.logIn.body')}>
       {banner && <FormBanner tone="problem" message={banner} />}
       <TextField
         label={t('auth.phoneLabel')}

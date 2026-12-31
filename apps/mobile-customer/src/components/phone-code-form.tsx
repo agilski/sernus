@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { FormScreen } from '@/components/form-screen';
+import { FormScreen, type FormScreenProps } from '@/components/form-screen';
 import { TextLink } from '@/components/text-link';
 import { useNow } from '@/hooks/use-now';
 import { localTime } from '@/utils/clock';
@@ -14,6 +14,8 @@ import { formatPhone } from '@/utils/phone';
 import { problemOf } from '@/utils/problem';
 
 export interface PhoneCodeFormProps {
+  /** The account brand band, for Verify phone at sign-up; Change phone leaves it out. */
+  band?: FormScreenProps['band'];
   /** The number the code went to (E.164). */
   phone: string;
   sent: VerificationSent;
@@ -31,7 +33,7 @@ export interface PhoneCodeFormProps {
 }
 
 /** The 6-digit code by WhatsApp (or SMS), resend, Send by SMS, change number: sign-up (C08 Verify phone) and phone change. */
-export function PhoneCodeForm({ phone, sent, onVerify, verifying, verifyError, onCodeEdited, onResend, resending, resendError, onChangeNumber, onBack }: PhoneCodeFormProps) {
+export function PhoneCodeForm({ phone, sent, onVerify, verifying, verifyError, onCodeEdited, onResend, resending, resendError, onChangeNumber, onBack, band }: PhoneCodeFormProps) {
   const { t } = useTranslation('common');
   const [smsChosen, setSmsChosen] = useState(false);
   const [code, setCode] = useState('');
@@ -66,7 +68,7 @@ export function PhoneCodeForm({ phone, sent, onVerify, verifying, verifyError, o
             : null;
 
   return (
-    <FormScreen title={t('auth.verify.title')} body={t('auth.verify.body', { channel: sent.channel, phone: formatPhone(phone) })} onBack={onBack}>
+    <FormScreen title={t('auth.verify.title')} body={t('auth.verify.body', { channel: sent.channel, phone: formatPhone(phone) })} onBack={onBack} band={band}>
       {banner ? (
         <FormBanner tone="problem" message={banner} />
       ) : sent.channel === 'sms' && !smsChosen ? (

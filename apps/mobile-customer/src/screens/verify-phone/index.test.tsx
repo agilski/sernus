@@ -39,6 +39,11 @@ const typeCode = (code: string) => fireEvent.changeText(screen.getByLabelText(co
 const verifyButton = () => screen.getByRole('button', { name: copy.submit });
 
 describe('VerifyPhoneScreen', () => {
+  it('shows the account brand band (C08)', async () => {
+    start();
+    await render(<VerifyPhoneScreen />, { wrapper: createTestWrapper() });
+    expect(screen.getByText(messages.en.customer.accountBand.tagline)).toBeOnTheScreen();
+  });
   it('goes back to sign up when there is no attempt (the app was closed)', async () => {
     await render(<VerifyPhoneScreen />, { wrapper: createTestWrapper() });
 

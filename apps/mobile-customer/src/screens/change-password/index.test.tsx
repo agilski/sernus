@@ -24,6 +24,10 @@ const fill = async (current: string, next: string, again = next) => {
 };
 
 describe('ChangePasswordScreen', () => {
+  it('keeps the plain settings form, without the account brand band', async () => {
+    await render(<ChangePasswordScreen />, { wrapper: createTestWrapper() });
+    expect(screen.queryByText(messages.en.customer.accountBand.tagline)).toBeNull();
+  });
   it('checks the fields before sending', async () => {
     await render(<ChangePasswordScreen />, { wrapper: createTestWrapper() });
 

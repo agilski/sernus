@@ -50,7 +50,7 @@ export function ForgotPasswordScreen() {
 
   if (sentTo) {
     return (
-      <FormScreen title={t('auth.reset.sentTitle')} body={t('auth.reset.sentBody', { email: maskEmail(sentTo) })} onBack={backToForm}>
+      <FormScreen band="regular" title={t('auth.reset.sentTitle')} body={t('auth.reset.sentBody', { email: maskEmail(sentTo) })} onBack={backToForm}>
         {banner ? <FormBanner tone="problem" message={banner} /> : resent && <FormBanner tone="info" message={t('auth.reset.resent')} />}
         <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Svg width={34} height={26} viewBox="0 0 34 26" fill="none">
@@ -67,7 +67,7 @@ export function ForgotPasswordScreen() {
   }
 
   return (
-    <FormScreen title={t('auth.reset.title')} body={t('auth.reset.body')}>
+    <FormScreen band="regular" title={t('auth.reset.title')} body={t('auth.reset.body')}>
       {banner && <FormBanner tone="problem" message={banner} />}
       <TextField
         label={t('auth.reset.emailLabel')}

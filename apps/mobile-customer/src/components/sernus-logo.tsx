@@ -6,6 +6,8 @@ import { G, Path, Svg } from 'react-native-svg';
 
 const LOOP_A = 'M41.92 37.61 C39.93 38.88 37.81 39.98 35.4 40.6 C29.4 42.2 24.4 39 25.4 34.4 C26.2 30.6 31 29.4 34 31.4';
 const LOOP_B = 'M22.08 32.39 C24.07 31.12 26.19 30.02 28.6 29.4 C34.6 27.8 39.6 31 38.6 35.6 C37.8 39.4 33 40.6 30 38.6';
+/** The Home header's wordmark size (the h1 step); the account band draws it larger. */
+const HEADER_WORD_SIZE = 26;
 const OVERLAP = 'M25.4 34.4 C26.2 30.6 31 29.4 34 31.4';
 
 /** One stroke of the mark with its white keyline underneath. */
@@ -17,14 +19,17 @@ const Stroke = ({ d, color }: { d: string; color: string }) => (
 );
 
 /**
- * The Sernus logo for the Home header (C01): the two-loop mark and the "sernus" wordmark ("nus" in
+ * The Sernus logo for the Home header (C01) and the account screens' band (C08): the two-loop mark and the "sernus" wordmark ("nus" in
  * Eggshell Deep). The wordmark is the logo, not copy, so it is drawn as is in every language.
  */
-export function SernusLogo() {
+export function SernusLogo({ wordSize = HEADER_WORD_SIZE }: { wordSize?: number } = {}) {
   const { t } = useTranslation('common');
+  const k = wordSize / HEADER_WORD_SIZE;
+  // Only a resized logo fixes its size; the Home header keeps following the phone text size.
+  const word = wordSize === HEADER_WORD_SIZE ? undefined : { fontSize: wordSize, lineHeight: Math.round(wordSize * 1.25) };
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={t('appName')} style={styles.row}>
-      <Svg width={31} height={24} viewBox="17 25 30 20">
+      <Svg width={31 * k} height={24 * k} viewBox="17 25 30 20">
         <G fill="none" strokeLinecap="round" strokeLinejoin="round">
           <Stroke d={LOOP_A} color={colors.brand.primary} />
           <Stroke d={LOOP_B} color={colors.brand.eggshellDeep} />
@@ -33,8 +38,8 @@ export function SernusLogo() {
       </Svg>
       {/* The frame draws the logo group at 1.1× (a 24 px wordmark): about 26 px Bold, the page title step
           (owner, 2026-12-30); the app loads Figtree up to 700, so Bold rather than ExtraBold. */}
-      <Text variant="h1" weight="bold" style={styles.word} accessibilityRole="none">
-        ser<Text variant="h1" weight="bold" style={styles.nus}>nus</Text>
+      <Text variant="h1" weight="bold" style={[styles.word, word]} accessibilityRole="none">
+        ser<Text variant="h1" weight="bold" style={[styles.nus, word]}>nus</Text>
       </Text>
     </View>
   );

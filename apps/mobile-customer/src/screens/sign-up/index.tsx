@@ -65,7 +65,7 @@ export function SignUpScreen() {
   };
 
   return (
-    <FormScreen title={t('signUp.title')} body={t('signUp.body')}>
+    <FormScreen band="regular" title={t('signUp.title')} body={t('signUp.body')}>
       {banner && <FormBanner tone="problem" message={banner} />}
       <TextField
         label={t('signUp.nameLabel')}

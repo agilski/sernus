@@ -33,6 +33,10 @@ const fillAndSend = async (phone = '813 1122 3344', password = 'rahasia123') => 
 };
 
 describe('ChangePhoneScreen', () => {
+  it('keeps the plain settings form, without the account brand band', async () => {
+    await render(<ChangePhoneScreen />, { wrapper: createTestWrapper() });
+    expect(screen.queryByText(messages.en.customer.accountBand.tagline)).toBeNull();
+  });
   it('says why it asks for the password', async () => {
     await render(<ChangePhoneScreen />, { wrapper: createTestWrapper() });
 

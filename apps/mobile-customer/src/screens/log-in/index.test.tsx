@@ -29,6 +29,10 @@ const fillIn = async (phone: string, password: string) => {
 };
 
 describe('LogInScreen', () => {
+  it('shows the account brand band (C08)', async () => {
+    await render(<LogInScreen />, { wrapper: createTestWrapper() });
+    expect(screen.getByText(messages.en.customer.accountBand.tagline)).toBeOnTheScreen();
+  });
   it('logs in with the number typed after +62 and the password', async () => {
     const sent = jest.fn();
     server.use(

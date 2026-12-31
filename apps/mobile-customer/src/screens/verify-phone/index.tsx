@@ -31,6 +31,7 @@ export function VerifyPhoneScreen() {
 
   return (
     <PhoneCodeForm
+      band="regular"
       phone={attempt.phone}
       sent={sent}
       onVerify={(code) => verify.mutate({ verificationToken: attempt.verificationToken, code }, { onSuccess: () => signUpAttempt.clear() })}

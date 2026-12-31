@@ -47,7 +47,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
 
   if (expired) {
     return (
-      <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
+      <FormScreen band="regular" title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
         <FormBanner tone="problem" message={t('auth.reset.linkExpired')} />
         <Button label={t('auth.reset.newLink')} onPress={newLink} />
       </FormScreen>
@@ -61,7 +61,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
       if (session.isError) void session.refetch();
     };
     return (
-      <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
+      <FormScreen band="regular" title={t('auth.reset.newTitle')} body={t('auth.reset.newBody')}>
         {failed ? (
           <>
             <FormBanner tone="problem" message={failed.code === 'OFFLINE' ? t('auth.offline') : t('auth.failed')} />
@@ -75,7 +75,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   }
 
   return (
-    <FormScreen title={t('auth.reset.newTitle')} body={t('auth.reset.newBodyFor', { email: preview.data.email })}>
+    <FormScreen band="regular" title={t('auth.reset.newTitle')} body={t('auth.reset.newBodyFor', { email: preview.data.email })}>
       {otherAccount && <FormBanner tone="info" message={t('auth.reset.otherAccount')} />}
       {problem && <FormBanner tone="problem" message={problem.code === 'OFFLINE' ? t('auth.offline') : problem.code === 'RATE_LIMITED' ? t('auth.reset.tooMany') : t('auth.failed')} />}
       <TextField

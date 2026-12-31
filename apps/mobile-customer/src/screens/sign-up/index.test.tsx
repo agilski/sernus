@@ -28,6 +28,10 @@ const fillIn = async ({ name = 'Tara Anindya', phone = '812 9876 5432', email = 
 };
 
 describe('SignUpScreen', () => {
+  it('shows the account brand band (C08)', async () => {
+    await render(<SignUpScreen />, { wrapper: createTestWrapper() });
+    expect(screen.getByText(messages.en.customer.accountBand.tagline)).toBeOnTheScreen();
+  });
   it('creates the account and opens Verify with the attempt kept in memory', async () => {
     const sent = jest.fn();
     server.use(
