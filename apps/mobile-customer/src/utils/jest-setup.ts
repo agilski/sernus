@@ -1,9 +1,14 @@
+import { Dimensions } from 'react-native';
 // Jest: every test renders with the app's i18n instance, as the root layout does in the app.
 import './i18n';
 
 // Every test runs against the shared MSW server; handlers added in a test end with it. MSW answers
 // through Node's fetch, which jest-environment.js kept aside from Expo's.
 import { server } from './test-server';
+
+// React Native's Jest setup fakes a phone with text at 2x; tests start at the normal size (the app caps
+// text at 1.5x, see MAX_FONT_SCALE in @sernus/mobile-ui), and a test that wants big text sets it.
+Dimensions.set({ window: { ...Dimensions.get('window'), fontScale: 1 }, screen: { ...Dimensions.get('screen'), fontScale: 1 } });
 
 // The phone's stores, in memory: Secure Store (tokens, the outbox key) and AsyncStorage.
 jest.mock('expo-secure-store', () => {

@@ -1,7 +1,7 @@
 import { BottomSheet } from '@expo/ui';
 import { CHAT_TEXT_MAX, type ChatMessage } from '@sernus/contracts';
 import { formatDate, formatTime, type Locale } from '@sernus/i18n';
-import { Button, Text } from '@sernus/mobile-ui';
+import { Button, MAX_FONT_SCALE, Text, useTextScale } from '@sernus/mobile-ui';
 import { colors, nativeFontFamily, radius, spacing, typeScale } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { Image, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -22,6 +22,7 @@ export interface MessageBarProps {
 export function MessageBar({ value, onChange, onSend, onAttach }: MessageBarProps) {
   const { t } = useTranslation('customer');
   const insets = useSafeAreaInsets();
+  const textScale = useTextScale();
   const ready = value.trim().length > 0;
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing[3]) }]}>
@@ -29,13 +30,15 @@ export function MessageBar({ value, onChange, onSend, onAttach }: MessageBarProp
         <LineIcon name="image" size={20} />
       </Pressable>
       <TextInput
+        allowFontScaling={textScale.allowFontScaling}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         value={value}
         onChangeText={onChange}
         placeholder={t('chat.thread.placeholder')}
         placeholderTextColor={colors.grey.placeholder}
         maxLength={CHAT_TEXT_MAX}
         multiline
-        style={styles.field}
+        style={[styles.field, { fontSize: typeScale.body.size * textScale.scale }]}
       />
       <Pressable
         accessibilityRole="button"

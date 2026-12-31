@@ -1,6 +1,7 @@
 import { mockApi } from '@sernus/api-mocks';
 import { formatDate, formatTime, messages } from '@sernus/i18n';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { deviceTimeZone } from '@/utils/clock';
 import { localDay } from '@/utils/home-rules';
@@ -10,6 +11,7 @@ import { anAddress } from '@/utils/test-address';
 import { aBookingCard, aBookingPage } from '@/utils/test-bookings';
 import { MASSAGE, aCard, aCategory, aResult } from '@/utils/test-catalog';
 import { aProfile } from '@/utils/test-profile';
+import { atFontScale } from '@/utils/test-font-scale';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -87,6 +89,16 @@ describe('HomeScreen, guest', () => {
 
     expect(providerSearch.get()).toEqual({ q: '', filters: expect.objectContaining({ categoryId: MASSAGE, areaIds: [], sort: null }) });
     expect(router.navigate).toHaveBeenCalledWith('/providers');
+  });
+
+  it('category tiles go three to a row once phone text is bigger than 130%, so long names fit', async () => {
+    await render_();
+    const tile = await screen.findByRole('button', { name: 'Massage' });
+    const width = () => StyleSheet.flatten(tile.props.style).width;
+    const fourAcross = width();
+
+    await atFontScale(1.3, () => expect(width()).toBe(fourAcross));
+    await atFontScale(1.5, () => expect(width()).not.toBe(fourAcross));
   });
 
   it('See all opens Providers sorted by Highest rating', async () => {

@@ -6,7 +6,7 @@ import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { categoryIcon, DuoIcon } from '@/components/duo-icon';
@@ -42,6 +42,8 @@ export function HomeScreen() {
   const locale = isLocale(i18n.language) ? i18n.language : 'en';
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Past 130% text a long category name ("Event Organizer") no longer fits a quarter-width tile.
+  const threeAcross = useWindowDimensions().fontScale > 1.3;
   const { status } = useAuth();
   const signedIn = status === 'signedIn';
   const session = useSession();
@@ -117,7 +119,7 @@ export function HomeScreen() {
             </Text>
             <View style={styles.tiles}>
               {visibleCategories.map((c) => (
-                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={localized(c.name, locale)} onPress={() => openProviders({ categoryId: c.id })} style={styles.tile}>
+                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={localized(c.name, locale)} onPress={() => openProviders({ categoryId: c.id })} style={[styles.tile, threeAcross && styles.tileWide]}>
                   <DuoIcon name={categoryIcon(c.slug)} size={40} />
                   <Text variant="caption" weight="semibold" numberOfLines={2} style={styles.tileLabel}>
                     {localized(c.name, locale)}
@@ -236,6 +238,7 @@ const styles = StyleSheet.create({
     borderColor: colors.neutral.line,
     backgroundColor: colors.neutral.white,
   },
+  tileWide: { width: '31%' },
   tileLabel: { textAlign: 'center' },
   featured: { flexDirection: 'row', gap: spacing[4] },
   spacer: { flex: 1 },

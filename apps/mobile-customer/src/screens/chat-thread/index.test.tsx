@@ -9,6 +9,7 @@ import { tokens } from '@/utils/session';
 import { aMedia } from '@/utils/test-bookings';
 import { aCategory, aProfile, MASSAGE } from '@/utils/test-catalog';
 import { aChatBooking, aChatMessage, aChatThread, aMessagePage, fromSiti, ORG_ID, RUDI_ID, THREAD_ID } from '@/utils/test-chat';
+import { atFontScale } from '@/utils/test-font-scale';
 import { createTestWrapper } from '@/utils/test-providers';
 import { fakeRealtime } from '@/utils/test-realtime';
 import { router } from '@/utils/test-router';
@@ -165,6 +166,8 @@ describe('ChatThreadScreen, sending', () => {
     await show();
     await type('   ');
     expect(screen.getByRole('button', { name: copy.thread.send })).toBeDisabled();
+    // Typed text follows the phone's text size up to the app's cap.
+    await atFontScale(2, () => expect(screen.getByPlaceholderText(copy.thread.placeholder).props.allowFontScaling).toBe(false));
   });
 
   it('asks before sending contact details, then sends anyway when told', async () => {

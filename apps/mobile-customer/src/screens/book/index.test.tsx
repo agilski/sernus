@@ -8,6 +8,7 @@ import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
 import { aCreatedBooking } from '@/utils/test-bookings';
 import { PROVIDER, aProfile, aQuoteService, aStandardService } from '@/utils/test-catalog';
+import { atFontScale } from '@/utils/test-font-scale';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -119,6 +120,8 @@ describe('BookScreen', () => {
     await show();
     await fireEvent.press(await screen.findByRole('button', { name: '10:00' }));
     await fireEvent.changeText(screen.getByPlaceholderText(copy.notes.placeholder), '  Blue gate  ');
+    // Typed text follows the phone's text size up to the app's cap.
+    await atFontScale(2, () => expect(screen.getByPlaceholderText(copy.notes.placeholder).props.allowFontScaling).toBe(false));
     await fireEvent.press(screen.getByRole('button', { name: copy.review }));
 
     const sheet = within(screen.getByTestId('bottom-sheet'));

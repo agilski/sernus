@@ -2,7 +2,7 @@ import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { Text } from './text.js';
+import { MAX_FONT_SCALE, Text, useTextScale } from './text.js';
 
 export const CODE_LENGTH = 6;
 
@@ -23,6 +23,7 @@ export interface CodeInputProps {
  */
 export function CodeInput({ label, value, onChangeText, error = false, editable = true, autoFocus = false }: CodeInputProps) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const textScale = useTextScale();
   const digits = value.split('');
 
   return (
@@ -40,6 +41,8 @@ export function CodeInput({ label, value, onChangeText, error = false, editable 
         })}
       </View>
       <TextInput
+        allowFontScaling={textScale.allowFontScaling}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         ref={input}
         accessibilityLabel={label}
         value={value}

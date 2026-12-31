@@ -19,7 +19,8 @@ export function LogInPill() {
 
 const styles = StyleSheet.create({
   pill: {
-    height: 32,
+    minHeight: 32,
+    flexShrink: 0,
     paddingHorizontal: spacing[4],
     borderRadius: radius.full,
     borderWidth: 1,

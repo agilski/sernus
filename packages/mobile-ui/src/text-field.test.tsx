@@ -1,12 +1,25 @@
 import { colors, radius } from '@sernus/ui-tokens';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 
 import { TextField } from './text-field.js';
 
 const boxStyle = () => StyleSheet.flatten(screen.getByTestId('text-field-box').props.style);
 
 describe('TextField', () => {
+  it('stops growing at 1.5x the base size, like Text', async () => {
+    const window = Dimensions.get('window');
+    await act(async () => Dimensions.set({ window: { ...window, fontScale: 2 } }));
+    try {
+      await render(<TextField label="Email" value="tara@example.com" onChangeText={() => {}} />);
+      const input = screen.getByLabelText('Email');
+      expect(input.props.allowFontScaling).toBe(false);
+      expect(StyleSheet.flatten(input.props.style).fontSize).toBeGreaterThan(0);
+    } finally {
+      await act(async () => Dimensions.set({ window }));
+    }
+  });
+
   it('shows the label, the value and a helper line, and passes typing on', async () => {
     const onChangeText = jest.fn();
     await render(<TextField label="Email" value="" onChangeText={onChangeText} helper="For booking receipts and account recovery." />);

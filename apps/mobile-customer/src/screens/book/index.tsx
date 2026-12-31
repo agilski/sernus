@@ -1,7 +1,7 @@
 import type { CreateBookingRequest } from '@sernus/contracts';
 import { MAX_BOOKING_QUANTITY } from '@sernus/contracts';
 import { isLocale } from '@sernus/i18n';
-import { Button, FormBanner, Text, TopBar } from '@sernus/mobile-ui';
+import { Button, FormBanner, MAX_FONT_SCALE, Text, TopBar, useTextScale } from '@sernus/mobile-ui';
 import { colors, formatRupiah, nativeFontFamily, radius, spacing, typeScale } from '@sernus/ui-tokens';
 import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
@@ -42,6 +42,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
   const locale = isLocale(i18n.language) ? i18n.language : 'en';
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const textScale = useTextScale();
   const picked = usePickedAddress();
   const profile = useProviderProfile(providerId, picked.address?.id ?? null, { enabled: picked.ready });
   const create = useCreateBooking();
@@ -210,6 +211,8 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
           <View style={styles.section}>
             <SectionTitle title={t('booking.notes.heading')} />
             <TextInput
+              allowFontScaling={textScale.allowFontScaling}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
               value={notes}
               onChangeText={setNotes}
               placeholder={t('booking.notes.placeholder')}
@@ -218,7 +221,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
               multiline
               maxLength={1000}
               textAlignVertical="top"
-              style={styles.notes}
+              style={[styles.notes, { fontSize: typeScale.label.size * textScale.scale }]}
             />
           </View>
           <Tear />

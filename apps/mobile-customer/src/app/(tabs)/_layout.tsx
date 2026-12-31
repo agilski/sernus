@@ -1,4 +1,4 @@
-import { usePageTransitions } from '@sernus/mobile-ui';
+import { Text, usePageTransitions } from '@sernus/mobile-ui';
 import { colors, nativeFontFamily } from '@sernus/ui-tokens';
 import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
@@ -19,6 +19,12 @@ export default function CustomerTabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: colors.brand.primary,
         headerTitleStyle: { fontFamily: nativeFontFamily.semibold },
+        // Drawn with the app's Text so it follows the phone's text size only up to the app's cap.
+        tabBarLabel: ({ focused, color, children }) => (
+          <Text variant="micro" weight={focused ? 'bold' : 'medium'} numberOfLines={1} style={{ color }}>
+            {children}
+          </Text>
+        ),
         ...tabs,
       }}
     >

@@ -1,6 +1,6 @@
 import { localized, type Category } from '@sernus/contracts';
 import { isLocale } from '@sernus/i18n';
-import { Text } from '@sernus/mobile-ui';
+import { MAX_FONT_SCALE, Text, useTextScale } from '@sernus/mobile-ui';
 import { colors, nativeFontFamily, spacing, typeScale } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useDeferredValue, useEffect, useState } from 'react';
@@ -23,6 +23,7 @@ export function SearchScreen() {
   const locale = isLocale(i18n.language) ? i18n.language : 'en';
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const textScale = useTextScale();
   const [text, setText] = useState(() => providerSearch.get().q);
   const typed = useDeferredValue(text.trim());
   const suggestions = useProviderSuggestions(typed);
@@ -93,6 +94,8 @@ export function SearchScreen() {
         </Pressable>
         <View style={styles.field}>
           <TextInput
+            allowFontScaling={textScale.allowFontScaling}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
             value={text}
             onChangeText={setText}
             placeholder={t('search.placeholder')}
@@ -102,7 +105,7 @@ export function SearchScreen() {
             returnKeyType="search"
             onSubmitEditing={() => searchFor(text)}
             selectionColor={colors.brand.primary}
-            style={styles.input}
+            style={[styles.input, { fontSize: typeScale.body.size * textScale.scale }]}
           />
           {text !== '' && (
             <Pressable accessibilityRole="button" accessibilityLabel={t('providers.clearSearch')} onPress={() => setText('')} hitSlop={spacing[2]}>

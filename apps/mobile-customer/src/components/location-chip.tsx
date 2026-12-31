@@ -151,8 +151,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing[1],
-    height: 28,
+    // Grows with larger text and gives way first in a tight header, so the buttons beside it stay whole.
+    minHeight: 28,
     maxWidth: 160,
+    flexShrink: 1,
     paddingHorizontal: spacing[3],
     borderRadius: radius.full,
     borderWidth: 1,

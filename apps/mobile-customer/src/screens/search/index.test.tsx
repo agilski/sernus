@@ -7,6 +7,7 @@ import { NO_FILTERS } from '@/utils/provider-filters';
 import { providerSearch } from '@/utils/provider-search-store';
 import { loadRecentSearches, rememberSearch } from '@/utils/recent-searches';
 import { MASSAGE, aCategory } from '@/utils/test-catalog';
+import { atFontScale } from '@/utils/test-font-scale';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -33,6 +34,8 @@ describe('SearchScreen', () => {
     await render(<SearchScreen />, { wrapper: createTestWrapper() });
 
     expect(await screen.findByText('Stove installation')).toBeOnTheScreen();
+    // Typed text follows the phone's text size up to the app's cap.
+    await atFontScale(2, () => expect(input().props.allowFontScaling).toBe(false));
     expect(screen.getByText('Massage at home')).toBeOnTheScreen();
     expect(await screen.findByRole('radio', { name: 'Massage' })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: copy.clear }));

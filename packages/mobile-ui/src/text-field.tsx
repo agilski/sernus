@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Circle, Line, Path, Svg } from 'react-native-svg';
 
-import { Text } from './text.js';
+import { MAX_FONT_SCALE, Text, useTextScale } from './text.js';
 
 type InputProps = Pick<
   TextInputProps,
@@ -42,6 +42,7 @@ export function TextField({
   ...input
 }: TextFieldProps) {
   const [hidden, setHidden] = useState(true);
+  const textScale = useTextScale();
   const border = error ? colors.red.solid : colors.neutral.line;
 
   return (
@@ -59,6 +60,8 @@ export function TextField({
         )}
         <View testID="text-field-box" style={[styles.box, { borderColor: border }]}>
           <TextInput
+            allowFontScaling={textScale.allowFontScaling}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
             {...input}
             accessibilityLabel={label}
             accessibilityValue={error ? { text: error } : undefined}
@@ -66,7 +69,7 @@ export function TextField({
             onChangeText={onChangeText}
             secureTextEntry={secure && hidden}
             placeholderTextColor={colors.grey.placeholder}
-            style={styles.input}
+            style={[styles.input, { fontSize: typeScale.body.size * textScale.scale }]}
           />
           {secure && (
             <Pressable
