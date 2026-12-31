@@ -727,6 +727,9 @@ export const customer = {
     stopped: 'Stopped at step {step}',
     viewTimeline: 'View timeline',
     hideTimeline: 'Hide timeline',
+    /** The booking details card's chevron (read by screen readers). */
+    showDetails: 'Show booking details',
+    hideDetails: 'Hide booking details',
     timeline: {
       pending: '{at} · You booked {service}.',
       booked: '{at} · Confirmed by {provider}.',

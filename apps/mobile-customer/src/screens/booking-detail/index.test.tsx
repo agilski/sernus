@@ -207,6 +207,14 @@ describe('BookingDetailScreen', () => {
     await waitFor(() => expect(sent).toEqual([{ path: '/bookings/{id}/technician-didnt-come', body: { version: 2 } }]));
   });
 
+  it('opens the booking details for Pending and Booked, and closes them from On the way on (C03)', async () => {
+    await show(aBookingDetail({ status: 'on_the_way', step: 3 }));
+    expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.queryByText('Jl. Merdeka No. 12')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: copy.showDetails }));
+    expect(screen.getByText('Jl. Merdeka No. 12')).toBeOnTheScreen();
+  });
+
   it('opens the timeline with who did each step', async () => {
     await show();
 

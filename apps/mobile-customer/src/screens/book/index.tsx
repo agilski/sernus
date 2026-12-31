@@ -22,7 +22,9 @@ import { DateTimeSection } from './date-time-section';
 import { PhotoSection, type PhotoState } from './photo-section';
 import { SectionTitle } from './section-title';
 import { ServicesSection } from './services-section';
-import { SummarySheet } from './summary-sheet';
+import { SummarySheet, type SummarySheetProps } from './summary-sheet';
+
+type Reviewed = Pick<SummarySheetProps, 'date' | 'startsAt' | 'endsAt' | 'hours' | 'address' | 'lines' | 'total'>;
 
 const HOUR_MS = 3_600_000;
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -56,6 +58,9 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
   const [takenTime, setTakenTime] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // What the summary shows, frozen at Review: the lists refresh after Submit (the booked time is no
+  // longer free), and the sheet must stay until its tick opens Booking sent.
+  const [review, setReview] = useState<Reviewed | null>(null);
   const [choosingAddress, setChoosingAddress] = useState(false);
   // One key per booking the customer means to send: a retry of the same booking reuses it.
   const attempt = useRef<{ body: string; key: string } | null>(null);
@@ -239,23 +244,25 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
           </Text>
         </View>
         <View style={styles.review}>
-          <Button label={t('booking.review')} disabled={!canReview} onPress={() => setReviewing(true)} />
+          <Button
+            label={t('booking.review')}
+            disabled={!canReview}
+            onPress={() => {
+              if (!address || !date || !startsAt || !endsAt) return;
+              setReview({ date, startsAt, endsAt, hours, address, lines, total });
+              setReviewing(true);
+            }}
+          />
         </View>
       </View>
-      {address && date && startsAt && endsAt && (
+      {review && (
         <SummarySheet
           open={reviewing}
           onClose={() => setReviewing(false)}
           locale={locale}
           timeZone={timeZone}
-          date={date}
-          startsAt={startsAt}
-          endsAt={endsAt}
-          hours={hours}
-          address={address}
-          lines={lines}
+          {...review}
           services={services}
-          total={total}
           onSubmit={submit}
           onDone={() => created.current && router.replace({ pathname: '/booking-sent/[id]', params: { id: created.current } })}
         />

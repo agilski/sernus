@@ -135,6 +135,23 @@ describe('BookScreen', () => {
     expect(sent).toEqual([{ services: [{ serviceId: CLEANING.id, quantity: 1 }], start: '2026-11-14T03:00:00.000Z', address: { savedAddressId: home.id }, notes: 'Blue gate' }]);
   });
 
+  it('opens Booking sent even though the booked time is no longer free once the lists refresh', async () => {
+    let booked = false;
+    await show({ create: () => ((booked = true), aCreatedBooking()) });
+    // After booking, the provider's data comes back with 10:00 taken (by this booking) and the booking ongoing.
+    server.use(
+      mockApi.get('/providers/{id}/availability', () => ({
+        timeZone: 'Asia/Jakarta',
+        days: [day({ date: '2026-11-13', slots: [] }), booked ? day({ slots: [{ start: '2026-11-14T04:00:00.000Z', time: '11:00' }] }) : day()],
+      })),
+    );
+    await fireEvent.press(await screen.findByRole('button', { name: '10:00' }));
+    await fireEvent.press(screen.getByRole('button', { name: copy.review }));
+    await fireEvent.press(within(screen.getByTestId('bottom-sheet')).getByRole('button', { name: copy.summary.submit }));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith({ pathname: '/booking-sent/[id]', params: { id: aCreatedBooking().id } }), { timeout: 3000 });
+  });
+
   it('keeps everything entered when the time was just taken, and asks for another time', async () => {
     await show({ create: () => apiError(422, 'SLOT_TAKEN') });
     await fireEvent.press(await screen.findByRole('button', { name: '10:00' }));

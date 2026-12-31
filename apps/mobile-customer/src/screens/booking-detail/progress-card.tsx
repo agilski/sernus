@@ -5,7 +5,9 @@ import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Circle, Path, Svg } from 'react-native-svg';
 
+import { LineIcon } from '@/components/line-icon';
 import { stepTime } from '@/utils/booking-dates';
 import { stoppedAt } from '@/utils/booking-detail';
 
@@ -22,7 +24,14 @@ export interface ProgressCardProps {
 }
 
 /** C03 Progress card: "Step N of 6", the status, six segments, and the timeline behind View timeline. */
-export function ProgressCard({ booking: b, providerName: provider, serviceLabel, doer, locale, zone }: ProgressCardProps) {
+export function ProgressCard({
+  booking: b,
+  providerName: provider,
+  serviceLabel,
+  doer,
+  locale,
+  zone,
+}: ProgressCardProps) {
   const { t } = useTranslation('customer');
   const { t: tc } = useTranslation('common');
   const [open, setOpen] = useState(false);
@@ -35,7 +44,10 @@ export function ProgressCard({ booking: b, providerName: provider, serviceLabel,
   const lineOf = (s: TimelineStep): string | null => {
     if (s.at === null) {
       if (cancelled || s.status === 'pending' || !isAhead(s.status)) return null;
-      return t(`bookingDetail.ahead.${s.status}`, { provider, doer: t(`bookingDetail.doer.${doer}`) });
+      return t(`bookingDetail.ahead.${s.status}`, {
+        provider,
+        doer: t(`bookingDetail.doer.${doer}`),
+      });
     }
     const at = stepTime(s.at, locale, zone);
     switch (s.status) {
@@ -43,7 +55,9 @@ export function ProgressCard({ booking: b, providerName: provider, serviceLabel,
         return t('bookingDetail.timeline.pending', { at, service: serviceLabel });
       case 'booked': {
         const confirmed = t('bookingDetail.timeline.booked', { at, provider });
-        return b.operator?.name ? `${confirmed} ${t('bookingDetail.timeline.assigned', { name: b.operator.name })}` : confirmed;
+        return b.operator?.name
+          ? `${confirmed} ${t('bookingDetail.timeline.assigned', { name: b.operator.name })}`
+          : confirmed;
       }
       case 'on_the_way':
       case 'on_progress':
@@ -56,40 +70,106 @@ export function ProgressCard({ booking: b, providerName: provider, serviceLabel,
     }
   };
 
+  // Done steps are ticked; the booking's own step is current; a Completed booking has every step done.
+  const markerOf = (s: TimelineStep, i: number): Marker =>
+    cancelled || b.status === 'completed' || i + 1 < step
+      ? 'done'
+      : i + 1 === step
+        ? 'current'
+        : 'upcoming';
+  const shown = b.timeline.flatMap((s, i) => {
+    const line = lineOf(s);
+    // A cancelled booking shows only the steps it reached.
+    if (cancelled && s.at === null) return [];
+    return [{ s, line, marker: markerOf(s, i) }];
+  });
+
   return (
     <View style={styles.card}>
-      <View style={styles.head}>
-        <View style={styles.headText}>
-          <Text variant="caption" tone="muted">
-            {cancelled ? t('bookingDetail.stopped', { step }) : t('bookingDetail.step', { step })}
-          </Text>
-          <Text variant="button" weight="bold">
-            {/* Customers read "Payment due" for Finished. */}
-            {status === 'finished' ? t('bookingStatus.finished') : tc(`bookingStatus.${status}`)}
-          </Text>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={spacing[2]}>
-          <Text variant="label" weight="semibold" tone="brand">
-            {open ? t('bookingDetail.hideTimeline') : t('bookingDetail.viewTimeline')}
-          </Text>
-        </Pressable>
+      <View style={styles.headText}>
+        <Text variant="caption" tone="muted">
+          {cancelled ? t('bookingDetail.stopped', { step }) : t('bookingDetail.step', { step })}
+        </Text>
+        <Text variant="button" weight="bold">
+          {/* Customers read "Payment due" for Finished. */}
+          {status === 'finished' ? t('bookingStatus.finished') : tc(`bookingStatus.${status}`)}
+        </Text>
       </View>
-      <View style={styles.segments} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View
+        style={styles.segments}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         {Array.from({ length: STEPS }, (_, i) => (
-          <View key={i} style={[styles.segment, { backgroundColor: i < step ? colors.brand.primary : colors.neutral.line }]} />
+          <View
+            key={i}
+            style={[
+              styles.segment,
+              { backgroundColor: i < step ? colors.brand.primary : colors.neutral.line },
+            ]}
+          />
         ))}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        hitSlop={spacing[2]}
+        style={styles.toggle}
+      >
+        <Text variant="caption" weight="semibold" tone="brand">
+          {open ? t('bookingDetail.hideTimeline') : t('bookingDetail.viewTimeline')}
+        </Text>
+        <View style={open && styles.flip}>
+          <LineIcon name="chevronDown" size={14} color={colors.brand.primary} strokeWidth={2.7} />
+        </View>
+      </Pressable>
       {open && (
         <View style={styles.timeline}>
-          {b.timeline.map((s) => {
-            const line = lineOf(s);
-            if (!line) return null;
+          {shown.map(({ s, line, marker }, i) => {
+            const last = i === shown.length - 1;
+            const upcoming = marker === 'upcoming';
             return (
-              <View key={s.status} style={styles.row}>
-                <View style={[styles.dot, { backgroundColor: s.at ? colors.brand.primary : colors.neutral.line }]} />
-                <Text variant="label" tone={s.at ? 'default' : 'muted'} style={styles.rowText}>
-                  {line}
-                </Text>
+              <View key={s.status} testID={`timeline-${s.status}`} style={styles.row}>
+                <View style={styles.rail}>
+                  <StepMarker marker={marker} />
+                  {!last && (
+                    <View
+                      style={[
+                        styles.connector,
+                        {
+                          backgroundColor:
+                            marker === 'done' ? colors.brand.primary : colors.neutral.line,
+                        },
+                      ]}
+                    />
+                  )}
+                </View>
+                <View style={[styles.rowText, !last && styles.rowGap]}>
+                  <Text
+                    variant="body"
+                    weight={marker === 'current' ? 'bold' : 'semibold'}
+                    style={{
+                      color:
+                        marker === 'current'
+                          ? colors.brand.primary
+                          : upcoming
+                            ? colors.grey.placeholder
+                            : colors.neutral.ink,
+                    }}
+                  >
+                    {/* The timeline names the step itself: "Finished", not the "Payment due" label. */}
+                    {tc(`bookingStatus.${s.status}`)}
+                  </Text>
+                  {line && (
+                    <Text
+                      variant="micro"
+                      style={{ color: upcoming ? colors.grey.placeholder : colors.neutral.muted }}
+                    >
+                      {line}
+                    </Text>
+                  )}
+                </View>
               </View>
             );
           })}
@@ -99,17 +179,82 @@ export function ProgressCard({ booking: b, providerName: provider, serviceLabel,
   );
 }
 
+type Marker = 'done' | 'current' | 'upcoming';
+const MARKER = 18;
+
+/** Timeline Step markers (Figma): a ticked Iris circle, an Iris ring with a dot, or a grey ring. */
+function StepMarker({ marker }: { marker: Marker }) {
+  return (
+    <View testID={`marker-${marker}`}>
+      <Svg
+        width={MARKER}
+        height={MARKER}
+        viewBox="0 0 18 18"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {marker === 'done' ? (
+          <>
+            <Circle cx={9} cy={9} r={9} fill={colors.brand.primary} />
+            <Path
+              d="M6 9.7L8.2 12L12.2 7"
+              fill="none"
+              stroke={colors.neutral.white}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </>
+        ) : marker === 'current' ? (
+          <>
+            <Circle
+              cx={9}
+              cy={9}
+              r={8.5}
+              fill={colors.neutral.white}
+              stroke={colors.brand.primary}
+              strokeWidth={1}
+            />
+            <Circle cx={9} cy={9} r={3.5} fill={colors.brand.primary} />
+          </>
+        ) : (
+          <Circle
+            cx={9}
+            cy={9}
+            r={8}
+            fill={colors.neutral.white}
+            stroke={colors.grey.disabled}
+            strokeWidth={1}
+          />
+        )}
+      </Svg>
+    </View>
+  );
+}
+
 const AHEAD = ['booked', 'on_the_way', 'on_progress', 'finished', 'completed'] as const;
-const isAhead = (s: string): s is (typeof AHEAD)[number] => (AHEAD as readonly string[]).includes(s);
+const isAhead = (s: string): s is (typeof AHEAD)[number] =>
+  (AHEAD as readonly string[]).includes(s);
 
 const styles = StyleSheet.create({
-  card: { padding: spacing[4], gap: spacing[3], borderRadius: radius.card, backgroundColor: colors.neutral.white, borderWidth: 1, borderColor: colors.neutral.line },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
-  headText: { flex: 1, gap: 2 },
+  card: {
+    padding: spacing[4],
+    gap: spacing[3],
+    borderRadius: radius.card,
+    backgroundColor: colors.neutral.white,
+    borderWidth: 1,
+    borderColor: colors.neutral.line,
+  },
+  headText: { gap: 2 },
   segments: { flexDirection: 'row', gap: spacing[1] },
   segment: { flex: 1, height: 4, borderRadius: radius.full },
-  timeline: { gap: spacing[3], marginTop: spacing[1] },
-  row: { flexDirection: 'row', gap: spacing[3], alignItems: 'flex-start' },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
-  rowText: { flex: 1 },
+  toggle: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 },
+  flip: { transform: [{ rotate: '180deg' }] },
+  timeline: { marginTop: spacing[1] },
+  row: { flexDirection: 'row', gap: spacing[3] },
+  // The marker sits on the step name's line; the connector runs down to the next marker.
+  rail: { width: MARKER, alignItems: 'center', paddingTop: 1 },
+  connector: { flex: 1, width: 2 },
+  rowText: { flex: 1, gap: 3 },
+  rowGap: { paddingBottom: 14 },
 });

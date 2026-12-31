@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect, Svg } from 'react-native-svg';
 
 /** The categories Home draws a tile icon for (other categories get `other`), and the How it works steps. */
-export type DuoIconName = 'ac' | 'stove' | 'massage' | 'event_organizer' | 'other' | 'find' | 'book' | 'track' | 'pay' | 'rate';
+export type DuoIconName = 'ac' | 'stove' | 'massage' | 'event_organizer' | 'other' | 'find' | 'book' | 'track' | 'pay' | 'rate' | 'calendar' | 'pin' | 'toolbox';
 
 interface Shape {
   /** Where the drawing sits in the Figma frame (the blob and glyph keep the frame's coordinates). */
@@ -23,6 +23,9 @@ const step = (n: number, blob: string, fill: ReactNode, line: ReactNode): Shape 
   const x = 280 * n;
   return { viewBox: `${32 + x} 186 36 36`, blob, fillAt: [41.04 + x, 195.04], lineAt: [39 + x, 193], scale: 0.916667, fill, line };
 };
+
+/** Booking details card blocks (C03 Booking Detail / 2 Booked): the glyph's fill sits 1.8 under its outline. */
+const block = (top: number, blob: string, fill: ReactNode, line: ReactNode): Shape => ({ viewBox: `34 ${top} 36 36`, blob, fillAt: [42.8, top + 8.8], lineAt: [41, top + 7], scale: 0.916667, fill, line });
 
 /** Drawings from the C01 Home frame: category tiles and How it works steps. */
 const SHAPES: Record<DuoIconName, Shape> = {
@@ -85,6 +88,24 @@ const SHAPES: Record<DuoIconName, Shape> = {
     'M1162.8 191.1Q1169.3 190.4 1175.4 190.8Q1181.6 191.1 1182.9 197.2Q1184.3 203.3 1184.1 209.9Q1183.9 216.5 1177.3 216.9Q1170.7 217.2 1164.7 216.9Q1158.6 216.6 1157.0 210.7Q1155.4 204.8 1155.9 198.2Q1156.4 191.7 1162.8 191.1Z',
     <Path d="M12 3.5l2.6 5.4 5.9.7-4.4 4 1.2 5.9-5.3-3-5.3 3 1.2-5.9-4.4-4 5.9-.7z" />,
     <Path d="M12 3.5l2.6 5.4 5.9.7-4.4 4 1.2 5.9-5.3-3-5.3 3 1.2-5.9-4.4-4 5.9-.7z" />,
+  ),
+  calendar: block(
+    342,
+    'M64.3 364.2Q60.5 368.5 56.2 371.9Q52.0 375.3 47.5 372.1Q43.1 368.9 39.3 364.5Q35.5 360.0 39.6 355.9Q43.7 351.7 47.9 348.4Q52.0 345.0 56.6 347.9Q61.1 350.9 64.7 355.4Q68.2 360.0 64.3 364.2Z',
+    <Rect x={3.5} y={5} width={17} height={15.5} rx={3} />,
+    <><Rect x={3.5} y={5} width={17} height={15.5} rx={3} /><Path d="M8 3v4M16 3v4" /><Path d="M8.5 13.5l2.5 2.5 4.5-5" /></>,
+  ),
+  pin: block(
+    396,
+    'M39.0 414.7Q41.0 409.3 43.6 404.6Q46.3 399.8 51.6 401.1Q56.9 402.4 62.1 405.1Q67.3 407.8 65.0 413.2Q62.8 418.6 60.2 423.2Q57.6 427.9 52.3 426.9Q47.0 425.9 42.0 423.0Q37.0 420.1 39.0 414.7Z',
+    <Path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" />,
+    <><Path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" /><Circle cx={12} cy={9.5} r={2.5} /></>,
+  ),
+  toolbox: block(
+    450,
+    'M43.6 478.0Q41.0 472.9 39.4 467.7Q37.7 462.5 42.3 459.5Q46.9 456.5 52.4 454.5Q57.9 452.6 60.3 457.9Q62.7 463.2 64.3 468.3Q66.0 473.4 61.6 476.6Q57.2 479.8 51.7 481.5Q46.2 483.1 43.6 478.0Z',
+    <Rect x={3} y={8} width={18} height={12} rx={3} />,
+    <><Rect x={3} y={8} width={18} height={12} rx={3} /><Path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4h1A2.5 2.5 0 0 1 15 6.5V8" /><Path d="M3 13.5h18" /></>,
   ),
 };
 

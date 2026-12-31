@@ -85,6 +85,7 @@ export function BookingSentScreen({ id }: { id: string }) {
           </Block>
           <Block step={2}>
             <BookingSummaryCard
+              avatarSize={36}
               providerName={view.providerName}
               typeLabel={t('booking.sent.standard')}
               reference={view.referenceNo}

@@ -189,6 +189,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
         {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} />}
         {b.status !== 'cancelled' && <DoerCard name={b.operator?.name ?? null} doer={doer} providerName={providerName} />}
         <BookingSummaryCard
+          key={b.status}
+          closable={{ startOpen: b.status === 'pending' || b.status === 'booked' }}
           providerName={providerName}
           typeLabel={t('bookingDetail.standard')}
           startsAt={b.startsAt}
