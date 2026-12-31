@@ -9,6 +9,8 @@ export interface AuthContextValue {
   status: AuthStatus;
   /** Writes not sent yet: warn before signing out that they will be lost (owner decided 2026-12-24). */
   unsentWrites: number;
+  /** Log ins on this phone since the app started (0 = the saved session): changes even over another session. */
+  logIns: number;
   signIn(tokens: SessionTokens): Promise<void>;
   /** Ends the session on the server when it can, then forgets tokens, loaded data and unsent writes. */
   signOut(): Promise<void>;
@@ -39,6 +41,7 @@ export interface AuthProviderProps {
  */
 export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSessionEnded, onForget, children }: AuthProviderProps) {
   const [status, setStatus] = useState<AuthStatus>('loading');
+  const [logIns, setLogIns] = useState(0);
 
   const forgetAppData = useCallback(async () => {
     try {
@@ -78,6 +81,7 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
     () => ({
       status,
       unsentWrites: unsent,
+      logIns,
       async signIn(next) {
         // Over another session (a reset link opened while logged in): end it on the server, stop what
         // is loading for it, and once the new tokens are saved reset every query, so screens reload as
@@ -92,6 +96,7 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
         await discardUnsentWrites(queryClient, outbox);
         await tokens.write(next);
         if (previous) await queryClient.resetQueries();
+        setLogIns((n) => n + 1);
         setStatus('signedIn');
       },
       async signOut() {
@@ -109,7 +114,7 @@ export function AuthProvider({ tokens, queryClient, outbox, logOut, subscribeSes
         }
       },
     }),
-    [status, unsent, tokens, logOut, queryClient, outbox, forgetAppData],
+    [status, unsent, logIns, tokens, logOut, queryClient, outbox, forgetAppData],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

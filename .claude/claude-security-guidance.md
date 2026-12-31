@@ -80,6 +80,12 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   account leaves the phone, through `AuthProvider`'s `onForget` (the customer app's
   `forgetAccountData()`): log out, account deletion, a session the server ended, and log in over
   another account. A new kind of stored data not cleared there is a finding.
+- What a phone holds for one account on the device side (push tokens, shown notifications) is also
+  cleared on the device in `onForget`, not only on the server: a log out that never reaches the server
+  (offline) must not leave the next person that account's pushes. A step that needs the network (the
+  customer app's `dropPushToken`) is remembered and retried until it goes through, and the next log in
+  waits for it (`pushDropSettled`) so it can't delete the new account's token. Relying on the server
+  log out alone, or a one-shot device clean-up that can fail silently, is a finding.
 - Errors go to Sentry only through the shared privacy settings (API `sentry-options.ts`, web
   `src/lib/sentry-options.ts`, mobile-core `sentryOptions`): `Sentry.setUser`, personal data in an
   error's extras, tags, contexts or breadcrumbs, turning on replay, screenshots or the view hierarchy,

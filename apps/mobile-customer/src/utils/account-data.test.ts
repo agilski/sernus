@@ -1,10 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { dismissAllNotificationsAsync, unregisterForNotificationsAsync } from 'expo-notifications';
 
 import { forgetAccountData } from './account-data';
 import { NO_FILTERS } from './provider-filters';
 import { providerSearch } from './provider-search-store';
 import { loadRecentSearches, rememberSearch } from './recent-searches';
 import { AC } from './test-catalog';
+
+jest.mock('expo-notifications', () => ({ dismissAllNotificationsAsync: jest.fn(async () => undefined), unregisterForNotificationsAsync: jest.fn(async () => undefined) }));
 
 beforeEach(() => AsyncStorage.clear());
 
@@ -25,5 +28,18 @@ describe('forgetAccountData', () => {
     // Nothing comes back on the next start.
     await providerSearch.restore();
     expect(providerSearch.get().filters).toEqual(NO_FILTERS);
+  });
+
+  it('clears shown pushes and drops the phone token, so a log out that never reached the server sends nothing more', async () => {
+    await forgetAccountData();
+    expect(dismissAllNotificationsAsync).toHaveBeenCalled();
+    expect(unregisterForNotificationsAsync).toHaveBeenCalled();
+  });
+
+  it('still forgets the rest when push cannot be cleared', async () => {
+    jest.mocked(unregisterForNotificationsAsync).mockRejectedValueOnce(new Error('no Firebase'));
+    await AsyncStorage.setItem('sernus.pickedAddressId', 'a1');
+    await expect(forgetAccountData()).resolves.toBeUndefined();
+    expect(await AsyncStorage.getItem('sernus.pickedAddressId')).toBeNull();
   });
 });

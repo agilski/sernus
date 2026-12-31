@@ -18,6 +18,7 @@ function Probe() {
     <div>
       <span data-testid="status">{auth.status}</span>
       <span data-testid="unsent">{auth.unsentWrites}</span>
+      <span data-testid="logIns">{auth.logIns}</span>
       <button onClick={() => void auth.signIn({ accessToken: 'a2', refreshToken: 'r2' })}>sign in</button>
       <button onClick={() => void auth.signOut()}>sign out</button>
     </div>
@@ -53,6 +54,15 @@ const writeOffline = (client: QueryClient) => {
 };
 
 describe('AuthProvider', () => {
+  it('counts log ins, so a new session over the old one still shows as new (push registers again)', async () => {
+    await setup({ signedIn: true });
+    await waitFor(() => expect(status()).toBe('signedIn'));
+    expect(screen.getByTestId('logIns').textContent).toBe('0');
+    act(() => screen.getByText('sign in').click());
+    await waitFor(() => expect(screen.getByTestId('logIns').textContent).toBe('1'));
+    expect(status()).toBe('signedIn');
+  });
+
   it('starts signed out without saved tokens, and signed in with them', async () => {
     await setup();
     await waitFor(() => expect(status()).toBe('signedOut'));

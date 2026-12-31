@@ -1,5 +1,6 @@
 import { mockApi } from '@sernus/api-mocks';
 import { useAuth } from '@sernus/mobile-core';
+import { onlineManager } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 
@@ -13,6 +14,7 @@ import { usePush } from './use-push';
 
 jest.mock('expo-router', () => jest.requireActual<typeof import('@/utils/test-router')>('@/utils/test-router').expoRouter);
 jest.mock('@/utils/push', () => ({ createPushChannels: jest.fn(async () => undefined), registerForPush: jest.fn(async () => 'registered'), sendPushToken: jest.fn(async () => undefined) }));
+jest.mock('@/utils/push-drop', () => ({ dropPushToken: jest.fn(async () => undefined), retryPushDrop: jest.fn(async () => undefined), pushDropSettled: jest.fn(async () => undefined) }));
 jest.mock('expo-notifications', () => {
   const listeners: Record<string, ((event: unknown) => void)[]> = { response: [], received: [], token: [] };
   const add = (kind: string) => (fn: (event: unknown) => void) => {
@@ -22,6 +24,7 @@ jest.mock('expo-notifications', () => {
   return {
     listeners,
     setNotificationHandler: jest.fn(),
+    dismissAllNotificationsAsync: jest.fn(async () => undefined),
     getLastNotificationResponseAsync: jest.fn(async () => null),
     addNotificationResponseReceivedListener: add('response'),
     addNotificationReceivedListener: add('received'),
@@ -29,6 +32,7 @@ jest.mock('expo-notifications', () => {
   };
 });
 const push = jest.requireMock<typeof import('@/utils/push')>('@/utils/push');
+const drop = jest.requireMock<typeof import('@/utils/push-drop')>('@/utils/push-drop');
 const N = jest.mocked(Notifications);
 const listeners = (jest.requireMock('expo-notifications') as { listeners: Record<string, ((event: unknown) => void)[]> }).listeners;
 
@@ -45,6 +49,7 @@ beforeEach(() => {
   for (const kind of Object.keys(listeners)) listeners[kind] = [];
   server.use(
     mockApi.get('/notifications/summary', { bellCount: 0, dots: {} }),
+    mockApi.post('/auth/log-out', () => undefined),
     mockApi.post('/notifications/read', async ({ body }) => {
       reads.push(await body());
       return { bellCount: 0, dots: {} };
@@ -84,6 +89,15 @@ describe('usePush', () => {
     await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
     await start();
     await waitFor(() => expect(push.registerForPush).toHaveBeenCalledWith({ ask: false }));
+  });
+
+  it('registers again when someone logs in over the saved session (the old token was dropped)', async () => {
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    const { result } = await start();
+    await waitFor(() => expect(push.registerForPush).toHaveBeenCalledWith({ ask: false }));
+    await act(() => result.current.signIn({ accessToken: 'a2', refreshToken: 'r2' }));
+    await waitFor(() => expect(push.registerForPush).toHaveBeenLastCalledWith({ ask: true }));
+    expect(push.registerForPush).toHaveBeenCalledTimes(2);
   });
 
   it('sends a changed token while logged in', async () => {
@@ -130,6 +144,24 @@ describe('usePush', () => {
     qc.setQueryData(notificationKeys.summary, { bellCount: 0, dots: {} });
     await act(async () => listeners.received![0]!({}));
     expect(qc.getQueryState(notificationKeys.summary)?.isInvalidated).toBe(true);
+  });
+
+  it('while logged out, finishes a token drop that failed, on start and when back online', async () => {
+    const { result } = await start();
+    await waitFor(() => expect(result.current.status).toBe('signedOut'));
+    await waitFor(() => expect(drop.retryPushDrop).toHaveBeenCalledTimes(1));
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(drop.retryPushDrop).toHaveBeenCalledTimes(2));
+  });
+
+  it('waits for a token drop still running before registering the new account', async () => {
+    const order: string[] = [];
+    jest.mocked(drop.pushDropSettled).mockImplementation(async () => void order.push('settled'));
+    jest.mocked(push.registerForPush).mockImplementation(async () => (order.push('register'), 'registered'));
+    await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
+    await start();
+    await waitFor(() => expect(order).toEqual(['settled', 'register']));
   });
 
   it('does nothing for guests', async () => {
