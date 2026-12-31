@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { tabBarIconFor } from '@/components/tab-icon';
 import { useChatTabDot } from '@/hooks/use-chats';
 import { useBookingsTabDot } from '@/hooks/use-notifications';
 
@@ -29,14 +30,15 @@ export default function CustomerTabsLayout() {
       }}
     >
       {/* Every tab draws its own header (logo or title, location button, tabs and more). */}
-      <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerShown: false }} />
-      <Tabs.Screen name="providers" options={{ title: t('tabs.providers'), headerShown: false }} />
+      <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerShown: false, tabBarIcon: tabBarIconFor('home') }} />
+      <Tabs.Screen name="providers" options={{ title: t('tabs.providers'), headerShown: false, tabBarIcon: tabBarIconFor('providers') }} />
       {/* The dot shows while something about a booking arrived since the tab was last open (15.7). */}
       <Tabs.Screen
         name="bookings"
         options={{
           title: t('tabs.bookings'),
           headerShown: false,
+          tabBarIcon: tabBarIconFor('bookings'),
           tabBarBadge: bookingsDot ? '' : undefined,
           tabBarBadgeStyle: styles.dot,
           tabBarAccessibilityLabel: bookingsDot ? tc('notifications.bookingsTabDot') : undefined,
@@ -48,6 +50,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: t('tabs.chat'),
           headerShown: false,
+          tabBarIcon: tabBarIconFor('chat'),
           tabBarBadge: chatDot ? '' : undefined,
           tabBarBadgeStyle: styles.dot,
           tabBarAccessibilityLabel: chatDot ? tc('chat.tabDot') : undefined,

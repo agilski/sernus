@@ -3,7 +3,7 @@ import { colors } from '@sernus/ui-tokens';
 import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect, Svg } from 'react-native-svg';
 
-type Shape = 'booking' | 'quote' | 'payment' | 'job' | 'photos' | 'chat' | 'review' | 'team';
+type Shape = NotificationCategory;
 
 /**
  * design.md → Notification icons, from Components / Notification Icons – Reference: a soft blob in
@@ -106,17 +106,26 @@ const SHAPES: Record<Shape, { cy: number; blob: string; fill: (color: string) =>
       </>
     ),
   },
+  // icon-report (31 Dec 2026): a flag on its pole.
+  report: {
+    cy: 1068,
+    blob: 'M619.1 1053.9Q628.4 1047.9 638.0 1043.7Q647.7 1039.4 654.4 1047.6Q661.1 1055.8 666.0 1066.0Q670.8 1076.3 661.1 1081.9Q651.3 1087.6 641.9 1091.8Q632.5 1096.0 625.4 1088.2Q618.4 1080.5 614.1 1070.2Q609.7 1059.9 619.1 1053.9Z',
+    fill: (c) => <Path d="M6.5 4.5h11l-2.6 4.2 2.6 4.3h-11z" fill={c} />,
+    line: (
+      <>
+        <Path d="M6.5 4.5h11l-2.6 4.2 2.6 4.3h-11z" />
+        <Path d="M6.5 3.5v17" />
+      </>
+    ),
+  },
 };
-
-/** Reports have no icon of their own in design.md: they use the document. */
-const shapeOf = (category: NotificationCategory): Shape => (category === 'report' ? 'quote' : category);
 
 const CX = 640;
 const SCALE = 1.45;
 
 /** A notification's icon: the topic's shape, the tone's blob and fill (C05 list, 50 px). */
 export function NotificationIcon({ category, tone, size = 50 }: { category: NotificationCategory; tone: NotificationTone; size?: number }) {
-  const shape = SHAPES[shapeOf(category)];
+  const shape = SHAPES[category];
   const { bg, fill } = colors.tone[tone];
   const half = 12 * SCALE;
   // The fill sits an eighth of the icon down-right of the line.
