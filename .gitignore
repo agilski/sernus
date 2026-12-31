@@ -18,3 +18,6 @@ apps/mobile-*/ios/
 test-results/
 playwright-report/
 blob-report/
+
+# Staging test customer login for emulator checks (never commit)
+.sernus-test-account

@@ -87,8 +87,12 @@ function RootStack() {
         {/* Booking sent plays its own entrance (design.md → Booking sent motion), and there's no going back to the form. */}
         <Stack.Screen name="booking-sent/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack.Protected>
+      {/* (auth) has no layout of its own, so each screen is named: a bare "(auth)" would guard nothing. */}
       <Stack.Protected guard={status === 'signedOut'}>
-        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(auth)/log-in" />
+        <Stack.Screen name="(auth)/sign-up" />
+        <Stack.Screen name="(auth)/verify-phone" />
+        <Stack.Screen name="(auth)/forgot-password" />
       </Stack.Protected>
     </Stack>
   );

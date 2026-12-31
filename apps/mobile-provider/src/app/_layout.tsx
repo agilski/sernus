@@ -55,8 +55,9 @@ function RootStack() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
       </Stack.Protected>
+      {/* (auth) has no layout of its own, so each screen is named: a bare "(auth)" would guard nothing. */}
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(auth)/sign-in" />
       </Stack.Protected>
     </Stack>
   );
