@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase config for push: EAS file variable GOOGLE_SERVICES_JSON, never in git
+google-services.json

@@ -153,8 +153,10 @@ describe('ChatThreadScreen, sending', () => {
     await show();
     await type('Is there parking near the house?');
     await pressSend();
-    expect(await screen.findByText('Is there parking near the house?')).toBeOnTheScreen();
+    // The pending bubble is swapped for the sent message: check the text once that has happened.
+    await waitFor(() => expect(sent).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText(copy.thread.sending)).toBeNull());
+    expect(screen.getByText('Is there parking near the house?')).toBeOnTheScreen();
     expect(sent).toEqual([{ key: 'key-1', body: { kind: 'text', body: 'Is there parking near the house?', confirmContact: false } }]);
     expect(screen.getByPlaceholderText(copy.thread.placeholder).props.value).toBe('');
   });
@@ -173,9 +175,10 @@ describe('ChatThreadScreen, sending', () => {
     expect(screen.getByText(copy.thread.contact.body)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: copy.thread.contact.send }));
-    expect(await screen.findByText('Call me on 0812 3456 7890')).toBeOnTheScreen();
+    // The pending bubble is swapped for the sent message: check the text once that has happened.
     await waitFor(() => expect(sent).toHaveLength(2));
     await waitFor(() => expect(screen.queryByText(copy.thread.sending)).toBeNull());
+    expect(screen.getByText('Call me on 0812 3456 7890')).toBeOnTheScreen();
     expect(sent.map((s) => s.body)).toEqual([
       { kind: 'text', body: 'Call me on 0812 3456 7890', confirmContact: false },
       { kind: 'text', body: 'Call me on 0812 3456 7890', confirmContact: true },

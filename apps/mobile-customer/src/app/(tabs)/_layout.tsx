@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { useChatTabDot } from '@/hooks/use-chats';
+import { useBookingsTabDot } from '@/hooks/use-notifications';
 
 /** Customer bottom tabs: Home, Providers, Bookings, Chat (no Profile tab); open to guests, who get Log in in the headers. */
 export default function CustomerTabsLayout() {
@@ -12,6 +13,7 @@ export default function CustomerTabsLayout() {
   const { t: tc } = useTranslation('customer');
   const { tabs } = usePageTransitions();
   const chatDot = useChatTabDot();
+  const bookingsDot = useBookingsTabDot();
   return (
     <Tabs
       screenOptions={{
@@ -23,7 +25,17 @@ export default function CustomerTabsLayout() {
       {/* Every tab draws its own header (logo or title, location button, tabs and more). */}
       <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerShown: false }} />
       <Tabs.Screen name="providers" options={{ title: t('tabs.providers'), headerShown: false }} />
-      <Tabs.Screen name="bookings" options={{ title: t('tabs.bookings'), headerShown: false }} />
+      {/* The dot shows while something about a booking arrived since the tab was last open (15.7). */}
+      <Tabs.Screen
+        name="bookings"
+        options={{
+          title: t('tabs.bookings'),
+          headerShown: false,
+          tabBarBadge: bookingsDot ? '' : undefined,
+          tabBarBadgeStyle: styles.dot,
+          tabBarAccessibilityLabel: bookingsDot ? tc('notifications.bookingsTabDot') : undefined,
+        }}
+      />
       {/* The dot shows while a thread has unread messages (15.6); a plain dot, no count. */}
       <Tabs.Screen
         name="chat"

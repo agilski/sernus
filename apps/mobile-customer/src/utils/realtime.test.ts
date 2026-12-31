@@ -1,7 +1,7 @@
 import { SocketEvent, type TrackingView } from '@sernus/contracts';
 import { QueryClient } from '@tanstack/react-query';
 
-import { bookingKeys, chatKeys, trackingKeys } from './query-keys';
+import { bookingKeys, chatKeys, notificationKeys, trackingKeys } from './query-keys';
 import { api } from './api';
 import { createAppRealtime, realtimeHandlers } from './realtime';
 import { aChatMessage, aMessagePage, fromSiti, THREAD_ID } from './test-chat';
@@ -104,5 +104,16 @@ describe('chat events (15.6)', () => {
     seedThread();
     realtimeHandlers(qc).onResync();
     expect(stale(chatKeys.messages(THREAD_ID))).toBe(true);
+  });
+});
+
+describe('notification events (15.7)', () => {
+  it('a new line refreshes the bell, the tab dots and the list', () => {
+    qc.setQueryData(notificationKeys.summary, { bellCount: 0, dots: {} });
+    qc.setQueryData(notificationKeys.list, { pages: [], pageParams: [] });
+    createAppRealtime(qc);
+    fakeRealtime.emit(SocketEvent.NotificationCreated, { id: '0190a000-0000-7000-8000-0000000000f1', kind: 'update', category: 'booking' });
+    expect(stale(notificationKeys.summary)).toBe(true);
+    expect(stale(notificationKeys.list)).toBe(true);
   });
 });

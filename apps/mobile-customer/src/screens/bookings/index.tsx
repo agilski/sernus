@@ -19,6 +19,7 @@ import { monthSections, pastActions } from '@/utils/booking-list';
 import { deviceTimeZone } from '@/utils/clock';
 
 import { BookingCard } from './booking-card';
+import { useClearBookingsDot } from './use-clear-dot';
 
 type Filter = CustomerBookingsQuery['filter'];
 const TABS: BookingTab[] = ['active', 'payment_due', 'past'];
@@ -78,6 +79,7 @@ function MyBookings() {
   const [tab, setTab] = useState<BookingTab>('active');
   const [filter, setFilter] = useState<Filter>('all');
   const list = useBookingList(tab, tab === 'past' ? filter : 'all');
+  useClearBookingsDot();
   const counts = useBookingCounts();
   const now = useNow(false);
 

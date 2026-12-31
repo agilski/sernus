@@ -480,7 +480,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [x] 15.4 My Bookings tabs (C04)
 - [x] 15.5 Live tracking card on On the way
 - [x] 15.6 Chat (C07) — API: own unread counts, current operators and last sender names (decided 2027-02-14); app: Chats list (unread counts, "Rudi: …" / "You: …"), Empty, guest tab, the thread (header, booking strip, day rows, bubbles, booking cards, automatic lines, the new thread's tip), sending with Not sent and retry, the contact-details warning, photos (attach sheet, sending, viewer), read marks, the Chat tab dot, live messages over the socket, and chat from the provider profile and booking detail (decided 2027-02-15)
-- [ ] 15.7 Notifications and push (C05)
+- [x] 15.7 Notifications and push (C05)
 - [ ] 15.8 Payment screen, invoice, review
 - [ ] 15.9 Request a Quote, quote review, deposit, refund screen (C06)
 - [ ] 15.10 Help, terms, report a problem, My reports (C09)

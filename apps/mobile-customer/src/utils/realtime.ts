@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import { api, apiBaseUrl } from './api';
 import { addMessage, type MessagePages } from './chat';
-import { bookingKeys, chatKeys, trackingKeys } from './query-keys';
+import { bookingKeys, chatKeys, notificationKeys, trackingKeys } from './query-keys';
 import { tokens } from './session';
 import { applyLocation } from './tracking';
 
@@ -20,6 +20,11 @@ export function realtimeHandlers(queryClient: QueryClient) {
     onResync() {
       reloadBookings();
       void queryClient.invalidateQueries({ queryKey: chatKeys.all });
+    },
+    /** A new line for the customer: the bell, the tab dots and the list refresh. */
+    onNotification() {
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.summary });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.list });
     },
     /** A message in one of the customer's threads: into the thread if it is loaded; the list and the tab dot refresh. */
     onMessage(message: ChatMessage) {
@@ -57,5 +62,6 @@ export function createAppRealtime(queryClient: QueryClient): Realtime {
   realtime.on(SocketEvent.TrackingRunningLate, handlers.onRunningLate);
   realtime.on(SocketEvent.TrackingStopped, handlers.onStopped);
   realtime.on(SocketEvent.MessageSent, handlers.onMessage);
+  realtime.on(SocketEvent.NotificationCreated, handlers.onNotification);
   return realtime;
 }

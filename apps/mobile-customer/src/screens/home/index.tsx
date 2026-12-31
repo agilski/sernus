@@ -80,7 +80,7 @@ export function HomeScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={bellCount > 0 ? t('home.notificationsUnread', { count: bellCount }) : t('home.notifications')}
-                onPress={soon}
+                onPress={() => router.push('/notifications')}
                 hitSlop={spacing[1]}
                 style={styles.bell}
               >

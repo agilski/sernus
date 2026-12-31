@@ -881,6 +881,25 @@ export const customer = {
     tryAgain: 'Try again',
     loadingMore: 'Loading more bookings',
   },
+  /** C05 Notifications: the list behind Home's bell. */
+  notifications: {
+    title: 'Notifications',
+    back: 'Back',
+    unread: 'Unread',
+    bookingsTabDot: 'Bookings, new updates',
+    time: {
+      justNow: 'Just now',
+      minutes: '{count} min ago',
+      hours: '{count, plural, one {# hour ago} other {# hours ago}}',
+      yesterday: 'Yesterday',
+    },
+    /** * No frame: the list's empty state in the app's pattern. */
+    empty: { title: 'No notifications yet', body: 'Updates about your bookings, chats and payments show up here.' },
+    loadFailed: 'We couldn’t load your notifications. Check your connection and try again.',
+    tryAgain: 'Try again',
+    loading: 'Loading notifications',
+    loadingMore: 'Loading more notifications',
+  },
   /** C07 Chat: the list (Chats) and a thread. */
   chat: {
     title: 'Chat',

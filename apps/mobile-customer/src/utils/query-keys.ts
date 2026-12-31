@@ -5,7 +5,10 @@ export const sessionKeys = {
 
 export const notificationKeys = {
   preferences: ['notifications', 'preferences'] as const,
+  /** The bell count and the tab dots. */
   summary: ['notifications', 'summary'] as const,
+  /** C05: the list behind the bell. */
+  list: ['notifications', 'list'] as const,
 };
 
 export const bookingKeys = {

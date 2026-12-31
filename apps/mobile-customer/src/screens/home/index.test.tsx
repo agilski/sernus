@@ -125,7 +125,7 @@ describe('HomeScreen, logged in', () => {
     server.use(mockApi.get('/user', aProfile()), mockApi.get('/user/addresses', [home]), mockApi.get('/notifications/summary', { bellCount: 3, dots: {} }), catalog(), featured());
   });
 
-  it('greets by first name and shows the bell with the unread count, opening Coming soon', async () => {
+  it('greets by first name and shows the bell with the unread count, opening Notifications', async () => {
     server.use(mockApi.get('/bookings', aBookingPage([])));
     await render_();
 
@@ -133,7 +133,7 @@ describe('HomeScreen, logged in', () => {
     expect(screen.getByText(copy.title)).toBeOnTheScreen();
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenCalledWith('/notifications');
 
     await fireEvent.press(screen.getByRole('button', { name: copy.openProfile }));
     expect(router.push).toHaveBeenCalledWith('/profile');

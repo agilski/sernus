@@ -44,6 +44,7 @@ const wholeCard = (id: string) => within(screen.getByTestId(`booking-${id}`));
 
 beforeEach(async () => {
   asked = [];
+  server.use(mockApi.get('/notifications/summary', { bellCount: 0, dots: {} }));
   await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
 });
 afterEach(() => tokens.clear());
@@ -201,6 +202,36 @@ describe('BookingsScreen, Past', () => {
     await show({});
     await fireEvent.press(await screen.findByRole('tab', { name: 'Past' }));
     expect(await screen.findByText(copy.empty.past.title)).toBeOnTheScreen();
+  });
+});
+
+describe('BookingsScreen, tab dot (15.7)', () => {
+  it('clears the Bookings dot once the tab is open', async () => {
+    const seen: string[] = [];
+    let dots: Record<string, boolean> = { bookings: true };
+    server.use(
+      mockApi.get('/notifications/summary', () => ({ bellCount: 1, dots })),
+      mockApi.post('/notifications/tabs/{tab}/seen', ({ params }) => {
+        seen.push(params.tab);
+        dots = {};
+        return { bellCount: 1, dots };
+      }),
+    );
+    await show({});
+    await waitFor(() => expect(seen).toEqual(['bookings']));
+  });
+
+  it('asks nothing when there is no dot', async () => {
+    const seen: string[] = [];
+    server.use(
+      mockApi.post('/notifications/tabs/{tab}/seen', ({ params }) => {
+        seen.push(params.tab);
+        return { bellCount: 0, dots: {} };
+      }),
+    );
+    await show({});
+    expect(await screen.findByText(copy.empty.active.title)).toBeOnTheScreen();
+    expect(seen).toEqual([]);
   });
 });
 

@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AppProviders } from '@/components/app-providers';
+import { usePush } from '@/hooks/use-push';
 import { providerSearch } from '@/utils/provider-search-store';
 import { connectQueryClientToPhone, outbox, queryClient } from '@/utils/query-client';
 import { startSentry } from '@/utils/sentry';
@@ -48,6 +49,8 @@ function RootLayout() {
 function RootStack() {
   const { status } = useAuth();
   const { stack } = usePageTransitions();
+  // Push registration and opening a tapped push (15.7).
+  usePush();
 
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();
@@ -80,6 +83,7 @@ function RootStack() {
         <Stack.Screen name="book/[id]" />
         <Stack.Screen name="booking/[id]" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="notifications" />
         {/* Booking sent plays its own entrance (design.md → Booking sent motion), and there's no going back to the form. */}
         <Stack.Screen name="booking-sent/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack.Protected>
