@@ -43,7 +43,7 @@ export function FormScreen({ title, body, children, onBack, band }: FormScreenPr
       <View style={styles.screen}>
         <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + spacing[6] }}>
           <View testID="brand-band" style={[styles.band, { minHeight: insets.top + size.height, height: insets.top + size.height, paddingTop: insets.top + size.logoTop }]}>
-            <SernusLogo wordSize={size.wordSize} />
+            <SernusLogo wordSize={size.wordSize} keyline={colors.brand.primaryLight} />
             <Text variant="bodyLg" weight="medium" tone="muted" style={styles.tagline}>
               {tc('accountBand.tagline')}
             </Text>
