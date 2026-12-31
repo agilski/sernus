@@ -8,6 +8,7 @@ import { tokens } from '@/utils/session';
 import { BOOKING, aBookingDetail, aTrip } from '@/utils/test-bookings';
 import { fakeRealtime } from '@/utils/test-realtime';
 import { PROVIDER, aCategory, aProfile } from '@/utils/test-catalog';
+import { aChatThread, THREAD_ID } from '@/utils/test-chat';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -48,6 +49,8 @@ const show = async (booking: CustomerBookingDetail | (() => Response) = aBooking
     mockApi.get('/providers/{id}', aProfile()),
     mockApi.get('/categories', [aCategory()]),
     mockApi.get('/providers/{id}/availability', { timeZone: 'Asia/Jakarta', days: [day] }),
+    // Message and Chat open the thread with the business (15.6).
+    mockApi.post('/chats', aChatThread()),
   );
   await render(<BookingDetailScreen id={BOOKING} />, { wrapper: createTestWrapper() });
 };
@@ -106,7 +109,7 @@ describe('BookingDetailScreen', () => {
     expect(footer().getByRole('button', { name: copy.actions.reschedule })).toBeDisabled();
     expect(footer().getByRole('button', { name: copy.actions.cancel })).toBeDisabled();
     await fireEvent.press(footer().getByRole('button', { name: copy.actions.message }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: THREAD_ID } }));
   });
 
   it('cancels with the picked reason and the version it saw', async () => {
@@ -188,7 +191,7 @@ describe('BookingDetailScreen', () => {
     expect(screen.getAllByText('Sat 14 Nov · 10:30').length).toBeGreaterThan(0);
     expect(footer().queryByRole('button', { name: copy.actions.reschedule })).toBeNull();
     await fireEvent.press(footer().getByRole('button', { name: 'Chat with AC Teknik Jaya' }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: THREAD_ID } }));
   });
 
   it('reports a technician who didn’t come, an hour after the start', async () => {
@@ -313,7 +316,7 @@ describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
     expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.countdown.bg, borderWidth: 1, borderColor: colors.amber.border });
     expect(screen.getByText('Rudi Alamsyah was due around 10:30 and is 30 minutes past that. AC Teknik Jaya has been told. Chat with them for an update.')).toBeOnTheScreen();
     await fireEvent.press(within(screen.getByTestId('status-banner')).getByRole('button', { name: copy.banner.chat }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: THREAD_ID } }));
   });
 
   it('asks for no trip on other statuses', async () => {

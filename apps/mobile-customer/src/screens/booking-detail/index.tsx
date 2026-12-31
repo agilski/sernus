@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookingSummaryCard } from '@/components/booking-summary-card';
 import { useBooking, useCancelBooking, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
 import { useNow } from '@/hooks/use-now';
+import { useStartChat } from '@/hooks/use-start-chat';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
 import { useTracking } from '@/hooks/use-tracking';
 import { dateOn } from '@/utils/booking-dates';
@@ -65,7 +66,8 @@ function noteOf(state: DetailState): 'freeChanges' | 'noChanges' | 'confirmExtra
 /**
  * C03 Booking Detail: the status banner, "Step N of 6" with its timeline, who is coming, the booking
  * (layout A, "Estimated total"), and the actions this state allows: reschedule, cancel, "Technician
- * didn't come", book again. Chat, the invoice and reviews come with their own phases.
+ * didn't come", book again, and Message / Chat (the thread with the business, 15.6). The invoice and
+ * reviews come with their own phases.
  */
 export function BookingDetailScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation('customer');
@@ -86,6 +88,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const late = useTechnicianDidntCome(id);
   const [open, setOpen] = useState<Open>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const chat = useStartChat();
 
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/bookings'));
 
@@ -132,8 +135,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
     reschedule: () => setOpen('reschedule'),
     askAgain: () => setOpen('reschedule'),
     technicianDidntCome: () => setOpen('late'),
-    message: () => router.push('/coming-soon'),
-    chatProvider: () => router.push('/coming-soon'),
+    message: () => chat.start(b.provider.orgId),
+    chatProvider: () => chat.start(b.provider.orgId),
     review: () => router.push('/coming-soon'),
     findAnother: () => router.navigate('/providers'),
     bookAgain: () => router.push({ pathname: '/book/[id]', params: { id: b.provider.orgId, ...(b.service.id ? { serviceId: b.service.id } : {}) } }),
@@ -176,7 +179,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
       <TopBar backLabel={tc('auth.back')} onBack={back} title={b.referenceNo} trailing={<StatusBadge status={b.status} />} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {banner && <FormBanner tone="problem" message={banner} />}
-        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} trip={trip.data} onChat={() => router.push('/coming-soon')} />
+        {chat.failed && <FormBanner tone="problem" message={t('chat.thread.errors.openFailed')} />}
+        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} trip={trip.data} onChat={() => chat.start(b.provider.orgId)} />
         {state === 'rescheduleRequested' && b.reschedule && <RequestedCard current={when(b.startsAt)} next={when(b.reschedule.startsAt)} />}
         <ProgressCard booking={b} providerName={providerName} serviceLabel={serviceLabel} doer={doer} locale={locale} zone={zone} />
         {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} />}

@@ -23,6 +23,15 @@ export const trackingKeys = {
   detail: (bookingId: string) => ['tracking', bookingId] as const,
 };
 
+/** Chat (C07): the list, the tab dot, one thread and its messages. */
+export const chatKeys = {
+  all: ['chats'] as const,
+  list: ['chats', 'list'] as const,
+  unread: ['chats', 'unread'] as const,
+  thread: (id: string) => ['chats', 'thread', id] as const,
+  messages: (id: string) => ['chats', 'messages', id] as const,
+};
+
 export const addressKeys = {
   list: ['addresses'] as const,
 };

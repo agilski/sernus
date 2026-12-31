@@ -1,9 +1,10 @@
-import { SocketEvent, type BookingUpdate, type LocationUpdatedPayload, type TrackingRunningLatePayload, type TrackingStoppedPayload, type TrackingView } from '@sernus/contracts';
+import { SocketEvent, type BookingUpdate, type ChatMessage, type LocationUpdatedPayload, type TrackingRunningLatePayload, type TrackingStoppedPayload, type TrackingView } from '@sernus/contracts';
 import { createRealtime, type Realtime } from '@sernus/api-client/realtime';
 import type { QueryClient } from '@tanstack/react-query';
 
 import { api, apiBaseUrl } from './api';
-import { bookingKeys, trackingKeys } from './query-keys';
+import { addMessage, type MessagePages } from './chat';
+import { bookingKeys, chatKeys, trackingKeys } from './query-keys';
 import { tokens } from './session';
 import { applyLocation } from './tracking';
 
@@ -16,7 +17,18 @@ export function realtimeHandlers(queryClient: QueryClient) {
       reloadBookings();
       reloadTrip(update.bookingId);
     },
-    onResync: reloadBookings,
+    onResync() {
+      reloadBookings();
+      void queryClient.invalidateQueries({ queryKey: chatKeys.all });
+    },
+    /** A message in one of the customer's threads: into the thread if it is loaded; the list and the tab dot refresh. */
+    onMessage(message: ChatMessage) {
+      queryClient.setQueryData<MessagePages>(chatKeys.messages(message.conversationId), (data) => addMessage(data, message));
+      void queryClient.invalidateQueries({ queryKey: chatKeys.list });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.unread });
+      // Who is in the chat (the header) and the open booking (the strip) change with automatic lines.
+      if (message.kind === 'status' || message.kind === 'booking_card') void queryClient.invalidateQueries({ queryKey: chatKeys.thread(message.conversationId) });
+    },
     onLocation(point: LocationUpdatedPayload) {
       queryClient.setQueryData<TrackingView>(trackingKeys.detail(point.bookingId), (view) => applyLocation(view, point));
     },
@@ -44,5 +56,6 @@ export function createAppRealtime(queryClient: QueryClient): Realtime {
   realtime.on(SocketEvent.LocationUpdated, handlers.onLocation);
   realtime.on(SocketEvent.TrackingRunningLate, handlers.onRunningLate);
   realtime.on(SocketEvent.TrackingStopped, handlers.onStopped);
+  realtime.on(SocketEvent.MessageSent, handlers.onMessage);
   return realtime;
 }

@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { ChatsScreen } from '@/screens/chats';
 
 export default function ChatRoute() {
-  return <PlaceholderScreen tab="chat" />;
+  return <ChatsScreen />;
 }

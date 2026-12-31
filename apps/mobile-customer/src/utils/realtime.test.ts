@@ -1,9 +1,10 @@
 import { SocketEvent, type TrackingView } from '@sernus/contracts';
 import { QueryClient } from '@tanstack/react-query';
 
-import { bookingKeys, trackingKeys } from './query-keys';
+import { bookingKeys, chatKeys, trackingKeys } from './query-keys';
 import { api } from './api';
 import { createAppRealtime, realtimeHandlers } from './realtime';
+import { aChatMessage, aMessagePage, fromSiti, THREAD_ID } from './test-chat';
 import { fakeRealtime } from './test-realtime';
 
 const BOOKING = '0190a000-0000-7000-8000-0000000000d1';
@@ -68,5 +69,40 @@ describe('createAppRealtime', () => {
     await fakeRealtime.options?.onUnauthenticated?.();
     expect(refresh).toHaveBeenCalled();
     refresh.mockRestore();
+  });
+});
+
+describe('chat events (15.6)', () => {
+  const seedThread = () => {
+    const first = fromSiti();
+    qc.setQueryData(chatKeys.messages(THREAD_ID), { pages: [aMessagePage([first])], pageParams: [undefined] });
+    qc.setQueryData(chatKeys.list, { pages: [], pageParams: [] });
+    qc.setQueryData(chatKeys.unread, { threads: 0 });
+    qc.setQueryData(chatKeys.thread(THREAD_ID), { id: THREAD_ID });
+    return first;
+  };
+  const ids = () => qc.getQueryData<{ pages: { items: { id: string }[] }[] }>(chatKeys.messages(THREAD_ID))?.pages[0]?.items.map((m) => m.id);
+
+  it('a new message joins its open thread and refreshes the list and the tab dot', () => {
+    const first = seedThread();
+    const next = fromSiti({ body: 'See you soon' });
+    createAppRealtime(qc);
+    fakeRealtime.emit(SocketEvent.MessageSent, next);
+    expect(ids()).toEqual([first.id, next.id]);
+    expect(stale(chatKeys.list)).toBe(true);
+    expect(stale(chatKeys.unread)).toBe(true);
+    expect(stale(chatKeys.thread(THREAD_ID))).toBe(false);
+  });
+
+  it('an operator joining or leaving also refreshes the thread header', () => {
+    seedThread();
+    realtimeHandlers(qc).onMessage(aChatMessage({ kind: 'status', sender: null, body: null, status: { event: 'operator_joined', bookingId: '0190a000-0000-7000-8000-0000000000d1', to: null, actorKind: null, name: 'Rudi Alamsyah' } }));
+    expect(stale(chatKeys.thread(THREAD_ID))).toBe(true);
+  });
+
+  it('a resync reloads the chats too', () => {
+    seedThread();
+    realtimeHandlers(qc).onResync();
+    expect(stale(chatKeys.messages(THREAD_ID))).toBe(true);
   });
 });

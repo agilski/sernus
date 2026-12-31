@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogInGate } from '@/components/log-in-gate';
 import { useNow } from '@/hooks/use-now';
 import { useAreas, useCategories, usePickedAddress, useProviderProfile, useToggleSaved } from '@/hooks/use-providers';
+import { useStartChat } from '@/hooks/use-start-chat';
 import { ApiRequestError } from '@/utils/api-error';
 import { footerMode, mainAction, servedCityNames } from '@/utils/profile-rules';
 
@@ -42,9 +43,9 @@ function ongoingLine(ongoing: OngoingService, withTime: boolean, t: TFunction<'c
 
 /**
  * C02 Provider Profile: the photo carousel and identity, the ongoing service banner, About (with
- * Specialties, Provider details and Warranty), Services and Reviews, then the footer. Request a quote, Ask a
- * question and View booking open the coming soon page until those flows are built (owner decided 2026-12-26);
- * Book now and Book now service rows open the booking form (15.3).
+ * Specialties, Provider details and Warranty), Services and Reviews, then the footer. Request a quote and
+ * View quote open the coming soon page until quotes are built (owner decided 2026-12-26); Book now and
+ * Book now service rows open the booking form (15.3); Ask a question and Chat open the chat (15.6).
  */
 export function ProviderProfileScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation('customer');
@@ -60,7 +61,8 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   const toggleSaved = useToggleSaved();
   const now = new Date(useNow(false));
   const [hoursOpen, setHoursOpen] = useState(false);
-  const [gate, setGate] = useState<'save' | 'book' | null>(null);
+  const [gate, setGate] = useState<'save' | 'book' | 'chat' | null>(null);
+  const chat = useStartChat();
 
   const soon = () => router.push('/coming-soon');
 
@@ -106,6 +108,12 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   // Owner decided 2027-02-13: share the provider's sernus.com page.
   const share = () => void Share.share({ message: t('providerProfile.shareMessage', { name: p.name, url: `${PROVIDER_PAGE}${p.id}` }) });
 
+  // Ask a question and Chat (15.6); guests get the log in gate first.
+  const ask = () => {
+    if (status !== 'signedIn') return setGate('chat');
+    chat.start(p.id);
+  };
+
   const toggleSave = () => {
     if (status !== 'signedIn') return setGate('save');
     toggleSaved.mutate({ providerId: p.id, saved: p.saved });
@@ -127,6 +135,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
           onOpenGallery={openGallery}
         />
         <View style={styles.cards}>
+          {chat.failed && <FormBanner tone="problem" message={t('chat.thread.errors.openFailed')} />}
           {p.ongoing ? (
             <View style={styles.ongoing}>
               <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -161,7 +170,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
         ongoingLine={p.ongoing ? ongoingLine(p.ongoing, false, t, tc, locale, p.timeZone) : null}
         outOfAreaLine={mode === 'outOfArea' ? t('providerProfile.outOfArea', { provider: p.name, address: addressName }) : null}
         onMain={() => (mainAction(p) === 'book' ? book() : soon())}
-        onAsk={soon}
+        onAsk={ask}
         // A quote's detail comes with 15.9.
         onViewOngoing={() => (p.ongoing?.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: p.ongoing.bookingId } }) : soon())}
       />
@@ -183,8 +192,8 @@ export function ProviderProfileScreen({ id }: { id: string }) {
       <LogInGate
         open={gate !== null}
         onClose={() => setGate(null)}
-        title={gate === 'book' ? t('gate.bookTitle') : t('gate.saveTitle')}
-        body={gate === 'book' ? t('gate.bookBody', { name: p.name }) : t('gate.saveBody', { name: p.name })}
+        title={t(`gate.${gate ?? 'save'}Title`)}
+        body={t(`gate.${gate ?? 'save'}Body`, { name: p.name })}
       />
     </View>
   );

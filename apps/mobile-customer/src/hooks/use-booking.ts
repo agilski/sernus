@@ -88,12 +88,15 @@ const POLL_TRIES = 30;
  * token goes there), confirm it, then wait while the worker cleans it, since Submit only takes a
  * ready photo (PHOTO_INVALID). Resolves with the media id.
  */
-export function useUploadBookingPhoto({ pollMs = 1000 }: { pollMs?: number } = {}) {
+export const useUploadBookingPhoto = (options: { pollMs?: number } = {}) => useUploadPhoto('booking_photo', options);
+
+/** Any photo upload (a booking's, a chat's): the same steps, for its purpose. */
+export function useUploadPhoto(purpose: 'booking_photo' | 'chat_photo', { pollMs = 1000 }: { pollMs?: number } = {}) {
   return useMutation({
     networkMode: 'always',
     mutationFn: async (photo: PickedPhoto): Promise<string> => {
       const contentType = photo.mimeType as MediaContentType;
-      const upload = unwrap(await api.POST('/media/uploads', { body: { purpose: 'booking_photo', contentType, size: photo.fileSize } }));
+      const upload = unwrap(await api.POST('/media/uploads', { body: { purpose, contentType, size: photo.fileSize } }));
 
       const form = new FormData();
       for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);

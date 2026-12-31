@@ -7,6 +7,7 @@ import { Share } from 'react-native';
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
 import { JAKARTA, PROVIDER, aCategory, aProfile, aQuoteService, aReview, aReviewPage, anArea, REVIEW_2 } from '@/utils/test-catalog';
+import { aChatThread, THREAD_ID } from '@/utils/test-chat';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -103,13 +104,19 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.saveTitle)).toBeOnTheScreen();
   });
 
-  it('Book now and a Book now service ask a guest to log in; Ask a question opens the coming soon page for now', async () => {
+  it('Book now and a Book now service ask a guest to log in', async () => {
     await show(aProfile());
     await fireEvent.press(await screen.findByRole('button', { name: copy.bookNow }));
     expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.bookTitle)).toBeOnTheScreen();
     expect(screen.getByText('Log in or create an account to book AC Teknik Jaya. It only takes a minute.')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: copy.askQuestion }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+
+  it('Ask a question asks a guest to log in to chat', async () => {
+    await show(aProfile());
+    await fireEvent.press(await screen.findByRole('button', { name: copy.askQuestion }));
+    expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.chatTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Log in or create an account to chat with AC Teknik Jaya. It only takes a minute.')).toBeOnTheScreen();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('a provider that only quotes offers Request a quote', async () => {
@@ -290,6 +297,27 @@ describe('ProviderProfileScreen, logged in', () => {
     await fireEvent.press(screen.getByRole('button', { name: copy.viewBooking }));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: ongoing.bookingId } });
     expect(screen.getByRole('button', { name: copy.chat })).toBeOnTheScreen();
+  });
+
+  it('Ask a question opens the chat with the business (15.6)', async () => {
+    let body: unknown = null;
+    server.use(
+      mockApi.post('/chats', async ({ body: sent }) => {
+        body = await sent();
+        return aChatThread({ orgId: PROVIDER });
+      }),
+    );
+    await show(aProfile());
+    await fireEvent.press(await screen.findByRole('button', { name: copy.askQuestion }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: THREAD_ID } }));
+    expect(body).toEqual({ orgId: PROVIDER });
+  });
+
+  it('says so when the chat can’t be opened', async () => {
+    server.use(mockApi.post('/chats', () => apiError(500, 'INTERNAL')));
+    await show(aProfile());
+    await fireEvent.press(await screen.findByRole('button', { name: copy.askQuestion }));
+    expect(await screen.findByText(messages.en.customer.chat.thread.errors.openFailed)).toBeOnTheScreen();
   });
 
   it('with a quote going: its status, and View quote', async () => {
