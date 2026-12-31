@@ -42,6 +42,7 @@ const setup = (owner: ListingOwner = { categoryId: AC, editable: true }) => {
     hasOngoing: async () => false,
     serviceInUse: async (id: string) => inUse.has(id),
     awaitingAnswer: async (id: string) => pending.get(id) ?? [],
+    completedCount: async () => 0,
   };
   const as = (role: ProviderMemberRole, orgId = ORG) => {
     const context = { userId: `0193a1b2-0000-7000-8000-00000000090${role.length}`, orgId, role };

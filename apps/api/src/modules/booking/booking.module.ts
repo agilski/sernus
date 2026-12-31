@@ -116,7 +116,7 @@ const MINUTE = 60_000;
  * (Booked → On the way by the assigned member from 2 hours before the start, 8.1) for tracking, ConfirmBookingUseCase, AcceptRescheduleUseCase and BookingJobs (read only) for dispatch,
  * FinishJobUseCase, CompleteJobUseCase (also bySernus, 13.1) and JobMembers for billing, ReviewableBookings (read only) for reviews,
  * ReportableBookings (read only) for support.
- * Fills: BOOKING_FACTS (ongoing services, services in use) for providers, catalog and identity,
+ * Fills: BOOKING_FACTS (ongoing services, services in use, completed counts) for providers, catalog and identity,
  * and the media rule for files attached to a booking.
  *
  * Every change goes through `BookingStore.save`: version-guarded update, history rows and outbox
@@ -232,6 +232,7 @@ export class BookingModule implements OnModuleInit {
       hasOngoing: (customerId) => this.bookings.hasOngoing(customerId),
       serviceInUse: (serviceId) => this.bookings.serviceInUse(serviceId),
       awaitingAnswer: (serviceId) => this.bookings.awaitingAnswer(serviceId, 20),
+      completedCount: (orgId) => this.bookings.completedCountOf(orgId),
     });
     this.handlers.on<BookingCreated['payload']>('BookingCreated', 'booking.schedule-timers', ({ payload, occurredAt }) =>
       this.scheduleTimers.execute({ bookingId: payload.bookingId, type: payload.type, startsAt: new Date(payload.startsAt), submittedAt: new Date(occurredAt) }),

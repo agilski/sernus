@@ -87,7 +87,16 @@ const setup = () => {
 
   const ongoing = new Map<string, OngoingService>();
   const reviews = new FakeReviewFacts();
-  const bookingFacts = { ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null, hasOngoing: async () => false, serviceInUse: async () => false, awaitingAnswer: async () => [] };
+  const jobsDone = new Map<string, number>();
+  const bookingFacts = {
+    ongoingWith: async (c: string, o: string) => ongoing.get(`${c}:${o}`) ?? null,
+    hasOngoing: async () => false,
+    serviceInUse: async () => false,
+    awaitingAnswer: async () => [],
+    completedCount: async (o: string) => jobsDone.get(o) ?? 0,
+  };
+  const trips = new Map<string, { trips: number; onTime: number }>();
+  const tripFacts = { arrivalsOf: async (o: string) => trips.get(o) ?? { trips: 0, onTime: 0 } };
 
   return {
     orgs,
@@ -96,10 +105,12 @@ const setup = () => {
     customers,
     ongoing,
     reviews,
+    jobsDone,
+    trips,
     business,
     schedules,
     search: new SearchProvidersUseCase(search, catalog, media, customers, availability, reviews),
-    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability, bookingFacts, reviews),
+    profile: new GetPublicProfileUseCase(orgs, search, catalog, media, customers, availability, bookingFacts, reviews, tripFacts),
     availability: new GetAvailabilityUseCase(orgs, availability),
     suggest: new SuggestProvidersUseCase(search, catalog),
     save: new SaveProviderUseCase(orgs, customers),
@@ -180,10 +191,10 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
     expect([names(second), second.hasMore]).toEqual([['AC 20'], false]);
   });
 
-  it('cards carry the photos, the service types, a rating placeholder and the heart', async () => {
+  it('cards carry the first gallery photo, the service types, a rating placeholder and the heart', async () => {
     const s = setup();
     const org = s.business('Cool AC');
-    s.orgs.orgs.set(org, ProviderOrg.restore({ ...s.orgs.orgs.get(org)!.snapshot(), photos: { coverMediaId: id(801), profileMediaId: id(802), galleryMediaIds: [id(803)] } }));
+    s.orgs.orgs.set(org, ProviderOrg.restore({ ...s.orgs.orgs.get(org)!.snapshot(), photos: { profileMediaId: id(802), galleryMediaIds: [id(801), id(803)] } }));
     s.media.publicFiles.add(id(801));
     s.catalog.publicListings.set(org, [ac('AC cleaning'), { ...ac('AC install'), serviceType: 'quote', priceFrom: null, minimumNoticeDays: 1, deposit: null } as PublicListing]);
     await s.customers.saveProvider(ana.userId, org);
@@ -194,7 +205,7 @@ describe('Provider search (roadmap 4.1, DS-01 … DS-04)', () => {
       name: 'Cool AC',
       categoryId: AC,
       areaIds: [BEKASI],
-      coverPhoto: { id: id(801), url: `https://files.test/${id(801)}`, thumbnailUrl: `https://files.test/${id(801)}/thumb` },
+      leadPhoto: { id: id(801), url: `https://files.test/${id(801)}`, thumbnailUrl: `https://files.test/${id(801)}/thumb` },
       profilePhoto: null,
       photoUrlsExpireAt: '2026-12-11T04:00:00.000Z',
       serviceTypes: ['standard', 'quote'],
@@ -402,7 +413,8 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
         ...snapshot,
         details: 'Since 2019',
         yearsExperience: 5,
-        photos: { coverMediaId: id(801), profileMediaId: null, galleryMediaIds: [id(803), id(804)] },
+        specialties: ['AC servicing', 'Install'],
+        photos: { profileMediaId: null, galleryMediaIds: [id(801), id(803), id(804)] },
         links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false }, facebook: null, googleMaps: null },
       }),
     );
@@ -418,9 +430,11 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       categoryId: AC,
       areaIds: [BEKASI],
       photos: {
-        cover: { id: id(801), url: `https://files.test/${id(801)}`, thumbnailUrl: `https://files.test/${id(801)}/thumb` },
         profile: null,
-        gallery: [{ id: id(803), url: `https://files.test/${id(803)}`, thumbnailUrl: `https://files.test/${id(803)}/thumb` }],
+        gallery: [
+          { id: id(801), url: `https://files.test/${id(801)}`, thumbnailUrl: `https://files.test/${id(801)}/thumb` },
+          { id: id(803), url: `https://files.test/${id(803)}`, thumbnailUrl: `https://files.test/${id(803)}/thumb` },
+        ],
       },
       photoUrlsExpireAt: '2026-12-11T04:00:00.000Z',
       links: { website: 'https://cool.id', instagram: null, facebook: null, googleMaps: null },
@@ -438,7 +452,32 @@ describe('Public provider profile (DS-05, DS-06, DS-08, DS-09)', () => {
       openNow: true,
       nextFreeSlot: wib('2026-12-11', '12:00'),
       acceptingBookings: true,
+      cityAreaId: BEKASI,
+      specialties: ['AC servicing', 'Install'],
+      jobsDone: 0,
+      onTimeRate: null,
     });
+  });
+
+  it('counts completed jobs and the on-time rate of trips that reached the job (owner decided 2027-02-13)', async () => {
+    const s = setup();
+    const org = s.business('Cool AC');
+    s.jobsDone.set(org, 340);
+    s.trips.set(org, { trips: 3, onTime: 2 });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ jobsDone: 340, onTimeRate: 66 });
+    // Rounded down: 100% only when every trip was on time.
+    s.trips.set(org, { trips: 200, onTime: 199 });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ onTimeRate: 99 });
+    s.trips.set(org, { trips: 4, onTime: 4 });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ onTimeRate: 100 });
+    s.trips.set(org, { trips: 200, onTime: 0 });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ onTimeRate: 0 });
+  });
+
+  it('names no city when the base pin is outside every city Sernus knows', async () => {
+    const s = setup();
+    const org = s.business('Far AC', { lat: -6.1 });
+    expect(await s.profile.execute(null, org, {})).toMatchObject({ cityAreaId: null });
   });
 
   it('stays open while bookings are paused for an unpaid statement, saying it takes no bookings (13.2)', async () => {

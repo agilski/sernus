@@ -6278,7 +6278,7 @@ export interface operations {
                             /** Format: uuid */
                             categoryId: string;
                             areaIds: string[];
-                            coverPhoto: {
+                            leadPhoto: {
                                 /** Format: uuid */
                                 id: string;
                                 /** Format: uri */
@@ -6383,7 +6383,7 @@ export interface operations {
                         /** Format: uuid */
                         categoryId: string;
                         areaIds: string[];
-                        coverPhoto: {
+                        leadPhoto: {
                             /** Format: uuid */
                             id: string;
                             /** Format: uri */
@@ -6459,14 +6459,6 @@ export interface operations {
                         categoryId: string;
                         areaIds: string[];
                         photos: {
-                            cover: {
-                                /** Format: uuid */
-                                id: string;
-                                /** Format: uri */
-                                url: string;
-                                /** Format: uri */
-                                thumbnailUrl: string | null;
-                            } | null;
                             profile: {
                                 /** Format: uuid */
                                 id: string;
@@ -6578,6 +6570,11 @@ export interface operations {
                         /** Format: date-time */
                         nextFreeSlot: string | null;
                         acceptingBookings: boolean;
+                        /** Format: uuid */
+                        cityAreaId: string | null;
+                        specialties: string[];
+                        jobsDone: number;
+                        onTimeRate: number | null;
                     };
                 };
             };
@@ -6919,11 +6916,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -6975,6 +6971,8 @@ export interface operations {
                     /** Format: uuid */
                     categoryId: string;
                     suggestedCategory?: string | null;
+                    /** @default [] */
+                    specialties?: string[];
                 };
             };
         };
@@ -7011,11 +7009,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -7108,11 +7105,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -7166,8 +7162,6 @@ export interface operations {
             content: {
                 "application/json": {
                     /** Format: uuid */
-                    coverMediaId: string | null;
-                    /** Format: uuid */
                     profileMediaId: string | null;
                     galleryMediaIds: string[];
                 };
@@ -7206,11 +7200,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -7304,11 +7297,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -7408,11 +7400,10 @@ export interface operations {
                         areaIds: string[];
                         photos: {
                             /** Format: uuid */
-                            coverMediaId: string | null;
-                            /** Format: uuid */
                             profileMediaId: string | null;
                             galleryMediaIds: string[];
                         };
+                        specialties: string[];
                         workingHours: {
                             weekday: number;
                             opens: string;
@@ -7926,11 +7917,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -8104,11 +8094,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -8307,11 +8296,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -8507,11 +8495,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -8705,11 +8692,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -8903,11 +8889,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -9095,11 +9080,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -9288,11 +9272,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;
@@ -9496,11 +9479,10 @@ export interface operations {
                             areaIds: string[];
                             photos: {
                                 /** Format: uuid */
-                                coverMediaId: string | null;
-                                /** Format: uuid */
                                 profileMediaId: string | null;
                                 galleryMediaIds: string[];
                             };
+                            specialties: string[];
                             workingHours: {
                                 weekday: number;
                                 opens: string;

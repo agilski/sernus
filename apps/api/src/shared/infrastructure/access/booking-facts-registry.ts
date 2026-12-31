@@ -30,6 +30,10 @@ export class BookingFactsRegistry implements BookingFacts {
     return this.source().awaitingAnswer(serviceId);
   }
 
+  completedCount(orgId: string) {
+    return this.source().completedCount(orgId);
+  }
+
   private source(): BookingFacts {
     if (!this.#source) throw new Error('No booking facts source registered');
     return this.#source;

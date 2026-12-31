@@ -86,7 +86,7 @@ describe('Provider card and profile', () => {
       name: 'AC Teknik Jaya',
       categoryId: other,
       areaIds: [other],
-      coverPhoto: photo,
+      leadPhoto: photo,
       profilePhoto: null,
       photoUrlsExpireAt: '2026-12-11T10:00:00.000Z',
       serviceTypes: ['standard'],
@@ -110,7 +110,7 @@ describe('Provider card and profile', () => {
       yearsExperience: 5,
       categoryId: other,
       areaIds: [other],
-      photos: { cover: photo, profile: null, gallery: [photo] },
+      photos: { profile: null, gallery: [photo] },
       photoUrlsExpireAt: '2026-12-11T10:00:00.000Z',
       links: { website: 'https://acjaya.id', instagram: null, facebook: null, googleMaps: null },
       services: [
@@ -129,8 +129,15 @@ describe('Provider card and profile', () => {
       teamSize: 6,
       memberSince: '2022-03-01T03:00:00.000Z',
       acceptingBookings: true,
+      cityAreaId: other,
+      specialties: ['AC servicing', 'Install'],
+      jobsDone: 340,
+      onTimeRate: 98,
     };
     expect(PublicProviderProfile.parse(profile)).toEqual(profile);
+    expect(PublicProviderProfile.parse({ ...profile, cityAreaId: null, jobsDone: 0, onTimeRate: null })).toMatchObject({ cityAreaId: null, onTimeRate: null });
+    expect(PublicProviderProfile.safeParse({ ...profile, onTimeRate: 101 }).success).toBe(false);
+    expect(PublicProviderProfile.safeParse({ ...profile, jobsDone: -1 }).success).toBe(false);
     const ongoing = { bookingId: id, type: 'quote', serviceTitle: 'New building AC setup', status: 'quote_requested', scheduledAt: '2026-12-20T01:00:00.000Z', allDay: true };
     expect(PublicProviderProfile.parse({ ...profile, ongoing }).ongoing).toEqual(ongoing);
     expect(PublicProviderProfile.safeParse({ ...profile, ongoing: { ...ongoing, status: 'completed' } }).success).toBe(false);

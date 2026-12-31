@@ -15,7 +15,7 @@ const distance = (from: MapPoint | null) =>
 const listed = (from: MapPoint | null) => Prisma.sql`
   SELECT o.id::text AS id, o.name, o.category_id::text AS "categoryId",
     COALESCE((SELECT array_agg(a.area_id::text ORDER BY a.area_id) FROM providers.provider_areas a WHERE a.org_id = o.id), '{}') AS "areaIds",
-    (SELECT p.media_id::text FROM providers.provider_photos p WHERE p.org_id = o.id AND p.kind = 'cover' LIMIT 1) AS "coverMediaId",
+    (SELECT p.media_id::text FROM providers.provider_photos p WHERE p.org_id = o.id AND p.kind = 'gallery' ORDER BY p.position LIMIT 1) AS "leadMediaId",
     (SELECT p.media_id::text FROM providers.provider_photos p WHERE p.org_id = o.id AND p.kind = 'profile' LIMIT 1) AS "profileMediaId",
     ${distance(from)} AS "distanceMeters", o.time_zone AS "timeZone"
   FROM providers.provider_orgs o

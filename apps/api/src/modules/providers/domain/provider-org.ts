@@ -30,10 +30,10 @@ export interface Links {
   googleMaps: Link | null;
 }
 
+/** No cover photo (owner decided 2027-02-13): the first gallery photo leads the profile and the card. */
 export interface Photos {
-  coverMediaId: string | null;
   profileMediaId: string | null;
-  /** In display order: the first 3 show on the profile. */
+  /** In display order. */
   galleryMediaIds: string[];
 }
 
@@ -104,6 +104,8 @@ export interface ProviderOrgProps {
   name: string | null;
   details: string | null;
   yearsExperience: number | null;
+  /** The profile's Specialties chips, as the provider typed them (at most 6). */
+  specialties: string[];
   status: ProviderOrgStatus;
   /** Catalog category id (no relation across schemas); one per provider, locked once approved. */
   categoryId: string | null;
@@ -201,13 +203,14 @@ export class ProviderOrg extends AggregateRoot {
       name: null,
       details: null,
       yearsExperience: null,
+      specialties: [],
       status: 'draft',
       categoryId: null,
       suggestedCategory: null,
       suggestionDeclined: null,
       location: null,
       areaIds: [],
-      photos: { coverMediaId: null, profileMediaId: null, galleryMediaIds: [] },
+      photos: { profileMediaId: null, galleryMediaIds: [] },
       workingHours: DEFAULT_HOURS.map((d) => ({ ...d })),
       workingHoursSavedAt: null,
       links: { ...NO_LINKS },
@@ -238,6 +241,7 @@ export class ProviderOrg extends AggregateRoot {
   get name() { return this.props.name; }
   get details() { return this.props.details; }
   get yearsExperience() { return this.props.yearsExperience; }
+  get specialties() { return [...this.props.specialties]; }
   get status() { return this.props.status; }
   get categoryId() { return this.props.categoryId; }
   get suggestedCategory() { return this.props.suggestedCategory; }
@@ -284,7 +288,7 @@ export class ProviderOrg extends AggregateRoot {
       location: p.location !== null && p.areaIds.length > 0,
       payment: p.paymentMethods.length > 0,
       owner_id: p.ownerId !== null,
-      photos: p.photos.coverMediaId !== null && p.photos.profileMediaId !== null,
+      photos: p.photos.profileMediaId !== null && p.photos.galleryMediaIds.length > 0,
       working_hours: p.workingHoursSavedAt !== null,
       online_links: Object.values(p.links).some((link) => link?.on === true),
     };
@@ -295,6 +299,7 @@ export class ProviderOrg extends AggregateRoot {
     name: string;
     details: string | null;
     yearsExperience: number | null;
+    specialties: string[];
     /** `hidden`: Sernus hid it (13.3); only a business already in it may keep it. */
     category: { id: string; slug: string; hidden?: boolean };
     suggestedCategory: string | null;
@@ -314,6 +319,7 @@ export class ProviderOrg extends AggregateRoot {
       name: input.name,
       details: input.details,
       yearsExperience: input.yearsExperience,
+      specialties: [...input.specialties],
       categoryId: input.category.id,
       suggestedCategory: isOther ? input.suggestedCategory : null,
       // Saving basics in Other needs a suggestion (a decline cleared the last one), so it replaces Sernus's answer.
@@ -603,4 +609,4 @@ export class ProviderOrg extends AggregateRoot {
   }
 }
 
-const photoIds = (p: Photos) => [p.coverMediaId, p.profileMediaId, ...p.galleryMediaIds].filter((id): id is string => id !== null);
+const photoIds = (p: Photos) => [p.profileMediaId, ...p.galleryMediaIds].filter((id): id is string => id !== null);

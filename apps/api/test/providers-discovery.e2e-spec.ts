@@ -186,10 +186,13 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
 
     it('DS-05, DS-09: active services, ready photos, turned-on links; no address, no distance', async () => {
       const org = await business('Profile AC');
-      const cover = await readyPhoto(org, 'provider_photo');
+      const lead = await readyPhoto(org, 'provider_photo');
       const qris = await readyPhoto(org, 'qris_code');
-      await prisma.providerPhoto.createMany({ data: [{ orgId: org, mediaId: cover, kind: 'cover' }, { orgId: org, mediaId: qris, kind: 'gallery' }] });
-      await prisma.providerOrg.update({ where: { id: org }, data: { links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false } } } });
+      await prisma.providerPhoto.createMany({ data: [{ orgId: org, mediaId: lead, kind: 'gallery', position: 0 }, { orgId: org, mediaId: qris, kind: 'gallery', position: 1 }] });
+      await prisma.providerOrg.update({
+        where: { id: org },
+        data: { specialties: ['AC servicing', 'Install'], links: { website: { value: 'https://cool.id', on: true }, instagram: { value: 'coolac', on: false } } },
+      });
       await service(org, 'AC cleaning');
       await service(org, 'AC repair', 'paused');
       await prisma.providerMember.createMany({
@@ -204,11 +207,75 @@ describe('Provider search and profile (e2e, roadmap 4.1)', () => {
       expect(profile.teamSize).toBe(1);
       expect(profile.memberSince).not.toBeNull();
       expect(profile.services.map((s) => s.title)).toEqual(['AC cleaning']);
-      expect(profile.photos.cover?.url).toContain(`media/${cover}/full.webp`);
-      expect(profile.photos.gallery).toEqual([]);
+      expect(profile.photos.gallery.map((p) => p.id)).toEqual([lead]);
+      expect(profile).toMatchObject({ cityAreaId: area('bekasi'), specialties: ['AC servicing', 'Install'], jobsDone: 0, onTimeRate: null });
       expect(profile.links).toEqual({ website: 'https://cool.id', instagram: null, facebook: null, googleMaps: null });
       expect(profile).toMatchObject({ distanceMeters: null, servesAddress: null, saved: false, rating: { average: null, count: 0 } });
       expect(JSON.stringify(profile)).not.toContain(qris);
+    });
+
+    it('Jobs done counts Completed bookings; On-time rate the trips that reached the job unflagged (owner decided 2027-02-13)', async () => {
+      const org = await business('Stats AC');
+      const other = await business('Other stats AC');
+      const at = new Date(Date.now() - 2 * 86_400_000);
+      const booking = async (orgId: string, status: 'completed' | 'cancelled') => {
+        const id = newId();
+        await prisma.booking.create({
+          data: {
+            id,
+            referenceNo: `SRN-98${String(Math.floor(Math.random() * 100)).padStart(2, '0')}-${String(10_000 + Math.floor(Math.random() * 90_000))}`,
+            type: 'standard',
+            customerId: newId(),
+            orgId,
+            listingId: newId(),
+            serviceTitle: 'AC cleaning',
+            quantity: 1,
+            unitPrice: 150_000,
+            total: 150_000n,
+            scheduledAt: at,
+            endsAt: new Date(at.getTime() + 3_600_000),
+            allDay: false,
+            addressText: 'Jl. Melati 12, Bekasi',
+            addressLat: -6.241,
+            addressLng: 106.992,
+            status,
+            adminFee: 5_000,
+            adminFeeWaived: true,
+            submittedAt: new Date(at.getTime() - 86_400_000),
+            version: 6,
+            updatedAt: at,
+          },
+        });
+        return id;
+      };
+      const trip = async (orgId: string, endedAs: 'on_progress' | 'cancelled', late: boolean) =>
+        prisma.trackingSession.create({
+          data: {
+            id: newId(),
+            bookingId: await booking(orgId, endedAs === 'on_progress' ? 'completed' : 'cancelled'),
+            orgId,
+            customerId: newId(),
+            operatorMemberId: newId(),
+            operatorUserId: newId(),
+            destLat: -6.241,
+            destLng: 106.992,
+            startedAt: at,
+            endedAt: new Date(at.getTime() + 1_800_000),
+            endedAs,
+            startsAt: at,
+            lateAt: new Date(at.getTime() + 1_800_000),
+            lateNotifiedAt: late ? new Date(at.getTime() + 1_800_000) : null,
+          },
+        });
+      await trip(org, 'on_progress', false);
+      await trip(org, 'on_progress', true);
+      await trip(org, 'on_progress', false);
+      await trip(org, 'cancelled', false);
+      await booking(org, 'completed');
+      await trip(other, 'on_progress', true);
+
+      const profile = PublicProviderProfile.parse((await http().get(`/providers/${org}`).expect(200)).body);
+      expect(profile).toMatchObject({ jobsDone: 4, onTimeRate: 66 });
     });
 
     it('DS-08: 404 unless live, even by direct link', async () => {

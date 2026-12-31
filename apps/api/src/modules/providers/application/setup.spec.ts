@@ -75,7 +75,7 @@ const setup = () => {
   };
 };
 
-const basicsBody = { name: 'AC Teknik Jaya', details: null, yearsExperience: 8, categoryId: AC, suggestedCategory: null };
+const basicsBody = { name: 'AC Teknik Jaya', details: null, yearsExperience: 8, categoryId: AC, suggestedCategory: null, specialties: ['AC servicing'] };
 const bankBody = { bank: 'bca' as const, accountNumber: '1234567890', accountHolder: 'Budi' };
 
 describe('Profile', () => {
@@ -90,7 +90,7 @@ describe('Profile', () => {
 describe('Step 1: business basics', () => {
   it('admins and the Owner save them; operators can’t', async () => {
     const s = setup();
-    expect(await s.basics.execute(s.as('admin'), basicsBody)).toMatchObject({ name: 'AC Teknik Jaya', categoryId: AC });
+    expect(await s.basics.execute(s.as('admin'), basicsBody)).toMatchObject({ name: 'AC Teknik Jaya', categoryId: AC, specialties: ['AC servicing'] });
     await expect(s.basics.execute(s.as('operator'), basicsBody)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
@@ -150,14 +150,14 @@ describe('Step 2: location and areas', () => {
 describe('Step 6: photos', () => {
   it('attaches new photos for the uploader and deletes the ones left out after saving', async () => {
     const s = setup();
-    await s.photos.execute(s.as('admin'), { coverMediaId: id(1), profileMediaId: id(2), galleryMediaIds: [id(3)] });
+    await s.photos.execute(s.as('admin'), { profileMediaId: id(2), galleryMediaIds: [id(1), id(3)] });
     expect(s.media.attached.map((a) => [a.mediaId, a.by, a.orgId, a.purposes.join()])).toEqual([
-      [id(1), users.admin, ORG, 'provider_photo'],
       [id(2), users.admin, ORG, 'provider_photo'],
+      [id(1), users.admin, ORG, 'provider_photo'],
       [id(3), users.admin, ORG, 'provider_photo'],
     ]);
-    // The Owner keeps the admin's cover (not attached again) and drops the gallery photo.
-    await s.photos.execute(s.as('owner'), { coverMediaId: id(1), profileMediaId: id(4), galleryMediaIds: [] });
+    // The Owner keeps the admin's first gallery photo (not attached again) and drops the rest.
+    await s.photos.execute(s.as('owner'), { profileMediaId: id(4), galleryMediaIds: [id(1)] });
     expect(s.media.attached.slice(3).map((a) => a.mediaId)).toEqual([id(4)]);
     expect(s.media.removed).toEqual([id(2), id(3)]);
   });
@@ -165,8 +165,8 @@ describe('Step 6: photos', () => {
   it('saves nothing when a new file can’t be attached', async () => {
     const s = setup();
     s.media.notMine.add(id(2));
-    await expect(s.photos.execute(s.as('owner'), { coverMediaId: id(1), profileMediaId: id(2), galleryMediaIds: [] })).rejects.toThrow();
-    expect((await s.profile.execute(s.as('owner'))).photos.coverMediaId).toBeNull();
+    await expect(s.photos.execute(s.as('owner'), { profileMediaId: id(2), galleryMediaIds: [id(1)] })).rejects.toThrow();
+    expect((await s.profile.execute(s.as('owner'))).photos).toEqual({ profileMediaId: null, galleryMediaIds: [] });
   });
 });
 

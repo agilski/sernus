@@ -31,7 +31,7 @@ describe('colour tokens and the Figma variables', () => {
 
   it('has no brand, neutral, grey or hue token that is not a Figma variable', () => {
     const figmaNames = new Set(figma.variables.map((v) => tokenPath(v.name).join('.')));
-    const groups = ['brand', 'neutral', 'grey', 'red', 'green', 'amber', 'orange', 'orchid', 'blue'] as const;
+    const groups = ['brand', 'neutral', 'grey', 'red', 'green', 'amber', 'orange', 'orchid', 'blue', 'social'] as const;
     const extra = groups.flatMap((group) => Object.keys(colors[group]).map((key) => `${group}.${key}`)).filter((path) => !figmaNames.has(path));
     expect(extra).toEqual([]);
   });

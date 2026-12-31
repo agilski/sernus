@@ -67,6 +67,8 @@ export interface TrackingRepository {
   dueLate(now: Date): Promise<TrackingSession[]>;
   /** Flags the session late and writes the event (one transaction); false when already flagged, ended or arrived. */
   markLate(sessionId: string, at: Date, event: TripRunningLate): Promise<boolean>;
+  /** The business's trips that ended with the job starting (On progress), and how many were never flagged late. */
+  arrivalsOf(orgId: string): Promise<{ trips: number; onTime: number }>;
 }
 export const TRACKING_REPOSITORY = Symbol('TrackingRepository');
 

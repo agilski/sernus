@@ -170,6 +170,56 @@
    "name": "blue/bg",
    "value": "#DDF1FA",
    "description": "Info notes"
+  },
+  {
+   "name": "amber/border",
+   "value": "#F2D9A6",
+   "description": "Ongoing-booking and no-address banner outlines"
+  },
+  {
+   "name": "color/scrim",
+   "value": "#0B1A24",
+   "description": "Photo viewer background, dim overlays"
+  },
+  {
+   "name": "color/scrim-surface",
+   "value": "#26323B",
+   "description": "Photo placeholders and controls on the photo viewer"
+  },
+  {
+   "name": "social/instagram-yellow",
+   "value": "#FEDA75",
+   "description": "Instagram logo gradient, stop 1"
+  },
+  {
+   "name": "social/instagram-orange",
+   "value": "#FA7E1E",
+   "description": "Instagram logo gradient, stop 2"
+  },
+  {
+   "name": "social/instagram-pink",
+   "value": "#D62976",
+   "description": "Instagram logo gradient, stop 3"
+  },
+  {
+   "name": "social/instagram-purple",
+   "value": "#962FBF",
+   "description": "Instagram logo gradient, stop 4"
+  },
+  {
+   "name": "social/instagram-blue",
+   "value": "#4F5BD5",
+   "description": "Instagram logo gradient, stop 5"
+  },
+  {
+   "name": "social/facebook",
+   "value": "#0866FF",
+   "description": "Facebook logo on the link chip"
+  },
+  {
+   "name": "social/google-maps",
+   "value": "#4285F4",
+   "description": "Google Maps pin on the link chip"
   }
  ],
  "aliases": [

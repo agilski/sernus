@@ -101,7 +101,8 @@ export const ProviderCard = z.object({
   categoryId: Id,
   /** The cities it serves. */
   areaIds: z.array(Id),
-  coverPhoto: PublicPhoto.nullable(),
+  /** The first gallery photo (there is no cover photo). */
+  leadPhoto: PublicPhoto.nullable(),
   profilePhoto: PublicPhoto.nullable(),
   photoUrlsExpireAt: UtcTimestamp.nullable(),
   /** Of its active services: `['quote']` alone shows "Quote only". */
@@ -162,7 +163,8 @@ export const PublicProviderProfile = z.object({
   yearsExperience: z.number().int().nullable(),
   categoryId: Id,
   areaIds: z.array(Id),
-  photos: z.object({ cover: PublicPhoto.nullable(), profile: PublicPhoto.nullable(), gallery: z.array(PublicPhoto) }),
+  /** The gallery leads the profile as a carousel (no cover photo). */
+  photos: z.object({ profile: PublicPhoto.nullable(), gallery: z.array(PublicPhoto) }),
   photoUrlsExpireAt: UtcTimestamp.nullable(),
   /** Only the links the provider turned on. */
   links: z.object({ website: z.string().nullable(), instagram: z.string().nullable(), facebook: z.string().nullable(), googleMaps: z.string().nullable() }),
@@ -200,6 +202,20 @@ export const PublicProviderProfile = z.object({
    * date, 13.2): Book now and Request a quote are off; ongoing bookings and chat go on. The reason isn't shown.
    */
   acceptingBookings: z.boolean(),
+  /**
+   * The location line: the catalog area (city) its base pin is in, named by the app from `GET /areas`
+   * ("Bekasi"); null when the pin is in no city Sernus knows.
+   */
+  cityAreaId: Id.nullable(),
+  /** The provider's own Specialties chips; empty hides them. */
+  specialties: z.array(z.string()),
+  /** Stats: every Completed booking, Standard and Quote ("New" at 0). */
+  jobsDone: z.number().int().nonnegative(),
+  /**
+   * Stats: the percentage (0–100, rounded down) of trips that reached the job without the Running late flag;
+   * null before the first one ("—").
+   */
+  onTimeRate: z.number().int().min(0).max(100).nullable(),
 });
 export type PublicProviderProfile = z.infer<typeof PublicProviderProfile>;
 

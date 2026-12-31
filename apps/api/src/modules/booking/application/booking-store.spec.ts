@@ -46,6 +46,9 @@ class FakeBookings implements BookingRepository {
   async statusCountsOf() {
     return new Map();
   }
+  async completedCountOf() {
+    return 0;
+  }
   async serviceInUse() {
     return false;
   }

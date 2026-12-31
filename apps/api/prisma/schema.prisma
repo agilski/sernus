@@ -606,6 +606,8 @@ model ProviderOrg {
   name                String?
   details             String?
   yearsExperience     Int?                     @map("years_experience")
+  /// The profile's Specialties chips (at most 6, up to 30 characters each), in the provider's order.
+  specialties         String[]                 @default([])
   status              ProviderOrgStatus        @default(draft)
   /// Catalog category id (no relation across schemas); locked once approved.
   categoryId          String?                  @map("category_id") @db.Uuid
@@ -710,6 +712,7 @@ model ProviderArea {
 }
 
 enum ProviderPhotoKind {
+  /// No longer written (2027-02-13): covers became the first gallery photo.
   cover
   profile
   gallery
@@ -717,8 +720,8 @@ enum ProviderPhotoKind {
   @@schema("providers")
 }
 
-/// A photo (media id, no relation across schemas). One cover and one profile photo per business
-/// (partial unique indexes, added by hand); gallery photos in `position` order.
+/// A photo (media id, no relation across schemas). One profile photo per business (partial unique
+/// index, added by hand); gallery photos in `position` order, the first leading the profile and card.
 model ProviderPhoto {
   mediaId  String            @id @map("media_id") @db.Uuid
   orgId    String            @map("org_id") @db.Uuid
@@ -1407,6 +1410,7 @@ model TrackingSession {
   points           TrackingPoint[]
 
   @@index([bookingId, startedAt(sort: Desc)])
+  @@index([orgId])
   @@map("sessions")
   @@schema("tracking")
 }

@@ -10,7 +10,8 @@ export interface ListedProvider {
   name: string;
   categoryId: string;
   areaIds: string[];
-  coverMediaId: string | null;
+  /** The first gallery photo, which leads the card (there is no cover photo). */
+  leadMediaId: string | null;
   profileMediaId: string | null;
   /** From `from` to the provider's base, whole metres; null without `from`. */
   distanceMeters: number | null;

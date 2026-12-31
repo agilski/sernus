@@ -29,12 +29,12 @@ const toTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2
 const toMinute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 const toDomain = (row: Row): ProviderOrg => {
-  const photo = (kind: 'cover' | 'profile') => row.photos.find((p) => p.kind === kind)?.mediaId ?? null;
   return ProviderOrg.restore({
     id: row.id,
     name: row.name,
     details: row.details,
     yearsExperience: row.yearsExperience,
+    specialties: row.specialties,
     status: row.status,
     categoryId: row.categoryId,
     suggestedCategory: row.suggestedCategory,
@@ -42,8 +42,7 @@ const toDomain = (row: Row): ProviderOrg => {
     location: row.address !== null && row.lat !== null && row.lng !== null ? { address: row.address, lat: row.lat, lng: row.lng } : null,
     areaIds: row.areas.map((a) => a.areaId),
     photos: {
-      coverMediaId: photo('cover'),
-      profileMediaId: photo('profile'),
+      profileMediaId: row.photos.find((p) => p.kind === 'profile')?.mediaId ?? null,
       galleryMediaIds: row.photos.filter((p) => p.kind === 'gallery').map((p) => p.mediaId),
     },
     workingHours: row.workingHours.map((h) => ({ weekday: h.weekday, opens: toTime(h.opensMinute), closes: toTime(h.closesMinute) })),
@@ -70,6 +69,7 @@ const columns = (org: ProviderOrg) => ({
   name: org.name,
   details: org.details,
   yearsExperience: org.yearsExperience,
+  specialties: org.specialties,
   status: org.status,
   categoryId: org.categoryId,
   suggestedCategory: org.suggestedCategory,
@@ -254,7 +254,6 @@ export class PrismaProviderOrgRepository implements ProviderOrgRepository {
     await tx.providerPhoto.deleteMany({ where: { orgId } });
     await tx.providerPhoto.createMany({
       data: [
-        ...(photos.coverMediaId ? [{ orgId, mediaId: photos.coverMediaId, kind: 'cover' as const, position: 0 }] : []),
         ...(photos.profileMediaId ? [{ orgId, mediaId: photos.profileMediaId, kind: 'profile' as const, position: 0 }] : []),
         ...photos.galleryMediaIds.map((mediaId, position) => ({ orgId, mediaId, kind: 'gallery' as const, position })),
       ],

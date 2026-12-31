@@ -1,5 +1,6 @@
 import { BOOKING_FACTS, type BookingFacts } from '../../../shared/application/access/booking-facts.port.js';
 import { REVIEW_FACTS, type ReviewFacts } from '../../../shared/application/access/review-facts.port.js';
+import { TRIP_FACTS, type TripFacts } from '../../../shared/application/access/trip-facts.port.js';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   MAX_RANKED_PROVIDERS,
@@ -79,7 +80,7 @@ const cardsFor = async (
   const userId = customerOf(viewer);
   const [saved, photos, ratings] = await Promise.all([
     userId ? deps.customers.savedAmong(userId, ids) : Promise.resolve(new Set<string>()),
-    Promise.all(providers.map((p) => deps.media.publicPhotos(p.id, [p.coverMediaId, p.profileMediaId].filter((m): m is string => m !== null)))),
+    Promise.all(providers.map((p) => deps.media.publicPhotos(p.id, [p.leadMediaId, p.profileMediaId].filter((m): m is string => m !== null)))),
     ids.length > 0 ? deps.reviews.ratingsOf(ids) : Promise.resolve(new Map<string, RatingSummary>()),
   ]);
   return providers.map((p, i) => {
@@ -91,7 +92,7 @@ const cardsFor = async (
       name: p.name,
       categoryId: p.categoryId,
       areaIds: p.areaIds,
-      coverPhoto: (p.coverMediaId && links.get(p.coverMediaId)) || null,
+      leadPhoto: (p.leadMediaId && links.get(p.leadMediaId)) || null,
       profilePhoto: (p.profileMediaId && links.get(p.profileMediaId)) || null,
       photoUrlsExpireAt: expiresAt,
       serviceTypes: (['standard', 'quote'] as const).filter((t: ServiceType) => types.has(t)),
@@ -207,6 +208,7 @@ export class GetPublicProfileUseCase {
     @Inject(AVAILABILITY) private readonly availability: AvailabilityPort,
     @Inject(BOOKING_FACTS) private readonly bookings: BookingFacts,
     @Inject(REVIEW_FACTS) private readonly reviews: ReviewFacts,
+    @Inject(TRIP_FACTS) private readonly trips: TripFacts,
   ) {}
 
   async execute(viewer: AuthUser | null, orgId: string, query: ProviderProfileQuery): Promise<PublicProviderProfile> {
@@ -214,11 +216,12 @@ export class GetPublicProfileUseCase {
     if (!org?.isPublic || !org.name || !org.categoryId) throw notFound();
     const address = await pickedAddress(this.customers, viewer, query.addressId);
     const userId = customerOf(viewer);
-    const { coverMediaId, profileMediaId, galleryMediaIds } = org.photos;
-    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoing, ratings, warranties, teamSize] = await Promise.all([
+    const { profileMediaId, galleryMediaIds } = org.photos;
+    const base = org.location;
+    const [listed, listings, { photos, expiresAt }, addressArea, saved, availability, ongoing, ratings, warranties, teamSize, cityAreaId, jobsDone, arrivals] = await Promise.all([
       address ? this.search.find([org.id], address) : Promise.resolve([]),
       this.catalog.publicListingsOf([org.id]),
-      this.media.publicPhotos(org.id, [coverMediaId, profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
+      this.media.publicPhotos(org.id, [profileMediaId, ...galleryMediaIds].filter((m): m is string => m !== null)),
       address ? this.catalog.areaAt(address.lat, address.lng) : Promise.resolve(null),
       userId ? this.customers.savedAmong(userId, [org.id]) : Promise.resolve(new Set<string>()),
       this.availability.summaries([org.id], {}),
@@ -226,6 +229,9 @@ export class GetPublicProfileUseCase {
       this.reviews.ratingsOf([org.id]),
       this.catalog.publicWarrantiesOf(org.id),
       this.orgs.countJobTakers(org.id),
+      base ? this.catalog.areaAt(base.lat, base.lng) : Promise.resolve(null),
+      this.bookings.completedCount(org.id),
+      this.trips.arrivalsOf(org.id),
     ]);
     const summary = availability.get(org.id);
     const services = listings.get(org.id) ?? [];
@@ -238,7 +244,6 @@ export class GetPublicProfileUseCase {
       categoryId: org.categoryId,
       areaIds: org.areaIds,
       photos: {
-        cover: photo(coverMediaId),
         profile: photo(profileMediaId),
         gallery: galleryMediaIds.map(photo).filter((p): p is PublicPhoto => p !== null),
       },
@@ -258,6 +263,11 @@ export class GetPublicProfileUseCase {
       openNow: summary?.openNow ?? false,
       nextFreeSlot: org.acceptsBookings && takesBookings(services) ? (summary?.nextFreeSlot ?? null) : null,
       acceptingBookings: org.acceptsBookings,
+      cityAreaId,
+      specialties: org.specialties,
+      jobsDone,
+      // Rounded down, so 100% means every trip was on time.
+      onTimeRate: arrivals.trips > 0 ? Math.floor((arrivals.onTime * 100) / arrivals.trips) : null,
     };
   }
 }

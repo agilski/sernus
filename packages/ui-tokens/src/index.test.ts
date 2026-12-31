@@ -11,7 +11,7 @@ describe('booking status colours', () => {
 describe('neutral colours', () => {
   // The Figma colour variables color/ink, /muted, /line, /bg (owner chose variables only, 2026-12-25).
   it('are the Figma variables, by name', () => {
-    expect(colors.neutral).toEqual({ white: '#FFFFFF', bg: '#F5F7F7', line: '#E3E7EA', muted: '#5B6770', ink: '#16212B' });
+    expect(colors.neutral).toEqual({ white: '#FFFFFF', bg: '#F5F7F7', line: '#E3E7EA', muted: '#5B6770', ink: '#16212B', scrim: '#0B1A24', scrimSurface: '#26323B' });
   });
 });
 

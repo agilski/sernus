@@ -34,6 +34,7 @@ export const profileView = (org: ProviderOrg, closedDates: ClosedDate[]): Provid
   name: org.name,
   details: org.details,
   yearsExperience: org.yearsExperience,
+  specialties: org.specialties,
   categoryId: org.categoryId,
   suggestedCategory: org.suggestedCategory,
   suggestionDeclined: org.suggestionDeclined && { reason: org.suggestionDeclined.reason, at: org.suggestionDeclined.at.toISOString() },

@@ -100,7 +100,8 @@ describe('Provider setup steps (e2e, roadmap 3.3)', () => {
 
   it('OB-02: steps 1, 2, 4 and 5 tick off the checklist; only services are left', async () => {
     const { owner, admin } = await team();
-    await put('profile/basics', admin.auth, basics()).expect(200);
+    const saved = await put('profile/basics', admin.auth, basics({ specialties: [' AC servicing ', 'Install'] })).expect(200);
+    expect(ProviderProfile.parse(saved.body).specialties).toEqual(['AC servicing', 'Install']);
     await put('profile/location', admin.auth, location()).expect(200);
     await http().post('/provider/payment-methods/bank-accounts').set('authorization', owner.auth).send(bank()).expect(201);
     await put('owner-id', owner.auth, { mediaId: await upload(owner.auth, 'ktp') }).expect(200);
@@ -138,17 +139,17 @@ describe('Provider setup steps (e2e, roadmap 3.3)', () => {
 
   it('photos: the team opens them, customers and other businesses can’t; photos left out are deleted', async () => {
     const { owner, admin } = await team();
-    const [cover, profile, gallery] = [await upload(admin.auth, 'provider_photo'), await upload(admin.auth, 'provider_photo'), await upload(admin.auth, 'provider_photo')];
-    await put('profile/photos', admin.auth, { coverMediaId: cover, profileMediaId: profile, galleryMediaIds: [gallery] }).expect(200);
+    const [lead, profile, gallery] = [await upload(admin.auth, 'provider_photo'), await upload(admin.auth, 'provider_photo'), await upload(admin.auth, 'provider_photo')];
+    await put('profile/photos', admin.auth, { profileMediaId: profile, galleryMediaIds: [lead, gallery] }).expect(200);
     expect(MediaView.parse((await http().get(`/media/${gallery}`).set('authorization', owner.auth).expect(200)).body).id).toBe(gallery);
     const customer = await account('customer');
     await http().get(`/media/${gallery}`).set('authorization', customer.auth).expect(404);
     const otherBusiness = await team();
     await http().get(`/media/${gallery}`).set('authorization', otherBusiness.owner.auth).expect(404);
 
-    // The Owner keeps the admin's cover and profile photo and drops the gallery photo.
-    const saved = await put('profile/photos', owner.auth, { coverMediaId: cover, profileMediaId: profile, galleryMediaIds: [] }).expect(200);
-    expect(ProviderProfile.parse(saved.body).photos).toEqual({ coverMediaId: cover, profileMediaId: profile, galleryMediaIds: [] });
+    // The Owner keeps the admin's first gallery photo and profile photo and drops the other.
+    const saved = await put('profile/photos', owner.auth, { profileMediaId: profile, galleryMediaIds: [lead] }).expect(200);
+    expect(ProviderProfile.parse(saved.body).photos).toEqual({ profileMediaId: profile, galleryMediaIds: [lead] });
     expect(await prisma.mediaFile.count({ where: { id: gallery } })).toBe(0);
   });
 
@@ -156,7 +157,7 @@ describe('Provider setup steps (e2e, roadmap 3.3)', () => {
     const { owner } = await team();
     const stranger = await team();
     const theirs = await upload(stranger.owner.auth, 'provider_photo');
-    expect((await put('profile/photos', owner.auth, { coverMediaId: theirs, profileMediaId: null, galleryMediaIds: [] })).status).toBe(403);
+    expect((await put('profile/photos', owner.auth, { profileMediaId: null, galleryMediaIds: [theirs] })).status).toBe(403);
   });
 
   it('working hours, closed dates and links', async () => {

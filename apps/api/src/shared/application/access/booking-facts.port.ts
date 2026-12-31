@@ -14,6 +14,8 @@ export interface BookingFacts {
   serviceInUse(serviceId: string): Promise<boolean>;
   /** Bookings of a service still waiting for the provider's answer (Pending; later quote and reschedule requests), at most 20: they block pausing it. */
   awaitingAnswer(serviceId: string): Promise<string[]>;
+  /** The business's Completed bookings, Standard and Quote: the profile's Jobs done. */
+  completedCount(orgId: string): Promise<number>;
 }
 
 export const BOOKING_FACTS = Symbol('BookingFacts');

@@ -38,7 +38,13 @@ const red = {
 /** Completed, Open, Done. */
 const green = { text: '#1E7B45', bg: '#DDF3E4', mid: '#7CC489' } as const;
 /** Needs action, Closes soon, countdowns; `mid` also for rating stars. */
-const amber = { text: '#7A4B00', bg: '#FFF0D6', mid: '#F2B544' } as const;
+const amber = {
+  text: '#7A4B00',
+  bg: '#FFF0D6',
+  mid: '#F2B544',
+  /** Ongoing-booking and no-address banner outlines. */
+  border: '#F2D9A6',
+} as const;
 
 const grey = {
   /** Inactive tabs, Closed. */
@@ -71,6 +77,21 @@ export const colors = {
     muted: '#5B6770',
     /** Main text and icon lines. */
     ink: '#16212B',
+    /** Photo viewer background, dim overlays. */
+    scrim: '#0B1A24',
+    /** Photo placeholders and controls on the photo viewer. */
+    scrimSurface: '#26323B',
+  },
+  /** Logos on the profile's link chips (Figma social/…): artwork colours, not for UI. */
+  social: {
+    /** The Instagram gradient's five stops, in order. */
+    instagramYellow: '#FEDA75',
+    instagramOrange: '#FA7E1E',
+    instagramPink: '#D62976',
+    instagramPurple: '#962FBF',
+    instagramBlue: '#4F5BD5',
+    facebook: '#0866FF',
+    googleMaps: '#4285F4',
   },
   grey,
   red,

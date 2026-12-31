@@ -121,6 +121,10 @@ export class InMemoryBookings implements BookingRepository {
     return [...this.rows.values()].some((r) => r.snapshot().customerId === customerId && ONGOING.has(r.snapshot().status));
   }
 
+  async completedCountOf(orgId: string) {
+    return [...this.rows.values()].filter((r) => r.snapshot().orgId === orgId && r.snapshot().status === 'completed').length;
+  }
+
   async statusCountsOf(customerId: string) {
     const counts = new Map<BookingStatus, number>();
     for (const r of this.rows.values()) {

@@ -62,7 +62,7 @@ const media = (n: number) => `0193a1b2-0000-7000-8000-${String(n).padStart(12, '
 const draft = () => ProviderOrg.start({ orgId, memberId, userId, now }).org;
 const withStatus = (status: ProviderOrgStatus, approvedAt: Date | null = null) =>
   ProviderOrg.restore({ ...draft().snapshot(), status, approvedAt });
-const basics = { name: 'AC Teknik Jaya', details: null, yearsExperience: 8, suggestedCategory: null };
+const basics = { name: 'AC Teknik Jaya', details: null, yearsExperience: 8, suggestedCategory: null, specialties: [] as string[] };
 const bank = (accountNumber = '1234567890') => ({ bank: 'bca' as const, accountNumber, accountHolder: 'Budi' });
 
 describe('A new business', () => {
@@ -92,6 +92,14 @@ describe('Step 1: business basics', () => {
     org.updateBasics({ ...basics, category: ac });
     expect(org).toMatchObject({ name: 'AC Teknik Jaya', yearsExperience: 8, categoryId: ac.id, suggestedCategory: null });
     expect(org.setupFacts().business_basics).toBe(true);
+  });
+
+  it('saves the specialties, and a new list replaces the old one', () => {
+    const org = draft();
+    org.updateBasics({ ...basics, category: ac, specialties: ['AC servicing', 'Install'] });
+    expect(org.specialties).toEqual(['AC servicing', 'Install']);
+    org.updateBasics({ ...basics, category: ac, specialties: [] });
+    expect(org.specialties).toEqual([]);
   });
 
   it('Other needs a suggestion; another category drops it (OB-05)', () => {
@@ -330,12 +338,20 @@ describe('Step 5: Owner ID', () => {
 describe('Step 6: photos', () => {
   it('hands back the photos no longer used, and what is new to attach', () => {
     const org = draft();
-    const first = org.setPhotos({ coverMediaId: media(1), profileMediaId: media(2), galleryMediaIds: [media(3), media(4)] });
-    expect(first).toEqual({ added: [media(1), media(2), media(3), media(4)], removed: [] });
-    expect(org.setupFacts().photos).toBe(true);
-    const second = org.setPhotos({ coverMediaId: media(1), profileMediaId: null, galleryMediaIds: [media(4), media(5)] });
+    const first = org.setPhotos({ profileMediaId: media(2), galleryMediaIds: [media(3), media(4)] });
+    expect(first).toEqual({ added: [media(2), media(3), media(4)], removed: [] });
+    const second = org.setPhotos({ profileMediaId: null, galleryMediaIds: [media(4), media(5)] });
     expect(second).toEqual({ added: [media(5)], removed: [media(2), media(3)] });
+  });
+
+  it('is done with a profile photo and at least one gallery photo (no cover photo)', () => {
+    const org = draft();
+    org.setPhotos({ profileMediaId: media(2), galleryMediaIds: [] });
     expect(org.setupFacts().photos).toBe(false);
+    org.setPhotos({ profileMediaId: null, galleryMediaIds: [media(3)] });
+    expect(org.setupFacts().photos).toBe(false);
+    org.setPhotos({ profileMediaId: media(2), galleryMediaIds: [media(3)] });
+    expect(org.setupFacts().photos).toBe(true);
   });
 });
 

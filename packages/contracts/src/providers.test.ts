@@ -64,7 +64,17 @@ describe('Business basics', () => {
       yearsExperience: null,
       categoryId: id,
       suggestedCategory: null,
+      specialties: [],
     });
+  });
+
+  it('trims specialties and allows up to 6 distinct ones of up to 30 characters', () => {
+    const base = { name: 'AC Jaya', categoryId: id };
+    expect(BusinessBasicsRequest.parse({ ...base, specialties: [' AC servicing ', 'Install'] }).specialties).toEqual(['AC servicing', 'Install']);
+    expect(BusinessBasicsRequest.safeParse({ ...base, specialties: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }).success).toBe(false);
+    expect(BusinessBasicsRequest.safeParse({ ...base, specialties: ['x'.repeat(31)] }).success).toBe(false);
+    expect(BusinessBasicsRequest.safeParse({ ...base, specialties: ['  '] }).success).toBe(false);
+    expect(BusinessBasicsRequest.safeParse({ ...base, specialties: ['Install', 'install'] }).success).toBe(false);
   });
 
   it('refuses a one-letter name, details over 500 characters and impossible experience', () => {
@@ -107,9 +117,10 @@ describe('Bank accounts', () => {
 describe('Photos', () => {
   it('allows up to 24 gallery photos, each once', () => {
     const other = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c';
-    expect(PhotosRequest.parse({ coverMediaId: id, profileMediaId: null, galleryMediaIds: [other] }).galleryMediaIds).toEqual([other]);
-    expect(PhotosRequest.safeParse({ coverMediaId: null, profileMediaId: null, galleryMediaIds: [id, id] }).success).toBe(false);
-    expect(PhotosRequest.safeParse({ coverMediaId: id, profileMediaId: null, galleryMediaIds: [id] }).success).toBe(false);
+    expect(PhotosRequest.parse({ profileMediaId: id, galleryMediaIds: [other] })).toEqual({ profileMediaId: id, galleryMediaIds: [other] });
+    expect(PhotosRequest.safeParse({ profileMediaId: null, galleryMediaIds: [id, id] }).success).toBe(false);
+    expect(PhotosRequest.safeParse({ profileMediaId: id, galleryMediaIds: [id] }).success).toBe(false);
+    expect(PhotosRequest.safeParse({ profileMediaId: null, galleryMediaIds: Array.from({ length: 25 }, (_, i) => `0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a${String(i).padStart(2, '0')}`) }).success).toBe(false);
   });
 });
 

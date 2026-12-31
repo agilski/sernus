@@ -77,6 +77,10 @@ export class InMemoryTracking implements TrackingRepository {
   async dueLate(now: Date) {
     return [...this.sessions.values()].filter((s) => s.endedAt === null && s.lateNotifiedAt === null && s.arrivedAt === null && s.lateAt <= now).map((s) => ({ ...s }));
   }
+  async arrivalsOf(orgId: string) {
+    const reached = [...this.sessions.values()].filter((s) => s.orgId === orgId && s.endedAs === 'on_progress');
+    return { trips: reached.length, onTime: reached.filter((s) => s.lateNotifiedAt === null).length };
+  }
   lateEvents: TripRunningLate[] = [];
   async markLate(id: string, at: Date, event: TripRunningLate) {
     const s = this.sessions.get(id)!;

@@ -222,6 +222,11 @@ export class Trips {
   }
 
   /** Trips On the way with no point for 2 minutes (the tracking-gap metric). */
+  /** The profile's On-time rate: trips that reached the job, and those never flagged Running late. */
+  arrivalsOf(orgId: string): Promise<{ trips: number; onTime: number }> {
+    return this.repo.arrivalsOf(orgId);
+  }
+
   silentTrips(): Promise<number> {
     return this.repo.silentSessions(new Date(this.clock.now().getTime() - TRACKING_GAP_SECONDS * 1000));
   }

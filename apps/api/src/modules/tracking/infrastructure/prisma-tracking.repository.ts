@@ -117,6 +117,15 @@ export class PrismaTrackingRepository implements TrackingRepository {
     return rows.map(toSession);
   }
 
+  async arrivalsOf(orgId: string) {
+    const reached = { orgId, endedAs: 'on_progress' };
+    const [trips, onTime] = await Promise.all([
+      this.tx.client.trackingSession.count({ where: reached }),
+      this.tx.client.trackingSession.count({ where: { ...reached, lateNotifiedAt: null } }),
+    ]);
+    return { trips, onTime };
+  }
+
   async markLate(sessionId: string, at: Date, event: TripRunningLate) {
     return this.tx.run(async () => {
       const { count } = await this.tx.client.trackingSession.updateMany({ where: { id: sessionId, endedAt: null, lateNotifiedAt: null, arrivedAt: null }, data: { lateNotifiedAt: at } });

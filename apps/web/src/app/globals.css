@@ -17,6 +17,15 @@
   --color-neutral-line: #e3e7ea;
   --color-neutral-muted: #5b6770;
   --color-neutral-ink: #16212b;
+  --color-neutral-scrim: #0b1a24;
+  --color-neutral-scrim-surface: #26323b;
+  --color-social-instagram-yellow: #feda75;
+  --color-social-instagram-orange: #fa7e1e;
+  --color-social-instagram-pink: #d62976;
+  --color-social-instagram-purple: #962fbf;
+  --color-social-instagram-blue: #4f5bd5;
+  --color-social-facebook: #0866ff;
+  --color-social-google-maps: #4285f4;
 
   --color-grey-icon: #8a949b;
   --color-grey-placeholder: #98a2aa;
@@ -38,6 +47,7 @@
   --color-amber-text: #7a4b00;
   --color-amber-bg: #fff0d6;
   --color-amber-mid: #f2b544;
+  --color-amber-border: #f2d9a6;
 
   --color-orange-text: #a33f00;
   --color-orange-bg: #ffe6d1;

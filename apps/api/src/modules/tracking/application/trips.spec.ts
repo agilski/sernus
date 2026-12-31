@@ -265,6 +265,23 @@ describe('housekeeping', () => {
 });
 
 
+describe('arrivals for the profile’s On-time rate (owner decided 2027-02-13)', () => {
+  it('counts the business’s trips that reached the job, and those never flagged Running late', async () => {
+    await start();
+    const base = await session();
+    const trip = (id: string, changes: Partial<typeof base>) => repo.sessions.set(id, { ...base, id, ...changes });
+    repo.sessions.clear();
+    trip('t1', { endedAt: plus(900), endedAs: 'on_progress', lateNotifiedAt: null });
+    trip('t2', { endedAt: plus(900), endedAs: 'on_progress', lateNotifiedAt: plus(600) });
+    trip('t3', { endedAt: plus(900), endedAs: 'on_progress', lateNotifiedAt: null });
+    // Cancelled on the way, still on the road, or another business's: not counted.
+    trip('t4', { endedAt: plus(900), endedAs: 'cancelled', lateNotifiedAt: null });
+    trip('t5', { endedAt: null, endedAs: null, lateNotifiedAt: null });
+    trip('t6', { orgId: '0190a000-0000-7000-8000-0000000000ab', endedAt: plus(900), endedAs: 'on_progress', lateNotifiedAt: null });
+    expect(await trips.arrivalsOf(ORG)).toEqual({ trips: 3, onTime: 2 });
+  });
+});
+
 describe('arrival and running late (8.3)', () => {
   const near = (id: string, s: number, metres: number): LocationPoint => point(id, s, metres / 1000);
   const record = async (points: LocationPoint[]) => trips.record(await tokenFor(), B1, { points });

@@ -278,6 +278,10 @@ export class PrismaBookingRepository implements BookingRepository {
     return new Map(rows.map((r) => [r.status as BookingStatus, r._count._all]));
   }
 
+  async completedCountOf(orgId: string) {
+    return this.tx.client.booking.count({ where: { orgId, status: 'completed' } });
+  }
+
   async serviceInUse(serviceId: string) {
     return (await this.tx.client.booking.count({ where: { ...usesService(serviceId), status: { in: [...ONGOING] } } })) > 0;
   }

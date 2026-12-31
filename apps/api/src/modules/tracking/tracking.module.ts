@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { BookingStatus } from '@sernus/contracts';
 import type { Env } from '../../config/env.js';
 import { CLOCK, systemClock } from '../../shared/application/clock.js';
+import { TripFactsRegistry } from '../../shared/infrastructure/access/trip-facts-registry.js';
 import { HousekeepingTasks } from '../../shared/infrastructure/housekeeping/housekeeping-tasks.js';
 import { METER, type Meter } from '../../shared/infrastructure/metrics/metrics.module.js';
 import { OutboxHandlers } from '../../shared/infrastructure/outbox/outbox-handlers.js';
@@ -65,9 +66,11 @@ export class TrackingModule implements OnModuleInit {
     private readonly trips: Trips,
     private readonly handlers: OutboxHandlers,
     private readonly tasks: HousekeepingTasks,
+    private readonly facts: TripFactsRegistry,
   ) {}
 
   onModuleInit(): void {
+    this.facts.use({ arrivalsOf: (orgId) => this.trips.arrivalsOf(orgId) });
     this.handlers.on<{ bookingId: string; from: BookingStatus | null; to: BookingStatus }>('BookingStatusChanged', 'tracking.end-trip', ({ payload, occurredAt }) =>
       this.trips.end(payload, new Date(occurredAt)),
     );

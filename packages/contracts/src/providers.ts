@@ -77,6 +77,10 @@ export type ProviderBusiness = z.infer<typeof ProviderBusiness>;
 // ─── Setup steps (roadmap 3.3) ────────────────────────────────────────────────
 
 const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
+
+/** Specialties on the profile (owner decided 2027-02-13): the provider's own tags. */
+export const MAX_SPECIALTIES = 6;
+export const SPECIALTY_MAX = 30;
 const optionalText = (max: number) =>
   z
     .string()
@@ -93,6 +97,12 @@ export const BusinessBasicsRequest = z.object({
   yearsExperience: z.number().int().min(0).max(99).nullish().transform((value) => value ?? null),
   categoryId: Id,
   suggestedCategory: optionalText(60),
+  /** The provider's own tags for the profile's Specialties chips ("AC servicing", "Install"); none hides them. */
+  specialties: z
+    .array(trimmed(1, SPECIALTY_MAX))
+    .max(MAX_SPECIALTIES)
+    .refine((tags) => new Set(tags.map((t) => t.toLocaleLowerCase())).size === tags.length, 'Each specialty once')
+    .default([]),
 });
 export type BusinessBasicsRequest = z.infer<typeof BusinessBasicsRequest>;
 
@@ -212,18 +222,17 @@ export type OwnerIdView = z.infer<typeof OwnerIdView>;
 
 export const MAX_GALLERY_PHOTOS = 24;
 
-/** Step 6: every photo at once (uploaded `provider_photo`s); photos left out are deleted. */
+/**
+ * Step 6: every photo at once (uploaded `provider_photo`s); photos left out are deleted. There is no
+ * cover photo (owner decided 2027-02-13): the first gallery photo leads the profile and the search card.
+ */
 export const PhotosRequest = z
   .object({
-    coverMediaId: Id.nullable(),
     profileMediaId: Id.nullable(),
-    /** In display order: the first 3 show on the profile. */
+    /** In display order: the first leads the profile's carousel and the search card. */
     galleryMediaIds: z.array(Id).max(MAX_GALLERY_PHOTOS),
   })
-  .refine(
-    (p) => uniqueIds([p.coverMediaId, p.profileMediaId, ...p.galleryMediaIds].filter((v): v is string => v !== null)),
-    'Each photo once',
-  );
+  .refine((p) => uniqueIds([p.profileMediaId, ...p.galleryMediaIds].filter((v): v is string => v !== null)), 'Each photo once');
 export type PhotosRequest = z.infer<typeof PhotosRequest>;
 
 /** Wall-clock time in the provider's time zone, on the hour or half hour. */
@@ -321,7 +330,8 @@ export const ProviderProfile = z.object({
   categoryLocked: z.boolean(),
   location: z.object({ address: z.string(), lat: z.number(), lng: z.number() }).nullable(),
   areaIds: z.array(Id),
-  photos: z.object({ coverMediaId: Id.nullable(), profileMediaId: Id.nullable(), galleryMediaIds: z.array(Id) }),
+  photos: z.object({ profileMediaId: Id.nullable(), galleryMediaIds: z.array(Id) }),
+  specialties: z.array(z.string()),
   workingHours: z.array(OpenDay),
   /** The pre-set hours were saved (looked at) at least once. */
   workingHoursSaved: z.boolean(),

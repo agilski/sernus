@@ -295,7 +295,7 @@ export class InMemoryProviderSearch implements ProviderSearch {
         name: o.name!,
         categoryId: o.categoryId!,
         areaIds: o.areaIds,
-        coverMediaId: o.photos.coverMediaId,
+        leadMediaId: o.photos.galleryMediaIds[0] ?? null,
         profileMediaId: o.photos.profileMediaId,
         distanceMeters: from && o.location ? metres(from, o.location) : null,
         timeZone: o.timeZone,
