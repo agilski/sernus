@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { ApiError, ChatMessage, ChatMessagePage, ChatThread, ChatThreadPage, CustomerBooking, MediaView, ProviderBusiness } from '@sernus/contracts';
+import { ApiError, ChatMessage, ChatMessagePage, ChatThread, ChatThreadPage, ChatUnread, CustomerBooking, MediaView, ProviderBusiness } from '@sernus/contracts';
 import { io, type Socket as ClientSocket } from 'socket.io-client';
 import type { AddressInfo } from 'node:net';
 import { ConfigService } from '@nestjs/config';
@@ -198,6 +198,35 @@ describe('Chat (e2e, roadmap 7.2)', () => {
     expect(code(await get(`/provider/chats/${opened.id}/messages`, other.admin.auth).expect(404))).toBe('NOT_FOUND');
   });
 
+  it('15.6: each reader has their own unread count and marks it read; the list names the last sender', async () => {
+    const { orgId, admin } = await business();
+    const ani = await account('customer');
+    const thread = ChatThread.parse((await post('/chats', ani.auth, { orgId }).expect(200)).body);
+    expect(thread.operators).toEqual([]);
+    expect(ChatUnread.parse((await get('/chats/unread', ani.auth).expect(200)).body)).toEqual({ threads: 0 });
+
+    await send(`/provider/chats/${thread.id}/messages`, admin.auth, { kind: 'text', body: 'Halo' }).expect(201);
+    const last = ChatMessage.parse((await send(`/provider/chats/${thread.id}/messages`, admin.auth, { kind: 'text', body: 'Bisa jam 9?' }).expect(201)).body);
+    const [row] = ChatThreadPage.parse((await get('/chats', ani.auth).expect(200)).body).items;
+    expect(row).toMatchObject({ unreadCount: 2, lastMessage: { senderId: admin.userId, senderRole: 'admin' } });
+    expect(ChatUnread.parse((await get('/chats/unread', ani.auth).expect(200)).body)).toEqual({ threads: 1 });
+    expect(ChatUnread.parse((await get('/provider/chats/unread', admin.auth).expect(200)).body)).toEqual({ threads: 0 });
+
+    await post(`/chats/${thread.id}/read`, ani.auth, { messageId: last.id }).expect(204);
+    expect(ChatThreadPage.parse((await get('/chats', ani.auth).expect(200)).body).items[0]!.unreadCount).toBe(0);
+    expect(ChatUnread.parse((await get('/chats/unread', ani.auth).expect(200)).body)).toEqual({ threads: 0 });
+    // Marking an older message leaves the mark where it is.
+    await post(`/chats/${thread.id}/read`, ani.auth, { messageId: row!.lastMessage.id }).expect(204);
+    expect(ChatThreadPage.parse((await get('/chats', ani.auth).expect(200)).body).items[0]!.unreadCount).toBe(0);
+
+    await send(`/chats/${thread.id}/messages`, ani.auth, { kind: 'text', body: 'Bisa' }).expect(201);
+    expect(ChatThreadPage.parse((await get('/provider/chats', admin.auth).expect(200)).body).items[0]!.unreadCount).toBe(1);
+
+    const stranger = await account('customer');
+    expect(code(await post(`/chats/${thread.id}/read`, stranger.auth, { messageId: last.id }).expect(404))).toBe('NOT_FOUND');
+    expect(code(await post(`/chats/${thread.id}/read`, ani.auth, { messageId: newId() }).expect(404))).toBe('NOT_FOUND');
+  });
+
   it('CH-02, CH-03: a booking adds its card and lines; the operator joins, reads earlier messages, and after a reassign reads only up to leaving', async () => {
     const { owner, admin, operator, book } = await business();
     const booking = await book('10:00');
@@ -215,6 +244,7 @@ describe('Chat (e2e, roadmap 7.2)', () => {
     expect(said(forOperator)).toEqual(['booking_card', 'Sebelum operator', 'operator_joined', 'booking_status']);
     expect(forOperator.items[0]!.booking).toMatchObject({ id: booking.id, status: 'booked' });
     expect(forOperator.items[3]!.status).toMatchObject({ event: 'booking_status', to: 'booked', actorKind: 'member' });
+    expect(ChatThread.parse((await get(`/chats/${thread!.id}`, ani.auth).expect(200)).body).operators.map((o) => o.userId)).toEqual([operator.userId]);
     await send(`/provider/chats/${thread!.id}/messages`, operator.auth, { kind: 'text', body: 'Saya datang besok' }).expect(201);
     expect(ChatThreadPage.parse((await get('/provider/chats', operator.auth).expect(200)).body).items.map((t) => t.id)).toEqual([thread!.id]);
 
@@ -224,6 +254,8 @@ describe('Chat (e2e, roadmap 7.2)', () => {
     const after = ChatThread.parse((await get(`/provider/chats/${thread!.id}`, operator.auth).expect(200)).body);
     expect(after.canSend).toBe(false);
     expect(after.readUntil).not.toBeNull();
+    expect(after.operators).toEqual([]);
+    expect(ChatThread.parse((await get(`/chats/${thread!.id}`, ani.auth).expect(200)).body).operators.map((o) => o.userId)).toEqual([owner.userId]);
     expect(said(await page(`/provider/chats/${thread!.id}/messages`, operator.auth)).slice(-2)).toEqual(['Saya datang besok', 'operator_left']);
     expect(code(await send(`/provider/chats/${thread!.id}/messages`, operator.auth, { kind: 'text', body: 'Masih?' }).expect(422))).toBe('CHAT_READ_ONLY');
     expect(said(await page(`/chats/${thread!.id}/messages`, ani.auth)).slice(-3)).toEqual(['operator_left', 'operator_joined', 'Setelah ganti']);

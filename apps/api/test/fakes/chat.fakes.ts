@@ -1,5 +1,5 @@
 import type { ChatBookingCard, ChatPhoto } from '@sernus/contracts';
-import type { ChatBookings, ChatPeople, ChatPhotos, ChatRepository, MessageQuery, PeriodRow, ThreadListQuery, ThreadRow } from '../../src/modules/messaging/application/ports/chat.ports.js';
+import type { ChatBookings, ChatPeople, ChatPhotos, ChatRepository, MessageQuery, PeriodRow, ThreadListQuery, ThreadRow, UnreadQuery } from '../../src/modules/messaging/application/ports/chat.ports.js';
 import type { MessageRecord } from '../../src/modules/messaging/domain/message.js';
 import type { Realtime } from '../../src/shared/application/realtime.port.js';
 import type { DomainEvent } from '../../src/shared/domain/domain-event.js';
@@ -89,6 +89,42 @@ export class InMemoryChat implements ChatRepository {
   async operatorThreads(orgId: string, userId: string) {
     const ids = new Set(this.periodRows.filter((p) => p.userId === userId).map((p) => p.conversationId));
     return [...this.threadRows.values()].filter((t) => t.orgId === orgId && ids.has(t.id));
+  }
+
+  /** `${conversationId}:${userId}` → last read message id. */
+  reads = new Map<string, string>();
+
+  async readMarks(userId: string, conversationIds: readonly string[]) {
+    return new Map(conversationIds.flatMap((id) => (this.reads.has(`${id}:${userId}`) ? [[id, this.reads.get(`${id}:${userId}`)!] as const] : [])));
+  }
+
+  async markRead(conversationId: string, userId: string, messageId: string, _at: Date) {
+    const key = `${conversationId}:${userId}`;
+    const now = this.reads.get(key);
+    if (!now || messageId > now) this.reads.set(key, messageId);
+  }
+
+  async unreadCounts(items: readonly UnreadQuery[]) {
+    return new Map(
+      items.map((q) => [
+        q.conversationId,
+        this.messageRows.filter(
+          (m) =>
+            m.conversationId === q.conversationId &&
+            m.senderId !== null &&
+            m.senderId !== q.userId &&
+            (q.after === null || m.id > q.after) &&
+            (q.upTo === null || m.id <= q.upTo) &&
+            (q.until === null || m.sentAt <= q.until),
+        ).length,
+      ]),
+    );
+  }
+
+  async unreadThreads(scope: { customerId?: string; orgId?: string }, userId: string) {
+    const threads = [...this.threadRows.values()].filter((t) => (scope.customerId === undefined || t.customerId === scope.customerId) && (scope.orgId === undefined || t.orgId === scope.orgId));
+    const counts = await this.unreadCounts(threads.map((t) => ({ conversationId: t.id, userId, after: this.reads.get(`${t.id}:${userId}`) ?? null, upTo: null, until: null })));
+    return [...counts.values()].filter((n) => n > 0).length;
   }
 }
 

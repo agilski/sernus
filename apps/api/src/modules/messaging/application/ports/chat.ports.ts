@@ -67,6 +67,21 @@ export interface ChatRepository {
   threads(q: ThreadListQuery): Promise<ThreadRow[]>;
   /** Every thread of the business where this account was ever an operator. */
   operatorThreads(orgId: string, userId: string): Promise<ThreadRow[]>;
+  /** The reader's own last-read message per thread (15.6; nobody else sees it). */
+  readMarks(userId: string, conversationIds: readonly string[]): Promise<Map<string, string>>;
+  /** Moves the reader's last read forward to `messageId`; never back. */
+  markRead(conversationId: string, userId: string, messageId: string, at: Date): Promise<void>;
+  /** Per thread: messages people other than `userId` wrote after `after`, within the reader's limit (automatic ones never count). */
+  unreadCounts(items: readonly UnreadQuery[]): Promise<Map<string, number>>;
+  /** Threads of the customer, or of the business, with such a message after this reader's last read. */
+  unreadThreads(scope: { customerId?: string; orgId?: string }, userId: string): Promise<number>;
+}
+
+/** What one reader hasn't read in a thread: after their last read (`after`), up to their limit. */
+export interface UnreadQuery extends ReadLimit {
+  conversationId: string;
+  userId: string;
+  after: string | null;
 }
 
 export const CHAT_REPOSITORY = Symbol('ChatRepository');

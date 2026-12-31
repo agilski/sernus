@@ -340,6 +340,99 @@ describe('the chat lists (CH-05)', () => {
   });
 });
 
+describe('unread counts and names (15.6)', () => {
+  const OWNER = '0190a000-0000-7000-8000-000000000d09';
+  const owner: ChatViewer = { userId: OWNER, member: { orgId: ORG, role: 'owner' } };
+  const unread = async (viewer: ChatViewer) => (await chats.list(viewer, { limit: 20 })).items.map((t) => t.unreadCount);
+  const lastId = () => repo.messageRows.at(-1)!.id;
+
+  beforeEach(async () => {
+    await chats.open(customer(), ORG);
+  });
+
+  it('each reader counts messages from others after their own last read; marking read is theirs alone', async () => {
+    await send(admin, 'Halo');
+    await send(admin, 'Bisa jam 9?');
+    expect(await unread(customer())).toEqual([2]);
+    expect(await unread(admin)).toEqual([0]);
+    expect(await unread(owner)).toEqual([2]);
+
+    await chats.markRead(customer(), threadId(), lastId());
+    expect(await unread(customer())).toEqual([0]);
+    expect(await unread(owner)).toEqual([2]);
+
+    await send(customer(), 'Bisa');
+    expect(await unread(admin)).toEqual([1]);
+    expect(await unread(customer())).toEqual([0]);
+  });
+
+  it('automatic cards and lines are not counted', async () => {
+    await moved(null, 'pending', { kind: 'customer', id: CUST });
+    await moved('pending', 'booked');
+    expect(await unread(customer())).toEqual([0]);
+  });
+
+  it('marking read only moves forward, and only to a message of that thread the reader may read', async () => {
+    await send(admin, 'one');
+    const first = lastId();
+    await send(admin, 'two');
+    await chats.markRead(customer(), threadId(), lastId());
+    await chats.markRead(customer(), threadId(), first);
+    expect(await unread(customer())).toEqual([0]);
+
+    people.live.add(OTHER_ORG);
+    const other = await chats.open(customer(CUST2), OTHER_ORG);
+    tick();
+    const elsewhere = await chats.send(customer(CUST2), other.id, text('elsewhere'));
+    expect(await codeOf(chats.markRead(customer(), threadId(), elsewhere.id))).toBe(NotFoundError.name);
+    expect(await codeOf(chats.markRead(customer(), other.id, elsewhere.id))).toBe(NotFoundError.name);
+  });
+
+  it('an operator counts only what they may read: nothing after they left', async () => {
+    await moved(null, 'pending', { kind: 'customer', id: CUST });
+    await assigned(OP_MEMBER);
+    await send(customer(), 'for Rudi');
+    expect(await unread(operator())).toEqual([1]);
+    await assigned(OP2_MEMBER);
+    await send(customer(), 'after Rudi left');
+    expect(await unread(operator())).toEqual([1]);
+    expect(await chats.unread(operator())).toEqual({ threads: 1 });
+    await chats.markRead(operator(), threadId(), repo.messageRows.find((m) => m.body === 'for Rudi')!.id);
+    expect(await chats.unread(operator())).toEqual({ threads: 0 });
+    expect(await codeOf(chats.markRead(operator(), threadId(), lastId()))).toBe(NotFoundError.name);
+  });
+
+  it('the tab counts threads with anything unread', async () => {
+    people.live.add(OTHER_ORG);
+    const other = await chats.open(customer(), OTHER_ORG);
+    expect(await chats.unread(customer())).toEqual({ threads: 0 });
+    await send(admin, 'Halo');
+    tick();
+    await chats.send({ userId: '0190a000-0000-7000-8000-000000000d77', member: { orgId: OTHER_ORG, role: 'admin' } }, other.id, text('Hi'));
+    tick();
+    await chats.send({ userId: '0190a000-0000-7000-8000-000000000d77', member: { orgId: OTHER_ORG, role: 'admin' } }, other.id, text('Again'));
+    expect(await chats.unread(customer())).toEqual({ threads: 2 });
+    expect(await chats.unread(admin)).toEqual({ threads: 0 });
+    expect(await chats.unread(owner)).toEqual({ threads: 1 });
+  });
+
+  it('a list row names who wrote the last message', async () => {
+    await send(admin, 'Halo');
+    const [row] = (await chats.list(customer(), { limit: 20 })).items;
+    expect(row!.lastMessage).toMatchObject({ senderId: ADMIN, senderName: 'Siti', senderRole: 'admin' });
+  });
+
+  it('the thread names the operators in it now; none once they leave, and none for a reader who left', async () => {
+    expect((await chats.thread(customer(), threadId())).operators).toEqual([]);
+    await moved(null, 'pending', { kind: 'customer', id: CUST });
+    await assigned(OP_MEMBER);
+    expect((await chats.thread(customer(), threadId())).operators).toEqual([{ userId: OP, name: 'Rudi' }]);
+    await assigned(OP2_MEMBER);
+    expect((await chats.thread(customer(), threadId())).operators).toEqual([{ userId: OP2, name: 'Budi' }]);
+    expect((await chats.thread(operator(), threadId())).operators).toEqual([]);
+  });
+});
+
 describe('who may open a chat photo', () => {
   it('whoever may read the message; an operator only up to when they left', async () => {
     await moved(null, 'pending', { kind: 'customer', id: CUST });

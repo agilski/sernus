@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { ChatMessage, ChatMessagePage, ChatMessagesQuery, ChatThread, ChatThreadPage, ChatThreadsQuery, Id, OpenChatRequest, SendMessageRequest } from '@sernus/contracts';
+import { ChatMessage, ChatMessagePage, ChatMessagesQuery, ChatThread, ChatThreadPage, ChatThreadsQuery, ChatUnread, Id, MarkChatReadRequest, OpenChatRequest, SendMessageRequest } from '@sernus/contracts';
 import { AccountKind, CurrentUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
 import { Chats } from '../application/chats.js';
@@ -12,6 +12,9 @@ const MESSAGES = 'Oldest first. No `before`/`after`: the newest page (`hasMore`:
 const SEND =
   'Text or a photo (upload it first with purpose `chat_photo`). The message comes back and goes to everyone in the thread on the socket (`message.sent`). 422 CONTACT_DETAILS: it has a phone number or WhatsApp link; ask the sender, then send again with `confirmContact: true`. 422 CHAT_READ_ONLY: an operator whose job ended or moved.';
 const NOT_FOUND = 'No such chat, or not one this account may read';
+const UNREAD = 'Threads with a message from someone else after this account’s own last read (automatic lines don’t count). For the Chat tab’s dot.';
+const READ =
+  'Marks the chat read for this account up to a message (send the newest one shown). Only ever moves forward; nobody else sees it (no read receipts). 404 when the message isn’t one this account may read in this chat.';
 
 const asCustomer = (user: AuthUser): ChatViewer => ({ userId: user.userId, member: null });
 const asMember = (member: Member): ChatViewer => ({ userId: member.userId, member: { orgId: member.orgId, role: member.role } });
@@ -40,6 +43,24 @@ export class CustomerChatsController {
   @ApiResponse({ status: 422, description: 'INVALID_CURSOR' })
   list(@CurrentUser() user: AuthUser, @Query({ schema: ChatThreadsQuery }) query: ChatThreadsQuery): Promise<ChatThreadPage> {
     return this.chats.list(asCustomer(user), query);
+  }
+
+  @ApiOperation({ summary: 'How many of my chats have unread messages (customers)', description: UNREAD })
+  @Get('unread')
+  @AccountKind('customer')
+  @ApiResponse({ status: 200, description: 'The count', standardSchema: ChatUnread })
+  unread(@CurrentUser() user: AuthUser): Promise<ChatUnread> {
+    return this.chats.unread(asCustomer(user));
+  }
+
+  @ApiOperation({ summary: 'Mark a chat of mine read up to a message (customers)', description: READ })
+  @Post(':id/read')
+  @HttpCode(204)
+  @AccountKind('customer')
+  @ApiResponse({ status: 204, description: 'Marked' })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  markRead(@CurrentUser() user: AuthUser, @Param('id', { schema: Id }) id: string, @Body({ schema: MarkChatReadRequest }) body: MarkChatReadRequest): Promise<void> {
+    return this.chats.markRead(asCustomer(user), id, body.messageId);
   }
 
   @ApiOperation({ summary: 'A chat of mine with its open booking (customers)' })
@@ -86,6 +107,24 @@ export class ProviderChatsController {
   @ApiResponse({ status: 422, description: 'INVALID_CURSOR' })
   list(@CurrentMember() member: Member, @Query({ schema: ChatThreadsQuery }) query: ChatThreadsQuery): Promise<ChatThreadPage> {
     return this.chats.list(asMember(member), query);
+  }
+
+  @ApiOperation({ summary: 'How many of my chats have unread messages (team)', description: `${UNREAD} Each person counts on their own.` })
+  @Get('unread')
+  @MemberRoute()
+  @ApiResponse({ status: 200, description: 'The count', standardSchema: ChatUnread })
+  unread(@CurrentMember() member: Member): Promise<ChatUnread> {
+    return this.chats.unread(asMember(member));
+  }
+
+  @ApiOperation({ summary: 'Mark a customer’s chat read up to a message (for me)', description: READ })
+  @Post(':id/read')
+  @HttpCode(204)
+  @MemberRoute()
+  @ApiResponse({ status: 204, description: 'Marked' })
+  @ApiResponse({ status: 404, description: NOT_FOUND })
+  markRead(@CurrentMember() member: Member, @Param('id', { schema: Id }) id: string, @Body({ schema: MarkChatReadRequest }) body: MarkChatReadRequest): Promise<void> {
+    return this.chats.markRead(asMember(member), id, body.messageId);
   }
 
   @ApiOperation({

@@ -1301,6 +1301,7 @@ model Conversation {
   lastMessageAt DateTime?            @map("last_message_at") @db.Timestamptz(3)
   members       ConversationMember[]
   messages      Message[]
+  reads         ConversationRead[]
 
   @@unique([customerId, orgId])
   @@index([customerId, lastMessageAt(sort: Desc), id(sort: Desc)])
@@ -1328,6 +1329,21 @@ model ConversationMember {
   @@index([bookingId])
   @@index([userId])
   @@map("conversation_members")
+  @@schema("messaging")
+}
+
+/// 15.6 Each reader's own last-read message in a thread (customer, every Owner, Admin and operator
+/// on their own), for their unread counts. Only ever moves forward; never shown to anyone else.
+model ConversationRead {
+  conversationId    String       @map("conversation_id") @db.Uuid
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  userId            String       @map("user_id") @db.Uuid
+  lastReadMessageId String       @map("last_read_message_id") @db.Uuid
+  readAt            DateTime     @map("read_at") @db.Timestamptz(3)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_reads")
   @@schema("messaging")
 }
 

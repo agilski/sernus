@@ -48,6 +48,10 @@ export const ChatThreadsQuery = z.strictObject({
 });
 export type ChatThreadsQuery = z.infer<typeof ChatThreadsQuery>;
 
+/** Marks the thread read for this reader up to a message (15.6). Only ever moves forward; nobody else sees it. */
+export const MarkChatReadRequest = z.strictObject({ messageId: Id });
+export type MarkChatReadRequest = z.infer<typeof MarkChatReadRequest>;
+
 /** Newest page by default; `before` an id for older ones, `after` an id to catch up. */
 export const ChatMessagesQuery = z
   .strictObject({
@@ -113,7 +117,9 @@ export type ChatMessagePage = z.infer<typeof ChatMessagePage>;
 
 /**
  * A thread as its reader sees it. `canSend` is false for an operator whose job ended or moved
- * (they read up to `readUntil`); `openBooking` is the customer's booking going with the business.
+ * (they read up to `readUntil`); `openBooking` is the customer's booking going with the business;
+ * `operators` are the operators in the thread now ("Rudi Alamsyah (technician) is in this chat"),
+ * empty for a reader who left.
  */
 export const ChatThread = z.object({
   id: Id,
@@ -123,18 +129,36 @@ export const ChatThread = z.object({
   canSend: z.boolean(),
   readUntil: UtcTimestamp.nullable(),
   openBooking: ChatBookingCard.nullable(),
+  operators: z.array(z.object({ userId: Id, name: z.string().nullable() })),
 });
 export type ChatThread = z.infer<typeof ChatThread>;
 
-/** A row of the chat list, latest activity first; threads with no message yet are left out. */
+/**
+ * A row of the chat list, latest activity first; threads with no message yet are left out.
+ * `unreadCount`: messages from others after the reader's own last read (15.6; no read receipts:
+ * nobody else sees it). `senderName` is the last message's writer as named now ("Rudi: …").
+ */
 export const ChatThreadSummary = z.object({
   id: Id,
   orgId: Id,
   provider: z.object({ name: z.string().nullable() }),
   customer: z.object({ userId: Id, name: z.string().nullable() }),
-  lastMessage: z.object({ id: Id, kind: ChatMessageKind, body: z.string().nullable(), senderRole: ChatSenderRole.nullable(), sentAt: UtcTimestamp }),
+  lastMessage: z.object({
+    id: Id,
+    kind: ChatMessageKind,
+    body: z.string().nullable(),
+    senderId: Id.nullable(),
+    senderName: z.string().nullable(),
+    senderRole: ChatSenderRole.nullable(),
+    sentAt: UtcTimestamp,
+  }),
+  unreadCount: z.number().int().min(0),
 });
 export type ChatThreadSummary = z.infer<typeof ChatThreadSummary>;
 
 export const ChatThreadPage = z.object({ items: z.array(ChatThreadSummary), nextCursor: z.string().nullable() });
 export type ChatThreadPage = z.infer<typeof ChatThreadPage>;
+
+/** How many of the reader's threads have unread messages (the Chat tab's dot). */
+export const ChatUnread = z.object({ threads: z.number().int().min(0) });
+export type ChatUnread = z.infer<typeof ChatUnread>;

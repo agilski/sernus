@@ -5,7 +5,7 @@ import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import { newId } from '../../../shared/domain/id.js';
 import { OutboxWriter } from '../../../shared/infrastructure/outbox/outbox.writer.js';
 import { PrismaTransactions } from '../../../shared/infrastructure/prisma/prisma-transactions.js';
-import type { ChatRepository, MessageQuery, PeriodRow, ReadLimit, ThreadListQuery, ThreadRow } from '../application/ports/chat.ports.js';
+import type { ChatRepository, MessageQuery, PeriodRow, ReadLimit, ThreadListQuery, ThreadRow, UnreadQuery } from '../application/ports/chat.ports.js';
 import type { ChatLine, MessageRecord } from '../domain/message.js';
 
 type MessageRow = Prisma.MessageGetPayload<object>;
@@ -161,5 +161,50 @@ export class PrismaChatRepository implements ChatRepository {
   async operatorThreads(orgId: string, userId: string) {
     const rows = await this.tx.client.conversation.findMany({ where: { orgId, members: { some: { userId } } }, take: 500 });
     return rows.map(toThread);
+  }
+
+  async readMarks(userId: string, conversationIds: readonly string[]) {
+    if (conversationIds.length === 0) return new Map<string, string>();
+    const rows = await this.tx.client.conversationRead.findMany({ where: { userId, conversationId: { in: [...conversationIds] } } });
+    return new Map(rows.map((r) => [r.conversationId, r.lastReadMessageId] as const));
+  }
+
+  async markRead(conversationId: string, userId: string, messageId: string, at: Date) {
+    // UUIDv7 ids sort by time, so the larger id is the later message: the mark never moves back.
+    await this.tx.client.$executeRaw`
+      INSERT INTO messaging.conversation_reads (conversation_id, user_id, last_read_message_id, read_at)
+      VALUES (${conversationId}::uuid, ${userId}::uuid, ${messageId}::uuid, ${at})
+      ON CONFLICT (conversation_id, user_id) DO UPDATE
+        SET last_read_message_id = EXCLUDED.last_read_message_id, read_at = EXCLUDED.read_at
+        WHERE EXCLUDED.last_read_message_id > messaging.conversation_reads.last_read_message_id`;
+  }
+
+  async unreadCounts(items: readonly UnreadQuery[]) {
+    const counts = await Promise.all(
+      items.map(async (q) => {
+        const n = await this.tx.client.message.count({
+          where: {
+            conversationId: q.conversationId,
+            AND: [within(q), { senderId: { not: null } }, { senderId: { not: q.userId } }, ...(q.after !== null ? [{ id: { gt: q.after } }] : [])],
+          },
+        });
+        return [q.conversationId, n] as const;
+      }),
+    );
+    return new Map(counts);
+  }
+
+  async unreadThreads(scope: { customerId?: string; orgId?: string }, userId: string) {
+    const where = scope.customerId !== undefined ? Prisma.sql`c.customer_id = ${scope.customerId}::uuid` : Prisma.sql`c.org_id = ${scope.orgId}::uuid`;
+    const [row] = await this.tx.client.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n
+      FROM messaging.conversations c
+      LEFT JOIN messaging.conversation_reads r ON r.conversation_id = c.id AND r.user_id = ${userId}::uuid
+      WHERE ${where} AND c.last_message_at IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM messaging.messages m
+          WHERE m.conversation_id = c.id AND m.sender_id IS NOT NULL AND m.sender_id <> ${userId}::uuid
+            AND (r.last_read_message_id IS NULL OR m.id > r.last_read_message_id))`;
+    return row?.n ?? 0;
   }
 }

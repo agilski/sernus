@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_TEXT_MAX, ChatMessagesQuery, ChatThreadsQuery, OpenChatRequest, SendMessageRequest } from './chat.js';
+import { CHAT_TEXT_MAX, ChatMessagesQuery, ChatThread, ChatThreadSummary, ChatThreadsQuery, ChatUnread, MarkChatReadRequest, OpenChatRequest, SendMessageRequest } from './chat.js';
 
 const ID = '0190a000-0000-7000-8000-000000000001';
 
@@ -34,4 +34,41 @@ describe('chat requests', () => {
     expect(ChatMessagesQuery.safeParse({ limit: 51 }).success).toBe(false);
     expect(ChatThreadsQuery.parse({})).toEqual({ limit: 20 });
   });
+
+  it('marking a chat read names the last message read', () => {
+    expect(MarkChatReadRequest.parse({ messageId: '0190a000-0000-7000-8000-0000000000f1' })).toEqual({ messageId: '0190a000-0000-7000-8000-0000000000f1' });
+    expect(MarkChatReadRequest.safeParse({}).success).toBe(false);
+    expect(MarkChatReadRequest.safeParse({ messageId: 'x' }).success).toBe(false);
+  });
 });
+
+describe('chat responses (15.6)', () => {
+  it('a list row carries its own unread count and who wrote the last message', () => {
+    const row = {
+      id: '0190a000-0000-7000-8000-0000000000c1',
+      orgId: '0190a000-0000-7000-8000-0000000000aa',
+      provider: { name: 'Dingin AC' },
+      customer: { userId: '0190a000-0000-7000-8000-000000000c01', name: 'Ani' },
+      lastMessage: { id: '0190a000-0000-7000-8000-0000000000f1', kind: 'text', body: 'On the way', senderId: '0190a000-0000-7000-8000-000000000d02', senderName: 'Rudi Alamsyah', senderRole: 'operator', sentAt: '2026-12-20T01:00:00.000Z' },
+      unreadCount: 2,
+    };
+    expect(ChatThreadSummary.parse(row)).toEqual(row);
+    expect(ChatThreadSummary.safeParse({ ...row, unreadCount: -1 }).success).toBe(false);
+  });
+
+  it('a thread names the operators in it now; the unread summary counts threads', () => {
+    const thread = {
+      id: '0190a000-0000-7000-8000-0000000000c1',
+      orgId: '0190a000-0000-7000-8000-0000000000aa',
+      provider: { name: 'Dingin AC' },
+      customer: { userId: '0190a000-0000-7000-8000-000000000c01', name: 'Ani' },
+      canSend: true,
+      readUntil: null,
+      openBooking: null,
+      operators: [{ userId: '0190a000-0000-7000-8000-000000000d02', name: 'Rudi Alamsyah' }],
+    };
+    expect(ChatThread.parse(thread)).toEqual(thread);
+    expect(ChatUnread.parse({ threads: 3 })).toEqual({ threads: 3 });
+  });
+});
+

@@ -2852,6 +2852,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many of my chats have unread messages (customers)
+         * @description Threads with a message from someone else after this account’s own last read (automatic lines don’t count). For the Chat tab’s dot.
+         */
+        get: operations["CustomerChatsController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a chat of mine read up to a message (customers)
+         * @description Marks the chat read for this account up to a message (send the newest one shown). Only ever moves forward; nobody else sees it (no read receipts). 404 when the message isn’t one this account may read in this chat.
+         */
+        post: operations["CustomerChatsController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{id}": {
         parameters: {
             query?: never;
@@ -2907,6 +2947,46 @@ export interface paths {
         get: operations["ProviderChatsController_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/provider/chats/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many of my chats have unread messages (team)
+         * @description Threads with a message from someone else after this account’s own last read (automatic lines don’t count). For the Chat tab’s dot. Each person counts on their own.
+         */
+        get: operations["ProviderChatsController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/provider/chats/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a customer’s chat read up to a message (for me)
+         * @description Marks the chat read for this account up to a message (send the newest one shown). Only ever moves forward; nobody else sees it (no read receipts). 404 when the message isn’t one this account may read in this chat.
+         */
+        post: operations["ProviderChatsController_markRead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14999,11 +15079,15 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "text" | "photo" | "status" | "booking_card";
                                 body: string | null;
+                                /** Format: uuid */
+                                senderId: string | null;
+                                senderName: string | null;
                                 /** @enum {string|null} */
                                 senderRole: "customer" | "owner" | "admin" | "operator" | null;
                                 /** Format: date-time */
                                 sentAt: string;
                             };
+                            unreadCount: number;
                         }[];
                         nextCursor: string | null;
                     };
@@ -15069,10 +15153,71 @@ export interface operations {
                             endsAt: string;
                             allDay: boolean;
                         } | null;
+                        operators: {
+                            /** Format: uuid */
+                            userId: string;
+                            name: string | null;
+                        }[];
                     };
                 };
             };
             /** @description No such provider, or not live */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomerChatsController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        threads: number;
+                    };
+                };
+            };
+        };
+    };
+    CustomerChatsController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    messageId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such chat, or not one this account may read */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15127,6 +15272,11 @@ export interface operations {
                             endsAt: string;
                             allDay: boolean;
                         } | null;
+                        operators: {
+                            /** Format: uuid */
+                            userId: string;
+                            name: string | null;
+                        }[];
                     };
                 };
             };
@@ -15369,11 +15519,15 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "text" | "photo" | "status" | "booking_card";
                                 body: string | null;
+                                /** Format: uuid */
+                                senderId: string | null;
+                                senderName: string | null;
                                 /** @enum {string|null} */
                                 senderRole: "customer" | "owner" | "admin" | "operator" | null;
                                 /** Format: date-time */
                                 sentAt: string;
                             };
+                            unreadCount: number;
                         }[];
                         nextCursor: string | null;
                     };
@@ -15381,6 +15535,62 @@ export interface operations {
             };
             /** @description INVALID_CURSOR */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProviderChatsController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        threads: number;
+                    };
+                };
+            };
+        };
+    };
+    ProviderChatsController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    messageId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such chat, or not one this account may read */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15434,6 +15644,11 @@ export interface operations {
                             endsAt: string;
                             allDay: boolean;
                         } | null;
+                        operators: {
+                            /** Format: uuid */
+                            userId: string;
+                            name: string | null;
+                        }[];
                     };
                 };
             };

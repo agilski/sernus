@@ -317,6 +317,8 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | CH-06 | Report a chat (rude, pay outside Sernus, spam) | Negative | Report sent | C09 From a chat |
 | CH-07 | Message with a phone number or WhatsApp link | Edge | The sender is asked to confirm; sent as written if they do, nothing sent if not | Rule only |
 | CH-08 | A booking is made and moves through its steps | Positive | A card when made, a line per status change naming who; each added once even if the event repeats | Rule only |
+| CH-09 | Messages arrive while the reader is away; they open the thread | Positive | The row shows how many messages others wrote since their last read and the Chat tab a dot; opening the thread clears both for them only; automatic lines don't count | C07 Chats / All |
+| CH-10 | The reader marks an older message read, or a message from a thread they may not read | Edge | The mark never moves back; a message they may not read is not found | Rule only |
 
 **Live updates (roadmap 7.1)**
 
