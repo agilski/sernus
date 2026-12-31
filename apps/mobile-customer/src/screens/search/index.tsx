@@ -5,8 +5,9 @@ import { colors, nativeFontFamily, spacing, typeScale } from '@sernus/ui-tokens'
 import { useRouter } from 'expo-router';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Chip } from '@/components/chip';
 import { LineIcon, type LineIconName } from '@/components/line-icon';
@@ -117,7 +118,7 @@ export function SearchScreen() {
           </Pressable>
         </View>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {typed === '' ? (
           <>
             {recentList}
@@ -159,7 +160,7 @@ export function SearchScreen() {
             {recentList}
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

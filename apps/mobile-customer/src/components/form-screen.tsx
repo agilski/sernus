@@ -3,8 +3,9 @@ import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 export interface FormScreenProps {
   title: string;
@@ -22,7 +23,7 @@ export function FormScreen({ title, body, children, onBack }: FormScreenProps) {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <TopBar backLabel={t('auth.back')} onBack={onBack ?? (() => router.back())} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}>
         <Text variant="h1" weight="bold" accessibilityRole="header">
           {title}
         </Text>
@@ -30,7 +31,7 @@ export function FormScreen({ title, body, children, onBack }: FormScreenProps) {
           {body}
         </Text>
         <View style={styles.fields}>{children}</View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

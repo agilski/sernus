@@ -10,6 +10,9 @@ import { server } from './test-server';
 // text at 1.5x, see MAX_FONT_SCALE in @sernus/mobile-ui), and a test that wants big text sets it.
 Dimensions.set({ window: { ...Dimensions.get('window'), fontScale: 1 }, screen: { ...Dimensions.get('screen'), fontScale: 1 } });
 
+// react-native-keyboard-controller's own mock (plain views; Jest has no keyboard).
+jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
+
 // The phone's stores, in memory: Secure Store (tokens, the outbox key) and AsyncStorage.
 jest.mock('expo-secure-store', () => {
   const stored = new Map<string, string>();

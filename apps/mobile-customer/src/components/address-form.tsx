@@ -5,8 +5,9 @@ import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Checkbox } from '@/components/checkbox';
 import { MapPicker, type Point } from '@/components/map-picker';
@@ -173,7 +174,7 @@ export function AddressForm({ editing, pickAfterSave = false }: { editing?: Save
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <TopBar title={editing ? t('addresses.editTitle') : t('addresses.addTitle')} backLabel={tc('auth.back')} onBack={() => router.back()} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {banner && <FormBanner tone="problem" message={banner} />}
         <View style={styles.map}>
           <MapPicker start={start} onMove={onMapMove} showMyLocation={located} />
@@ -241,7 +242,7 @@ export function AddressForm({ editing, pickAfterSave = false }: { editing?: Save
             </Text>
           </Pressable>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={[styles.foot, { paddingBottom: insets.bottom + spacing[4] }]}>
         <Button label={editing ? t('addresses.saveChanges') : t('addresses.save')} onPress={save} loading={add.isPending || update.isPending} />
       </View>

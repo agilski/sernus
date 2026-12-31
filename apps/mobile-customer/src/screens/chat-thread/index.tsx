@@ -6,8 +6,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { LineIcon } from '@/components/line-icon';
 import { Sheet } from '@/components/sheet';
@@ -150,7 +151,7 @@ export function ChatThreadScreen({ id }: { id: string }) {
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ThreadHeader name={providerName} operators={data.operators} doer={t(`chat.thread.doer.${doer}`)} categoryName={category ? localized(category.name, locale) : null} onBack={back} />
       <BookingStrip booking={data.openBooking} locale={locale} zone={zone} onView={context.onViewBooking} onBook={() => router.push({ pathname: '/book/[id]', params: { id: data.orgId } })} />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {problem && (
           <View style={styles.banner}>
             <FormBanner tone="problem" message={t(`chat.thread.errors.${problem}`)} />

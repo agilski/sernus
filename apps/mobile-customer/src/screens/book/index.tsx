@@ -7,8 +7,9 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { LocationSheet } from '@/components/location-chip';
 import { useBookingAvailability, useCreateBooking } from '@/hooks/use-booking';
@@ -178,7 +179,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
       <View style={styles.bar}>
         <TopBar title={t('booking.title', { provider: p.name })} backLabel={tc('auth.back')} onBack={() => router.back()} />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         {(banner ?? ongoing ?? outOfArea) && <FormBanner tone="problem" message={(banner ?? ongoing ?? outOfArea)!} />}
         <View style={styles.sheet}>
           <ServicesSection services={services} lines={lines} onQuantity={(id, q) => changeLines(setQuantity(lines, id, q, services))} />
@@ -227,7 +228,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
           <Tear />
           <PhotoSection onChange={setPhoto} />
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing[4] }]}>
         <View style={styles.total}>
           <Text variant="caption" tone="muted">

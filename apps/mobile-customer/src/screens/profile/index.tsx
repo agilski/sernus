@@ -4,8 +4,9 @@ import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Avatar } from '@/components/avatar';
 import { MenuCard, MenuRow } from '@/components/menu-card';
@@ -35,7 +36,7 @@ export function ProfileScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <TopBar title={t('profile.title')} backLabel={tc('auth.back')} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}>
         {status === 'signedOut' ? (
           <LoggedOut language={language} />
         ) : session.data ? (
@@ -48,7 +49,7 @@ export function ProfileScreen() {
         ) : (
           <ActivityIndicator color={colors.brand.primary} />
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

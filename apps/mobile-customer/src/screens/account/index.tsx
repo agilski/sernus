@@ -4,8 +4,9 @@ import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Sheet } from '@/components/sheet';
 import { TextLink } from '@/components/text-link';
@@ -102,7 +103,7 @@ function AccountForm({ profile }: { profile: Profile }) {
 
   return (
     <>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <KeyboardAwareScrollView bottomOffset={spacing[6]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {done && <FormBanner tone="info" message={done} />}
         {saveProblem && !askPassword && <FormBanner tone="problem" message={saveProblem.code === 'OFFLINE' ? tc('auth.offline') : tc('auth.failed')} />}
         <TextField label={t('account.nameLabel')} value={name} onChangeText={setName} error={nameError} autoCapitalize="words" autoComplete="name" textContentType="name" />
@@ -130,7 +131,7 @@ function AccountForm({ profile }: { profile: Profile }) {
           textContentType="emailAddress"
         />
         <TextLink label={t('account.changePassword')} onPress={() => router.push('/change-password')} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={[styles.foot, { paddingBottom: insets.bottom + spacing[4] }]}>
         <Button label={t('account.save')} onPress={save} disabled={!nameChanged && !emailChanged} loading={updateProfile.isPending && !askPassword} />
       </View>
