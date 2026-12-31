@@ -1,4 +1,3 @@
-import { BottomSheet } from '@expo/ui';
 import type { SavedAddress } from '@sernus/contracts';
 import { useAuth } from '@sernus/mobile-core';
 import { Button, Text } from '@sernus/mobile-ui';
@@ -8,6 +7,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { BottomSheet } from './bottom-sheet';
 import { LineIcon } from '@/components/line-icon';
 import { usePickedAddress } from '@/hooks/use-providers';
 

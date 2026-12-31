@@ -53,8 +53,10 @@ jest.mock('@expo/ui', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    BottomSheet: ({ isPresented, children }: { isPresented: boolean; children?: unknown }) =>
-      isPresented ? createElement(View, { testID: 'bottom-sheet' }, children as never) : null,
+    // snapPoints stays on the view, for tests of how a sheet opens.
+    BottomSheet: ({ isPresented, snapPoints, children }: { isPresented: boolean; snapPoints?: unknown; children?: unknown }) =>
+      isPresented ? createElement(View, { testID: 'bottom-sheet', snapPoints } as object, children as never) : null,
+    RNHostView: ({ children }: { children?: unknown }) => createElement(View, { testID: 'rn-host-view' }, children as never),
   };
 });
 // The phone's date picker as a plain view: a test picks a day with

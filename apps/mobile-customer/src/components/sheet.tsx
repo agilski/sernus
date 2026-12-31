@@ -1,8 +1,9 @@
-import { BottomSheet } from '@expo/ui';
 import { Button, ButtonBar, Text } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+
+import { BottomSheet } from './bottom-sheet';
 
 export interface SheetAction {
   label: string;

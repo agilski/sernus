@@ -1,4 +1,3 @@
-import { BottomSheet } from '@expo/ui';
 import type { SavedAddress } from '@sernus/contracts';
 import { formatTimeRange, type Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
@@ -6,6 +5,7 @@ import { colors, formatRupiah, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { LineIcon } from '@/components/line-icon';
 import type { PickedService, StandardService } from '@/utils/booking-form';
 

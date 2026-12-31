@@ -1,10 +1,10 @@
-import { BottomSheet } from '@expo/ui';
 import { intlLocale, type Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { useProviderWeek } from '@/hooks/use-providers';
 import { addDays, scheduleRows, weekStart } from '@/utils/profile-rules';
 

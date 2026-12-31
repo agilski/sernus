@@ -1,4 +1,3 @@
-import { BottomSheet } from '@expo/ui';
 import { Text } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import * as ImagePicker from 'expo-image-picker';
@@ -6,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { LineIcon } from '@/components/line-icon';
 import { useUploadBookingPhoto } from '@/hooks/use-booking';
 

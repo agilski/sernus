@@ -1,4 +1,3 @@
-import { BottomSheet } from '@expo/ui';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { LocalDate, localized, type Area, type Category, type ProviderSort, type ProviderWhen, type TimeOfDayFilter } from '@sernus/contracts';
 import { formatDate, isLocale } from '@sernus/i18n';
@@ -6,8 +5,9 @@ import { Button, Text } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { Chip } from '@/components/chip';
 import { useProviderSearch } from '@/hooks/use-providers';
 import { DISTANCE_CHOICES, NO_FILTERS, localDateOf, pickWhen, pickableDates, searchQuery, sortOf, toggleArea, type ProviderFilters } from '@/utils/provider-filters';
@@ -30,7 +30,12 @@ export interface FilterSheetProps {
 }
 
 /** C02 Filter sheet: sort, category, city, availability, time of day, distance; Show N providers. */
+/** The list's tallest, and the room the sheet's handle, title and Show button need around it. */
+const MAX_LIST_HEIGHT = 620;
+const SHEET_CHROME = 240;
+
 export function FilterSheet({ open, onClose, filters, onApply, q, address, categories, areas }: FilterSheetProps) {
+  const { height } = useWindowDimensions();
   const { t, i18n } = useTranslation('customer');
   const locale = isLocale(i18n.language) ? i18n.language : 'en';
   const [draft, setDraft] = useState(filters);
@@ -51,7 +56,8 @@ export function FilterSheet({ open, onClose, filters, onApply, q, address, categ
   const { min, max } = pickableDates(new Date());
 
   return (
-    <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.neutral.white}>
+    // Opens fully: half-way, Show sits below the screen on a small phone.
+    <BottomSheet isPresented={open} onDismiss={onClose} snapPoints={['full']} containerColor={colors.neutral.white}>
       <View style={styles.sheet}>
         <View style={styles.head}>
           <Text variant="h3" weight="bold" accessibilityRole="header">
@@ -63,7 +69,7 @@ export function FilterSheet({ open, onClose, filters, onApply, q, address, categ
             </Text>
           </Pressable>
         </View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.sections}>
+        <ScrollView testID="filter-list" style={{ maxHeight: Math.min(MAX_LIST_HEIGHT, height - SHEET_CHROME) }} contentContainerStyle={styles.sections}>
           <Section title={t('providers.sheet.sortBy')}>
             {SORTS.map((s) => (
               <Chip key={s} label={t(`providers.sorts.${s}`)} selected={sort === s} onPress={() => setDraft({ ...draft, sort: s })} />
@@ -165,7 +171,6 @@ function Section({ title, hint, note, small, children }: { title: string; hint?:
 const styles = StyleSheet.create({
   sheet: { paddingTop: spacing[4] },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing[5] },
-  scroll: { maxHeight: 620 },
   sections: { paddingHorizontal: spacing[5], paddingTop: spacing[4], paddingBottom: spacing[4], gap: spacing[6] },
   section: { gap: spacing[3] },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing[2] },

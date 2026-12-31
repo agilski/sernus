@@ -2,9 +2,27 @@ import { messages } from '@sernus/i18n';
 
 import { deviceLocale, i18n } from './i18n';
 
+/** Loads this module fresh as on a phone whose engine has no Intl.PluralRules (Hermes on Android). */
+function withoutPluralRules(check: (fresh: typeof import('./i18n')) => void) {
+  const original = Object.getOwnPropertyDescriptor(Intl, 'PluralRules')!;
+  Object.defineProperty(Intl, 'PluralRules', { value: undefined, configurable: true, writable: true });
+  try {
+    jest.isolateModules(() => check(jest.requireActual<typeof import('./i18n')>('./i18n')));
+  } finally {
+    Object.defineProperty(Intl, 'PluralRules', original);
+  }
+}
+
 const phone = (...tags: string[]) => () => tags.map((languageTag) => ({ languageTag }));
 
 describe('i18n', () => {
+  it('formats plurals on a phone whose engine has no Intl.PluralRules (Hermes)', () => {
+    withoutPluralRules(({ i18n: fresh }) => {
+      expect(fresh.t('providers.sheet.show', { count: 1 })).toBe('Show 1 provider');
+      expect(fresh.t('providers.sheet.show', { count: 3 })).toBe('Show 3 providers');
+    });
+  });
+
   it('starts in English, with the customer copy and the shared copy', () => {
     expect(i18n.language).toBe('en');
     expect(i18n.t('tabs.home')).toBe(messages.en.customer.tabs.home);

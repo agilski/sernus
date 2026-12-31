@@ -1,3 +1,9 @@
+// Hermes, the phones' engine, has no Intl.PluralRules, and ICU plurals need it: without it i18next-icu
+// shows the raw message ("{count, plural, …}"). Loaded first, before i18next formats anything.
+import '@formatjs/intl-pluralrules/polyfill.js';
+import '@formatjs/intl-pluralrules/locale-data/en.js';
+import '@formatjs/intl-pluralrules/locale-data/id.js';
+
 import { defaultLocale, locales, messages, pickLocale } from '@sernus/i18n';
 import { getLocales } from 'expo-localization';
 import { createInstance } from 'i18next';

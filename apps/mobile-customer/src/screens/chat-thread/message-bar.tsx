@@ -1,4 +1,3 @@
-import { BottomSheet } from '@expo/ui';
 import { CHAT_TEXT_MAX, type ChatMessage } from '@sernus/contracts';
 import { formatDate, formatTime, type Locale } from '@sernus/i18n';
 import { Button, MAX_FONT_SCALE, Text, useTextScale } from '@sernus/mobile-ui';
@@ -7,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Image, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { LineIcon } from '@/components/line-icon';
 import { dateOn } from '@/utils/booking-dates';
 import { dayKind } from '@/utils/chat';

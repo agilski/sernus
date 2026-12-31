@@ -1,6 +1,7 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
 import { messages } from '@sernus/i18n';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 
 import { NO_FILTERS } from '@/utils/provider-filters';
 import { providerSearch } from '@/utils/provider-search-store';
@@ -158,6 +159,24 @@ describe('ProvidersScreen, logged in with a saved address', () => {
     await fireEvent.press(sheet().getByRole('button', { name: copy.sheet.clearAll }));
     expect(sheet().getByRole('radio', { name: copy.sorts.relevance })).toBeChecked();
     expect(providerSearch.get().filters.sort).toBe('price');
+  });
+
+  it('on a small phone the filter list scrolls inside the sheet, leaving room for the title and Show', async () => {
+    const window = Dimensions.get('window');
+    await act(async () => Dimensions.set({ window: { ...window, height: 640 } }));
+    try {
+      server.use(results(() => aResult([aCard()])));
+      await render(<ProvidersScreen />, { wrapper: createTestWrapper() });
+      await screen.findByText('AC Teknik Jaya');
+      await fireEvent.press(screen.getByRole('button', { name: copy.filters }));
+
+      const { maxHeight } = StyleSheet.flatten(sheet().getByTestId('filter-list').props.style);
+      expect(maxHeight).toBeLessThanOrEqual(640 - 220);
+      // It opens fully, not half-way with Show below the screen.
+      expect(screen.getByTestId('bottom-sheet').props.snapPoints).toEqual(['full']);
+    } finally {
+      await act(async () => Dimensions.set({ window }));
+    }
   });
 
   it('each time the sheet opens it starts from the list’s filters', async () => {

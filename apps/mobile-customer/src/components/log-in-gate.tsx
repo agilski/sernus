@@ -1,9 +1,10 @@
-import { BottomSheet } from '@expo/ui';
 import { Button, Text } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
+
+import { BottomSheet } from './bottom-sheet';
 
 export interface LogInGateProps {
   open: boolean;
