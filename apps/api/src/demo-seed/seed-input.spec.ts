@@ -7,6 +7,12 @@ describe('seedRefusal (where the demo seed may run)', () => {
     expect(seedRefusal({ VERIFICATION_DEV_CODE: '123456', NODE_ENV: 'development' })).toBeNull();
   });
 
+  it('reads the environment as config does: on Railway NODE_ENV is production everywhere, the environment name decides', () => {
+    expect(seedRefusal({ VERIFICATION_DEV_CODE: '123456', NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'staging' })).toBeNull();
+    expect(seedRefusal({ VERIFICATION_DEV_CODE: '123456', NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'production' })).toMatch(/production/);
+    expect(seedRefusal({ VERIFICATION_DEV_CODE: '123456', APP_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'staging' })).toMatch(/production/);
+  });
+
   it('refuses without the fixed code, so never where real WhatsApp codes go out', () => {
     expect(seedRefusal({ APP_ENV: 'staging' })).toMatch(/VERIFICATION_DEV_CODE/);
   });
