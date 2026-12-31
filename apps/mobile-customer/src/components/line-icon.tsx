@@ -27,7 +27,8 @@ export type LineIconName =
   | 'trash'
   | 'chevronLeft'
   | 'camera'
-  | 'calendar';
+  | 'calendar'
+  | 'share';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -92,6 +93,14 @@ const SHAPES: Record<LineIconName, ReactNode> = {
     </>
   ),
   shield: <Path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />,
+  share: (
+    <>
+      <Path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" />
+      <Circle cx={6} cy={12} r={2.5} />
+      <Circle cx={18} cy={5.2} r={2.5} />
+      <Circle cx={18} cy={18.8} r={2.5} />
+    </>
+  ),
   image: (
     <>
       <Rect x={3.5} y={4.5} width={17} height={15} rx={2.5} />

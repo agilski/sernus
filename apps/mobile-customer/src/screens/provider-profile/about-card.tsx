@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
-import { LineIcon, type LineIconName } from '@/components/line-icon';
+import { BrandIcon, type BrandIconName } from '@/components/brand-icon';
+import { LineIcon } from '@/components/line-icon';
 import { longestWarranty } from '@/utils/profile-rules';
 
 export interface AboutCardProps {
@@ -19,7 +20,8 @@ export interface AboutCardProps {
 
 interface OnlineLink {
   key: string;
-  icon: LineIconName;
+  /** The brand's own logo; the website gets a globe. */
+  brand: BrandIconName | null;
   label: string;
   url: string;
 }
@@ -27,7 +29,7 @@ interface OnlineLink {
 const hostOf = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
 
 /**
- * C02 About card: the provider's text, the cities it serves, its turned-on links, then Provider
+ * C02 About card: the provider's text, its Specialties (tags it picks, owner decided 2027-02-13), the cities it serves, its turned-on links, then Provider
  * details and Warranty, each folded with Show/Hide. Empty parts are left out (owner decided 2026-12-26).
  */
 export function AboutCard({ profile, cities, doerTitle, locale }: AboutCardProps) {
@@ -38,10 +40,10 @@ export function AboutCard({ profile, cities, doerTitle, locale }: AboutCardProps
   const { links } = profile;
 
   const online: OnlineLink[] = [
-    ...(links.website ? [{ key: 'website', icon: 'globe' as const, label: hostOf(links.website), url: links.website }] : []),
-    ...(links.instagram ? [{ key: 'instagram', icon: 'instagram' as const, label: `@${links.instagram}`, url: `https://www.instagram.com/${links.instagram}` }] : []),
-    ...(links.facebook ? [{ key: 'facebook', icon: 'facebook' as const, label: profile.name, url: links.facebook }] : []),
-    ...(links.googleMaps ? [{ key: 'maps', icon: 'map' as const, label: t(`${copy}.googleMaps`), url: links.googleMaps }] : []),
+    ...(links.website ? [{ key: 'website', brand: null, label: hostOf(links.website), url: links.website }] : []),
+    ...(links.instagram ? [{ key: 'instagram', brand: 'instagram' as const, label: `@${links.instagram}`, url: `https://www.instagram.com/${links.instagram}` }] : []),
+    ...(links.facebook ? [{ key: 'facebook', brand: 'facebook' as const, label: profile.name, url: links.facebook }] : []),
+    ...(links.googleMaps ? [{ key: 'maps', brand: 'googleMaps' as const, label: t(`${copy}.googleMaps`), url: links.googleMaps }] : []),
   ];
   const longest = longestWarranty(profile.warranties);
   const memberSince = profile.memberSince
@@ -60,6 +62,18 @@ export function AboutCard({ profile, cities, doerTitle, locale }: AboutCardProps
       </Text>
       {profile.details ? <Text style={styles.text}>{profile.details}</Text> : null}
 
+      {profile.specialties.length > 0 ? (
+        <Section title={t(`${copy}.specialties`)}>
+          {profile.specialties.map((specialty) => (
+            <View key={specialty} style={[styles.chip, styles.specialty]}>
+              <Text variant="label" weight="semibold" tone="brand">
+                {specialty}
+              </Text>
+            </View>
+          ))}
+        </Section>
+      ) : null}
+
       {cities.length > 0 ? (
         <Section title={t(`${copy}.serviceArea`)}>
           {cities.map((city) => (
@@ -77,7 +91,7 @@ export function AboutCard({ profile, cities, doerTitle, locale }: AboutCardProps
         <Section title={t(`${copy}.findUsOnline`)}>
           {online.map((link) => (
             <Pressable key={link.key} accessibilityRole="link" accessibilityLabel={link.label} onPress={() => void Linking.openURL(link.url)} style={styles.chip}>
-              <LineIcon name={link.icon} size={16} />
+              {link.brand ? <BrandIcon name={link.brand} size={16} /> : <LineIcon name="globe" size={16} />}
               <Text variant="label" weight="semibold" numberOfLines={1} style={styles.linkLabel}>
                 {link.label}
               </Text>
@@ -169,6 +183,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutral.white,
     maxWidth: '100%',
   },
+  specialty: { backgroundColor: colors.brand.primaryLight, borderColor: colors.brand.primaryLight },
   linkLabel: { flexShrink: 1 },
   fold: { borderTopWidth: 1, borderColor: colors.neutral.line, marginTop: spacing[3], paddingTop: spacing[3] },
   foldHead: { flexDirection: 'row', alignItems: 'center', gap: spacing[2], minHeight: 32 },

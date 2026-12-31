@@ -45,8 +45,17 @@ const SHAPES: Record<DuoIconName, Shape> = {
     <Path d="M4 20l4.5-11 6.5 6.5z" />,
     <><Path d="M4 20l4.5-11 6.5 6.5z" /><Path d="M7 14.5l2.5 2.5M13.5 3.5v2.5M18 6l1.6-1.6M20.5 10.5H18M14.5 9.5c1.4-1.4 3.4-1.6 4.6-.6" /></>,
   ),
-  // No frame draws other categories: a four-square grid on the AC blob.
-  other: tile(57, AC_BLOB, <><Rect x={4} y={4} width={7} height={7} rx={2} /><Rect x={13} y={13} width={7} height={7} rx={2} /></>, <><Rect x={4} y={4} width={7} height={7} rx={2} /><Rect x={13} y={4} width={7} height={7} rx={2} /><Rect x={4} y={13} width={7} height={7} rx={2} /><Rect x={13} y={13} width={7} height={7} rx={2} /></>),
+  // Components / Icons – Categories, "icon-other" (any other category): a concierge bell on its own blob,
+  // drawn at scale 1, so the view box is sized to give the glyph the same share of the tile as the 1.1× tiles.
+  other: {
+    viewBox: '134.2 538.2 43.6 43.6',
+    blob: 'M171 560Q171.3 574.7 156 574.25Q140.25 573.8 141.6 560Q142.5 544.4 156 545Q170.1 545.3 171 560Z',
+    fillAt: [145.6, 549.6],
+    lineAt: [144, 548],
+    scale: 1,
+    fill: <Path d="M5 17a7 7 0 0 1 14 0z" />,
+    line: <Path d="M4 17a8 8 0 0 1 16 0M3 20h18M12 9V6M10 6h4" />,
+  },
   find: step(
     0,
     'M38.7 213.5Q36.8 207.3 36.0 201.2Q35.1 195.1 40.8 192.6Q46.5 190.1 53.1 189.1Q59.6 188.0 61.2 194.4Q62.9 200.8 63.7 206.8Q64.6 212.8 59.1 215.5Q53.5 218.2 47.0 219.0Q40.5 219.7 38.7 213.5Z',

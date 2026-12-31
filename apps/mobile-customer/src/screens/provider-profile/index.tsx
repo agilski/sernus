@@ -1,4 +1,4 @@
-import type { OngoingService, PublicListing, PublicProviderProfile } from '@sernus/contracts';
+import { localized, type OngoingService, type PublicListing, type PublicProviderProfile } from '@sernus/contracts';
 import { formatDate, formatDateTime, isLocale, type Locale } from '@sernus/i18n';
 import { useAuth } from '@sernus/mobile-core';
 import { Button, FormBanner, Text } from '@sernus/mobile-ui';
@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LogInGate } from '@/components/log-in-gate';
@@ -17,12 +17,14 @@ import { ApiRequestError } from '@/utils/api-error';
 import { footerMode, mainAction, servedCityNames } from '@/utils/profile-rules';
 
 import { AboutCard } from './about-card';
-import { GalleryCard } from './gallery-card';
 import { ProfileFooter } from './profile-footer';
 import { ProfileHeader } from './profile-header';
 import { ReviewsCard } from './reviews-card';
 import { ScheduleSheet } from './schedule-sheet';
 import { ServicesCard } from './services-card';
+
+/** The public provider page a share links to (it answers once the web profile is built). */
+const PROVIDER_PAGE = 'https://sernus.com/providers/';
 
 /** The calendar date (YYYY-MM-DD) of an instant on a clock. */
 const dayOn = (at: Date, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
@@ -39,8 +41,8 @@ function ongoingLine(ongoing: OngoingService, withTime: boolean, t: TFunction<'c
 }
 
 /**
- * C02 Provider Profile: cover and identity, the ongoing service banner, About (with Provider details
- * and Warranty), Services, Gallery and Reviews, then the footer. Request a quote, Ask a
+ * C02 Provider Profile: the photo carousel and identity, the ongoing service banner, About (with
+ * Specialties, Provider details and Warranty), Services and Reviews, then the footer. Request a quote, Ask a
  * question and View booking open the coming soon page until those flows are built (owner decided 2026-12-26);
  * Book now and Book now service rows open the booking form (15.3).
  */
@@ -85,6 +87,8 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   const p: PublicProviderProfile = profile.data;
   const category = categories.find((c) => c.id === p.categoryId);
   const cities = servedCityNames(p.areaIds, areas, locale);
+  const homeArea = areas.find((a) => a.id === p.cityAreaId);
+  const city = homeArea ? localized(homeArea.name, locale) : null;
   const mode = footerMode(p);
   const addressName = picked.address?.label ?? '';
 
@@ -93,10 +97,14 @@ export function ProviderProfileScreen({ id }: { id: string }) {
     if (status !== 'signedIn') return setGate('book');
     router.push({ pathname: '/book/[id]', params: serviceId ? { id: p.id, serviceId } : { id: p.id } });
   };
+  const openGallery = () => router.push({ pathname: '/provider/[id]/gallery', params: { id: p.id } });
   const openService = (service: PublicListing) => {
     if (service.serviceType === 'quote') return soon();
     if (mode === 'book') book(service.id);
   };
+
+  // Owner decided 2027-02-13: share the provider's sernus.com page.
+  const share = () => void Share.share({ message: t('providerProfile.shareMessage', { name: p.name, url: `${PROVIDER_PAGE}${p.id}` }) });
 
   const toggleSave = () => {
     if (status !== 'signedIn') return setGate('save');
@@ -108,13 +116,15 @@ export function ProviderProfileScreen({ id }: { id: string }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <ProfileHeader
           profile={p}
-          cities={cities}
+          city={city}
           outOfAreaAddress={mode === 'outOfArea' ? addressName : null}
           locale={locale}
           now={now}
           onBack={() => router.back()}
+          onShare={share}
           onToggleSaved={toggleSave}
           onOpenHours={() => setHoursOpen(true)}
+          onOpenGallery={openGallery}
         />
         <View style={styles.cards}>
           {p.ongoing ? (
@@ -139,7 +149,6 @@ export function ProviderProfileScreen({ id }: { id: string }) {
           ) : null}
           <AboutCard profile={p} cities={cities} doerTitle={category?.doerTitle ?? 'technician'} locale={locale} />
           <ServicesCard services={p.services} onOpenService={openService} onCustomQuote={soon} />
-          {p.photos.gallery.length > 0 ? <GalleryCard photos={p.photos.gallery} onSeeAll={() => router.push({ pathname: '/provider/[id]/gallery', params: { id: p.id } })} /> : null}
           {p.rating.count > 0 ? (
             <ReviewsCard providerId={p.id} provider={p.name} count={p.rating.count} now={now} onSeeAll={() => router.push({ pathname: '/provider/[id]/reviews', params: { id: p.id } })} />
           ) : null}
@@ -187,7 +196,7 @@ const styles = StyleSheet.create({
   problem: { alignSelf: 'stretch', padding: spacing[4], gap: spacing[3] },
   scroll: { paddingBottom: spacing[6] },
   cards: { padding: spacing[4], gap: spacing[3] },
-  ongoing: { flexDirection: 'row', gap: spacing[3], backgroundColor: colors.tone.action.bg, borderRadius: radius.lg, padding: spacing[4] },
+  ongoing: { flexDirection: 'row', gap: spacing[3], backgroundColor: colors.tone.action.bg, borderWidth: 1, borderColor: colors.amber.border, borderRadius: radius.lg, padding: spacing[4] },
   mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tone.action.bg },
   markText: { color: colors.tone.action.text },
   ongoingText: { flex: 1, gap: 2 },

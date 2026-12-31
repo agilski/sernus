@@ -1,10 +1,11 @@
-import type { PublicProviderProfile } from '@sernus/contracts';
+import type { PublicPhoto, PublicProviderProfile } from '@sernus/contracts';
 import { formatDateTime, formatTime, intlLocale, type Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LineIcon } from '@/components/line-icon';
@@ -13,52 +14,62 @@ import { initialsOf } from '@/utils/initials';
 /** The calendar date (YYYY-MM-DD) of an instant on a clock. */
 const dayOn = (iso: string | Date, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 
+/** At most this many dots under the photos; with more photos the active dot moves along proportionally. */
+const MAX_DOTS = 5;
+
 export interface ProfileHeaderProps {
   profile: PublicProviderProfile;
-  /** Names of the cities it serves (the location line). */
-  cities: string[];
+  /** The provider's own city, already named ("Jakarta"); null hides the location line. */
+  city: string | null;
   /** The picked address's name when it is outside the provider's cities ("From Office"). */
   outOfAreaAddress: string | null;
   locale: Locale;
   now: Date;
   onBack: () => void;
+  onShare: () => void;
   onToggleSaved: () => void;
   onOpenHours: () => void;
+  onOpenGallery: () => void;
 }
 
 /**
- * C02 Provider Profile top: the cover with back and save, the identity card (avatar, name, Verified,
- * rating, cities, today's hours and the next free slot), then the stats row (experience, distance).
- * Owner decided 2026-12-26: only what the API knows (no reply time, jobs done, on-time rate; no Share yet).
+ * C02 Provider Profile top (owner decided 2027-02-13): the gallery as a swipe carousel with back,
+ * Share and Save over it (a plain band without photos), then the identity card (avatar over the
+ * photos' edge, name, Verified, rating, the provider's own city, today's hours and the next free
+ * slot) and the four stats: Jobs done, Experience, On-time rate and distance.
  */
-export function ProfileHeader({ profile, cities, outOfAreaAddress, locale, now, onBack, onToggleSaved, onOpenHours }: ProfileHeaderProps) {
+export function ProfileHeader({ profile, city, outOfAreaAddress, locale, now, onBack, onShare, onToggleSaved, onOpenHours, onOpenGallery }: ProfileHeaderProps) {
   const { t } = useTranslation('customer');
   const copy = 'providerProfile';
   const insets = useSafeAreaInsets();
   const { rating, openToday, timeZone } = profile;
+  const number = (value: number, digits = 0) => new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 
   const nextFree = profile.nextFreeSlot
     ? dayOn(profile.nextFreeSlot, timeZone) === dayOn(now, timeZone)
       ? formatTime(profile.nextFreeSlot, locale, timeZone)
       : formatDateTime(profile.nextFreeSlot, locale, timeZone)
     : null;
-  const km = profile.distanceMeters === null ? null : new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(profile.distanceMeters / 1000);
-  const distanceLabel = km === null ? t(`${copy}.noDistance`) : outOfAreaAddress ? t(`${copy}.awayFrom`, { address: outOfAreaAddress }) : t(`${copy}.away`);
+  const none = t(`${copy}.noValue`);
+  const distanceLabel = profile.distanceMeters === null ? t(`${copy}.noDistance`) : outOfAreaAddress ? t(`${copy}.awayFrom`, { address: outOfAreaAddress }) : t(`${copy}.away`);
 
   const stats = [
-    ...(profile.yearsExperience !== null ? [{ value: t(`${copy}.years`, { count: profile.yearsExperience }), label: t(`${copy}.experience`) }] : []),
-    { value: km === null ? '–' : t(`${copy}.km`, { km }), label: distanceLabel },
+    { key: 'jobs', value: profile.jobsDone > 0 ? number(profile.jobsDone) : t(`${copy}.newProvider`), label: t(`${copy}.jobsDone`) },
+    { key: 'experience', value: profile.yearsExperience !== null ? t(`${copy}.years`, { count: profile.yearsExperience }) : none, label: t(`${copy}.experience`) },
+    { key: 'onTime', value: profile.onTimeRate !== null ? t(`${copy}.onTimeValue`, { rate: profile.onTimeRate }) : none, label: t(`${copy}.onTimeRate`) },
+    { key: 'distance', value: profile.distanceMeters === null ? none : t(`${copy}.km`, { km: number(profile.distanceMeters / 1000, 1) }), label: distanceLabel },
   ];
 
   return (
     <View>
-      <View style={styles.cover}>
-        {profile.photos.cover ? (
-          <Image source={profile.photos.cover.url} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={t(`${copy}.coverPhoto`, { provider: profile.name })} />
-        ) : null}
+      <View style={styles.photos}>
+        {profile.photos.gallery.length > 0 ? <PhotoCarousel photos={profile.photos.gallery} provider={profile.name} onOpen={onOpenGallery} /> : null}
         <View style={[styles.topBar, { top: insets.top + spacing[2] }]}>
           <RoundButton label={t(`${copy}.back`)} onPress={onBack} icon="back" />
-          <RoundButton label={profile.saved ? t(`${copy}.saved`) : t(`${copy}.save`)} onPress={onToggleSaved} icon="heart" filled={profile.saved} />
+          <View style={styles.topRight}>
+            <RoundButton label={t(`${copy}.share`)} onPress={onShare} icon="share" />
+            <RoundButton label={profile.saved ? t(`${copy}.saved`) : t(`${copy}.save`)} onPress={onToggleSaved} icon="heart" filled={profile.saved} />
+          </View>
         </View>
       </View>
 
@@ -68,29 +79,31 @@ export function ProfileHeader({ profile, cities, outOfAreaAddress, locale, now, 
             <Image source={profile.photos.profile.thumbnailUrl ?? profile.photos.profile.url} style={styles.avatar} contentFit="cover" />
           ) : (
             <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Text variant="h3" weight="bold" tone="brand">
+              <Text variant="h2" weight="bold" tone="brand">
                 {initialsOf(profile.name)}
               </Text>
             </View>
           )}
         </View>
-        <Text variant="h3" weight="bold" accessibilityRole="header" style={styles.name}>
-          {profile.name}
-        </Text>
-        <View style={styles.row}>
-          <View style={styles.verifiedMark}>
-            <LineIcon name="check" size={12} color={colors.neutral.white} strokeWidth={3} />
-          </View>
-          <Text variant="label" weight="bold" tone="brand">
-            {t(`${copy}.verified`)}
+        <View style={styles.nameBlock}>
+          <Text variant="h2" weight="bold" accessibilityRole="header">
+            {profile.name}
           </Text>
+          <View style={styles.row}>
+            <View style={styles.verifiedMark}>
+              <LineIcon name="check" size={12} color={colors.neutral.white} strokeWidth={3} />
+            </View>
+            <Text variant="label" weight="bold" tone="brand">
+              {t(`${copy}.verified`)}
+            </Text>
+          </View>
         </View>
         <View style={[styles.row, styles.line]}>
           {rating.average !== null && rating.count > 0 ? (
             <>
               <LineIcon name="star" size={16} color={colors.amber.mid} fill={colors.amber.mid} />
               <Text variant="label" weight="medium">
-                {t(`${copy}.rating`, { average: new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(rating.average), count: rating.count })}
+                {t(`${copy}.rating`, { average: number(rating.average, 1), count: rating.count })}
               </Text>
             </>
           ) : (
@@ -99,11 +112,11 @@ export function ProfileHeader({ profile, cities, outOfAreaAddress, locale, now, 
             </Text>
           )}
         </View>
-        {cities.length > 0 ? (
+        {city ? (
           <View style={[styles.row, styles.line]}>
             <LineIcon name="pin" size={16} color={colors.neutral.muted} />
             <Text variant="label" tone="muted">
-              {cities.join(', ')}
+              {t(`${copy}.cityLine`, { city })}
             </Text>
           </View>
         ) : null}
@@ -126,12 +139,12 @@ export function ProfileHeader({ profile, cities, outOfAreaAddress, locale, now, 
         </Pressable>
 
         <View style={styles.stats}>
-          {stats.map((s) => (
-            <View key={s.label} style={styles.stat}>
+          {stats.map((s, i) => (
+            <View key={s.key} style={[styles.stat, i > 0 && styles.statDivided]}>
               <Text variant="titleLg" weight="bold">
                 {s.value}
               </Text>
-              <Text variant="caption" tone="muted">
+              <Text variant="caption" tone="muted" numberOfLines={1}>
                 {s.label}
               </Text>
             </View>
@@ -142,7 +155,52 @@ export function ProfileHeader({ profile, cities, outOfAreaAddress, locale, now, 
   );
 }
 
-function RoundButton({ label, onPress, icon, filled = false }: { label: string; onPress: () => void; icon: 'back' | 'heart'; filled?: boolean }) {
+/** The gallery across the top: one photo per page, dots and an "N / M" counter; a tap opens the gallery. */
+function PhotoCarousel({ photos, provider, onOpen }: { photos: PublicPhoto[]; provider: string; onOpen: () => void }) {
+  const { t } = useTranslation('customer');
+  const { width } = useWindowDimensions();
+  const [index, setIndex] = useState(0);
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const page = e.nativeEvent.layoutMeasurement.width || width;
+    setIndex(Math.min(photos.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / page))));
+  };
+  const dots = Math.min(photos.length, MAX_DOTS);
+  const activeDot = photos.length <= 1 ? 0 : Math.round((index * (dots - 1)) / (photos.length - 1));
+
+  return (
+    <>
+      <FlatList
+        testID="photo-carousel"
+        data={photos}
+        keyExtractor={(p) => p.id}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={settle}
+        getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+        renderItem={({ item, index: i }) => (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('providerProfile.photoOf', { index: i + 1, count: photos.length, provider })} onPress={onOpen} style={{ width, height: PHOTOS_HEIGHT }}>
+            <Image source={item.url} style={StyleSheet.absoluteFill} contentFit="cover" />
+          </Pressable>
+        )}
+      />
+      {dots > 1 ? (
+        <View style={styles.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: dots }, (_, i) => (
+            <View key={i} style={[styles.dot, i === activeDot && styles.dotActive]} />
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.counter} pointerEvents="none">
+        <Text variant="caption" weight="semibold" style={styles.counterText}>
+          {t('providerProfile.photoCounter', { index: index + 1, count: photos.length })}
+        </Text>
+      </View>
+    </>
+  );
+}
+
+function RoundButton({ label, onPress, icon, filled = false }: { label: string; onPress: () => void; icon: 'back' | 'heart' | 'share'; filled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={styles.round}>
       <LineIcon name={icon} size={18} color={filled ? colors.red.solid : colors.neutral.ink} fill={filled ? colors.red.solid : 'none'} />
@@ -151,10 +209,13 @@ function RoundButton({ label, onPress, icon, filled = false }: { label: string; 
 }
 
 const AVATAR = 72;
+/** Figma C02: the carousel is 260 px tall; the identity card's top edge runs through the avatar's middle. */
+const PHOTOS_HEIGHT = 260;
 
 const styles = StyleSheet.create({
-  cover: { height: 200, backgroundColor: colors.brand.primaryLight },
+  photos: { height: PHOTOS_HEIGHT, backgroundColor: colors.brand.primaryLight },
   topBar: { position: 'absolute', left: spacing[4], right: spacing[4], flexDirection: 'row', justifyContent: 'space-between' },
+  topRight: { flexDirection: 'row', gap: spacing[2] },
   round: {
     width: 36,
     height: 36,
@@ -165,6 +226,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dots: { position: 'absolute', bottom: spacing[3] + AVATAR / 2 - spacing[6], left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: spacing[1] + 2 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.neutral.white, opacity: 0.7 },
+  dotActive: { width: 16, opacity: 1 },
+  counter: { position: 'absolute', right: spacing[4], bottom: spacing[6], backgroundColor: colors.neutral.ink, borderRadius: radius.full, paddingHorizontal: spacing[3], paddingVertical: spacing[1] },
+  counterText: { color: colors.neutral.white },
   identity: { backgroundColor: colors.neutral.white, borderBottomWidth: 1, borderColor: colors.neutral.line, paddingHorizontal: spacing[4], paddingBottom: spacing[3] },
   avatarRing: {
     position: 'absolute',
@@ -178,11 +244,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  name: { marginTop: spacing[3], marginLeft: AVATAR + spacing[4] },
+  nameBlock: { marginTop: spacing[3], marginLeft: AVATAR + spacing[4], gap: spacing[1] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[1], flexWrap: 'wrap' },
   line: { marginTop: spacing[2] },
-  verifiedMark: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand.primary, alignItems: 'center', justifyContent: 'center', marginLeft: AVATAR + spacing[4] },
+  verifiedMark: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand.primary, alignItems: 'center', justifyContent: 'center' },
   pill: { backgroundColor: colors.brand.primaryLight, borderRadius: radius.full, paddingHorizontal: spacing[2], paddingVertical: 2, marginLeft: spacing[2] },
   stats: { flexDirection: 'row', marginTop: spacing[3], borderTopWidth: 1, borderColor: colors.neutral.line, paddingTop: spacing[3] },
   stat: { flex: 1, alignItems: 'center' },
+  statDivided: { borderLeftWidth: 1, borderColor: colors.neutral.line },
 });

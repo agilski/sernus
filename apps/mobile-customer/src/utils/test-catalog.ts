@@ -28,7 +28,7 @@ export const aCard = (changes: Partial<ProviderCard> = {}): ProviderCard => ({
   name: 'AC Teknik Jaya',
   categoryId: AC,
   areaIds: [BEKASI],
-  coverPhoto: null,
+  leadPhoto: null,
   profilePhoto: null,
   photoUrlsExpireAt: null,
   serviceTypes: ['standard'],
@@ -84,7 +84,7 @@ export const aProfile = (changes: Partial<PublicProviderProfile> = {}): PublicPr
   yearsExperience: 8,
   categoryId: AC,
   areaIds: [BEKASI],
-  photos: { cover: null, profile: null, gallery: [] },
+  photos: { profile: null, gallery: [] },
   photoUrlsExpireAt: null,
   links: { website: null, instagram: null, facebook: null, googleMaps: null },
   services: [aStandardService()],
@@ -101,6 +101,10 @@ export const aProfile = (changes: Partial<PublicProviderProfile> = {}): PublicPr
   openNow: true,
   nextFreeSlot: null,
   acceptingBookings: true,
+  cityAreaId: BEKASI,
+  specialties: [],
+  jobsDone: 0,
+  onTimeRate: null,
   ...changes,
 });
 

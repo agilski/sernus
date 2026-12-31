@@ -73,7 +73,7 @@ export function ProviderGalleryScreen({ id }: { id: string }) {
   );
 }
 
-/** C02 Provider Gallery / Photo viewer: one photo full size on black, swipe for the next, "3 of 24". */
+/** C02 Provider Gallery / Photo viewer: one photo full size on the scrim, swipe for the next, "3 of 24". */
 function PhotoViewer({ photos, start, onClose }: { photos: PublicPhoto[]; start: number; onClose: () => void }) {
   const { t } = useTranslation('customer');
   const copy = 'providerProfile.galleryPage';
@@ -101,7 +101,7 @@ function PhotoViewer({ photos, start, onClose }: { photos: PublicPhoto[]; start:
           initialScrollIndex={start}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
-          renderItem={({ item }) => <Image source={item.url} style={{ width, height: '100%' }} contentFit="contain" />}
+          renderItem={({ item }) => <Image source={item.url} style={{ width, height: '100%', backgroundColor: colors.neutral.scrimSurface }} contentFit="contain" />}
         />
         {photos.length > 1 ? (
           <Text variant="caption" tone="inverse" style={styles.swipe}>
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
   intro: { marginBottom: spacing[3] },
   thumb: { flex: 1 / COLUMNS, aspectRatio: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.brand.primaryLight },
   more: { flexDirection: 'row', justifyContent: 'center', gap: spacing[2], marginTop: spacing[4] },
-  viewer: { flex: 1, backgroundColor: colors.neutral.ink },
+  viewer: { flex: 1, backgroundColor: colors.neutral.scrim },
   viewerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing[4] },
   spacer: { width: 20 },
   swipe: { textAlign: 'center', padding: spacing[4] },

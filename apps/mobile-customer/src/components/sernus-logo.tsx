@@ -24,16 +24,17 @@ export function SernusLogo() {
   const { t } = useTranslation('common');
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={t('appName')} style={styles.row}>
-      <Svg width={26} height={20} viewBox="17 25 30 20">
+      <Svg width={31} height={24} viewBox="17 25 30 20">
         <G fill="none" strokeLinecap="round" strokeLinejoin="round">
           <Stroke d={LOOP_A} color={colors.brand.primary} />
           <Stroke d={LOOP_B} color={colors.brand.eggshellDeep} />
           <Stroke d={OVERLAP} color={colors.brand.primary} />
         </G>
       </Svg>
-      {/* Figma draws it 24/800; the app loads Figtree up to 700, so the nearest scale step. */}
-      <Text variant="h2" weight="bold" style={styles.word} accessibilityRole="none">
-        ser<Text variant="h2" weight="bold" style={styles.nus}>nus</Text>
+      {/* The frame draws the logo group at 1.1× (a 24 px wordmark): about 26 px Bold, the page title step
+          (owner, 2026-12-30); the app loads Figtree up to 700, so Bold rather than ExtraBold. */}
+      <Text variant="h1" weight="bold" style={styles.word} accessibilityRole="none">
+        ser<Text variant="h1" weight="bold" style={styles.nus}>nus</Text>
       </Text>
     </View>
   );

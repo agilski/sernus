@@ -159,7 +159,7 @@ interface SavedRowProps {
 /** A saved provider: photo, name, category, rating · distance, From price; the heart, or the check in Select mode. */
 function SavedRow({ card, categoryName, locale, selecting, selected, onPress, onUnsave }: SavedRowProps) {
   const { t } = useTranslation('customer');
-  const photo = card.coverPhoto?.thumbnailUrl ?? card.coverPhoto?.url;
+  const photo = card.leadPhoto?.thumbnailUrl ?? card.leadPhoto?.url;
   const km = card.distanceMeters === null ? null : new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(card.distanceMeters / 1000);
   const distance = km === null ? t('providers.card.distanceUnknown') : t('providers.card.km', { km });
   const meta = card.rating.average !== null ? `${card.rating.average.toFixed(1)} ${t('providers.card.afterRating', { text: distance })}` : distance;

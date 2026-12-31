@@ -35,7 +35,7 @@ export function ProviderCard({ card, categoryName, whenPicked, now, onPress, onT
   const label = cardLabel(card, whenPicked, now);
   const labelText = labelCopy(label, t, locale, card.timeZone);
   const greyed = !card.available && card.serviceTypes.includes('standard');
-  const photo = card.coverPhoto?.thumbnailUrl ?? card.coverPhoto?.url;
+  const photo = card.leadPhoto?.thumbnailUrl ?? card.leadPhoto?.url;
   const km = card.distanceMeters === null ? null : new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(card.distanceMeters / 1000);
   const distance = km === null ? t('providers.card.distanceUnknown') : t('providers.card.km', { km });
   const price = card.fromPrice === null ? t('providers.card.priceByQuote') : t('providers.card.from', { price: formatRupiah(card.fromPrice) });

@@ -2,10 +2,11 @@ import { apiError, mockApi } from '@sernus/api-mocks';
 import type { PublicProviderProfile } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Share } from 'react-native';
 
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
-import { PROVIDER, aCategory, aProfile, aQuoteService, aReview, aReviewPage, anArea, REVIEW_2 } from '@/utils/test-catalog';
+import { JAKARTA, PROVIDER, aCategory, aProfile, aQuoteService, aReview, aReviewPage, anArea, REVIEW_2 } from '@/utils/test-catalog';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
@@ -27,7 +28,7 @@ const serve = (profile: PublicProviderProfile | Response | (() => PublicProvider
     return typeof profile === 'function' ? profile() : profile;
   }),
   mockApi.get('/categories', [aCategory()]),
-  mockApi.get('/areas', [anArea()]),
+  mockApi.get('/areas', [anArea(), anArea({ id: JAKARTA, slug: 'jakarta', name: { en: 'Jakarta' } })]),
 ];
 
 const show = async (profile: PublicProviderProfile | Response) => {
@@ -47,7 +48,8 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
     expect(screen.getByText(copy.verified)).toBeOnTheScreen();
     expect(screen.getByText(copy.noReviews)).toBeOnTheScreen();
-    expect(screen.getAllByText('Bekasi')).toHaveLength(2);
+    expect(screen.getByText('Bekasi, Indonesia')).toBeOnTheScreen();
+    expect(screen.getByText('Bekasi')).toBeOnTheScreen();
     expect(screen.getByText('8 yrs')).toBeOnTheScreen();
     expect(screen.getByText(copy.noDistance)).toBeOnTheScreen();
     expect(screen.getByText('AC specialists in Bekasi.')).toBeOnTheScreen();
@@ -59,10 +61,11 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(asked).toEqual([null]);
   });
 
-  it('hides the parts it has nothing for: gallery, reviews, warranty, links', async () => {
+  it('hides the parts it has nothing for: gallery, reviews, warranty, links, specialties', async () => {
     await show(aProfile({ details: null }));
     await screen.findByText('AC Teknik Jaya');
-    expect(screen.queryByText(copy.gallery)).toBeNull();
+    expect(screen.queryByText(copy.specialties)).toBeNull();
+    expect(screen.queryByTestId('photo-carousel')).toBeNull();
     expect(screen.queryByText(copy.reviews)).toBeNull();
     expect(screen.queryByText(copy.warranty)).toBeNull();
     expect(screen.queryByText(copy.findUsOnline)).toBeNull();
@@ -151,19 +154,16 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(new Date(`${from[0]}T00:00:00Z`).getUTCDay()).toBe(1);
   });
 
-  it('shows the latest reviews and the gallery, each with See all', async () => {
+  it('shows the latest reviews with See all', async () => {
     server.use(mockApi.get('/providers/{id}/reviews', aReviewPage([aReview(), aReview({ id: REVIEW_2, authorName: null, comment: 'Very thorough.' })])));
-    const photo = (n: number) => ({ id: `0190a000-0000-7000-8000-00000000080${n}`, url: `https://files.test/${n}`, thumbnailUrl: null });
-    await show(aProfile({ rating: { average: 4.9, count: 128 }, photos: { cover: null, profile: null, gallery: [photo(1), photo(2), photo(3), photo(4)] } }));
+    await show(aProfile({ rating: { average: 4.9, count: 128 } }));
 
     expect(await screen.findByText('4.9 (128 reviews)')).toBeOnTheScreen();
     expect(await screen.findByText('Andi P.')).toBeOnTheScreen();
     expect(screen.getByText(copy.aCustomer)).toBeOnTheScreen();
     expect(screen.getAllByText('Booked: AC cleaning')).toHaveLength(2);
     await fireEvent.press(screen.getByRole('button', { name: 'See all 128 reviews' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'See all 4 photos' }));
-    expect(router.push).toHaveBeenNthCalledWith(1, { pathname: '/provider/[id]/reviews', params: { id: PROVIDER } });
-    expect(router.push).toHaveBeenNthCalledWith(2, { pathname: '/provider/[id]/gallery', params: { id: PROVIDER } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/provider/[id]/reviews', params: { id: PROVIDER } });
   });
 
   it('says when the provider isn’t on Sernus (404)', async () => {
@@ -177,6 +177,73 @@ describe('ProviderProfileScreen, as a guest', () => {
     server.use(...serve(aProfile()));
     await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
     expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
+  });
+});
+
+describe('ProviderProfileScreen, C02 as built: owner answers (2027-02-13)', () => {
+  const photo = (n: number) => ({ id: `0190a000-0000-7000-8000-00000000080${n}`, url: `https://files.test/${n}`, thumbnailUrl: null });
+
+  it('leads with the gallery: a carousel with a counter that follows the swipe, tap opens the gallery; no lower Gallery card', async () => {
+    await show(aProfile({ photos: { profile: null, gallery: [photo(1), photo(2), photo(3), photo(4)] } }));
+
+    expect(await screen.findByText('1 / 4')).toBeOnTheScreen();
+    expect(screen.queryByText('Gallery')).toBeNull();
+    const carousel = screen.getByTestId('photo-carousel');
+    await fireEvent(carousel, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 780, y: 0 }, layoutMeasurement: { width: 390, height: 260 } } });
+    expect(screen.getByText('3 / 4')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo 2 of 4 from AC Teknik Jaya' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/provider/[id]/gallery', params: { id: PROVIDER } });
+  });
+
+  it('without photos: a plain band, no counter', async () => {
+    await show(aProfile());
+    await screen.findByText('AC Teknik Jaya');
+    expect(screen.queryByTestId('photo-carousel')).toBeNull();
+    expect(screen.queryByText(/ \/ /)).toBeNull();
+  });
+
+  it('shows all four stats: jobs done, experience, on-time rate and distance', async () => {
+    await show(aProfile({ jobsDone: 1340, onTimeRate: 98 }));
+    expect(await screen.findByText('1,340')).toBeOnTheScreen();
+    expect(screen.getByText(copy.jobsDone)).toBeOnTheScreen();
+    expect(screen.getByText('8 yrs')).toBeOnTheScreen();
+    expect(screen.getByText('98%')).toBeOnTheScreen();
+    expect(screen.getByText(copy.onTimeRate)).toBeOnTheScreen();
+    expect(screen.getByText(copy.noDistance)).toBeOnTheScreen();
+  });
+
+  it('a new provider: Jobs done reads New, and the unknowns a dash', async () => {
+    await show(aProfile({ jobsDone: 0, onTimeRate: null, yearsExperience: null }));
+    expect(await screen.findByText(copy.newProvider)).toBeOnTheScreen();
+    expect(screen.getAllByText(copy.noValue)).toHaveLength(3);
+    expect(screen.getByText(copy.experience)).toBeOnTheScreen();
+  });
+
+  it('shows the provider’s Specialties chips, and none without any', async () => {
+    await show(aProfile({ specialties: ['AC servicing', 'Install'] }));
+    expect(await screen.findByText(copy.specialties)).toBeOnTheScreen();
+    expect(screen.getByText('AC servicing')).toBeOnTheScreen();
+    expect(screen.getByText('Install')).toBeOnTheScreen();
+  });
+
+  it('the location line is the provider’s own city, not the cities it serves', async () => {
+    await show(aProfile({ cityAreaId: JAKARTA }));
+    expect(await screen.findByText('Jakarta, Indonesia')).toBeOnTheScreen();
+    expect(screen.getAllByText('Bekasi')).toHaveLength(1);
+  });
+
+  it('no location line when the base is in no city Sernus knows', async () => {
+    await show(aProfile({ cityAreaId: null }));
+    await screen.findByText('AC Teknik Jaya');
+    expect(screen.queryByText(/, Indonesia/)).toBeNull();
+  });
+
+  it('Share sends the provider’s sernus.com link', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await show(aProfile());
+    await fireEvent.press(await screen.findByRole('button', { name: copy.share }));
+    expect(share).toHaveBeenCalledWith({ message: `AC Teknik Jaya on Sernus: https://sernus.com/providers/${PROVIDER}` });
+    share.mockRestore();
   });
 });
 

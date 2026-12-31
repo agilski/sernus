@@ -145,7 +145,7 @@ Each API feature below lists only what's specific to it. Every one also goes thr
 - [x] Payment methods: bank accounts (one main, backups) and QRIS; last method can't be removed after go-live
 - [x] Owner KTP upload (through Media)
 - [x] Working hours (default Mon–Sat 08:00–17:00) and closed dates with optional reason
-- [x] Photos (cover, profile photo, gallery) and online links
+- [x] Photos (profile photo and gallery; the cover was dropped 2027-02-13), specialties and online links
 - [x] Setup checklist wired to each step's data (services wait for 3.4); edits locked while in review
 
 ### 3.4 Service listings

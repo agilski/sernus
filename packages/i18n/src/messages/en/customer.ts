@@ -366,7 +366,14 @@ export const customer = {
     back: 'Back',
     save: 'Save',
     saved: 'Saved',
-    coverPhoto: 'Cover photo of {provider}',
+    share: 'Share',
+    /** Shared with the phone's share sheet (owner decided 2027-02-13: the sernus.com link). */
+    shareMessage: '{name} on Sernus: {url}',
+    /** The gallery carousel at the top. */
+    photoCounter: '{index} / {count}',
+    photoOf: 'Photo {index} of {count} from {provider}',
+    /** The location line: the provider's own city. */
+    cityLine: '{city}, Indonesia',
     verified: 'Verified',
     rating: '{average} ({count, plural, one {# review} other {# reviews}})',
     /** * */
@@ -381,6 +388,14 @@ export const customer = {
     /** The opening line opens the Opening hours sheet. * */
     seeHours: 'See opening hours',
     experience: 'Experience',
+    jobsDone: 'Jobs done',
+    /** Jobs done before the first finished job. */
+    newProvider: 'New',
+    onTimeRate: 'On-time rate',
+    onTimeValue: '{rate}%',
+    /** A stat with nothing to show yet. */
+    noValue: '—',
+    specialties: 'Specialties',
     years: '{count, plural, one {# yr} other {# yrs}}',
     away: 'Away',
     awayFrom: 'From {address}',
@@ -421,8 +436,6 @@ export const customer = {
     custom: 'Custom',
     customQuoteTitle: 'Need something not listed?',
     customQuoteLink: 'Request a custom quote',
-    gallery: 'Gallery',
-    seeAllPhotos: 'See all {count} photos',
     reviews: 'Reviews',
     reviewCount: '{count, plural, one {# review} other {# reviews}}',
     booked: 'Booked: {service}',

@@ -15,7 +15,7 @@ const photo = (n: number) => ({ id: `0190a000-0000-7000-8000-${String(800 + n).p
 
 describe('ProviderGalleryScreen', () => {
   it('shows 12 photos at a time, then the rest with Load more, and opens one full size', async () => {
-    server.use(mockApi.get('/providers/{id}', aProfile({ photos: { cover: null, profile: null, gallery: Array.from({ length: 15 }, (_, i) => photo(i + 1)) } })));
+    server.use(mockApi.get('/providers/{id}', aProfile({ photos: { profile: null, gallery: Array.from({ length: 15 }, (_, i) => photo(i + 1)) } })));
     await render(<ProviderGalleryScreen id={PROVIDER} />, { wrapper: createTestWrapper() });
 
     expect(await screen.findByText('Gallery · AC Teknik Jaya')).toBeOnTheScreen();
