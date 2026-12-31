@@ -31,11 +31,13 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View },
-    Easing: { bezier: () => (t: number) => t },
+    Easing: { linear: (t: number) => t, bezier: () => (t: number) => t },
+    cancelAnimation: () => undefined,
     FadeIn: entering,
     FadeInUp: entering,
     useReducedMotion: () => false,
     withTiming: <T,>(to: T) => to,
+    withRepeat: <T,>(animation: T) => animation,
     useAnimatedStyle: (style: () => object) => style(),
     useSharedValue: <T,>(initial: T) => {
       const box = useRef({ value: initial, get: () => box.current.value, set: (next: T) => void (box.current.value = next) });

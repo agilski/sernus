@@ -106,6 +106,8 @@ export const common = {
     },
   },
   cancel: 'Cancel',
+  /** What a screen reader says on a loading placeholder (skeleton). */
+  loading: 'Loading',
   close: 'Close',
   done: 'Done',
   /** Each language in its own name, for language pickers. */

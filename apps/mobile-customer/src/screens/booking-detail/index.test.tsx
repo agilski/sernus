@@ -247,6 +247,23 @@ describe('BookingDetailScreen', () => {
     expect(screen.getByRole('button', { name: copy.tryAgain })).toBeOnTheScreen();
   });
 
+  it('while the booking loads: Back stays, the page is a skeleton after 300 ms (no spinner)', async () => {
+    await show(() => new Promise<Response>((resolve) => setTimeout(() => resolve(Response.json(aBookingDetail())), 1500)) as never);
+    expect(screen.getByRole('button', { name: messages.en.common.auth.back })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(messages.en.common.loading)).toBeNull();
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+  });
+
+  it('Try again after a failed load shows the skeleton while it loads again', async () => {
+    let slow = false;
+    await show(() => (slow ? (new Promise<Response>((resolve) => setTimeout(() => resolve(Response.json(aBookingDetail())), 1500)) as never) : apiError(500, 'FAILED')));
+    await screen.findByText(copy.loadFailed);
+    slow = true;
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.queryByText(copy.loadFailed)).toBeNull();
+  });
+
   it('says a booking that isn’t the customer’s isn’t there', async () => {
     await show(() => apiError(404, 'NOT_FOUND'));
 

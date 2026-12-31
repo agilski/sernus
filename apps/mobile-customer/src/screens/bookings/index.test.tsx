@@ -132,6 +132,31 @@ describe('BookingsScreen, Active', () => {
     await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
     expect(await screen.findByText('AC cleaning')).toBeOnTheScreen();
   });
+
+  it('while the list loads: the tabs stay, the cards are a skeleton after 300 ms (no spinner)', async () => {
+    server.use(
+      mockApi.get('/bookings', () => new Promise((resolve) => setTimeout(() => resolve(aBookingPage([])), 1500))),
+      mockApi.get('/bookings/counts', noCounts),
+    );
+    await render(<BookingsScreen />, { wrapper: createTestWrapper() });
+    expect(screen.getByRole('tab', { name: /Active/ })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(messages.en.common.loading)).toBeNull();
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+  });
+
+  it('Try again after a failed load shows the skeleton while it loads again', async () => {
+    let slow = false;
+    server.use(
+      mockApi.get('/bookings', () => (slow ? new Promise((resolve) => setTimeout(() => resolve(aBookingPage([])), 1500)) : apiError(500, 'INTERNAL'))),
+      mockApi.get('/bookings/counts', noCounts),
+    );
+    await render(<BookingsScreen />, { wrapper: createTestWrapper() });
+    await screen.findByText(copy.loadFailed);
+    slow = true;
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.queryByText(copy.loadFailed)).toBeNull();
+  });
 });
 
 describe('BookingsScreen, Payment due', () => {

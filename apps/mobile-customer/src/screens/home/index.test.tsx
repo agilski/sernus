@@ -50,6 +50,30 @@ beforeEach(() => {
 });
 afterEach(() => tokens.clear());
 
+describe('HomeScreen, loading', () => {
+  const loading = messages.en.common.loading;
+  const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 1500));
+
+  it('while categories and featured providers load: the hero, search and How it works stay; those sections are skeletons after 300 ms', async () => {
+    server.use(mockApi.get('/categories', later([aCategory()])), mockApi.get('/providers', later(aResult([aCard()]))));
+    await render_();
+    expect(screen.getByRole('button', { name: copy.search })).toBeOnTheScreen();
+    expect(screen.getByText(copy.howItWorks.find.title)).toBeOnTheScreen();
+    expect(screen.queryAllByLabelText(loading)).toHaveLength(0);
+    expect(await screen.findAllByLabelText(loading, {}, { timeout: 1000 })).toHaveLength(2);
+    expect(screen.getAllByTestId('card-skeleton', { includeHiddenElements: true })).toHaveLength(2);
+  });
+
+  it('swaps each skeleton for its section at once when it arrives', async () => {
+    server.use(catalog(), mockApi.get('/providers', later(aResult([aCard()]))));
+    await render_();
+    expect(await screen.findByRole('button', { name: 'Massage' })).toBeOnTheScreen();
+    expect(await screen.findAllByLabelText(loading, {}, { timeout: 1000 })).toHaveLength(1);
+    expect(await screen.findByText('AC Teknik Jaya', {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(screen.queryAllByLabelText(loading)).toHaveLength(0);
+  });
+});
+
 describe('HomeScreen, guest', () => {
   beforeEach(() => server.use(catalog(), featured()));
 

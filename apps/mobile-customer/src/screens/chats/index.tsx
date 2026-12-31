@@ -1,7 +1,7 @@
 import { useAuth } from '@sernus/mobile-core';
 import type { ChatThreadSummary } from '@sernus/contracts';
 import { formatTime, isLocale, type Locale } from '@sernus/i18n';
-import { Button, Text } from '@sernus/mobile-ui';
+import { Button, Skeleton, SkeletonBlock, SkeletonText, Text, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +76,9 @@ function Chats() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const list = useChatThreads();
+  // First load, or loading again after Try again on a failed one.
+  const loading = list.isPending || (list.isError && list.isFetching);
+  const skeleton = useShowSkeleton(loading);
   const now = new Date(useNow(false));
 
   return (
@@ -89,8 +92,8 @@ function Chats() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}
         renderItem={({ item }) => <ChatRow item={item} now={now} locale={locale} zone={zone} onOpen={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })} />}
         ListEmptyComponent={
-          list.isPending ? (
-            <ActivityIndicator accessibilityLabel={t('chat.loading')} color={colors.brand.primary} style={styles.loading} />
+          loading ? (
+            skeleton ? <ChatsSkeleton /> : undefined
           ) : list.isError ? (
             <View style={styles.empty}>
               <Text tone="muted" style={styles.center}>
@@ -177,6 +180,40 @@ function ChatRow({ item, now, locale, zone, onOpen }: ChatRowProps) {
   );
 }
 
+/** Each placeholder row's name, time and preview bars, and whether it has the unread count (C07 Chats / Loading). */
+const SKELETON_ROWS = [
+  { name: 104, time: 31, preview: 230, unread: true },
+  { name: 121, time: 54, preview: 230, unread: true },
+  { name: 170, time: 33, preview: 230, unread: false },
+];
+
+/** The list while it loads: the white rows with the avatar, name, time, preview and count as grey blocks. */
+function ChatsSkeleton() {
+  return (
+    <Skeleton>
+      {SKELETON_ROWS.map((row, i) => (
+        <View key={i} style={styles.row}>
+          <SkeletonBlock width={44} height={44} radius={22} />
+          <View style={styles.rowText}>
+            <View style={styles.rowLine}>
+              <View style={styles.flex}>
+                <SkeletonText variant="body" width={row.name} />
+              </View>
+              <SkeletonText variant="caption" width={row.time} />
+            </View>
+            <View style={styles.rowLine}>
+              <View style={styles.flex}>
+                <SkeletonText variant="label" width={row.preview} />
+              </View>
+              {row.unread && <SkeletonBlock width={22} height={22} radius={11} />}
+            </View>
+          </View>
+        </View>
+      ))}
+    </Skeleton>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.neutral.bg },
   top: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing[4], backgroundColor: colors.neutral.white },
@@ -190,7 +227,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.brand.primary, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: colors.neutral.white },
-  loading: { marginTop: spacing[10] },
   more: { marginVertical: spacing[4] },
   empty: { alignItems: 'center', gap: spacing[2], paddingTop: spacing[12], paddingHorizontal: spacing[6] },
   emptyArt: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },

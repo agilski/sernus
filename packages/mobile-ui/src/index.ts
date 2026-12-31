@@ -8,3 +8,4 @@ export { MAX_FONT_SCALE, Text, useTextScale, type TextProps, type TextTone, type
 export { TextField, type TextFieldProps } from './text-field.js';
 export { TopBar, type TopBarProps } from './top-bar.js';
 export { riseIn, stackTransition, tabTransition, usePageTransitions, useReducedMotion } from './page-transition.js';
+export { Skeleton, SkeletonBlock, SkeletonLine, SkeletonText, SKELETON_DELAY_MS, useShowSkeleton, type SkeletonBlockProps, type SkeletonLineProps, type SkeletonProps, type SkeletonTextProps } from './skeleton.js';

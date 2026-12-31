@@ -1,7 +1,7 @@
 import { localized } from '@sernus/contracts';
 import { isLocale } from '@sernus/i18n';
 import { useAuth } from '@sernus/mobile-core';
-import { Text } from '@sernus/mobile-ui';
+import { Skeleton, SkeletonText, Text, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -15,7 +15,7 @@ import { LocationChip } from '@/components/location-chip';
 import { LogInGate } from '@/components/log-in-gate';
 import { LogInPill } from '@/components/log-in-pill';
 import { ProfileButton } from '@/components/profile-button';
-import { ProviderCard } from '@/components/provider-card';
+import { ProviderCard, ProviderCardSkeleton } from '@/components/provider-card';
 import { SernusLogo } from '@/components/sernus-logo';
 import { useActiveBooking, useBellCount } from '@/hooks/use-home';
 import { useNow } from '@/hooks/use-now';
@@ -25,7 +25,7 @@ import { deviceTimeZone } from '@/utils/clock';
 import { firstName, greetingOf, localHour } from '@/utils/home-rules';
 import { providerSearch } from '@/utils/provider-search-store';
 
-import { ActiveBookingCard } from './active-booking-card';
+import { ActiveBookingCard, ActiveBookingCardSkeleton } from './active-booking-card';
 import { HowItWorks } from './how-it-works';
 
 /** Featured providers: the two top-rated near the picked address (owner decided 2026-12-26). */
@@ -48,7 +48,8 @@ export function HomeScreen() {
   const signedIn = status === 'signedIn';
   const session = useSession();
   const picked = usePickedAddress();
-  const categories = useCategories().data ?? [];
+  const categoryList = useCategories();
+  const categories = categoryList.data ?? [];
   const active = useActiveBooking({ enabled: signedIn });
   const bellCount = useBellCount({ enabled: signedIn });
   const featured = useProviderSearch({ sort: 'rating', ...(picked.address && { addressId: picked.address.id }) }, { enabled: picked.ready });
@@ -64,6 +65,11 @@ export function HomeScreen() {
     return category ? localized(category.name, locale) : '';
   };
   const cards = (featured.data?.pages[0]?.items ?? []).slice(0, FEATURED);
+  // Sections still loading show their skeleton once the load passes 300 ms; each swaps in when it lands.
+  const loadingCategories = categoryList.isPending;
+  const loadingActive = signedIn && active.isPending;
+  const loadingFeatured = !featured.data && !featured.isError;
+  const skeleton = useShowSkeleton(loadingCategories || loadingActive || loadingFeatured);
 
   const openProviders = (start: Parameters<typeof providerSearch.startFresh>[0]) => {
     providerSearch.startFresh(start);
@@ -112,6 +118,20 @@ export function HomeScreen() {
           </Pressable>
         </View>
 
+        {skeleton && loadingCategories && (
+          <Skeleton style={styles.section}>
+            <SkeletonText variant="title" width={143} />
+            <View style={styles.tiles}>
+              {[17, 32, 48, 54].map((width, i) => (
+                <View key={i} style={[styles.tile, threeAcross && styles.tileWide]}>
+                  <View style={styles.iconSpace} />
+                  <SkeletonText variant="caption" width={width} />
+                </View>
+              ))}
+            </View>
+          </Skeleton>
+        )}
+
         {visibleCategories.length > 0 && (
           <View style={styles.section}>
             <Text variant="title" weight="bold" accessibilityRole="header">
@@ -130,6 +150,13 @@ export function HomeScreen() {
           </View>
         )}
 
+        {skeleton && loadingActive && (
+          <Skeleton style={styles.section}>
+            <SkeletonHead title={153} link={72} />
+            <ActiveBookingCardSkeleton />
+          </Skeleton>
+        )}
+
         {signedIn && active.data && (
           <View style={styles.section}>
             <SectionHead title={t('home.active.title')} link={t('home.active.all')} onLink={() => router.navigate('/bookings')} />
@@ -139,6 +166,16 @@ export function HomeScreen() {
               onPress={() => (active.data.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: active.data.id } }) : soon())}
             />
           </View>
+        )}
+
+        {skeleton && loadingFeatured && (
+          <Skeleton style={styles.section}>
+            <SkeletonHead title={146} link={38} />
+            <View style={styles.featured}>
+              <ProviderCardSkeleton />
+              <ProviderCardSkeleton />
+            </View>
+          </Skeleton>
         )}
 
         {cards.length > 0 && (
@@ -164,6 +201,16 @@ export function HomeScreen() {
         <HowItWorks />
       </ScrollView>
       <LogInGate open={gateFor !== null} onClose={() => setGateFor(null)} title={t('gate.saveTitle')} body={t('gate.saveBody', { name: gateFor ?? '' })} />
+    </View>
+  );
+}
+
+/** A section's title and link while it loads. */
+function SkeletonHead({ title, link }: { title: number; link: number }) {
+  return (
+    <View style={styles.sectionHead}>
+      <SkeletonText variant="title" width={title} />
+      <SkeletonText variant="label" width={link} />
     </View>
   );
 }
@@ -240,6 +287,8 @@ const styles = StyleSheet.create({
   },
   tileWide: { width: '31%' },
   tileLabel: { textAlign: 'center' },
+  // The category icon is left out of the skeleton; its room stays.
+  iconSpace: { height: 40 },
   featured: { flexDirection: 'row', gap: spacing[4] },
   spacer: { flex: 1 },
 });

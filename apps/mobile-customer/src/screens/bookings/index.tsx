@@ -1,7 +1,7 @@
 import { useAuth } from '@sernus/mobile-core';
 import type { BookingTab, CustomerBookingCard, CustomerBookingsQuery } from '@sernus/contracts';
 import { formatMonth, isLocale } from '@sernus/i18n';
-import { Button, Text } from '@sernus/mobile-ui';
+import { Button, Skeleton, Text, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -18,7 +18,7 @@ import { useNow } from '@/hooks/use-now';
 import { monthSections, pastActions } from '@/utils/booking-list';
 import { deviceTimeZone } from '@/utils/clock';
 
-import { BookingCard } from './booking-card';
+import { BookingCard, BookingCardSkeleton, type BookingCardBars } from './booking-card';
 import { useClearBookingsDot } from './use-clear-dot';
 
 type Filter = CustomerBookingsQuery['filter'];
@@ -79,6 +79,9 @@ function MyBookings() {
   const [tab, setTab] = useState<BookingTab>('active');
   const [filter, setFilter] = useState<Filter>('all');
   const list = useBookingList(tab, tab === 'past' ? filter : 'all');
+  // First load, or loading again after Try again on a failed one.
+  const loading = list.isPending || (list.isError && list.isFetching);
+  const skeleton = useShowSkeleton(loading);
   useClearBookingsDot();
   const counts = useBookingCounts();
   const now = useNow(false);
@@ -160,8 +163,16 @@ function MyBookings() {
           </View>
         )}
         ListEmptyComponent={
-          list.isPending ? (
-            <ActivityIndicator color={colors.brand.primary} style={styles.loading} />
+          loading ? (
+            skeleton ? (
+              <Skeleton>
+                {SKELETON_CARDS.map((bars, i) => (
+                  <View key={i} style={styles.item}>
+                    <BookingCardSkeleton bars={bars} />
+                  </View>
+                ))}
+              </Skeleton>
+            ) : undefined
           ) : list.isError ? (
             <View style={styles.empty}>
               <Text tone="muted" style={styles.center}>
@@ -185,6 +196,13 @@ function MyBookings() {
     </View>
   );
 }
+
+/** The three placeholder cards' bar widths (C04 My Bookings / Loading). */
+const SKELETON_CARDS: BookingCardBars[] = [
+  { status: 69, title: 78, provider: 92, time: 79, price: 82, line: 230 },
+  { status: 83, title: 108, provider: 128, time: 45, price: 99, line: 230 },
+  { status: 65, title: 89, provider: 112, time: 80, price: 82, line: 134 },
+];
 
 /** Each tab's empty state (C04 Active – Empty, Past – Empty; Payment due follows Active's layout). */
 function Empty({ tab, filter, onFind }: { tab: BookingTab; filter: Filter; onFind: () => void }) {
@@ -225,7 +243,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
   month: { marginTop: spacing[3], marginBottom: spacing[2] },
   item: { marginBottom: spacing[3] },
-  loading: { marginTop: spacing[10] },
   more: { marginVertical: spacing[4] },
   empty: { alignItems: 'center', gap: spacing[2], paddingTop: spacing[12], paddingHorizontal: spacing[4] },
   emptyArt: { width: 112, height: 112, borderRadius: 56, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },

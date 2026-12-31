@@ -1,6 +1,6 @@
 import type { CustomerBookingCard } from '@sernus/contracts';
 import { formatDate, formatTime, isLocale } from '@sernus/i18n';
-import { StatusBadge, Text } from '@sernus/mobile-ui';
+import { SkeletonBlock, SkeletonText, StatusBadge, Text } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -38,6 +38,24 @@ export function ActiveBookingCard({ booking, onPress }: { booking: CustomerBooki
         <StatusBadge status={booking.status} />
       </View>
     </Pressable>
+  );
+}
+
+/** The same card while it loads (put it inside a `Skeleton`): avatar, service, line and status as grey blocks. */
+export function ActiveBookingCardSkeleton() {
+  return (
+    <View style={styles.card}>
+      <View style={styles.top}>
+        <SkeletonBlock width={40} height={40} radius={20} />
+        <View style={styles.text}>
+          <SkeletonText variant="button" width={82} />
+          <SkeletonText variant="caption" width={189} />
+        </View>
+      </View>
+      <View style={styles.bottom}>
+        <SkeletonBlock width={86} height={22} radius={11} />
+      </View>
+    </View>
   );
 }
 

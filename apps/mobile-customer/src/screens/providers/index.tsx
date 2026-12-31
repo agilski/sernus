@@ -1,7 +1,7 @@
 import { LocalDate, localized, type Category, type ProviderCard as Card } from '@sernus/contracts';
 import { formatDate, isLocale } from '@sernus/i18n';
 import { useAuth } from '@sernus/mobile-core';
-import { Button, FormBanner, Text } from '@sernus/mobile-ui';
+import { Button, FormBanner, Skeleton, SkeletonBlock, Text, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -13,7 +13,7 @@ import { Chip } from '@/components/chip';
 import { LineIcon } from '@/components/line-icon';
 import { LocationChip } from '@/components/location-chip';
 import { LogInGate } from '@/components/log-in-gate';
-import { ProviderCard } from '@/components/provider-card';
+import { ProviderCard, ProviderCardSkeleton } from '@/components/provider-card';
 import { useNow } from '@/hooks/use-now';
 import { useAreas, useCategories, usePickedAddress, useProviderSearch, useToggleSaved } from '@/hooks/use-providers';
 import { NO_FILTERS, filterCount, pickWhen, searchQuery, sortOf, toggleArea, type ProviderFilters } from '@/utils/provider-filters';
@@ -38,6 +38,8 @@ export function ProvidersScreen() {
   const areas = useAreas().data ?? [];
   const addressId = picked.address?.id ?? null;
   const search = useProviderSearch(searchQuery(filters, { q, addressId }), { enabled: picked.ready });
+  // The first results, or loading again after Try again on a failed load: a skeleton once past 300 ms.
+  const skeleton = useShowSkeleton(!search.data && !(search.isError && !search.isFetching));
   const toggleSaved = useToggleSaved();
   const now = new Date(useNow(false));
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -181,14 +183,14 @@ export function ProvidersScreen() {
           ListFooterComponent={search.isFetchingNextPage ? <ActivityIndicator color={colors.brand.primary} style={styles.more} /> : undefined}
           refreshControl={<RefreshControl refreshing={search.isRefetching && !search.isFetchingNextPage} onRefresh={() => void search.refetch()} colors={[colors.brand.primary]} />}
         />
-      ) : search.isError ? (
+      ) : search.isError && !search.isFetching ? (
         <View style={styles.failed}>
           <FormBanner tone="problem" message={t('providers.loadFailed')} />
-          <Button label={tc('auth.reset.tryAgain')} onPress={() => void search.refetch()} loading={search.isFetching} />
+          <Button label={tc('auth.reset.tryAgain')} onPress={() => void search.refetch()} />
         </View>
-      ) : (
-        <Skeleton />
-      )}
+      ) : skeleton ? (
+        <ResultsSkeleton />
+      ) : null}
       <FilterSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -207,28 +209,18 @@ export function ProvidersScreen() {
   );
 }
 
-/** C02 Results – Loading: the count line and four grey cards in the grid's places. */
-function Skeleton() {
-  const { t } = useTranslation('customer');
+/** C02 Results – Loading: the count line and four cards in the grid's places, as grey blocks. */
+function ResultsSkeleton() {
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('providers.loading')} style={styles.grid}>
-      <View style={[styles.bone, styles.boneHead]} />
+    <Skeleton style={styles.grid}>
+      <SkeletonBlock width={150} height={12} radius={6} style={styles.boneHead} />
       {[0, 1].map((r) => (
         <View key={r} style={[styles.row, styles.skeletonRow]}>
-          {[0, 1].map((c) => (
-            <View key={c} testID="card-skeleton" style={styles.skeletonCard}>
-              <View style={styles.skeletonPhoto} />
-              <View style={styles.skeletonBody}>
-                <View style={[styles.bone, styles.boneName]} />
-                <View style={[styles.bone, styles.boneSmall, styles.boneShort]} />
-                <View style={[styles.bone, styles.boneSmall, styles.boneMid]} />
-                <View style={[styles.bone, styles.bonePrice]} />
-              </View>
-            </View>
-          ))}
+          <ProviderCardSkeleton />
+          <ProviderCardSkeleton />
         </View>
       ))}
-    </View>
+    </Skeleton>
   );
 }
 
@@ -328,18 +320,8 @@ const styles = StyleSheet.create({
   },
   bannerText: { flex: 1 },
   more: { marginVertical: spacing[4] },
-  // Figma Results – Loading: 96 px photo band, then name, two short lines and the price, all grey/fill bars.
   skeletonRow: { flexDirection: 'row' },
-  skeletonCard: { flex: 1, height: 200, backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, overflow: 'hidden' },
-  skeletonPhoto: { height: 96, backgroundColor: colors.grey.fill },
-  skeletonBody: { padding: spacing[3], gap: spacing[2] },
-  bone: { height: 12, borderRadius: 6, backgroundColor: colors.grey.fill },
-  boneHead: { width: 150, marginBottom: spacing[1] },
-  boneName: { width: '70%' },
-  boneSmall: { height: 10, borderRadius: 5 },
-  boneShort: { width: '35%' },
-  boneMid: { width: '50%' },
-  bonePrice: { width: '60%', marginTop: spacing[1] },
+  boneHead: { marginBottom: spacing[1] },
   failed: { padding: spacing[5], gap: spacing[3] },
   emptyWrap: { flexGrow: 1 },
   empty: { alignItems: 'center', paddingHorizontal: spacing[6], paddingTop: spacing[8], paddingBottom: spacing[8], gap: spacing[2] },

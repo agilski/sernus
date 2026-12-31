@@ -339,7 +339,6 @@ export const customer = {
     },
     /** * */
     loadFailed: 'Couldn’t load providers. Check your connection and try again.',
-    loading: 'Loading providers',
     sheet: {
       title: 'Filters',
       clearAll: 'Clear all',
@@ -901,7 +900,6 @@ export const customer = {
     empty: { title: 'No notifications yet', body: 'Updates about your bookings, chats and payments show up here.' },
     loadFailed: 'We couldn’t load your notifications. Check your connection and try again.',
     tryAgain: 'Try again',
-    loading: 'Loading notifications',
     loadingMore: 'Loading more notifications',
   },
   /** C07 Chat: the list (Chats) and a thread. */
@@ -931,7 +929,6 @@ export const customer = {
     tabDot: 'Chat, new messages',
     loadFailed: 'We couldn’t load your chats. Check your connection and try again.',
     tryAgain: 'Try again',
-    loading: 'Loading chats',
     /** One thread. */
     thread: {
       back: 'Back',

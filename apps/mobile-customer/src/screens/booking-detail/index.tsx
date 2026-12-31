@@ -1,11 +1,11 @@
 import type { CustomerBookingDetail } from '@sernus/contracts';
 import { formatDate, formatTime, isLocale } from '@sernus/i18n';
-import { Button, FormBanner, StatusBadge, Text, TopBar } from '@sernus/mobile-ui';
+import { Button, FormBanner, StatusBadge, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookingSummaryCard } from '@/components/booking-summary-card';
@@ -24,6 +24,7 @@ import { LiveLocationCard } from './live-location-card';
 import { ProgressCard } from './progress-card';
 import { RequestedCard } from './requested-card';
 import { CancelSheet, LateSheet, RescheduleSheet } from './sheets';
+import { DetailSkeleton } from './detail-skeleton';
 import { StatusBanner } from './status-banner';
 
 type Open = 'cancel' | 'reschedule' | 'late' | null;
@@ -91,22 +92,24 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const chat = useStartChat();
 
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/bookings'));
+  // First load, or loading again after Try again on a failed one: a skeleton once past 300 ms.
+  const skeleton = useShowSkeleton(!b && !(booking.isError && !booking.isFetching));
 
   if (!b) {
     const notFound = problemOf(booking.error)?.code === 'NOT_FOUND';
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <TopBar backLabel={tc('auth.back')} onBack={back} />
-        <View style={styles.center}>
-          {booking.isError ? (
+        {booking.isError && !booking.isFetching ? (
+          <View style={styles.center}>
             <View style={styles.problem}>
               <FormBanner tone="problem" message={notFound ? t('bookingDetail.notFound') : t('bookingDetail.loadFailed')} />
               {!notFound && <Button variant="secondary" label={t('bookingDetail.tryAgain')} onPress={() => void booking.refetch()} />}
             </View>
-          ) : (
-            <ActivityIndicator color={colors.brand.primary} />
-          )}
-        </View>
+          </View>
+        ) : skeleton ? (
+          <DetailSkeleton />
+        ) : null}
       </View>
     );
   }

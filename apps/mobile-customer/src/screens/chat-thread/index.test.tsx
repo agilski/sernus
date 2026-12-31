@@ -43,10 +43,13 @@ const show = async ({
   items = [] as ChatMessage[],
   send,
   category = aCategory(),
-}: { thread?: ChatThread; items?: ChatMessage[]; send?: (n: number) => Response | ChatMessage; category?: ReturnType<typeof aCategory> } = {}) => {
+  slow,
+}: { thread?: ChatThread; items?: ChatMessage[]; send?: (n: number) => Response | ChatMessage; category?: ReturnType<typeof aCategory>; slow?: 'thread' | 'messages' } = {}) => {
+  // A slow answer comes only after the test has looked at the loading state.
+  const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 1500));
   server.use(
-    mockApi.get('/chats/{id}', thread),
-    mockApi.get('/chats/{id}/messages', aMessagePage(items)),
+    mockApi.get('/chats/{id}', slow === 'thread' ? later(thread) : thread),
+    mockApi.get('/chats/{id}/messages', slow === 'messages' ? later(aMessagePage(items)) : aMessagePage(items)),
     mockApi.get('/providers/{id}', aProfile({ id: ORG_ID, name: thread.provider.name ?? '', categoryId: category.id })),
     mockApi.get('/categories', [category]),
     mockApi.post('/chats/{id}/read', async ({ body }) => {
@@ -73,6 +76,24 @@ beforeEach(async () => {
   await tokens.write({ accessToken: 'a1', refreshToken: 'r1' });
 });
 afterEach(() => tokens.clear());
+
+describe('ChatThreadScreen, loading', () => {
+  const loading = messages.en.common.loading;
+
+  it('while the messages load: the header and message bar stay, the messages are a skeleton after 300 ms', async () => {
+    await show({ slow: 'messages' });
+    expect(await screen.findByText('Sejuk Abadi AC')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(loading)).toBeNull();
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.getByPlaceholderText(copy.thread.placeholder)).toBeOnTheScreen();
+  });
+
+  it('while the thread itself loads: Back and a skeleton of the messages', async () => {
+    await show({ slow: 'thread' });
+    expect(screen.getByRole('button', { name: copy.thread.back })).toBeOnTheScreen();
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+  });
+});
 
 describe('ChatThreadScreen, header and booking strip', () => {
   it('names the provider and the operator in the chat, with the open booking and View booking', async () => {

@@ -1,6 +1,6 @@
 import { localized, type ChatMessage } from '@sernus/contracts';
 import { isLocale } from '@sernus/i18n';
-import { Button, FormBanner, Text, TopBar } from '@sernus/mobile-ui';
+import { Button, FormBanner, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -22,6 +22,7 @@ import { deviceTimeZone } from '@/utils/clock';
 import { MessageBar, PhotoSheet, PhotoViewer } from './message-bar';
 import { DayRow, MessageRow, PendingRow, type RowContext } from './message-row';
 import { BookingStrip, ThreadHeader } from './thread-header';
+import { ThreadSkeleton } from './thread-skeleton';
 import { useOutbox, type Pending } from './use-outbox';
 
 /** The API takes photos up to 10 MB (product.md → Files and photos). */
@@ -76,22 +77,27 @@ export function ChatThreadScreen({ id }: { id: string }) {
     markRead.mutate(newest);
   }, [newest, markRead]);
 
+  // First loads, or loading again after Try again on a failed one: a skeleton once past 300 ms.
+  const threadSkeleton = useShowSkeleton(!thread.data && !(thread.isError && !thread.isFetching));
+  const messagesLoading = list.isPending || (list.isError && list.isFetching);
+  const messagesSkeleton = useShowSkeleton(messagesLoading);
+
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/chat'));
 
   if (!thread.data) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <TopBar backLabel={t('chat.thread.back')} onBack={back} />
-        <View style={styles.center}>
-          {thread.isError ? (
+        {thread.isError && !thread.isFetching ? (
+          <View style={styles.center}>
             <View style={styles.problem}>
               <FormBanner tone="problem" message={t('chat.thread.loadFailed')} />
               <Button variant="secondary" label={t('chat.thread.tryAgain')} onPress={() => void thread.refetch()} />
             </View>
-          ) : (
-            <ActivityIndicator color={colors.brand.primary} />
-          )}
-        </View>
+          </View>
+        ) : threadSkeleton ? (
+          <ThreadSkeleton />
+        ) : null}
       </View>
     );
   }
@@ -157,10 +163,8 @@ export function ChatThreadScreen({ id }: { id: string }) {
             <FormBanner tone="problem" message={t(`chat.thread.errors.${problem}`)} />
           </View>
         )}
-        {list.isPending ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.brand.primary} />
-          </View>
+        {messagesLoading ? (
+          messagesSkeleton ? <ThreadSkeleton /> : <View style={styles.flex} />
         ) : list.isError ? (
           <View style={[styles.center, styles.problem]}>
             <FormBanner tone="problem" message={t('chat.thread.loadFailed')} />

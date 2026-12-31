@@ -185,6 +185,23 @@ describe('ProviderProfileScreen, as a guest', () => {
     await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
     expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
   });
+
+  it('while the profile loads: Back stays, the page is a skeleton after 300 ms (no spinner)', async () => {
+    server.use(mockApi.get('/providers/{id}', () => new Promise((resolve) => setTimeout(() => resolve(aProfile()), 1500))), ...serve(aProfile()).slice(1));
+    await render(<ProviderProfileScreen id={PROVIDER} />, { wrapper: createTestWrapper() });
+    expect(screen.getByRole('button', { name: copy.back })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(messages.en.common.loading)).toBeNull();
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+  });
+
+  it('Try again after a failed load shows the skeleton while it loads again', async () => {
+    await show(apiError(500, 'INTERNAL'));
+    await screen.findByText(copy.loadFailed);
+    server.use(mockApi.get('/providers/{id}', () => new Promise((resolve) => setTimeout(() => resolve(aProfile()), 1500))));
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+    expect(await screen.findByLabelText(messages.en.common.loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.queryByText(copy.loadFailed)).toBeNull();
+  });
 });
 
 describe('ProviderProfileScreen, C02 as built: owner answers (2027-02-13)', () => {

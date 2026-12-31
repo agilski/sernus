@@ -95,12 +95,14 @@ describe('ProvidersScreen, logged in with a saved address', () => {
     server.use(mockApi.get('/providers', async () => (await gate, aResult([aCard({ name: 'AC Teknik Jaya' })]))));
     await render(<ProvidersScreen />, { wrapper: createTestWrapper() });
 
-    expect(await screen.findByLabelText(copy.loading)).toBeOnTheScreen();
+    // Nothing for the first 300 ms, so fast loads don't flash; then the skeleton (C02 Results – Loading).
+    expect(screen.queryByLabelText(messages.en.common.loading)).toBeNull();
+    expect(await screen.findByLabelText(messages.en.common.loading)).toBeOnTheScreen();
     expect(screen.getAllByTestId('card-skeleton')).toHaveLength(4);
 
     await act(async () => open());
     expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
-    expect(screen.queryByLabelText(copy.loading)).toBeNull();
+    expect(screen.queryByLabelText(messages.en.common.loading)).toBeNull();
   });
 
   it('a category chip filters the list; All shows every category; hidden categories get no chip', async () => {

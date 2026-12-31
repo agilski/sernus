@@ -34,6 +34,10 @@ beforeEach(async () => {
 });
 afterEach(() => tokens.clear());
 
+const loading = messages.en.common.loading;
+/** A list that answers only after the test has looked at the loading state. */
+const slowList = () => new Promise<{ items: ReturnType<typeof aChatSummary>[]; nextCursor: null }>((resolve) => setTimeout(() => resolve({ items: [], nextCursor: null }), 1500));
+
 describe('ChatsScreen (C07 Chats / All)', () => {
   it('shows each thread: initials, provider, time, who wrote last and the unread count', async () => {
     const today = aChatSummary({ id: '0190a000-0000-7000-8000-0000000000a1' });
@@ -96,6 +100,23 @@ describe('ChatsScreen (C07 Chats / All)', () => {
     await show(apiError(500, 'INTERNAL'));
     expect(await screen.findByText(copy.loadFailed)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: copy.tryAgain })).toBeOnTheScreen();
+  });
+
+  it('while the list loads: nothing for 300 ms, then a skeleton of the rows (no spinner)', async () => {
+    server.use(mockApi.get('/chats', slowList));
+    await render(<ChatsScreen />, { wrapper: createTestWrapper() });
+    expect(screen.queryByLabelText(loading)).toBeNull();
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+  });
+
+  it('Try again after a failed load shows the skeleton while it loads again', async () => {
+    await show(apiError(500, 'INTERNAL'));
+    await screen.findByRole('button', { name: copy.tryAgain });
+    server.use(mockApi.get('/chats', slowList));
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.queryByText(copy.loadFailed)).toBeNull();
   });
 });
 

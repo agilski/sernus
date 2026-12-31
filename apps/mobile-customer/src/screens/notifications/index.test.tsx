@@ -39,6 +39,10 @@ beforeEach(async () => {
 });
 afterEach(() => tokens.clear());
 
+const loading = messages.en.common.loading;
+/** A list that answers only after the test has looked at the loading state. */
+const slowList = () => new Promise<{ items: NotificationView[]; nextCursor: null }>((resolve) => setTimeout(() => resolve({ items: [], nextCursor: null }), 1500));
+
 describe('NotificationsScreen (C05 Notifications / List)', () => {
   it('shows each line with its age; unread lines are highlighted with a dot', async () => {
     const chat = aNotification({ id: '0190a000-0000-7000-8000-0000000000f1' });
@@ -88,6 +92,24 @@ describe('NotificationsScreen (C05 Notifications / List)', () => {
     await show(apiError(500, 'INTERNAL'));
     expect(await screen.findByText(copy.loadFailed)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: copy.tryAgain })).toBeOnTheScreen();
+  });
+
+  it('while the list loads: nothing for 300 ms, then a skeleton of the rows (no spinner)', async () => {
+    server.use(mockApi.get('/notifications', slowList), mockApi.get('/notifications/summary', { bellCount: 0, dots: {} }));
+    await render(<NotificationsScreen />, { wrapper: createTestWrapper() });
+    expect(screen.queryByLabelText(loading)).toBeNull();
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(screen.getByRole('header', { name: copy.title })).toBeOnTheScreen();
+  });
+
+  it('Try again after a failed load shows the skeleton while it loads again', async () => {
+    await show(apiError(500, 'INTERNAL'));
+    await screen.findByRole('button', { name: copy.tryAgain });
+    server.use(mockApi.get('/notifications', slowList));
+    await fireEvent.press(screen.getByRole('button', { name: copy.tryAgain }));
+    expect(await screen.findByLabelText(loading, {}, { timeout: 1000 })).toBeOnTheScreen();
+    expect(screen.queryByText(copy.loadFailed)).toBeNull();
   });
 
   it('Back leaves the list', async () => {

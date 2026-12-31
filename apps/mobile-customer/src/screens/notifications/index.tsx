@@ -1,6 +1,6 @@
 import type { NotificationView } from '@sernus/contracts';
 import { isLocale, type Locale } from '@sernus/i18n';
-import { Button, Text } from '@sernus/mobile-ui';
+import { Button, Skeleton, SkeletonBlock, SkeletonText, Text, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,9 @@ export function NotificationsScreen() {
   const list = useNotifications();
   const markRead = useMarkNotificationsRead();
   const now = new Date(useNow(false));
+  // First load, or loading again after Try again on a failed one.
+  const loading = list.isPending || (list.isError && list.isFetching);
+  const skeleton = useShowSkeleton(loading);
 
   const open = (item: NotificationView) => {
     if (!item.readAt) markRead.mutate([item.id]);
@@ -48,8 +51,8 @@ export function NotificationsScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing[6] }]}
         renderItem={({ item }) => <NotificationRow item={item} now={now} locale={locale} zone={zone} onOpen={() => open(item)} />}
         ListEmptyComponent={
-          list.isPending ? (
-            <ActivityIndicator accessibilityLabel={t('notifications.loading')} color={colors.brand.primary} style={styles.loading} />
+          loading ? (
+            skeleton ? <NotificationsSkeleton /> : undefined
           ) : list.isError ? (
             <View style={styles.empty}>
               <Text tone="muted" style={styles.center}>
@@ -81,6 +84,37 @@ export function NotificationsScreen() {
         refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} colors={[colors.brand.primary]} />}
       />
     </View>
+  );
+}
+
+/** Each placeholder row's text bars (title, text lines, age) and whether it has the unread dot (C05 Notifications / Loading). */
+const SKELETON_ROWS: { lines: number[]; unread: boolean }[] = [
+  { lines: [230, 222, 53], unread: true },
+  { lines: [169, 184, 104, 59], unread: true },
+  { lines: [92, 207, 64], unread: true },
+  { lines: [230, 144, 54], unread: false },
+  { lines: [161, 230, 36, 54], unread: false },
+  { lines: [124, 140, 37], unread: false },
+  { lines: [149, 230, 36], unread: false },
+  { lines: [134, 230, 165, 36], unread: false },
+];
+
+/** The list while it loads: the rows on white with their text as bars; the icons are left out. */
+function NotificationsSkeleton() {
+  return (
+    <Skeleton>
+      {SKELETON_ROWS.map(({ lines, unread }, i) => (
+        <View key={i} style={[styles.row, { backgroundColor: colors.neutral.white }]}>
+          <View style={styles.iconSpace} />
+          <View style={styles.text}>
+            {lines.map((width, j) => (
+              <SkeletonText key={j} variant={j === 0 ? 'button' : j === lines.length - 1 ? 'caption' : 'label'} width={width} style={j === lines.length - 1 ? styles.when : undefined} />
+            ))}
+          </View>
+          {unread && <SkeletonBlock width={10} height={10} radius={5} style={styles.skeletonDot} />}
+        </View>
+      ))}
+    </Skeleton>
   );
 }
 
@@ -127,7 +161,8 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   when: { marginTop: spacing[1] },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand.primary, marginTop: spacing[2] },
-  loading: { marginTop: spacing[10] },
+  iconSpace: { width: 50, height: 50 },
+  skeletonDot: { marginTop: spacing[2] },
   more: { marginVertical: spacing[4] },
   empty: { alignItems: 'center', gap: spacing[2], paddingTop: spacing[12], paddingHorizontal: spacing[6] },
   emptyArt: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },

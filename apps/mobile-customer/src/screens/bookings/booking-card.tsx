@@ -1,6 +1,6 @@
 import type { CustomerBookingCard } from '@sernus/contracts';
 import { formatTimeRange, type Locale } from '@sernus/i18n';
-import { Button, ButtonBar, StatusBadge, Text } from '@sernus/mobile-ui';
+import { Button, ButtonBar, SkeletonBlock, SkeletonText, StatusBadge, Text } from '@sernus/mobile-ui';
 import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -110,6 +110,52 @@ export function BookingCard({ card, now, locale, zone, onOpen, onReview, onAgain
   );
 }
 
+/** One card's bar widths in C04 My Bookings / Loading. */
+export interface BookingCardBars {
+  status: number;
+  title: number;
+  provider: number;
+  time: number;
+  price: number;
+  line: number;
+}
+
+/**
+ * The same ticket while it loads (put it inside a `Skeleton`): the date tile, title, provider, time,
+ * price, status pill and status line as grey blocks; the tear line stays; the clock icon is left out.
+ */
+export function BookingCardSkeleton({ bars }: { bars: BookingCardBars }) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.top}>
+        <View style={[styles.tile, styles.tileSkeleton]}>
+          <SkeletonText variant="micro" width={21} />
+          <SkeletonText variant="h3" width={21} />
+          <SkeletonText variant="micro" width={18} />
+        </View>
+        <View style={styles.body}>
+          <View style={styles.titleRow}>
+            <View style={styles.title}>
+              <SkeletonText variant="bodyLg" width={bars.title} />
+            </View>
+            <SkeletonBlock width={bars.status} height={26} radius={13} />
+          </View>
+          <SkeletonText variant="label" width={bars.provider} />
+          <View style={styles.whenRow}>
+            <View style={styles.clockSpace} />
+            <View style={styles.when}>
+              <SkeletonText variant="label" width={bars.time} />
+            </View>
+            <SkeletonText variant="button" width={bars.price} />
+          </View>
+        </View>
+      </View>
+      <TicketEdge />
+      <SkeletonText variant="label" width={bars.line} style={styles.line} />
+    </View>
+  );
+}
+
 function lineText(t: ReturnType<typeof useTranslation<'customer'>>['t'], line: CardLine): string {
   if (line.key === 'pending' && line.wait) {
     const { hours, minutes } = line.wait;
@@ -151,6 +197,8 @@ const styles = StyleSheet.create({
   tile: { width: 52, height: 60, borderRadius: radius.md, borderWidth: 1, borderColor: colors.neutral.line, alignItems: 'center', overflow: 'hidden' },
   band: { alignSelf: 'stretch', backgroundColor: colors.brand.primary, alignItems: 'center', paddingVertical: 1 },
   month: { color: colors.neutral.white },
+  tileSkeleton: { justifyContent: 'center', gap: 2 },
+  clockSpace: { width: 16 },
   body: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing[2] },
   title: { flex: 1 },

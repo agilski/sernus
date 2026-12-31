@@ -1,6 +1,6 @@
 import type { PublicPhoto, PublicProviderProfile } from '@sernus/contracts';
 import { formatDateTime, formatTime, intlLocale, type Locale } from '@sernus/i18n';
-import { Text } from '@sernus/mobile-ui';
+import { SkeletonBlock, SkeletonText, Text } from '@sernus/mobile-ui';
 import { colors, radius, spacing } from '@sernus/ui-tokens';
 import { Image } from 'expo-image';
 import { useState } from 'react';
@@ -200,6 +200,66 @@ function PhotoCarousel({ photos, provider, onOpen }: { photos: PublicPhoto[]; pr
   );
 }
 
+/** Each stat's value and label bars in C02 Provider Profile / Loading. */
+const SKELETON_STATS = [
+  [33, 56],
+  [40, 61],
+  [36, 71],
+  [55, 30],
+];
+
+/**
+ * The header while the profile loads (put it inside a `Skeleton`): the photo area, avatar, name,
+ * Verified, category, city, hours and the four stats as grey blocks.
+ */
+export function ProfileHeaderSkeleton() {
+  return (
+    <View>
+      <SkeletonBlock width="100%" height={PHOTOS_HEIGHT} />
+      <View style={styles.identity}>
+        <View style={styles.avatarRing}>
+          <SkeletonBlock width={AVATAR} height={AVATAR} radius={AVATAR / 2} />
+        </View>
+        <View style={styles.nameBlock}>
+          <SkeletonText variant="h2" width={152} />
+          <View style={styles.row}>
+            <SkeletonBlock width={16} height={16} radius={8} />
+            <SkeletonText variant="label" width={47} />
+          </View>
+        </View>
+        <SkeletonText variant="label" width={101} style={styles.line} />
+        <View style={[styles.row, styles.line]}>
+          <SkeletonText variant="label" width={107} />
+        </View>
+        <View style={[styles.row, styles.line]}>
+          <SkeletonText variant="label" width={32} />
+          <SkeletonText variant="label" width={128} />
+          <SkeletonBlock width={94} height={19} radius={9.5} style={styles.pillSkeleton} />
+        </View>
+        <View style={styles.stats}>
+          {SKELETON_STATS.map(([value, label], i) => (
+            <View key={i} style={[styles.stat, i > 0 && styles.statDivided]}>
+              <SkeletonText variant="titleLg" width={value!} />
+              <SkeletonText variant="caption" width={label!} />
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The back button over the photo area while the profile loads. */
+export function ProfileBackButton({ onBack }: { onBack: () => void }) {
+  const { t } = useTranslation('customer');
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.topBar, { top: insets.top + spacing[2] }]}>
+      <RoundButton label={t('providerProfile.back')} onPress={onBack} icon="back" />
+    </View>
+  );
+}
+
 function RoundButton({ label, onPress, icon, filled = false }: { label: string; onPress: () => void; icon: 'back' | 'heart' | 'share'; filled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={styles.round}>
@@ -248,6 +308,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[1], flexWrap: 'wrap' },
   line: { marginTop: spacing[2] },
   verifiedMark: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand.primary, alignItems: 'center', justifyContent: 'center' },
+  pillSkeleton: { marginLeft: spacing[2] },
   pill: { backgroundColor: colors.brand.primaryLight, borderRadius: radius.full, paddingHorizontal: spacing[2], paddingVertical: 2, marginLeft: spacing[2] },
   stats: { flexDirection: 'row', marginTop: spacing[3], borderTopWidth: 1, borderColor: colors.neutral.line, paddingTop: spacing[3] },
   stat: { flex: 1, alignItems: 'center' },

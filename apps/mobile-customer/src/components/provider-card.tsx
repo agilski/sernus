@@ -1,6 +1,6 @@
 import type { ProviderCard as Card } from '@sernus/contracts';
 import { formatDate, formatTime, intlLocale, isLocale, type Locale } from '@sernus/i18n';
-import { Text } from '@sernus/mobile-ui';
+import { SkeletonBlock, Text } from '@sernus/mobile-ui';
 import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import { Image } from 'expo-image';
 import type { TFunction } from 'i18next';
@@ -113,9 +113,29 @@ export function labelCopy(label: CardLabel, t: TFunction<'customer'>, locale: Lo
   }
 }
 
+/**
+ * The same card while it loads (put it inside a `Skeleton`): the photo band, name, category, rating
+ * and availability as grey blocks (C02 Results – Loading; Home's featured cards too).
+ */
+export function ProviderCardSkeleton() {
+  return (
+    <View testID="card-skeleton" style={[styles.card, styles.skeletonCard]}>
+      <SkeletonBlock width="100%" height={96} />
+      <View style={styles.skeletonBody}>
+        <SkeletonBlock width={106} height={12} radius={6} />
+        <SkeletonBlock width={51} height={10} radius={5} />
+        <SkeletonBlock width={77} height={10} radius={5} />
+        <SkeletonBlock width={94} height={12} radius={6} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { flex: 1, backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, overflow: 'hidden' },
   greyed: { opacity: 0.55 },
+  skeletonCard: { minHeight: 200 },
+  skeletonBody: { padding: spacing[3], gap: spacing[2] + 2 },
   photo: { height: 96, backgroundColor: colors.brand.primaryLight },
   label: {
     position: 'absolute',
