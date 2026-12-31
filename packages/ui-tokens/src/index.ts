@@ -100,7 +100,7 @@ export const colors = {
   /** Payment due, Deposit due (text and pills). */
   orange: { text: '#A33F00', bg: '#FFE6D1' },
   /** On the way, On progress, Owner tag (text and pills). */
-  orchid: { text: '#8E2B9E', bg: '#F7E6FA' },
+  orchid: { text: '#8E2B9E', bg: '#F7E6FA', border: '#D5B4DA' },
   /** Booked, info notes. */
   blue: { text: '#0A6083', bg: '#DDF1FA' },
   /**

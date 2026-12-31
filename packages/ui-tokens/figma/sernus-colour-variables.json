@@ -162,6 +162,11 @@
    "description": "On the way and On progress pills"
   },
   {
+   "name": "orchid/border",
+   "value": "#D5B4DA",
+   "description": "On the way banner outlines (31 Dec 2026)"
+  },
+  {
    "name": "blue/text",
    "value": "#0A6083",
    "description": "Booked, info notes"
@@ -174,7 +179,7 @@
   {
    "name": "amber/border",
    "value": "#F2D9A6",
-   "description": "Ongoing-booking and no-address banner outlines"
+   "description": "Ongoing-booking, no-address and Running late banner outlines"
   },
   {
    "name": "color/scrim",

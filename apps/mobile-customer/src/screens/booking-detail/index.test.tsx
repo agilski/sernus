@@ -264,6 +264,8 @@ describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
 
     expect(await screen.findByText('Rudi Alamsyah is on the way')).toBeOnTheScreen();
     expect(await screen.findByText('Arriving around 10:20.')).toBeOnTheScreen();
+    // C03 On the way: orchid banner with its own outline.
+    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.bookingStatus.on_the_way.bg, borderWidth: 1, borderColor: colors.orchid.border });
     expect(screen.getByText('2.4 km away · live location')).toBeOnTheScreen();
     expect(screen.getByLabelText('Map of Rudi Alamsyah on the way to your address')).toBeOnTheScreen();
     expect(screen.getByText(copy.note.noChanges)).toBeOnTheScreen();
@@ -308,7 +310,7 @@ describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
     await show(onTheWay);
 
     expect(await screen.findByText(copy.banner.runningLateTitle)).toBeOnTheScreen();
-    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.countdown.bg });
+    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.countdown.bg, borderWidth: 1, borderColor: colors.amber.border });
     expect(screen.getByText('Rudi Alamsyah was due around 10:30 and is 30 minutes past that. AC Teknik Jaya has been told. Chat with them for an update.')).toBeOnTheScreen();
     await fireEvent.press(within(screen.getByTestId('status-banner')).getByRole('button', { name: copy.banner.chat }));
     expect(router.push).toHaveBeenCalledWith('/coming-soon');

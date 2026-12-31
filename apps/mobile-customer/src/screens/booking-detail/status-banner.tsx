@@ -124,9 +124,11 @@ export function StatusBanner({ state, booking: b, now, providerName: provider, d
   })();
 
   const { fg, bg } = looksOf(state, b, trip);
+  // C03 On the way frames outline the banner: orchid while on the way, amber once running late.
+  const outline = state === 'onTheWay' ? { borderWidth: 1, borderColor: trip?.runningLate ? colors.amber.border : colors.orchid.border } : null;
   const chat = state === 'onTheWay' && trip?.runningLate && onChat;
   return (
-    <View testID="status-banner" accessibilityRole="summary" style={[styles.banner, { backgroundColor: bg }]}>
+    <View testID="status-banner" accessibilityRole="summary" style={[styles.banner, { backgroundColor: bg }, outline]}>
       <View style={styles.text}>
         <Text variant="label" weight="bold" style={{ color: fg }}>
           {text.title}
