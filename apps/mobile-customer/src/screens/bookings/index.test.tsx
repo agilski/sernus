@@ -205,10 +205,28 @@ describe('BookingsScreen, Past', () => {
 });
 
 describe('BookingsScreen, guest', () => {
-  it('keeps the placeholder until the guest frame is designed, asking nothing', async () => {
-    await tokens.clear();
+  beforeEach(() => tokens.clear());
+
+  it('asks the guest to log in, without tabs or asking the API (C04 My Bookings / Guest)', async () => {
     await show({ active: [aBookingCard()] });
-    expect(await screen.findByText('Bookings')).toBeOnTheScreen();
+
+    expect(await screen.findByText(copy.guest.title)).toBeOnTheScreen();
+    expect(screen.getByText(copy.guest.body)).toBeOnTheScreen();
+    expect(screen.getByText(copy.title)).toBeOnTheScreen();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(asked).toEqual([]);
+  });
+
+  it('Log in opens log in, from the body or the header; Create an account opens sign up', async () => {
+    await show({});
+    const logIns = await screen.findAllByRole('button', { name: copy.guest.logIn });
+    expect(logIns).toHaveLength(2);
+
+    await fireEvent.press(logIns[1]!);
+    expect(router.push).toHaveBeenLastCalledWith('/log-in');
+    await fireEvent.press(logIns[0]!);
+    expect(router.push).toHaveBeenLastCalledWith('/log-in');
+    await fireEvent.press(screen.getByRole('button', { name: copy.guest.createAccount }));
+    expect(router.push).toHaveBeenLastCalledWith('/sign-up');
   });
 });

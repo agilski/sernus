@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/chip';
 import { LineIcon } from '@/components/line-icon';
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { LogInPill } from '@/components/log-in-pill';
 import { ProfileButton } from '@/components/profile-button';
 import { useBookingCounts, useBookingList } from '@/hooks/use-bookings';
 import { useNow } from '@/hooks/use-now';
@@ -24,14 +24,47 @@ type Filter = CustomerBookingsQuery['filter'];
 const TABS: BookingTab[] = ['active', 'payment_due', 'past'];
 const FILTERS: Filter[] = ['all', 'completed', 'cancelled'];
 
-/** C04 My Bookings. Guests keep the placeholder until their frame is designed (owner decided 2027-02-11). */
+/** C04 My Bookings; guests get the way in instead (C04 My Bookings / Guest). */
 export function BookingsScreen() {
   const { status } = useAuth();
-  const insets = useSafeAreaInsets();
   if (status === 'signedIn') return <MyBookings />;
+  return <GuestBookings />;
+}
+
+/** No tabs and no API calls: a calendar, why to log in, Log in and Create an account; Log in in the header too. */
+function GuestBookings() {
+  const { t } = useTranslation('customer');
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <PlaceholderScreen tab="bookings" />
+      <View style={[styles.top, styles.guestTop]}>
+        <View style={styles.titleRow}>
+          <Text variant="h3" weight="bold" accessibilityRole="header">
+            {t('bookings.title')}
+          </Text>
+          <LogInPill />
+        </View>
+      </View>
+      <View style={styles.guest}>
+        <View style={styles.guestArt} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <LineIcon name="calendar" size={48} color={colors.brand.primary} strokeWidth={1.8} />
+        </View>
+        <Text variant="h3" weight="bold" style={styles.center}>
+          {t('bookings.guest.title')}
+        </Text>
+        <Text tone="muted" style={styles.center}>
+          {t('bookings.guest.body')}
+        </Text>
+        <View style={styles.guestButton}>
+          <Button label={t('bookings.guest.logIn')} onPress={() => router.push('/log-in')} />
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')} hitSlop={spacing[2]}>
+          <Text weight="bold" tone="brand">
+            {t('bookings.guest.createAccount')}
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -195,5 +228,10 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', gap: spacing[2], paddingTop: spacing[12], paddingHorizontal: spacing[4] },
   emptyArt: { width: 112, height: 112, borderRadius: 56, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },
   center: { textAlign: 'center' },
+  // Figma C04 My Bookings / Guest: no line under the bar, a 112 px Eggshell circle, a 200 px Log in button.
+  guestTop: { borderBottomWidth: 0, paddingRight: spacing[4] },
+  guest: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[8], gap: spacing[2] },
+  guestArt: { width: 112, height: 112, borderRadius: 56, backgroundColor: colors.brand.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: spacing[4] },
+  guestButton: { width: 200, marginTop: spacing[5], marginBottom: spacing[3] },
   emptyButton: { marginTop: spacing[4], minWidth: 200 },
 });

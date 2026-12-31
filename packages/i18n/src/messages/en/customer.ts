@@ -823,6 +823,13 @@ export const customer = {
   /** C04 My Bookings. */
   bookings: {
     title: 'My bookings',
+    /** C04 My Bookings / Guest: no tabs, just the way in. */
+    guest: {
+      title: 'Log in to see your bookings',
+      body: 'Book a provider and follow each booking from start to finish.',
+      logIn: 'Log in',
+      createAccount: 'Create an account',
+    },
     tabs: { active: 'Active', payment_due: 'Payment due', past: 'Past' },
     /** * Read out on the Payment due tab while something waits for payment. */
     paymentDueDot: 'Payment due, needs your attention',
