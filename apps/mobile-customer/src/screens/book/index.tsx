@@ -178,7 +178,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
         <TopBar title={t('booking.title', { provider: p.name })} backLabel={tc('auth.back')} onBack={() => router.back()} />
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-        {(banner ?? ongoing) && <FormBanner tone="problem" message={(banner ?? ongoing)!} />}
+        {(banner ?? ongoing ?? outOfArea) && <FormBanner tone="problem" message={(banner ?? ongoing ?? outOfArea)!} />}
         <View style={styles.sheet}>
           <ServicesSection services={services} lines={lines} onQuantity={(id, q) => changeLines(setQuantity(lines, id, q, services))} />
           <Tear />
@@ -202,7 +202,7 @@ export function BookScreen({ providerId, serviceId }: BookScreenProps) {
           <Tear />
           <AddressSection
             address={address}
-            problem={outOfArea}
+            problem={outOfArea ? t('booking.address.outsideArea', { provider: p.name }) : null}
             onChange={() => setChoosingAddress(true)}
             onAdd={() => router.push({ pathname: '/add-address', params: { pick: '1' } })}
           />

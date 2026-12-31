@@ -161,7 +161,9 @@ describe('BookScreen', () => {
     await show({ profile: aProfile({ services: [CLEANING], servesAddress: false }) });
     await fireEvent.press(await screen.findByRole('button', { name: '10:00' }));
 
+    // C03 Form – Out of area: the banner at the top says what to do, the line under the address card says why.
     expect(await screen.findByText(copy.errors.outOfArea.replace('{provider}', 'AC Teknik Jaya'))).toBeOnTheScreen();
+    expect(screen.getByText(copy.address.outsideArea.replace('{provider}', 'AC Teknik Jaya'))).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: copy.review })).toBeDisabled();
   });
 });

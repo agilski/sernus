@@ -595,6 +595,8 @@ export const customer = {
       changeLabel: 'Change address, now {label}',
       add: 'Add an address',
       empty: 'Add the address for this visit.',
+      /** Under the card when the provider doesn't serve the picked address (C03 Form – Out of area). */
+      outsideArea: 'Outside {provider}’s service area.',
     },
     notes: {
       heading: '4. Notes',
@@ -636,7 +638,7 @@ export const customer = {
     /** * Why Submit was refused, as a banner at the top of the form. */
     errors: {
       ongoing: 'You already have a service going with {provider}. You can book again once it is completed or cancelled.',
-      outOfArea: '{provider} doesn’t serve this address. Pick another address.',
+      outOfArea: '{provider} doesn’t serve this address. Pick another address, or book a provider who serves it.',
       unavailable: '{service} can’t be booked right now. Take it out to continue.',
       unavailableAny: 'A service you added can’t be booked right now. Go back and try again.',
       tooMany: 'You can book up to {max} of {service}.',
