@@ -271,6 +271,8 @@ export const customer = {
     countIn: '{count, plural, one {# provider in {cities}} other {# providers in {cities}}}',
     sortedBy: 'Sorted by',
     /** Nearest is the default (owner decided 2026-12-26). */
+    /** The default sort's name when there is no address to measure from (the API lists A–Z). */
+    sortAlphabetical: 'A–Z',
     sorts: { relevance: 'Nearest', earliest: 'Earliest available', rating: 'Highest rating', price: 'Lowest price' },
     card: {
       from: 'From {price}',
@@ -333,6 +335,7 @@ export const customer = {
     },
     /** * */
     loadFailed: 'Couldn’t load providers. Check your connection and try again.',
+    loading: 'Loading providers',
     sheet: {
       title: 'Filters',
       clearAll: 'Clear all',

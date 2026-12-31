@@ -65,6 +65,8 @@ export function ProvidersScreen() {
         ? t('providers.countNear', { count: total })
         : t('providers.count', { count: total });
   const showBanner = picked.ready && !addressId && filters.areaIds.length === 0;
+  // Nearest has nothing to measure from without an address, so the API lists A–Z (C02 Results – No address or city).
+  const sortName = sortOf(filters) === 'relevance' && !addressId ? t('providers.sortAlphabetical') : t(`providers.sorts.${sortOf(filters)}`);
   const addAddress = () => router.push(status === 'signedIn' ? '/add-address' : '/log-in');
 
   const toggle = (card: Card) => {
@@ -81,7 +83,7 @@ export function ProvidersScreen() {
         <Text variant="label" tone="muted">
           {t('providers.sortedBy')}{' '}
           <Text variant="label" weight="bold">
-            {t(`providers.sorts.${sortOf(filters)}`)}
+            {sortName}
           </Text>
         </Text>
       </View>
@@ -185,7 +187,7 @@ export function ProvidersScreen() {
           <Button label={tc('auth.reset.tryAgain')} onPress={() => void search.refetch()} loading={search.isFetching} />
         </View>
       ) : (
-        <ActivityIndicator color={colors.brand.primary} style={styles.failed} />
+        <Skeleton />
       )}
       <FilterSheet
         open={sheetOpen}
@@ -201,6 +203,31 @@ export function ProvidersScreen() {
         areas={areas}
       />
       <LogInGate open={gateFor !== null} onClose={() => setGateFor(null)} title={t('gate.saveTitle')} body={t('gate.saveBody', { name: gateFor ?? '' })} />
+    </View>
+  );
+}
+
+/** C02 Results – Loading: the count line and four grey cards in the grid's places. */
+function Skeleton() {
+  const { t } = useTranslation('customer');
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('providers.loading')} style={styles.grid}>
+      <View style={[styles.bone, styles.boneHead]} />
+      {[0, 1].map((r) => (
+        <View key={r} style={[styles.row, styles.skeletonRow]}>
+          {[0, 1].map((c) => (
+            <View key={c} testID="card-skeleton" style={styles.skeletonCard}>
+              <View style={styles.skeletonPhoto} />
+              <View style={styles.skeletonBody}>
+                <View style={[styles.bone, styles.boneName]} />
+                <View style={[styles.bone, styles.boneSmall, styles.boneShort]} />
+                <View style={[styles.bone, styles.boneSmall, styles.boneMid]} />
+                <View style={[styles.bone, styles.bonePrice]} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -296,9 +323,23 @@ const styles = StyleSheet.create({
     padding: spacing[3],
     borderRadius: radius.control,
     backgroundColor: colors.tone.action.bg,
+    borderWidth: 1,
+    borderColor: colors.amber.border,
   },
   bannerText: { flex: 1 },
   more: { marginVertical: spacing[4] },
+  // Figma Results – Loading: 96 px photo band, then name, two short lines and the price, all grey/fill bars.
+  skeletonRow: { flexDirection: 'row' },
+  skeletonCard: { flex: 1, height: 200, backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, overflow: 'hidden' },
+  skeletonPhoto: { height: 96, backgroundColor: colors.grey.fill },
+  skeletonBody: { padding: spacing[3], gap: spacing[2] },
+  bone: { height: 12, borderRadius: 6, backgroundColor: colors.grey.fill },
+  boneHead: { width: 150, marginBottom: spacing[1] },
+  boneName: { width: '70%' },
+  boneSmall: { height: 10, borderRadius: 5 },
+  boneShort: { width: '35%' },
+  boneMid: { width: '50%' },
+  bonePrice: { width: '60%', marginTop: spacing[1] },
   failed: { padding: spacing[5], gap: spacing[3] },
   emptyWrap: { flexGrow: 1 },
   empty: { alignItems: 'center', paddingHorizontal: spacing[6], paddingTop: spacing[8], paddingBottom: spacing[8], gap: spacing[2] },

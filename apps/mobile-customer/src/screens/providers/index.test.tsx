@@ -87,6 +87,21 @@ describe('ProvidersScreen, logged in with a saved address', () => {
     expect(screen.queryByText(copy.banner.title)).toBeNull();
   });
 
+  it('shows skeleton cards while the first results load (Results – Loading)', async () => {
+    // Every search waits on one gate, opened once the skeleton has been checked.
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    server.use(mockApi.get('/providers', async () => (await gate, aResult([aCard({ name: 'AC Teknik Jaya' })]))));
+    await render(<ProvidersScreen />, { wrapper: createTestWrapper() });
+
+    expect(await screen.findByLabelText(copy.loading)).toBeOnTheScreen();
+    expect(screen.getAllByTestId('card-skeleton')).toHaveLength(4);
+
+    await act(async () => open());
+    expect(await screen.findByText('AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(copy.loading)).toBeNull();
+  });
+
   it('a category chip filters the list; All shows every category; hidden categories get no chip', async () => {
     server.use(results(() => aResult([aCard()])));
     await render(<ProvidersScreen />, { wrapper: createTestWrapper() });
@@ -286,6 +301,9 @@ describe('ProvidersScreen, as a guest', () => {
     await render(<ProvidersScreen />, { wrapper: createTestWrapper() });
 
     expect(await screen.findByText(copy.banner.title)).toBeOnTheScreen();
+    // No address to measure from: the list is A–Z, and the line says so (C02 Results – No address or city).
+    expect(screen.getByText(copy.sortAlphabetical)).toBeOnTheScreen();
+    expect(screen.queryByText(copy.sorts.relevance)).toBeNull();
     expect(screen.getByText('· Distance unknown')).toBeOnTheScreen();
     expect(lastSearch().get('addressId')).toBeNull();
     // The location button reads the same; this is the banner's.
@@ -301,6 +319,8 @@ describe('ProvidersScreen, as a guest', () => {
 
     expect(await screen.findByText('8 providers in Bekasi')).toBeOnTheScreen();
     expect(screen.queryByText(copy.banner.title)).toBeNull();
+    // Still no address to measure from, so the API's order is A–Z.
+    expect(screen.getByText(copy.sortAlphabetical)).toBeOnTheScreen();
   });
 
   it('the location button reads Add address and opens log in', async () => {
