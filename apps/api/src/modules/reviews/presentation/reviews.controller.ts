@@ -12,9 +12,10 @@ import {
   ProviderReviewPage,
   ProviderReviewsQuery,
   PublicReviewPage,
+  ReviewHighlights,
   ReviewReplyRequest,
 } from '@sernus/contracts';
-import { AccountKind, CurrentUser, PublicWithUser, type AuthUser } from '../../../shared/presentation/auth.js';
+import { AccountKind, CurrentUser, Public, PublicWithUser, type AuthUser } from '../../../shared/presentation/auth.js';
 import { CurrentMember, MemberRoute, type Member } from '../../../shared/presentation/member.js';
 import { ReviewsUseCase } from '../application/reviews.js';
 
@@ -80,6 +81,17 @@ export class ReviewsController {
   }
 
   // Anyone
+
+  @ApiOperation({
+    summary: 'What customers say on Home: three real reviews, or none',
+    description: 'The newest 4–5 star review with a comment of each live business (none Sernus hid or is still deciding), three businesses; an empty list while fewer have one.',
+  })
+  @Get('reviews/highlights')
+  @Public()
+  @ApiResponse({ status: 200, description: 'Three reviews, or an empty list', standardSchema: ReviewHighlights })
+  highlights(): Promise<ReviewHighlights> {
+    return this.reviews.highlights();
+  }
 
   @ApiOperation({ summary: 'See all reviews of a live provider', description: 'Newest first, 20 a page; star filter All, 5, 4, 3 and below. The summary and breakdown leave out reviews Sernus hid.' })
   @Get('providers/:id/reviews')

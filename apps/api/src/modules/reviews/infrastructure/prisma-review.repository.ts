@@ -154,6 +154,16 @@ export class PrismaReviewRepository implements ReviewRepository {
     return rows.map(toReview);
   }
 
+  async highlightCandidates(q: { minStars: number; limit: number }) {
+    const rows = await this.tx.client.review.findMany({
+      where: { hiddenAt: null, rating: { gte: q.minStars }, comment: { not: null }, NOT: { comment: '' }, flags: { none: { decision: null } } },
+      include: withLatestFlag,
+      orderBy: [{ postedAt: 'desc' }, { id: 'desc' }],
+      take: q.limit,
+    });
+    return rows.map(toReview);
+  }
+
   async starCounts(orgIds: readonly string[]) {
     const out = new Map<string, StarCounts>();
     if (orgIds.length === 0) return out;

@@ -77,6 +77,14 @@ export class InMemoryReviews implements ReviewRepository {
       .map((r) => Review.restore(r));
   }
 
+  async highlightCandidates(q: { minStars: number; limit: number }) {
+    return [...this.rows.values()]
+      .filter((r) => !r.hiddenAt && r.rating >= q.minStars && r.comment && !(r.flag && r.flag.decision === null))
+      .sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, q.limit)
+      .map((r) => Review.restore(r));
+  }
+
   async starCounts(orgIds: readonly string[]) {
     const out = new Map<string, StarCounts>();
     for (const r of this.rows.values()) {

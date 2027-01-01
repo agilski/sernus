@@ -235,3 +235,51 @@ describe('the provider’s side (RV-04, RV-05)', () => {
     await expect(useCase.reply(member(), id(55), { text: 'x' })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
+
+describe('What customers say on Home: real review highlights', () => {
+  const ORG_C = '0190a000-0000-7000-8000-0000000000ac';
+  const ORG_D = '0190a000-0000-7000-8000-0000000000ad';
+  const day = (n: number) => new Date(completedAt.getTime() + n * DAY);
+  const withComment = (reviewId: string, comment: string | null) => reviews.rows.set(reviewId, { ...reviews.rows.get(reviewId)!, comment });
+
+  beforeEach(() => {
+    providers.live.add(OTHER_ORG);
+    providers.live.add(ORG_C);
+  });
+
+  it('gives the newest 4–5 star review with a comment of three live providers, newest first', async () => {
+    seed(1, 5, day(1));
+    const newestOfOrg = seed(2, 4, day(3));
+    const other = seed(3, 5, day(2), { orgId: OTHER_ORG });
+    const third = seed(4, 5, day(1), { orgId: ORG_C });
+
+    expect(await useCase.highlights()).toEqual({
+      items: [
+        { id: newestOfOrg, rating: 4, comment: 'Review 2', authorName: 'Tara W.' },
+        { id: other, rating: 5, comment: 'Review 3', authorName: 'Tara W.' },
+        { id: third, rating: 5, comment: 'Review 4', authorName: 'Tara W.' },
+      ],
+    });
+  });
+
+  it('gives nothing until three providers have one (the section stays hidden)', async () => {
+    seed(1, 5, day(1));
+    seed(2, 5, day(2));
+    seed(3, 5, day(3), { orgId: OTHER_ORG });
+
+    expect(await useCase.highlights()).toEqual({ items: [] });
+  });
+
+  it('leaves out 1–3 stars, no comment, hidden, waiting on Sernus, and businesses not live', async () => {
+    seed(1, 5, day(1));
+    seed(2, 5, day(1), { orgId: OTHER_ORG });
+    seed(3, 3, day(5), { orgId: ORG_C });
+    withComment(seed(4, 5, day(5), { orgId: ORG_C }), null);
+    seed(5, 5, day(5), { orgId: ORG_C, hidden: true });
+    const flagged = seed(6, 5, day(5), { orgId: ORG_C });
+    await useCase.flag(member('owner', ORG_C), flagged, { reason: 'other', note: null });
+    seed(7, 5, day(5), { orgId: ORG_D });
+
+    expect(await useCase.highlights()).toEqual({ items: [] });
+  });
+});

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   Id,
+  REVIEW_HIGHLIGHT_MIN_STARS,
+  REVIEW_HIGHLIGHTS,
   reviewAuthorName,
   reviewEditableUntil,
   reviewOpenUntil,
@@ -17,6 +19,7 @@ import {
   type RatingSummary,
   type ReviewReplyRequest,
   type ReviewFlagStatus,
+  type ReviewHighlights,
   type ReviewSummary,
 } from '@sernus/contracts';
 import type { AuthUser } from '../../../shared/application/auth-user.js';
@@ -37,6 +40,8 @@ import {
 } from './ports/review.ports.js';
 
 const MANAGERS = new Set(['owner', 'admin']);
+/** How many of the newest candidates Home's pick looks through. */
+const HIGHLIGHT_CANDIDATES = 50;
 const NO_STARS: StarCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 
 /** Opaque page cursors: the last review's posting time and id. */
@@ -111,6 +116,25 @@ export class ReviewsUseCase {
   }
 
   // Anyone
+
+  /**
+   * What customers say on Home (owner decided 2027-02-16): the newest 4–5 star review with a comment
+   * of each live business, three businesses, or nothing while fewer than three have one.
+   */
+  async highlights(): Promise<ReviewHighlights> {
+    const candidates = (await this.reviews.highlightCandidates({ minStars: REVIEW_HIGHLIGHT_MIN_STARS, limit: HIGHLIGHT_CANDIDATES })).map((r) => r.snapshot());
+    const picked: ReviewProps[] = [];
+    const seen = new Set<string>();
+    for (const r of candidates) {
+      if (picked.length === REVIEW_HIGHLIGHTS) break;
+      if (seen.has(r.orgId) || !r.comment) continue;
+      seen.add(r.orgId);
+      if (await this.providers.isLive(r.orgId)) picked.push(r);
+    }
+    if (picked.length < REVIEW_HIGHLIGHTS) return { items: [] };
+    const names = await this.namesOf(picked);
+    return { items: picked.map((r) => ({ id: r.id, rating: r.rating, comment: r.comment!, authorName: reviewAuthorName(names.get(r.customerId) ?? null) })) };
+  }
 
   async publicList(orgId: string, q: ProviderReviewsQuery): Promise<PublicReviewPage> {
     if (!(await this.providers.isLive(orgId))) throw new NotFoundError('No such provider');

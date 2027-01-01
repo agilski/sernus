@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { ApiError, CustomerBookingPage, MyReview, MyReviewState, ProviderBusiness, ProviderReview, ProviderReviewPage, PublicProviderProfile, PublicReviewPage } from '@sernus/contracts';
+import { ApiError, CustomerBookingPage, MyReview, MyReviewState, ProviderBusiness, ProviderReview, ProviderReviewPage, PublicProviderProfile, PublicReviewPage, ReviewHighlights } from '@sernus/contracts';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -277,5 +277,32 @@ describe('Reviews (e2e, roadmap 11.1, use cases §7)', () => {
 
     await prisma.providerOrg.update({ where: { id: b.orgId }, data: { status: 'suspended', suspendedReason: 'Test suspension', suspendedAt: new Date() } });
     await get(`/providers/${b.orgId}/reviews`).expect(404);
+  });
+
+  it('What customers say on Home: the newest 4–5 star review with a comment of three live businesses; hidden and flagged ones left out', async () => {
+    const post = async (orgId: string, rating: number, comment: string | null) => {
+      const customer = await account('customer');
+      return MyReview.parse((await send('post', `/bookings/${await booking(orgId, customer.userId, 'completed')}/review`, customer.auth, { rating, comment }).expect(201)).body).id;
+    };
+    const [a, b, c] = [await business(), await business(), await business()];
+    await post(a.orgId, 5, 'Older one');
+    const ofA = await post(a.orgId, 4, 'Tidy and on time');
+    const ofB = await post(b.orgId, 5, 'Quick replies');
+    await post(c.orgId, 2, 'Late');
+    await post(c.orgId, 5, null);
+    const ofC = await post(c.orgId, 5, 'Explained everything');
+
+    const shown = ReviewHighlights.parse((await get('/reviews/highlights').expect(200)).body);
+    expect(shown.items.map((r) => [r.id, r.rating, r.comment])).toEqual([
+      [ofC, 5, 'Explained everything'],
+      [ofB, 5, 'Quick replies'],
+      [ofA, 4, 'Tidy and on time'],
+    ]);
+
+    await prisma.review.update({ where: { id: ofC }, data: { hiddenAt: new Date() } });
+    await send('post', `/provider/reviews/${ofB}/flag`, b.owner.auth, { reason: 'other' }).expect(200);
+    const after = ReviewHighlights.parse((await get('/reviews/highlights').expect(200)).body);
+    expect(after.items.map((r) => r.id)).not.toContain(ofC);
+    expect(after.items.map((r) => r.id)).not.toContain(ofB);
   });
 });

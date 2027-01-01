@@ -53,6 +53,7 @@ export const providerKeys = {
   availability: (id: string, hours: number) => ['providers', 'availability', id, hours] as const,
   reviews: (id: string, stars: string) => ['providers', 'reviews', id, stars] as const,
   saved: (addressId: string | null) => ['providers', 'saved', addressId] as const,
+  highlights: ['providers', 'highlights'] as const,
 };
 
 /** The location button's pick, kept on the phone. */

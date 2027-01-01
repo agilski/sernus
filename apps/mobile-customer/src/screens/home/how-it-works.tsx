@@ -20,7 +20,7 @@ const STEPS: { key: Step; Picture: ComponentType }[] = [
 const CARD_WIDTH = 268;
 const GAP = spacing[3];
 
-/** C01 How it works: five step cards that snap as they scroll, with "1 of 5" and dots. */
+/** C01 How it works: five step cards that follow the finger and snap (a flick moves one card), with "1 of 5" and dots. */
 export function HowItWorks() {
   const { t } = useTranslation('customer');
   const [current, setCurrent] = useState(0);
@@ -37,9 +37,11 @@ export function HowItWorks() {
         </Text>
       </View>
       <ScrollView
+        testID="how-it-works"
         horizontal
         showsHorizontalScrollIndicator={false}
         snapToInterval={CARD_WIDTH + GAP}
+        disableIntervalMomentum
         decelerationRate="fast"
         contentContainerStyle={styles.track}
         onMomentumScrollEnd={settle}

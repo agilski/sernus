@@ -1,4 +1,4 @@
-import { mockApi } from '@sernus/api-mocks';
+import { apiError, mockApi } from '@sernus/api-mocks';
 import { formatDate, formatTime, messages } from '@sernus/i18n';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
@@ -47,20 +47,23 @@ const render_ = () => render(<HomeScreen />, { wrapper: createTestWrapper() });
 beforeEach(() => {
   searches = [];
   providerSearch.reset();
+  // Fewer than three real reviews: What customers say stays hidden unless a test says otherwise.
+  server.use(mockApi.get('/reviews/highlights', { items: [] }));
 });
 afterEach(() => tokens.clear());
 
 describe('HomeScreen, loading', () => {
   const loading = messages.en.common.loading;
-  const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 1500));
+  // Real timers: answers come late enough that a busy machine still shows the skeleton first.
+  const later = <T,>(value: T, ms = 1500) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
   it('while categories and featured providers load: the hero, search and How it works stay; those sections are skeletons after 300 ms', async () => {
-    server.use(mockApi.get('/categories', later([aCategory()])), mockApi.get('/providers', later(aResult([aCard()]))));
+    server.use(mockApi.get('/categories', later([aCategory()], 4000)), mockApi.get('/providers', later(aResult([aCard()]), 4000)));
     await render_();
     expect(screen.getByRole('button', { name: copy.search })).toBeOnTheScreen();
     expect(screen.getByText(copy.howItWorks.find.title)).toBeOnTheScreen();
     expect(screen.queryAllByLabelText(loading)).toHaveLength(0);
-    expect(await screen.findAllByLabelText(loading, {}, { timeout: 1000 })).toHaveLength(2);
+    expect(await screen.findAllByLabelText(loading, {}, { timeout: 3000 })).toHaveLength(2);
     expect(screen.getAllByTestId('card-skeleton', { includeHiddenElements: true })).toHaveLength(2);
   });
 
@@ -227,3 +230,45 @@ describe('HomeScreen, logged in', () => {
     expect(screen.queryByText(copy.featured.title)).toBeNull();
   });
 });
+
+describe('HomeScreen, What customers say', () => {
+  const highlight = (n: number, over: { rating?: number; authorName?: string | null } = {}) => ({
+    id: `0190a000-0000-7000-8000-00000000d00${n}`,
+    rating: 5,
+    comment: `Comment ${n}`,
+    authorName: `Author ${n}.`,
+    ...over,
+  });
+
+  beforeEach(() => server.use(catalog(), featured()));
+
+  it('shows three real reviews after How it works: stars, comment and name, in a carousel that moves one card a flick', async () => {
+    server.use(mockApi.get('/reviews/highlights', { items: [highlight(1), highlight(2, { rating: 4 }), highlight(3, { authorName: null })] }));
+    await render_();
+
+    expect(await screen.findByText(copy.customersSay.title)).toBeOnTheScreen();
+    expect(screen.getByText('Comment 1')).toBeOnTheScreen();
+    expect(screen.getByText('Author 1.')).toBeOnTheScreen();
+    expect(screen.getByText('Comment 2')).toBeOnTheScreen();
+    expect(screen.getByLabelText('4 stars')).toBeOnTheScreen();
+    expect(screen.getByText(messages.en.customer.providerProfile.aCustomer)).toBeOnTheScreen();
+
+    const carousel = screen.getByTestId('customers-say');
+    expect(carousel.props.snapToInterval).toBe(312);
+    expect(carousel.props.disableIntervalMomentum).toBe(true);
+    expect(screen.getByTestId('how-it-works').props.disableIntervalMomentum).toBe(true);
+  });
+
+  it('stays hidden with fewer than three real reviews, or when they can’t load', async () => {
+    await render_();
+    expect(await screen.findByText(copy.howItWorks.find.title)).toBeOnTheScreen();
+    expect(screen.queryByText(copy.customersSay.title)).toBeNull();
+
+    screen.unmount();
+    server.use(mockApi.get('/reviews/highlights', () => apiError(500, 'INTERNAL')));
+    await render_();
+    expect(await screen.findByText(copy.howItWorks.find.title)).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText(copy.customersSay.title)).toBeNull());
+  });
+});
+

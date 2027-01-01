@@ -19,13 +19,14 @@ import { ProviderCard, ProviderCardSkeleton } from '@/components/provider-card';
 import { SernusLogo } from '@/components/sernus-logo';
 import { useActiveBooking, useBellCount } from '@/hooks/use-home';
 import { useNow } from '@/hooks/use-now';
-import { useCategories, usePickedAddress, useProviderSearch, useToggleSaved } from '@/hooks/use-providers';
+import { useCategories, usePickedAddress, useProviderSearch, useReviewHighlights, useToggleSaved } from '@/hooks/use-providers';
 import { useSession } from '@/hooks/use-session';
 import { deviceTimeZone } from '@/utils/clock';
 import { firstName, greetingOf, localHour } from '@/utils/home-rules';
 import { providerSearch } from '@/utils/provider-search-store';
 
 import { ActiveBookingCard, ActiveBookingCardSkeleton } from './active-booking-card';
+import { CustomersSay } from './customers-say';
 import { HowItWorks } from './how-it-works';
 
 /** Featured providers: the two top-rated near the picked address (owner decided 2026-12-26). */
@@ -52,6 +53,7 @@ export function HomeScreen() {
   const categories = categoryList.data ?? [];
   const active = useActiveBooking({ enabled: signedIn });
   const bellCount = useBellCount({ enabled: signedIn });
+  const highlights = useReviewHighlights();
   const featured = useProviderSearch({ sort: 'rating', ...(picked.address && { addressId: picked.address.id }) }, { enabled: picked.ready });
   const toggleSaved = useToggleSaved();
   const now = new Date(useNow(false));
@@ -199,6 +201,7 @@ export function HomeScreen() {
         )}
 
         <HowItWorks />
+        {highlights.data && highlights.data.items.length > 0 && <CustomersSay reviews={highlights.data.items} />}
       </ScrollView>
       <LogInGate open={gateFor !== null} onClose={() => setGateFor(null)} title={t('gate.saveTitle')} body={t('gate.saveBody', { name: gateFor ?? '' })} />
     </View>

@@ -103,6 +103,11 @@ export function useProviderWeek(id: string, from: string, { enabled = true }: { 
   });
 }
 
+/** What customers say on Home: three real reviews, or none while there are fewer. */
+export function useReviewHighlights() {
+  return useQuery({ queryKey: providerKeys.highlights, staleTime: CATALOG_STALE_MS, queryFn: async () => unwrap(await api.GET('/reviews/highlights')) });
+}
+
 /** Provider Reviews, newest first, 20 a page, with the star filter. */
 export function useProviderReviews(id: string, stars: ReviewStarsFilter) {
   return useInfiniteQuery({

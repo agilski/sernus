@@ -30,6 +30,11 @@ export interface ReviewRepository {
   /** Deletes it with its flags, only if still at the version loaded; false otherwise. */
   remove(review: Review): Promise<boolean>;
   page(query: ReviewPageQuery): Promise<Review[]>;
+  /**
+   * Home's candidates, newest first: not hidden, at least `minStars`, with a comment, and no flag
+   * waiting for Sernus. Whether the business is live is checked by the caller.
+   */
+  highlightCandidates(query: { minStars: number; limit: number }): Promise<Review[]>;
   /** Visible reviews per star of each business (businesses with none left out). */
   starCounts(orgIds: readonly string[]): Promise<Map<string, StarCounts>>;
   /** The stars of these bookings' reviews (hidden ones too: the customer still sees what they gave). */

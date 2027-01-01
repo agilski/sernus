@@ -69,6 +69,10 @@ export const customer = {
       title: 'Featured providers',
       seeAll: 'See all',
     },
+    /** Three real reviews of three businesses; hidden while there are fewer (owner decided 2027-02-16). */
+    customersSay: {
+      title: 'What customers say',
+    },
     howItWorks: {
       title: 'How it works',
       counter: '{current} of {total}',

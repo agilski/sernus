@@ -114,6 +114,19 @@ export type PublicReview = z.infer<typeof PublicReview>;
 export const PublicReviewPage = z.object({ summary: ReviewSummary, items: z.array(PublicReview), nextCursor: z.string().nullable() });
 export type PublicReviewPage = z.infer<typeof PublicReviewPage>;
 
+/** What customers say on Home: this many reviews, or none at all (owner decided 2027-02-16). */
+export const REVIEW_HIGHLIGHTS = 3;
+/** Only reviews with at least these stars and a comment are picked. */
+export const REVIEW_HIGHLIGHT_MIN_STARS = 4;
+
+/** One real review on Home's carousel: stars, comment and "Tara W.", newest of its business. */
+export const ReviewHighlight = z.object({ id: Id, rating: Stars, comment: z.string(), authorName: z.string().nullable() });
+export type ReviewHighlight = z.infer<typeof ReviewHighlight>;
+
+/** Three reviews from three live businesses, or an empty list while there are fewer (Home hides the section). */
+export const ReviewHighlights = z.object({ items: z.array(ReviewHighlight) });
+export type ReviewHighlights = z.infer<typeof ReviewHighlights>;
+
 /** Waiting for Sernus, waiting while the customer was asked to look at it, or Sernus's decision (13.3). */
 export const ReviewFlagStatus = z.enum(['waiting', 'asked', 'kept', 'hidden']);
 export type ReviewFlagStatus = z.infer<typeof ReviewFlagStatus>;

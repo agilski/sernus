@@ -3615,6 +3615,26 @@ export interface paths {
         patch: operations["ReviewsController_edit"];
         trace?: never;
     };
+    "/reviews/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What customers say on Home: three real reviews, or none
+         * @description The newest 4–5 star review with a comment of each live business (none Sernus hid or is still deciding), three businesses; an empty list while fewer have one.
+         */
+        get: operations["ReviewsController_highlights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{id}/reviews": {
         parameters: {
             query?: never;
@@ -18573,6 +18593,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReviewsController_highlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Three reviews, or an empty list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            rating: number;
+                            comment: string;
+                            authorName: string | null;
+                        }[];
+                    };
+                };
             };
         };
     };
