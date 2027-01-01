@@ -174,8 +174,13 @@ export function BookingDetailScreen({ id }: { id: string }) {
     }
   };
 
-  // Three buttons (2b): the greyed pair on one row, Message under them.
-  const rows: DetailAction[][] = actions.length > 2 ? [actions.slice(0, 2), actions.slice(2)] : [actions];
+  // Three buttons (2b): the greyed pair on one row, Message under them. "Technician didn’t come" is too
+  // long for half the width, so that pair stacks (2e).
+  const rows: DetailAction[][] = actions.some((a) => a.key === 'technicianDidntCome')
+    ? actions.map((a) => [a])
+    : actions.length > 2
+      ? [actions.slice(0, 2), actions.slice(2)]
+      : [actions];
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -211,7 +216,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       </ScrollView>
       <View testID="detail-actions" style={[styles.footer, { paddingBottom: insets.bottom + spacing[3] }]}>
         {rows.map((row, i) => (
-          <View key={i} style={styles.row}>
+          <View key={i} testID={`detail-actions-row-${i}`} style={styles.row}>
             {row.map((a) => (
               <ActionButton key={a.key} label={labelOf(a.key)} look={lookOf(a.key)} enabled={a.enabled} onPress={press[a.key]} />
             ))}

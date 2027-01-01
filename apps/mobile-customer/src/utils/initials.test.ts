@@ -14,4 +14,11 @@ describe('initialsOf', () => {
     expect(initialsOf('  Budi   Santoso ')).toBe('BS');
     expect(initialsOf('   ')).toBe('');
   });
+
+  it('skips words with no letter or digit, and brackets around a word (Angin Segar AC (Demo) → AD)', () => {
+    expect(initialsOf('Angin Segar AC (Demo)')).toBe('AD');
+    expect(initialsOf('Bersih & Rapi')).toBe('BR');
+    expect(initialsOf('"Ayu"')).toBe('A');
+    expect(initialsOf('3M Servis')).toBe('3S');
+  });
 });

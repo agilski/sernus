@@ -200,6 +200,9 @@ describe('BookingDetailScreen', () => {
     await show();
 
     expect(await screen.findByText('Rudi Alamsyah hasn’t started the trip')).toBeOnTheScreen();
+    // Stacked (2e): Message on top, the red outline action last.
+    expect(within(screen.getByTestId('detail-actions-row-0')).getByRole('button', { name: copy.actions.message })).toBeOnTheScreen();
+    expect(within(screen.getByTestId('detail-actions-row-1')).getByRole('button', { name: 'Technician didn’t come' })).toBeOnTheScreen();
     await fireEvent.press(footer().getByRole('button', { name: 'Technician didn’t come' }));
     expect(sheet().getByText('Technician didn’t come?')).toBeOnTheScreen();
     await fireEvent.press(sheet().getByRole('button', { name: copy.late.confirm }));

@@ -60,9 +60,9 @@ describe('the footer', () => {
     expect(detailActions('pending', b, at(-2))[0]).toEqual({ key: 'cancel', enabled: false });
   });
 
-  it('Booked: Reschedule and Cancel; locked they grey and Message joins', () => {
+  it('Booked: Cancel then Reschedule (main action on the right); locked they grey and Message joins', () => {
     const b = aBookingDetail({ status: 'booked' });
-    expect(detailActions('booked', b, at(-24)).map((a) => a.key)).toEqual(['reschedule', 'cancel']);
+    expect(detailActions('booked', b, at(-24)).map((a) => a.key)).toEqual(['cancel', 'reschedule']);
     expect(detailActions('bookedLocked', b, at(-1))).toEqual([
       { key: 'reschedule', enabled: false },
       { key: 'cancel', enabled: false },
@@ -76,7 +76,7 @@ describe('the footer', () => {
     expect(keys('rescheduleRequested')).toEqual(['chatProvider']);
     expect(keys('rescheduleDeclined')).toEqual(['askAgain', 'cancel']);
     expect(keys('rescheduleExpired')).toEqual(['reschedule', 'cancel', 'message']);
-    expect(keys('technicianLate')).toEqual(['technicianDidntCome', 'message']);
+    expect(keys('technicianLate')).toEqual(['message', 'technicianDidntCome']);
     expect(keys('onTheWay')).toEqual(['message']);
     expect(keys('onProgress')).toEqual(['message']);
     expect(keys('finished')).toEqual(['message']);

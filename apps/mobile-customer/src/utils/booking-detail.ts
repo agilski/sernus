@@ -65,7 +65,8 @@ export function detailActions(state: DetailState, b: Pick<CustomerBookingDetail,
     case 'pending':
       return [{ key: 'cancel', enabled: !locked }, on('message')];
     case 'booked':
-      return [on('reschedule'), on('cancel')];
+      // Main action on the right (button order, 19 Dec 2026).
+      return [on('cancel'), on('reschedule')];
     case 'bookedLocked':
     case 'rescheduleExpired':
       return [off('reschedule'), off('cancel'), on('message')];
@@ -74,7 +75,8 @@ export function detailActions(state: DetailState, b: Pick<CustomerBookingDetail,
     case 'rescheduleDeclined':
       return [on('askAgain'), on('cancel')];
     case 'technicianLate':
-      return [on('technicianDidntCome'), on('message')];
+      // Stacked (2e): Message on top, the red outline action last.
+      return [on('message'), on('technicianDidntCome')];
     case 'completed':
       return [on('bookAgain'), on('review')];
     case 'cancelled':

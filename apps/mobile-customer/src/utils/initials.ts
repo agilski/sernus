@@ -1,8 +1,14 @@
-/** The avatar's letters: first letter of the first and last name (`Tara Anindya` → `TA`). */
+/**
+ * The avatar's letters: first letter of the first and last name (`Tara Anindya` → `TA`). Words with no
+ * letter or digit are skipped, and a word's leading punctuation too (`Angin Segar AC (Demo)` → `AD`).
+ */
 export function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '';
-  const first = parts[0]![0]!;
-  const last = parts.length > 1 ? parts[parts.length - 1]![0]! : '';
-  return (first + last).toUpperCase();
+  const firsts = name
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0])
+    .filter((c): c is string => c !== undefined);
+  if (firsts.length === 0) return '';
+  const last = firsts.length > 1 ? firsts[firsts.length - 1]! : '';
+  return (firsts[0]! + last).toUpperCase();
 }
