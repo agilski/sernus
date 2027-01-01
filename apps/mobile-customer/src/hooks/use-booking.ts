@@ -1,4 +1,4 @@
-import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, RescheduleBookingRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
+import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
 import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -89,6 +89,20 @@ export const useRescheduleBooking = (id: string) =>
 export const useTechnicianDidntCome = (id: string) =>
   useBookingAction(async (body: TechnicianDidntComeRequest) => unwrap(await api.POST('/bookings/{id}/technician-didnt-come', { params: { path: { id } }, body })));
 
+/**
+ * Pay the final invoice (C03 Payment): a transfer or QRIS with its uploaded proof, or "I paid in cash".
+ * `key` is made once per payment the customer means to send, so a retry gets the same payment back.
+ */
+export function useSubmitPayment(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ body, key }: { body: SubmitPaymentRequest; key: string }) =>
+      unwrap(await api.POST('/bookings/{id}/payments', { params: { path: { id } }, body, headers: { 'Idempotency-Key': key } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
+  });
+}
+
 /** What Book Now answered and who it went to, kept from Submit for Booking sent. */
 export interface CreatedBooking {
   booking: CustomerBooking;
@@ -116,8 +130,8 @@ const POLL_TRIES = 30;
  */
 export const useUploadBookingPhoto = (options: { pollMs?: number } = {}) => useUploadPhoto('booking_photo', options);
 
-/** Any photo upload (a booking's, a chat's): the same steps, for its purpose. */
-export function useUploadPhoto(purpose: 'booking_photo' | 'chat_photo', { pollMs = 1000 }: { pollMs?: number } = {}) {
+/** Any upload (a booking's photo, a chat's, a payment proof, which may be a PDF): the same steps, for its purpose. */
+export function useUploadPhoto(purpose: 'booking_photo' | 'chat_photo' | 'payment_proof', { pollMs = 1000 }: { pollMs?: number } = {}) {
   return useMutation({
     networkMode: 'always',
     mutationFn: async (photo: PickedPhoto): Promise<string> => {

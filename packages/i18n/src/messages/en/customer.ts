@@ -900,6 +900,87 @@ export const customer = {
     },
   },
   /** C04 My Bookings. */
+  /** C03 Payment: Bank transfer (and Proof added, Waiting for connection), QRIS, Cash. Lines marked * aren't in Figma. */
+  payment: {
+    title: 'Payment',
+    /** * */
+    loadFailed: 'We couldn’t load the payment. Check your connection and try again.',
+    tryAgain: 'Try again',
+    amount: { bank_transfer: 'Amount to transfer', qris: 'Amount to pay', cash: 'Amount to pay in cash' },
+    paidDirect: 'Final invoice, paid direct to the provider',
+    method: 'Payment method',
+    methods: {
+      bank_transfer: { title: 'Bank transfer', hint: 'Transfer to the provider’s account' },
+      qris: { title: 'QRIS', hint: 'Scan with any e-wallet or banking app' },
+      cash: { title: 'Cash', hint: 'Pay your {doer} on site' },
+    },
+    transfer: {
+      title: 'Transfer to',
+      bank: 'Bank',
+      account: 'Account number',
+      name: 'Account name',
+      copy: 'Copy',
+      /** * For 2 seconds after Copy. */
+      copied: 'Copied',
+    },
+    scan: {
+      title: 'Scan to pay',
+      hint: 'Scan with any e-wallet or banking app',
+      /** * Read by screen readers. */
+      code: 'QR code of {provider}',
+      save: 'Save QR code',
+      /** * */
+      saved: 'QR code saved to your photos.',
+      /** * */
+      saveFailed: 'We couldn’t save the QR code. Try again.',
+      /** * */
+      noPermission: 'Allow Sernus to save to your photos in your phone’s settings.',
+    },
+    proof: {
+      title: { bank_transfer: 'Proof of transfer', qris: 'Proof of payment' },
+      upload: { bank_transfer: 'Upload receipt', qris: 'Upload screenshot' },
+      hint: 'PNG, JPG or PDF, up to 10 MB',
+      /** "1.1 MB · uploaded". */
+      size: '{size} MB',
+      uploaded: '{size} · uploaded',
+      /** * */
+      uploading: '{size} · uploading…',
+      /** * */
+      failed: '{size} · didn’t upload',
+      /** * */
+      retry: 'Try again',
+      remove: 'Remove',
+    },
+    cash: {
+      title: 'Pay in cash',
+      /** Figma "Rudi then confirms he received it": the name comes from the booking, the pronoun isn't known. */
+      body: 'Hand the cash to {name}, your {doer}. Tap I paid in cash once you hand it over. {name} then confirms receiving it.',
+    },
+    submit: 'Submit proof',
+    paidCash: 'I paid in cash',
+    offline: {
+      bar: 'You’re offline. Changes are saved and sent when you’re back online.',
+      chip: 'Sends when you’re back online',
+      note: 'Your proof is saved and sends automatically.',
+      waiting: 'Waiting for connection',
+    },
+    errors: {
+      /** * */
+      proofRequired: 'Add your proof first.',
+      /** * */
+      tooBig: 'This file is over 10 MB. Choose a smaller one.',
+      /** * */
+      wrongType: 'Choose a PNG, JPG or PDF file.',
+      /** * */
+      uploadFailed: 'The proof didn’t upload. Check your connection and try again.',
+      /** * A payment is already waiting for the provider. */
+      paymentOpen: 'A payment is already waiting for the provider to confirm.',
+      /** * Sernus is looking into a cash payment. */
+      underReview: 'Sernus is looking into your payment, so you can’t pay again yet.',
+      /** * Anything else the API refuses (the invoice changed, the method isn't offered). */
+      changed: 'This payment changed. Go back to your booking and try again.',
+    },
+  },
   bookings: {
     title: 'My bookings',
     /** C04 My Bookings / Guest: no tabs, just the way in. */

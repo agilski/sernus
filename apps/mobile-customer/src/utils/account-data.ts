@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Directory, Paths } from 'expo-file-system';
 import { dismissAllNotificationsAsync } from 'expo-notifications';
 
 import { providerSearch } from './provider-search-store';
@@ -12,11 +13,22 @@ export const PICKED_ADDRESS_KEY = 'sernus.pickedAddressId';
  * What the app keeps on the phone for whoever uses it: recent searches, the Providers tab's
  * remembered filters and the picked address. Forgotten when the account leaves the phone (sign-out,
  * account deletion, a session the server ended, sign-in over another account), so the next person
- * doesn't see them. Shown pushes are cleared too, and the phone's push token dropped (retried until it
+ * doesn't see them. Payment receipts the file picker left in the cache are deleted. Shown pushes are cleared too, and the phone's push token dropped (retried until it
  * goes through): if the log out never reached the server, its row then points at a dead token.
  */
 export async function forgetAccountData(): Promise<void> {
+  forgetPickedFiles();
   await Promise.all([clearRecentSearches(), providerSearch.forget(), AsyncStorage.removeItem(PICKED_ADDRESS_KEY), forgetPush()]);
+}
+
+/** Receipts the document picker copied into the cache and a crash or a closed app left behind (payment proofs). */
+function forgetPickedFiles(): void {
+  try {
+    const folder = new Directory(Paths.cache, 'DocumentPicker');
+    if (folder.exists) folder.delete();
+  } catch {
+    // Nothing there, or the phone refused: the system clears the cache in time anyway.
+  }
 }
 
 async function forgetPush(): Promise<void> {

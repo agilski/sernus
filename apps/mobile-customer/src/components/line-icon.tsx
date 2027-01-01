@@ -30,7 +30,10 @@ export type LineIconName =
   | 'calendar'
   | 'share'
   | 'chat'
-  | 'send';
+  | 'send'
+  | 'upload'
+  | 'file'
+  | 'wifiOff';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -71,6 +74,9 @@ const SHAPES: Record<LineIconName, ReactNode> = {
   // C07: the speech bubble (Chats / Empty, the new thread's tip) and the send arrow.
   chat: <Path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-4 4v-4a3 3 0 0 1-2-3z" />,
   send: <Path d="M5 12h14M13 6l6 6-6 6" />,
+  upload: <Path d="M12 20V5M6 11l6-6 6 6" />,
+  file: <Path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />,
+  wifiOff: <Path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.5M12 20h.01M2 8.8a15 15 0 0 1 4.2-2.6M14.8 10.2A10 10 0 0 1 19 12.9M10.7 5.1A15 15 0 0 1 22 8.8" />,
   bell: <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />,
   plus: <Path d="M12 5v14M5 12h14" />,
   heart: <Path d="M12 20s-8-5.2-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 14.8 12 20 12 20z" />,

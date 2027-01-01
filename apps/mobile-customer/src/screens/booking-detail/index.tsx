@@ -171,9 +171,9 @@ export function BookingDetailScreen({ id }: { id: string }) {
     chatProvider: () => chat.start(b.provider.orgId),
     review: () => router.push('/coming-soon'),
     findAnother: () => router.navigate('/providers'),
-    // The payment screens come next (15.8 slice 2); the report with 15.10.
-    pay: () => router.push('/coming-soon'),
-    uploadProof: () => router.push('/coming-soon'),
+    // C03 Payment; the report opens with reports (15.10).
+    pay: () => router.push({ pathname: '/pay/[id]', params: { id: b.id } }),
+    uploadProof: () => router.push({ pathname: '/pay/[id]', params: { id: b.id } }),
     viewReport: () => router.push('/coming-soon'),
     bookAgain: () => router.push({ pathname: '/book/[id]', params: { id: b.provider.orgId, ...(b.service.id ? { serviceId: b.service.id } : {}) } }),
   };

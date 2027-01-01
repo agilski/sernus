@@ -7,9 +7,21 @@ import { providerSearch } from './provider-search-store';
 import { loadRecentSearches, rememberSearch } from './recent-searches';
 import { AC } from './test-catalog';
 
+const mockFolders: { name: string; exists: boolean; deleted: boolean }[] = [];
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'file:///cache/' },
+  Directory: jest.fn().mockImplementation((_base: string, name: string) => {
+    const folder = { name, exists: true, deleted: false, delete: () => (folder.deleted = true) };
+    mockFolders.push(folder);
+    return folder;
+  }),
+}));
 jest.mock('expo-notifications', () => ({ dismissAllNotificationsAsync: jest.fn(async () => undefined), unregisterForNotificationsAsync: jest.fn(async () => undefined) }));
 
-beforeEach(() => AsyncStorage.clear());
+beforeEach(() => {
+  mockFolders.length = 0;
+  return AsyncStorage.clear();
+});
 
 describe('forgetAccountData', () => {
   it('forgets recent searches, the remembered filters and search text, and the picked address', async () => {
@@ -28,6 +40,11 @@ describe('forgetAccountData', () => {
     // Nothing comes back on the next start.
     await providerSearch.restore();
     expect(providerSearch.get().filters).toEqual(NO_FILTERS);
+  });
+
+  it('deletes the picked files the document picker left in the cache (payment proofs)', async () => {
+    await forgetAccountData();
+    expect(mockFolders).toEqual([expect.objectContaining({ name: 'DocumentPicker', deleted: true })]);
   });
 
   it('clears shown pushes and drops the phone token, so a log out that never reached the server sends nothing more', async () => {

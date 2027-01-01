@@ -1,4 +1,5 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
+import type { CustomerBookingCard } from '@sernus/contracts';
 import { formatDate, formatTime, messages } from '@sernus/i18n';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
@@ -204,7 +205,39 @@ describe('HomeScreen, logged in', () => {
     expect(await screen.findByText(`Pesta Ceria · ${formatDate(localDay(card.startsAt, deviceTimeZone()), 'en')}`)).toBeOnTheScreen();
   });
 
-  it('hides the active booking section when nothing is active', async () => {
+  /** `GET /bookings` by tab: what waits for the customer's payment, and what is active. */
+  const bookingsByTab = (tabs: { active?: CustomerBookingCard[]; payment_due?: CustomerBookingCard[] }) =>
+    mockApi.get('/bookings', ({ query }) => aBookingPage(tabs[query.get('tab') as 'active' | 'payment_due'] ?? []));
+
+  it('shows a Finished booking as Payment due when nothing is active; it opens the booking', async () => {
+    const due = aBookingCard({ status: 'finished' });
+    server.use(bookingsByTab({ payment_due: [due] }));
+    await render_();
+
+    expect(await screen.findByText('Payment due')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open booking: AC cleaning' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: due.id } });
+  });
+
+  it('a booking to pay takes the card from an active one', async () => {
+    const due = aBookingCard({ id: '0190a000-0000-7000-8000-0000000000d8', status: 'finished', service: { id: null, title: 'Full body massage' } });
+    server.use(bookingsByTab({ active: [aBookingCard()], payment_due: [due] }));
+    await render_();
+
+    expect(await screen.findByText('Full body massage')).toBeOnTheScreen();
+    expect(screen.queryByText('AC cleaning')).toBeNull();
+    expect(screen.queryByText('On the way')).toBeNull();
+  });
+
+  it('shows a quote waiting for its deposit', async () => {
+    server.use(bookingsByTab({ payment_due: [aBookingCard({ type: 'quote', status: 'deposit_due', service: { id: null, title: 'Wedding' } })] }));
+    await render_();
+
+    expect(await screen.findByText('Wedding')).toBeOnTheScreen();
+    expect(screen.getByText(messages.en.common.bookingStatus.deposit_due)).toBeOnTheScreen();
+  });
+
+  it('hides the active booking section when nothing is active or to pay', async () => {
     server.use(mockApi.get('/bookings', aBookingPage([])));
     await render_();
 

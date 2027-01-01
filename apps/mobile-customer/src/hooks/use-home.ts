@@ -6,12 +6,21 @@ import { bookingKeys } from '@/utils/query-keys';
 
 import { useNotificationSummary } from './use-notifications';
 
-/** Home's "Your active booking": the soonest booking from Pending to On progress, or null (owner decided 2026-12-26). Off for guests. */
+/** The soonest booking in a My Bookings tab, or null. */
+const soonest = async (tab: 'active' | 'payment_due') => unwrap(await api.GET('/bookings', { params: { query: { tab, limit: 1 } } })).items[0] ?? null;
+
+/**
+ * Home's "Your active booking", one card: a booking the customer has to pay (Finished, or a quote's
+ * Deposit due) first, else the soonest from Pending to On progress, or null (owner decided 2027-01-01). Off for guests.
+ */
 export function useActiveBooking({ enabled }: { enabled: boolean }) {
   return useQuery({
     queryKey: bookingKeys.active,
     enabled,
-    queryFn: async () => unwrap(await api.GET('/bookings', { params: { query: { tab: 'active', limit: 1 } } })).items[0] ?? null,
+    queryFn: async () => {
+      const [toPay, active] = await Promise.all([soonest('payment_due'), soonest('active')]);
+      return toPay ?? active;
+    },
   });
 }
 

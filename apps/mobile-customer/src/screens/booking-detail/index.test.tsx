@@ -411,7 +411,7 @@ describe('BookingDetailScreen, Finished (roadmap 15.8)', () => {
     expect(footer().getByText('Pay Rp 250.000')).toBeOnTheScreen();
 
     fireEvent.press(footer().getByText('Pay Rp 250.000'));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: BOOKING } });
   });
 
   it('a charged admin fee shows its amount and where it goes', async () => {
