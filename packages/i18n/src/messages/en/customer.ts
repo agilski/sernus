@@ -708,6 +708,30 @@ export const customer = {
       onProgressBody: 'Started at {start}. Estimated finish {end}.',
       finishedTitle: 'Work finished',
       finishedBody: 'Pay the final invoice to complete your booking.',
+      /** 5 Finished – Waiting for the invoice. */
+      preparingBody: '{provider} is preparing your invoice.',
+      /** 5i: after the automatic reminders (1, 2 and 3 hours after the invoice). */
+      reminderTitle: 'Payment due · reminder {count} of {total}',
+      reminderBody: 'Please pay {amount} to {provider} by bank transfer, QRIS or cash.',
+      /** * When the business doesn't take all three. */
+      reminderBodyShort: 'Please pay {amount} to {provider}.',
+      /** 5c, 5g. */
+      submittedTitle: 'Payment submitted',
+      submittedBody: 'Waiting for {provider} to confirm your payment.',
+      submittedReminded: 'Waiting for {provider} to confirm your payment. We reminded them at {time}.',
+      /** 5d: the reason in the title, the provider's note (not translated) in the body. */
+      rejectedTitle: 'Payment not confirmed: {reason}',
+      /** * Reason Other. */
+      rejectedTitlePlain: 'Payment not confirmed',
+      rejectedNote: '{provider}’s note: “{note}” Upload a new proof for the full {amount}.',
+      rejectedBody: 'Upload a new proof for the full {amount}.',
+      rejectReasons: { amount_mismatch: 'amount does not match', unreadable: 'the proof can’t be read', not_received: 'payment not received', other: 'other' },
+      /** 5e (Figma "he received it": neutral here, the name comes from the booking). */
+      cashWaitingTitle: 'Waiting for {name} to confirm',
+      cashWaitingBody: 'You confirmed you paid {amount} in cash. Your booking completes when {name} confirms receiving it.',
+      /** 5f. */
+      cashNotReceivedTitle: '{name} has not received the cash',
+      cashNotReceivedBody: '{name} reported that they did not receive {amount}. Sernus will contact you both to sort it out. Your booking stays open until then.',
       completedTitle: 'Payment received',
       /** * The amount comes with the invoice (15.8). */
       completedBody: 'Paid on {when}.',
@@ -777,7 +801,52 @@ export const customer = {
       noChanges: 'Reschedule and cancel are no longer available.',
       confirmExtras: 'Please confirm the work and any extras with your {doer} before they finish.',
     },
+    /** C03 5 … 6: the work evidence and the doer's note. */
+    evidence: {
+      title: 'Work evidence',
+      viewAll: 'View all {count} photos',
+      /** * Read by screen readers. */
+      photo: 'Work photo {index} of {count}',
+      noteTitle: { technician: 'Technician’s note', therapist: 'Therapist’s note', person_in_charge: 'Person in charge’s note' },
+    },
+    /** C03 5 … 6: the final invoice (read-only for the customer). */
+    invoice: {
+      title: 'Final invoice',
+      line: '{qty} × {description}',
+      subtotal: 'Subtotal',
+      adminFee: 'Sernus admin fee',
+      free: 'Free',
+      total: 'Total',
+      /** Owner decided 2027-02-16: the line under the total is about the admin fee. */
+      feeWaived: 'Free during the launch period.',
+      feeCharged: '{amount} goes to Sernus for running the app.',
+      warranty: 'Warranty',
+      show: 'Show',
+      hide: 'Hide',
+      warrantyFrom: 'From {provider} · starts {date}',
+      warrantyFor: 'For {service} · until {date}',
+      notReady: 'Not ready yet',
+      notReadyBody: 'We’ll let you know as soon as {provider} sends it. Then you can pay.',
+      paid: 'Paid',
+      cashConfirmed: 'Cash · you confirmed',
+      cashReview: 'Cash · under review',
+      questions: 'Questions about this invoice?',
+      questionsWork: 'Questions about the work?',
+    },
+    /** C03 5c, 5d: the payment waiting for the provider, or rejected. */
+    payment: {
+      title: 'Payment',
+      method: 'Method',
+      amount: 'Amount',
+      submitted: 'Submitted',
+      viewProof: 'View proof',
+      methods: { bank_transfer: 'Bank transfer', qris: 'QRIS', cash: 'Cash' },
+    },
     actions: {
+      pay: 'Pay {amount}',
+      uploadProof: 'Upload new proof',
+      /** 5f: the report opens with reports (15.10). */
+      viewReport: 'View report',
       cancel: 'Cancel',
       cancelBooking: 'Cancel booking',
       reschedule: 'Reschedule',

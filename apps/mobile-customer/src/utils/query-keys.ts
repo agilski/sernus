@@ -17,6 +17,10 @@ export const bookingKeys = {
   list: (tab: string, filter: string) => ['bookings', 'list', tab, filter] as const,
   counts: ['bookings', 'counts'] as const,
   detail: (id: string) => ['bookings', 'detail', id] as const,
+  /** Finished on: the final invoice, its payment screen and the work evidence (under bookings, so live updates reload them). */
+  invoice: (id: string) => ['bookings', 'invoice', id] as const,
+  payment: (id: string) => ['bookings', 'payment', id] as const,
+  evidence: (id: string) => ['bookings', 'evidence', id] as const,
   /** What Book Now answered, for Booking sent (set at Submit, never fetched). */
   created: (id: string) => ['bookingCreated', id] as const,
 };

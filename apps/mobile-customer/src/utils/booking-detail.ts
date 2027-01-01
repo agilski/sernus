@@ -49,7 +49,7 @@ export function detailState(b: Detail, now: number): DetailState {
   }
 }
 
-export type ActionKey = 'cancel' | 'reschedule' | 'message' | 'chatProvider' | 'askAgain' | 'technicianDidntCome' | 'bookAgain' | 'review' | 'findAnother';
+export type ActionKey = 'cancel' | 'reschedule' | 'message' | 'chatProvider' | 'askAgain' | 'technicianDidntCome' | 'bookAgain' | 'review' | 'findAnother' | 'pay' | 'uploadProof' | 'viewReport';
 export interface DetailAction {
   key: ActionKey;
   enabled: boolean;

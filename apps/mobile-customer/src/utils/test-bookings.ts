@@ -1,4 +1,4 @@
-import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, MediaView, TrackingView } from '@sernus/contracts';
+import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, InvoiceView, JobEvidence, MediaView, PaymentScreen, PaymentView, TrackingView } from '@sernus/contracts';
 
 /** Builders for My Bookings data (C04, Home's active booking): pass what a test changes. */
 
@@ -108,5 +108,74 @@ export const aTrip = (changes: Partial<TrackingView> = {}): TrackingView => ({
   customerNotThereFrom: null,
   lateAt: '2026-11-14T04:00:00.000Z',
   runningLate: false,
+  ...changes,
+});
+
+/** A submitted final invoice (C03 5): AC cleaning plus a Freon top-up, the admin fee waived. */
+export const anInvoice = (changes: Partial<InvoiceView> = {}): InvoiceView => ({
+  bookingId: BOOKING,
+  status: 'issued',
+  version: 2,
+  lines: [
+    { description: 'AC cleaning', qty: 1, unitPrice: 150_000, amount: 150_000 },
+    { description: 'Freon top-up', qty: 1, unitPrice: 100_000, amount: 100_000 },
+  ],
+  subtotal: 250_000,
+  adminFee: 5_000,
+  adminFeeWaived: true,
+  adminFeeCharged: 0,
+  total: 250_000,
+  deposit: 0,
+  balance: 250_000,
+  issuedAt: '2026-11-14T04:30:00.000Z',
+  updatedAt: '2026-11-14T04:30:00.000Z',
+  warranties: [],
+  ...changes,
+});
+
+/** A payment of the final invoice, waiting for the provider. */
+export const aPayment = (changes: Partial<PaymentView> = {}): PaymentView => ({
+  id: '0190a000-0000-7000-8000-0000000000f1',
+  method: 'bank_transfer',
+  amount: 250_000,
+  status: 'pending',
+  proof: { id: '0190a000-0000-7000-8000-0000000000f2', status: 'ready', url: 'https://cdn.example.com/proof.jpg', thumbnailUrl: null, urlExpiresAt: null },
+  submittedAt: '2026-11-14T06:05:00.000Z',
+  decidedAt: null,
+  rejection: null,
+  cashNotReceived: null,
+  ...changes,
+});
+
+/** The payment screen of the invoice: all three methods, nothing paid yet. */
+export const aPaymentScreen = (changes: Partial<PaymentScreen> = {}): PaymentScreen => ({
+  bookingId: BOOKING,
+  purpose: 'invoice',
+  amount: 250_000,
+  methods: ['bank_transfer', 'qris', 'cash'],
+  bank: { bank: 'bca', accountNumber: '1234567890', accountHolder: 'AC Teknik Jaya' },
+  qris: { url: 'https://cdn.example.com/qris.png', urlExpiresAt: null },
+  canPay: true,
+  customerDidntPayOpensAt: null,
+  paymentProblemOpensAt: null,
+  dueBy: null,
+  payments: [],
+  ...changes,
+});
+
+/** The job's work evidence: three photos and the note. */
+export const anEvidence = (changes: Partial<JobEvidence> = {}): JobEvidence => ({
+  bookingId: BOOKING,
+  photosRequired: true,
+  photos: [1, 2, 3].map((n) => ({
+    id: `0190a000-0000-7000-8000-00000000e00${n}`,
+    status: 'ready' as const,
+    url: `https://cdn.example.com/e${n}.jpg`,
+    thumbnailUrl: `https://cdn.example.com/e${n}-t.jpg`,
+    urlExpiresAt: null,
+    addedAt: '2026-11-14T04:20:00.000Z',
+  })),
+  note: 'Cleaned the coil and flushed the drain line.',
+  editable: false,
   ...changes,
 });

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/utils/api';
 import { ApiRequestError, unwrap } from '@/utils/api-error';
+import { problemOf } from '@/utils/problem';
 import { bookingKeys, providerKeys } from '@/utils/query-keys';
 
 /**
@@ -39,6 +40,31 @@ export function useCreateBooking() {
 /** A booking of the customer's, with its steps (C03 booking detail). */
 export function useBooking(id: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: bookingKeys.detail(id), enabled, queryFn: async () => unwrap(await api.GET('/bookings/{id}', { params: { path: { id } } })) });
+}
+
+/** 404 means "not there yet" (no invoice sent, no evidence before Finished): null, not an error. */
+async function orNone<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (problemOf(error)?.code === 'NOT_FOUND') return null;
+    throw error;
+  }
+}
+
+/** The final invoice once the provider has sent it (C03 5); null before. */
+export function useInvoice(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.invoice(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/invoice', { params: { path: { id } } }))) });
+}
+
+/** The invoice's payment screen: methods, where to pay and the payments so far (C03 5c … 5f); null before the invoice. */
+export function usePaymentScreen(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.payment(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/payment', { params: { path: { id } } }))) });
+}
+
+/** The job's photos and note, from Finished on; null before. */
+export function useEvidence(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.evidence(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/evidence', { params: { path: { id } } }))) });
 }
 
 /** After any booking action: the booking and every list showing it are fetched again. */

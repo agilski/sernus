@@ -5,7 +5,7 @@ import { colors } from '@sernus/ui-tokens';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aBookingDetail, aTrip } from '@/utils/test-bookings';
+import { BOOKING, aBookingDetail, aPayment, aPaymentScreen, aTrip, anEvidence, anInvoice } from '@/utils/test-bookings';
 import { fakeRealtime } from '@/utils/test-realtime';
 import { PROVIDER, aCategory, aProfile } from '@/utils/test-catalog';
 import { aChatThread, THREAD_ID } from '@/utils/test-chat';
@@ -43,7 +43,7 @@ const record = (path: '/bookings/{id}/cancel' | '/bookings/{id}/reschedule' | '/
     return (answer ? answer() : {}) as never;
   });
 
-const show = async (booking: CustomerBookingDetail | (() => Response) = aBookingDetail()) => {
+const show = async (booking: CustomerBookingDetail | (() => Response) = aBookingDetail(), ...extra: Parameters<typeof server.use>) => {
   server.use(
     mockApi.get('/bookings/{id}', () => (typeof booking === 'function' ? booking() : booking) as never),
     mockApi.get('/providers/{id}', aProfile()),
@@ -51,7 +51,13 @@ const show = async (booking: CustomerBookingDetail | (() => Response) = aBooking
     mockApi.get('/providers/{id}/availability', { timeZone: 'Asia/Jakarta', days: [day] }),
     // Message and Chat open the thread with the business (15.6).
     mockApi.post('/chats', aChatThread()),
+    // The invoice, its payments and the evidence exist only from Finished on.
+    mockApi.get('/bookings/{id}/invoice', () => apiError(404, 'NOT_FOUND')),
+    mockApi.get('/bookings/{id}/payment', () => apiError(404, 'NOT_FOUND')),
+    mockApi.get('/bookings/{id}/evidence', () => apiError(404, 'NOT_FOUND')),
   );
+  // Registered last, so these win over the defaults above.
+  if (extra.length > 0) server.use(...extra);
   await render(<BookingDetailScreen id={BOOKING} />, { wrapper: createTestWrapper() });
 };
 
@@ -354,5 +360,157 @@ describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
     await screen.findByText('Step 2 of 6');
     expect(asked).not.toHaveBeenCalled();
     expect(fakeRealtime.watchBooking).not.toHaveBeenCalled();
+  });
+});
+
+describe('BookingDetailScreen, Finished (roadmap 15.8)', () => {
+  // Finished at 11:20 in Jakarta; the invoice was sent at 11:30.
+  const finished = () =>
+    aBookingDetail({
+      status: 'finished',
+      step: 5,
+      timeline: [
+        { status: 'pending', at: '2026-11-12T12:05:00.000Z', by: { kind: 'customer', name: 'Dina', role: null } },
+        { status: 'booked', at: '2026-11-12T13:10:00.000Z', by: { kind: 'member', name: 'Sari', role: 'admin' } },
+        { status: 'on_the_way', at: '2026-11-14T03:00:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'on_progress', at: '2026-11-14T03:25:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'finished', at: '2026-11-14T04:20:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'completed', at: null, by: null },
+      ],
+    });
+  const money = (...texts: string[]) => texts.forEach((text) => expect(screen.getAllByText(text).length).toBeGreaterThan(0));
+
+  const showFinished = async ({ invoice = anInvoice(), payment = aPaymentScreen(), evidence = anEvidence() }: { invoice?: ReturnType<typeof anInvoice> | null; payment?: ReturnType<typeof aPaymentScreen> | null; evidence?: ReturnType<typeof anEvidence> } = {}) => {
+    await show(
+      finished(),
+      mockApi.get('/bookings/{id}/invoice', () => (invoice ? invoice : apiError(404, 'NOT_FOUND')) as never),
+      mockApi.get('/bookings/{id}/payment', () => (payment ? payment : apiError(404, 'NOT_FOUND')) as never),
+      mockApi.get('/bookings/{id}/evidence', evidence),
+    );
+  };
+
+  beforeEach(() => {
+    mockNow = Date.parse('2026-11-14T04:40:00.000Z');
+  });
+
+  it('due: the final invoice with the free admin fee, the evidence, the note and Pay', async () => {
+    await showFinished();
+
+    expect(await screen.findByText('1 × AC cleaning')).toBeOnTheScreen();
+    expect(screen.getByText(copy.banner.finishedTitle)).toBeOnTheScreen();
+    expect(screen.getByText(copy.banner.finishedBody)).toBeOnTheScreen();
+    expect(screen.getByText('1 × Freon top-up')).toBeOnTheScreen();
+    money('Rp 150.000', 'Rp 100.000', 'Rp 250.000', 'Rp 5.000');
+    expect(screen.getByText(copy.invoice.free)).toBeOnTheScreen();
+    expect(screen.getByText(copy.invoice.feeWaived)).toBeOnTheScreen();
+    expect(screen.getByText(copy.invoice.questions)).toBeOnTheScreen();
+    // The evidence: three thumbnails and the note, titled with the category's doer.
+    expect(await screen.findByText('Cleaned the coil and flushed the drain line.')).toBeOnTheScreen();
+    expect(screen.getByText('Technician’s note')).toBeOnTheScreen();
+    expect(screen.getAllByTestId('evidence-photo')).toHaveLength(3);
+    expect(footer().getByText('Pay Rp 250.000')).toBeOnTheScreen();
+
+    fireEvent.press(footer().getByText('Pay Rp 250.000'));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+
+  it('a charged admin fee shows its amount and where it goes', async () => {
+    await showFinished({ invoice: anInvoice({ adminFeeWaived: false, adminFeeCharged: 5_000, total: 255_000, balance: 255_000 }), payment: aPaymentScreen({ amount: 255_000 }) });
+
+    expect(await screen.findByText('Rp 5.000 goes to Sernus for running the app.')).toBeOnTheScreen();
+    expect(screen.queryByText(copy.invoice.free)).toBeNull();
+    expect(footer().getByText('Pay Rp 255.000')).toBeOnTheScreen();
+  });
+
+  it('opens an evidence photo full size', async () => {
+    await showFinished();
+
+    fireEvent.press((await screen.findAllByTestId('evidence-photo'))[1]);
+    expect(await screen.findByTestId('photo-viewer')).toBeOnTheScreen();
+    expect(screen.getByText('2 of 3')).toBeOnTheScreen();
+  });
+
+  it('shows the warranties on the invoice when opened', async () => {
+    await showFinished({
+      invoice: anInvoice({
+        warranties: [{ title: '30-day service guarantee', covered: 'Same problem within 30 days? We fix it for free.', length: { value: 30, unit: 'days' }, serviceTitle: 'AC cleaning', endsOn: '2026-12-14' }],
+      }),
+    });
+
+    fireEvent.press(await screen.findByRole('button', { name: `${copy.invoice.warranty}, ${copy.invoice.show}` }));
+    expect(await screen.findByText('30-day service guarantee')).toBeOnTheScreen();
+    expect(screen.getByText('From AC Teknik Jaya · starts Sat, 14 Nov 2026')).toBeOnTheScreen();
+    expect(screen.getByText('For AC cleaning · until Mon, 14 Dec 2026')).toBeOnTheScreen();
+  });
+
+  it('has no Warranty row when nothing is covered', async () => {
+    await showFinished();
+
+    await screen.findByText('1 × AC cleaning');
+    expect(screen.queryByText(copy.invoice.warranty)).toBeNull();
+  });
+
+  it('waiting for the invoice: not ready yet, questions about the work, no Pay', async () => {
+    await showFinished({ invoice: null, payment: null });
+
+    expect(await screen.findByText(copy.invoice.notReady)).toBeOnTheScreen();
+    expect(screen.getByText('AC Teknik Jaya is preparing your invoice.')).toBeOnTheScreen();
+    expect(screen.getByText('We’ll let you know as soon as AC Teknik Jaya sends it. Then you can pay.')).toBeOnTheScreen();
+    expect(screen.getByText(copy.invoice.questionsWork)).toBeOnTheScreen();
+    expect(screen.queryByTestId('detail-actions')).toBeNull();
+  });
+
+  it('after the reminders: amber banner counting them', async () => {
+    mockNow = Date.parse('2026-11-14T06:45:00.000Z');
+    await showFinished();
+
+    expect(await screen.findByText('Payment due · reminder 2 of 3')).toBeOnTheScreen();
+    expect(screen.getByText('Please pay Rp 250.000 to AC Teknik Jaya by bank transfer, QRIS or cash.')).toBeOnTheScreen();
+    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.countdown.bg });
+  });
+
+  it('a proof waiting: the payment, when the provider was reminded, and only Chat', async () => {
+    mockNow = Date.parse('2026-11-14T07:10:00.000Z');
+    await showFinished({ payment: aPaymentScreen({ canPay: false, payments: [aPayment()] }) });
+
+    expect(await screen.findByText(copy.banner.submittedTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Waiting for AC Teknik Jaya to confirm your payment. We reminded them at 14:05.')).toBeOnTheScreen();
+    expect(screen.getByText(copy.payment.title)).toBeOnTheScreen();
+    expect(screen.getByText(copy.payment.methods.bank_transfer)).toBeOnTheScreen();
+    expect(screen.getByText('Sat 14 Nov, 13:05')).toBeOnTheScreen();
+    expect(screen.getByText(copy.payment.viewProof)).toBeOnTheScreen();
+    expect(footer().getAllByRole('button')).toHaveLength(1);
+    expect(footer().getByText('Chat with AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.queryByText(copy.invoice.questions)).toBeNull();
+  });
+
+  it('a rejected proof: the reason and note, then Chat or Upload new proof', async () => {
+    const rejected = aPayment({ status: 'rejected', decidedAt: '2026-11-14T06:30:00.000Z', rejection: { reason: 'amount_mismatch', note: 'Only Rp 200.000 arrived.' } });
+    await showFinished({ payment: aPaymentScreen({ payments: [rejected] }) });
+
+    expect(await screen.findByText('Payment not confirmed: amount does not match')).toBeOnTheScreen();
+    expect(screen.getByText('AC Teknik Jaya’s note: “Only Rp 200.000 arrived.” Upload a new proof for the full Rp 250.000.')).toBeOnTheScreen();
+    expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.tone.problem.bg });
+    const buttons = footer().getAllByRole('button');
+    expect(buttons.map((b) => b.props.accessibilityLabel)).toEqual(['Chat with AC Teknik Jaya', copy.actions.uploadProof]);
+  });
+
+  it('cash waiting for the technician: who confirms, and Chat', async () => {
+    await showFinished({ payment: aPaymentScreen({ canPay: false, payments: [aPayment({ method: 'cash', proof: null })] }) });
+
+    expect(await screen.findByText('Waiting for Rudi Alamsyah to confirm')).toBeOnTheScreen();
+    expect(screen.getByText('You confirmed you paid Rp 250.000 in cash. Your booking completes when Rudi Alamsyah confirms receiving it.')).toBeOnTheScreen();
+    expect(screen.getByText(copy.invoice.cashConfirmed)).toBeOnTheScreen();
+    expect(footer().getByText('Chat with AC Teknik Jaya')).toBeOnTheScreen();
+  });
+
+  it('cash not received: Sernus sorts it out; View report', async () => {
+    const reported = aPayment({ method: 'cash', proof: null, status: 'not_received', decidedAt: '2026-11-14T06:30:00.000Z', cashNotReceived: { reason: 'none', note: null } });
+    await showFinished({ payment: aPaymentScreen({ canPay: false, payments: [reported] }) });
+
+    expect(await screen.findByText('Rudi Alamsyah has not received the cash')).toBeOnTheScreen();
+    expect(screen.getByText(copy.invoice.cashReview)).toBeOnTheScreen();
+    fireEvent.press(footer().getByText(copy.actions.viewReport));
+    expect(router.push).toHaveBeenCalledWith('/coming-soon');
   });
 });

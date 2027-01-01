@@ -1,7 +1,7 @@
 import type { CustomerBookingDetail } from '@sernus/contracts';
 import { formatDate, formatTime, isLocale } from '@sernus/i18n';
 import { Button, FormBanner, StatusBadge, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
-import { colors, radius, spacing } from '@sernus/ui-tokens';
+import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,17 +9,21 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookingSummaryCard } from '@/components/booking-summary-card';
-import { useBooking, useCancelBooking, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
+import { useBooking, useCancelBooking, useEvidence, useInvoice, usePaymentScreen, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
 import { useNow } from '@/hooks/use-now';
 import { useStartChat } from '@/hooks/use-start-chat';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
 import { useTracking } from '@/hooks/use-tracking';
 import { dateOn } from '@/utils/booking-dates';
 import { detailActions, detailState, type ActionKey, type DetailAction, type DetailState } from '@/utils/booking-detail';
+import { finishedActions, finishedPayment, type FinishedPayment } from '@/utils/payment-state';
 import { deviceTimeZone } from '@/utils/clock';
 import { problemOf } from '@/utils/problem';
 
 import { DoerCard } from './doer-card';
+import { EvidenceCard, NoteCard } from './evidence-card';
+import { InvoiceCard, QuestionsCard, type InvoiceChip } from './invoice-card';
+import { PaymentCard } from './payment-card';
 import { LiveLocationCard } from './live-location-card';
 import { ProgressCard } from './progress-card';
 import { RequestedCard } from './requested-card';
@@ -64,11 +68,26 @@ function noteOf(state: DetailState): 'freeChanges' | 'noChanges' | 'confirmExtra
   }
 }
 
+/** The invoice card's chip for where paying stands (C03 5 Waiting, 5e, 5f; 6 Paid). */
+function chipOf(status: string, pay: FinishedPayment | null): InvoiceChip | null {
+  if (status === 'completed') return 'paid';
+  switch (pay?.kind) {
+    case 'waitingInvoice':
+      return 'notReady';
+    case 'cashWaiting':
+      return 'cashConfirmed';
+    case 'cashNotReceived':
+      return 'cashReview';
+    default:
+      return null;
+  }
+}
+
 /**
  * C03 Booking Detail: the status banner, "Step N of 6" with its timeline, who is coming, the booking
  * (layout A, "Estimated total"), and the actions this state allows: reschedule, cancel, "Technician
- * didn't come", book again, and Message / Chat (the thread with the business, 15.6). The invoice and
- * reviews come with their own phases.
+ * didn't come", book again, and Message / Chat (the thread with the business, 15.6). From Finished on: the work
+ * evidence, the doer's note, the final invoice and where paying stands (15.8).
  */
 export function BookingDetailScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation('customer');
@@ -82,7 +101,12 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const profile = useProviderProfile(b?.provider.orgId ?? '', null, { enabled: !!b });
   const categories = useCategories().data ?? [];
   // Banners count down while the booking can still change on its own (and Running late counts up).
-  const now = useNow(b?.status === 'pending' || b?.status === 'booked' || b?.status === 'on_the_way');
+  // Finished too: the reminder count and "We reminded them at …" move with the clock.
+  const now = useNow(b?.status === 'pending' || b?.status === 'booked' || b?.status === 'on_the_way' || b?.status === 'finished');
+  const afterWork = b?.status === 'finished' || b?.status === 'completed';
+  const invoice = useInvoice(id, { enabled: afterWork });
+  const payScreen = usePaymentScreen(id, { enabled: b?.status === 'finished' });
+  const evidence = useEvidence(id, { enabled: afterWork });
   const trip = useTracking(id, { enabled: b?.status === 'on_the_way' });
   const cancel = useCancelBooking(id);
   const reschedule = useRescheduleBooking(id);
@@ -117,7 +141,12 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const providerName = b.provider.name ?? profile.data?.name ?? '';
   const doer = categories.find((c) => c.id === profile.data?.categoryId)?.doerTitle ?? 'technician';
   const state = detailState(b, now);
-  const actions = detailActions(state, b, now);
+  // Finished: nothing about paying shows until the invoice has answered (sent, or not yet).
+  const pay = state === 'finished' && invoice.isSuccess ? finishedPayment(invoice.data, payScreen.data ?? null, now) : null;
+  const amountDue = payScreen.data?.amount ?? invoice.data?.balance ?? 0;
+  const actions: DetailAction[] = state === 'finished' ? finishedActions(pay).map((key) => ({ key, enabled: true })) : detailActions(state, b, now);
+  const finishedAt = b.timeline.find((s) => s.status === 'finished')?.at ?? null;
+  const shownPayment = pay?.kind === 'submitted' || pay?.kind === 'rejected' ? pay.payment : null;
   const note = noteOf(state);
   const serviceLabel = b.services.length > 1 ? t('bookingDetail.serviceMore', { service: b.services[0].title, count: b.services.length - 1 }) : b.service.title;
   const when = (iso: string) => t('bookingDetail.when', { date: formatDate(dateOn(iso, zone), locale), time: formatTime(iso, locale, zone) });
@@ -142,6 +171,10 @@ export function BookingDetailScreen({ id }: { id: string }) {
     chatProvider: () => chat.start(b.provider.orgId),
     review: () => router.push('/coming-soon'),
     findAnother: () => router.navigate('/providers'),
+    // The payment screens come next (15.8 slice 2); the report with 15.10.
+    pay: () => router.push('/coming-soon'),
+    uploadProof: () => router.push('/coming-soon'),
+    viewReport: () => router.push('/coming-soon'),
     bookAgain: () => router.push({ pathname: '/book/[id]', params: { id: b.provider.orgId, ...(b.service.id ? { serviceId: b.service.id } : {}) } }),
   };
 
@@ -153,6 +186,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
         return t('bookingDetail.actions.chatProvider', { provider: providerName });
       case 'technicianDidntCome':
         return t('bookingDetail.actions.didntCome', { doer: t(`bookingDetail.doerTitle.${doer}`) });
+      case 'pay':
+        return t('bookingDetail.actions.pay', { amount: formatRupiah(amountDue) });
       default:
         return t(`bookingDetail.actions.${key}`);
     }
@@ -166,7 +201,11 @@ export function BookingDetailScreen({ id }: { id: string }) {
         return 'outlineDanger';
       case 'findAnother':
       case 'review':
+      case 'viewReport':
         return 'secondary';
+      case 'chatProvider':
+        // Finished (5c–5e): an outline button beside or instead of the main action.
+        return state === 'finished' ? 'secondary' : 'primary';
       case 'message':
         return state === 'pending' ? 'secondary' : 'primary';
       default:
@@ -188,7 +227,20 @@ export function BookingDetailScreen({ id }: { id: string }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         {banner && <FormBanner tone="problem" message={banner} />}
         {chat.failed && <FormBanner tone="problem" message={t('chat.thread.errors.openFailed')} />}
-        <StatusBanner state={state} booking={b} now={now} providerName={providerName} doer={doer} locale={locale} zone={zone} trip={trip.data} onChat={() => chat.start(b.provider.orgId)} />
+        <StatusBanner
+          state={state}
+          booking={b}
+          now={now}
+          providerName={providerName}
+          doer={doer}
+          locale={locale}
+          zone={zone}
+          trip={trip.data}
+          onChat={() => chat.start(b.provider.orgId)}
+          pay={pay}
+          amount={amountDue}
+          methods={payScreen.data?.methods}
+        />
         {state === 'rescheduleRequested' && b.reschedule && <RequestedCard current={when(b.startsAt)} next={when(b.reschedule.startsAt)} />}
         <ProgressCard booking={b} providerName={providerName} serviceLabel={serviceLabel} doer={doer} locale={locale} zone={zone} />
         {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} />}
@@ -208,21 +260,38 @@ export function BookingDetailScreen({ id }: { id: string }) {
           locale={locale}
           zone={zone}
         />
+        {evidence.data && <EvidenceCard evidence={evidence.data} />}
+        {evidence.data?.note ? <NoteCard note={evidence.data.note} doer={doer} author={b.operator?.name ?? null} /> : null}
+        {(pay || (b.status === 'completed' && invoice.data)) && (
+          <InvoiceCard invoice={invoice.data ?? null} chip={chipOf(b.status, pay)} providerName={providerName} finishedOn={finishedAt ? dateOn(finishedAt, zone) : null} locale={locale} />
+        )}
+        {shownPayment && <PaymentCard payment={shownPayment} locale={locale} zone={zone} />}
+        {(pay?.kind === 'waitingInvoice' || pay?.kind === 'due') && (
+          <QuestionsCard
+            title={pay.kind === 'waitingInvoice' ? t('bookingDetail.invoice.questionsWork') : t('bookingDetail.invoice.questions')}
+            chatLabel={t('bookingDetail.actions.chatProvider', { provider: providerName })}
+            onChat={() => chat.start(b.provider.orgId)}
+          />
+        )}
         {note && (
           <Text variant="caption" tone="muted" style={styles.note}>
             {t(`bookingDetail.note.${note}`, { doer: t(`bookingDetail.doer.${doer}`) })}
           </Text>
         )}
       </ScrollView>
-      <View testID="detail-actions" style={[styles.footer, { paddingBottom: insets.bottom + spacing[3] }]}>
-        {rows.map((row, i) => (
-          <View key={i} testID={`detail-actions-row-${i}`} style={styles.row}>
-            {row.map((a) => (
-              <ActionButton key={a.key} label={labelOf(a.key)} look={lookOf(a.key)} enabled={a.enabled} onPress={press[a.key]} />
-            ))}
-          </View>
-        ))}
-      </View>
+      {actions.length > 0 ? (
+        <View testID="detail-actions" style={[styles.footer, { paddingBottom: insets.bottom + spacing[3] }]}>
+          {rows.map((row, i) => (
+            <View key={i} testID={`detail-actions-row-${i}`} style={styles.row}>
+              {row.map((a) => (
+                <ActionButton key={a.key} label={labelOf(a.key)} look={lookOf(a.key)} enabled={a.enabled} onPress={press[a.key]} />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={{ height: insets.bottom }} />
+      )}
       <CancelSheet
         open={open === 'cancel'}
         onClose={() => setOpen(null)}

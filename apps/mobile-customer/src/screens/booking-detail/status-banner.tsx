@@ -1,12 +1,13 @@
-import type { CustomerBookingDetail, DoerTitle, TrackingView } from '@sernus/contracts';
+import { CUSTOMER_PAY_REMINDER_HOURS, type CustomerBookingDetail, type DoerTitle, type PaymentMethod, type TrackingView } from '@sernus/contracts';
 import { formatDate, formatDateTime, formatTime, type Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
-import { colors, radius, spacing } from '@sernus/ui-tokens';
+import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { dateOn } from '@/utils/booking-dates';
 import { hoursAndMinutes, type DetailState } from '@/utils/booking-detail';
+import type { FinishedPayment } from '@/utils/payment-state';
 import { RUNNING_LATE_AFTER_MINUTES } from '@sernus/contracts';
 
 const HOUR_MS = 3_600_000;
@@ -23,11 +24,29 @@ export interface StatusBannerProps {
   trip?: TrackingView;
   /** Running late's Chat. */
   onChat?: () => void;
+  /** Finished: where paying stands (null while the invoice loads), what to pay and how it can be paid. */
+  pay?: FinishedPayment | null;
+  amount?: number;
+  methods?: readonly PaymentMethod[];
 }
 
 /** Each state's banner colours: the status's own, amber for the waits that need an eye (2d, 2e), grey once a request expired (2f). */
-function looksOf(state: DetailState, b: CustomerBookingDetail, trip?: TrackingView) {
+function looksOf(state: DetailState, b: CustomerBookingDetail, trip?: TrackingView, pay?: FinishedPayment | null) {
   if (state === 'onTheWay' && trip?.runningLate) return colors.countdown;
+  if (state === 'finished') {
+    // 5i amber after a reminder, 5c/5e grey while waiting on the provider, 5d/5f red when it went wrong.
+    switch (pay?.kind) {
+      case 'due':
+        if (pay.reminders > 0) return colors.countdown;
+        break;
+      case 'submitted':
+      case 'cashWaiting':
+        return colors.bookingStatus.pending;
+      case 'rejected':
+      case 'cashNotReceived':
+        return { fg: colors.tone.problem.text, bg: colors.tone.problem.bg };
+    }
+  }
   switch (state) {
     case 'rescheduleRequested':
     case 'technicianLate':
@@ -40,7 +59,7 @@ function looksOf(state: DetailState, b: CustomerBookingDetail, trip?: TrackingVi
 }
 
 /** The coloured box under the top bar (C03 Status banner): what is happening now and what comes next. */
-export function StatusBanner({ state, booking: b, now, providerName: provider, doer, locale, zone, trip, onChat }: StatusBannerProps) {
+export function StatusBanner({ state, booking: b, now, providerName: provider, doer, locale, zone, trip, onChat, pay, amount = 0, methods = [] }: StatusBannerProps) {
   const { t } = useTranslation('customer');
   const time = (iso: string) => formatTime(iso, locale, zone);
   const day = (iso: string) => formatDate(dateOn(iso, zone), locale);
@@ -101,8 +120,39 @@ export function StatusBanner({ state, booking: b, now, providerName: provider, d
         const started = b.timeline.find((s) => s.status === 'on_progress')?.at;
         return { title: t('bookingDetail.banner.onProgressTitle'), body: started ? t('bookingDetail.banner.onProgressBody', { start: time(started), end: time(b.endsAt) }) : undefined };
       }
-      case 'finished':
+      case 'finished': {
+        const due = formatRupiah(amount);
+        switch (pay?.kind) {
+          case 'waitingInvoice':
+            return { title: t('bookingDetail.banner.finishedTitle'), body: t('bookingDetail.banner.preparingBody', { provider }) };
+          case 'due': {
+            if (pay.reminders === 0) break;
+            const all = methods.includes('bank_transfer') && methods.includes('qris') && methods.includes('cash');
+            return {
+              title: t('bookingDetail.banner.reminderTitle', { count: pay.reminders, total: CUSTOMER_PAY_REMINDER_HOURS.length }),
+              body: t(all ? 'bookingDetail.banner.reminderBody' : 'bookingDetail.banner.reminderBodyShort', { amount: due, provider }),
+            };
+          }
+          case 'submitted':
+            return {
+              title: t('bookingDetail.banner.submittedTitle'),
+              body: pay.remindedAt ? t('bookingDetail.banner.submittedReminded', { provider, time: time(pay.remindedAt) }) : t('bookingDetail.banner.submittedBody', { provider }),
+            };
+          case 'rejected': {
+            const r = pay.payment.rejection;
+            const note = r?.note;
+            return {
+              title: r && r.reason !== 'other' ? t('bookingDetail.banner.rejectedTitle', { reason: t(`bookingDetail.banner.rejectReasons.${r.reason}`) }) : t('bookingDetail.banner.rejectedTitlePlain'),
+              body: note ? t('bookingDetail.banner.rejectedNote', { provider, note, amount: due }) : t('bookingDetail.banner.rejectedBody', { amount: due }),
+            };
+          }
+          case 'cashWaiting':
+            return { title: t('bookingDetail.banner.cashWaitingTitle', { name }), body: t('bookingDetail.banner.cashWaitingBody', { name, amount: formatRupiah(pay.payment.amount) }) };
+          case 'cashNotReceived':
+            return { title: t('bookingDetail.banner.cashNotReceivedTitle', { name }), body: t('bookingDetail.banner.cashNotReceivedBody', { name, amount: formatRupiah(pay.payment.amount) }) };
+        }
         return { title: t('bookingDetail.banner.finishedTitle'), body: t('bookingDetail.banner.finishedBody') };
+      }
       case 'completed': {
         const paid = b.timeline.find((s) => s.status === 'completed')?.at;
         return { title: t('bookingDetail.banner.completedTitle'), body: paid ? t('bookingDetail.banner.completedBody', { when: formatDateTime(paid, locale, zone) }) : undefined };
@@ -123,7 +173,7 @@ export function StatusBanner({ state, booking: b, now, providerName: provider, d
     }
   })();
 
-  const { fg, bg } = looksOf(state, b, trip);
+  const { fg, bg } = looksOf(state, b, trip, pay);
   // C03 On the way frames outline the banner: orchid while on the way, amber once running late.
   const outline = state === 'onTheWay' ? { borderWidth: 1, borderColor: trip?.runningLate ? colors.amber.border : colors.orchid.border } : null;
   const chat = state === 'onTheWay' && trip?.runningLate && onChat;
