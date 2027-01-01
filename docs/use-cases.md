@@ -72,7 +72,9 @@ Coverage was checked against the Figma guide's page lists, not frame by frame, s
 | DS-20 | Open Home logged in with a booking on the way | Positive | "Good morning, Tara" (by the phone's clock), bell with unread dot, Your active booking with service, provider · day · time and On the way; two featured providers; How it works | C01 Home Logged in |
 | DS-21 | Open Home as a guest | Positive | "Welcome", Log in instead of bell and avatar, no active booking; categories, featured providers and How it works | C01 Home Logged out |
 | DS-22 | Tap a Home category tile | Positive | Providers opens with only that category (search text and other filters cleared) | C01 |
-| DS-23 | No booking from Pending to On progress | Edge | Your active booking is left out | Rule only |
+| DS-23 | No booking from Pending to On progress, and none to pay | Edge | Your active booking is left out | Rule only |
+| DS-24 | Open Home with a Finished booking not paid yet, or a quote's deposit due | Positive | Your active booking shows it as Payment due (or Deposit due) until the provider confirms the payment; it opens the booking | Rule only |
+| DS-25 | A booking to pay and another one active (e.g. On the way) | Edge | Only the booking to pay shows on Home; the active one is in Bookings | Rule only |
 
 ## 3. Standard booking (C03)
 
