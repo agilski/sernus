@@ -231,6 +231,7 @@ No screen needed: closing or handing over a business (support-only); customer si
     7. Fixed-size controls keep their size and cap their text at 120%: date tiles in date strips, code boxes, avatar initials, unread counters, bottom tab labels.
     8. Single-line top bar titles shorten with "…" instead of running into the icons.
   - **Per screen (past 130%)**: Home: categories three to a row, header address chip shows the pin only. Providers results and Saved providers: one provider card per row. Availability tags on provider photos use the short form with the dot ("Today", "Tomorrow", "Mon 24 Nov", "Quote only", "Full"). Provider booking / job tracking pill ("2.4 km away · Arriving around 10:20") becomes a plain text line that can wrap. "Add photo" tiles show the icon only (label kept as the accessibility label).
+- **Android push icon (1 Jan 2027)**: confirmed as built: the full Sernus mark as a white silhouette (gaps transparent), tinted Very Peri by Android, from `brand/sernus-mark.svg` (`notification-icon.png`, 96 px). Checked at real size in the status bar and the notification shade (light and dark); a simplified two-shape version without the thin outer crescents was compared and not chosen. No Figma frame.
 - **Card padding**: content inside a card starts 16px in on both platforms, avatars included (profile header, logged-out Profile), and a card ends at least 16px below its last button.
 
 ### Figma colour variables
