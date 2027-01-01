@@ -159,7 +159,7 @@ function MyBookings() {
         }
         renderItem={({ item }) => (
           <View style={styles.item}>
-            <BookingCard card={item} now={now} locale={locale} zone={zone} onOpen={() => open(item)} onReview={() => router.push('/coming-soon')} onAgain={() => again(item)} />
+            <BookingCard card={item} now={now} locale={locale} zone={zone} onOpen={() => open(item)} onReview={() => router.push({ pathname: '/review/[id]', params: { id: item.id } })} onAgain={() => again(item)} />
           </View>
         )}
         ListEmptyComponent={

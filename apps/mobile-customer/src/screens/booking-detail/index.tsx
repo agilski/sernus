@@ -1,15 +1,15 @@
 import type { CustomerBookingDetail } from '@sernus/contracts';
 import { formatDate, formatTime, isLocale } from '@sernus/i18n';
 import { Button, FormBanner, StatusBadge, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
-import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
+import { colors, formatRupiah, spacing } from '@sernus/ui-tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookingSummaryCard } from '@/components/booking-summary-card';
-import { useBooking, useCancelBooking, useEvidence, useInvoice, usePaymentScreen, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
+import { useBooking, useCancelBooking, useEvidence, useInvoice, useMyReview, usePaymentScreen, useRescheduleBooking, useTechnicianDidntCome } from '@/hooks/use-booking';
 import { useNow } from '@/hooks/use-now';
 import { useStartChat } from '@/hooks/use-start-chat';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
@@ -24,15 +24,17 @@ import { DoerCard } from './doer-card';
 import { EvidenceCard, NoteCard } from './evidence-card';
 import { InvoiceCard, QuestionsCard, type InvoiceChip } from './invoice-card';
 import { PaymentCard } from './payment-card';
+import { MyReviewCard, ReceiptCard } from './review-card';
 import { LiveLocationCard } from './live-location-card';
 import { ProgressCard } from './progress-card';
 import { RequestedCard } from './requested-card';
+import { ActionButton, type ActionLook } from '@/components/action-button';
 import { CancelSheet, LateSheet, RescheduleSheet } from './sheets';
 import { DetailSkeleton } from './detail-skeleton';
 import { StatusBanner } from './status-banner';
 
 type Open = 'cancel' | 'reschedule' | 'late' | null;
-type Look = 'primary' | 'secondary' | 'secondaryDanger' | 'outlineDanger';
+type Look = ActionLook;
 
 /** The API's refusal, in the customer's words (the server decides; the app only explains). */
 const REFUSALS: Record<string, string> = {
@@ -105,7 +107,9 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const now = useNow(b?.status === 'pending' || b?.status === 'booked' || b?.status === 'on_the_way' || b?.status === 'finished');
   const afterWork = b?.status === 'finished' || b?.status === 'completed';
   const invoice = useInvoice(id, { enabled: afterWork });
-  const payScreen = usePaymentScreen(id, { enabled: b?.status === 'finished' });
+  // Completed too: the Receipt comes from the confirmed payment.
+  const payScreen = usePaymentScreen(id, { enabled: afterWork });
+  const myReview = useMyReview(id, { enabled: b?.status === 'completed' });
   const evidence = useEvidence(id, { enabled: afterWork });
   const trip = useTracking(id, { enabled: b?.status === 'on_the_way' });
   const cancel = useCancelBooking(id);
@@ -144,7 +148,14 @@ export function BookingDetailScreen({ id }: { id: string }) {
   // Finished: nothing about paying shows until the invoice has answered (sent, or not yet).
   const pay = state === 'finished' && invoice.isSuccess ? finishedPayment(invoice.data, payScreen.data ?? null, now) : null;
   const amountDue = payScreen.data?.amount ?? invoice.data?.balance ?? 0;
-  const actions: DetailAction[] = state === 'finished' ? finishedActions(pay).map((key) => ({ key, enabled: true })) : detailActions(state, b, now);
+  // Leave a review only while its 30 days last and nothing is written yet (6d: Book again alone).
+  const mine = myReview.data ?? null;
+  const canReview = mine !== null && mine.review === null && mine.openUntil !== null && now < Date.parse(mine.openUntil);
+  const actions: DetailAction[] = (state === 'finished' ? finishedActions(pay).map((key) => ({ key, enabled: true })) : detailActions(state, b, now)).filter(
+    (a) => a.key !== 'review' || canReview,
+  );
+  const receipt = b.status === 'completed' ? (payScreen.data?.payments.find((p) => p.status === 'confirmed') ?? null) : null;
+  const reviewOpen = () => router.push({ pathname: '/review/[id]', params: { id: b.id } });
   const finishedAt = b.timeline.find((s) => s.status === 'finished')?.at ?? null;
   const shownPayment = pay?.kind === 'submitted' || pay?.kind === 'rejected' ? pay.payment : null;
   const note = noteOf(state);
@@ -169,7 +180,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
     technicianDidntCome: () => setOpen('late'),
     message: () => chat.start(b.provider.orgId),
     chatProvider: () => chat.start(b.provider.orgId),
-    review: () => router.push('/coming-soon'),
+    review: reviewOpen,
     findAnother: () => router.navigate('/providers'),
     // C03 Payment; the report opens with reports (15.10).
     pay: () => router.push({ pathname: '/pay/[id]', params: { id: b.id } }),
@@ -266,6 +277,25 @@ export function BookingDetailScreen({ id }: { id: string }) {
           <InvoiceCard invoice={invoice.data ?? null} chip={chipOf(b.status, pay)} providerName={providerName} finishedOn={finishedAt ? dateOn(finishedAt, zone) : null} locale={locale} />
         )}
         {shownPayment && <PaymentCard payment={shownPayment} locale={locale} zone={zone} />}
+        {receipt && <ReceiptCard payment={receipt} locale={locale} zone={zone} />}
+        {mine?.review && (
+          <>
+            <MyReviewCard
+              review={mine.review}
+              providerName={providerName}
+              now={now}
+              locale={locale}
+              zone={zone}
+              onEdit={reviewOpen}
+              onDelete={() => router.push({ pathname: '/review/[id]', params: { id: b.id, delete: '1' } })}
+            />
+            {!mine.review.hidden && !mine.review.sernus && now < Date.parse(mine.review.editableUntil) && (
+              <Text variant="caption" tone="muted" style={styles.note}>
+                {t('bookingDetail.myReview.changeWindow')}
+              </Text>
+            )}
+          </>
+        )}
         {(pay?.kind === 'waitingInvoice' || pay?.kind === 'due') && (
           <QuestionsCard
             title={pay.kind === 'waitingInvoice' ? t('bookingDetail.invoice.questionsWork') : t('bookingDetail.invoice.questions')}
@@ -323,32 +353,6 @@ export function BookingDetailScreen({ id }: { id: string }) {
   );
 }
 
-const looks: Record<Look, { bg: string; border: string; text: string }> = {
-  primary: { bg: colors.brand.primary, border: colors.brand.primary, text: colors.neutral.white },
-  secondary: { bg: colors.neutral.white, border: colors.neutral.line, text: colors.neutral.ink },
-  secondaryDanger: { bg: colors.neutral.white, border: colors.neutral.line, text: colors.red.text },
-  outlineDanger: { bg: colors.neutral.white, border: colors.red.solid, text: colors.red.text },
-};
-
-/** The footer's buttons: Button has no white-with-red pair, so the detail draws its own four looks. */
-function ActionButton({ label, look, enabled, onPress }: { label: string; look: Look; enabled: boolean; onPress: () => void }) {
-  const l = enabled ? looks[look] : { bg: colors.grey.fill, border: colors.grey.fill, text: colors.grey.disabled };
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !enabled }}
-      disabled={!enabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.action, { backgroundColor: l.bg, borderColor: l.border, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
-    >
-      <Text variant="button" weight="semibold" style={{ color: l.text }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.neutral.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing[4] },
@@ -357,5 +361,4 @@ const styles = StyleSheet.create({
   note: { textAlign: 'center' },
   footer: { paddingHorizontal: spacing[4], paddingTop: spacing[3], gap: spacing[2], backgroundColor: colors.neutral.white, borderTopWidth: 1, borderTopColor: colors.neutral.line },
   row: { flexDirection: 'row', gap: spacing[3] },
-  action: { flex: 1, height: 48, borderRadius: radius.control, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

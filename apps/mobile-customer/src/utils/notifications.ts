@@ -19,8 +19,8 @@ export function notificationTime(iso: string, now: Date, zone: string): Notifica
 }
 
 /**
- * Where tapping a line (or its push) leads in the customer app. Quotes, reviews and reports open
- * Coming soon until their screens are built (15.8–15.10).
+ * Where tapping a line (or its push) leads in the customer app. Quotes and reports open Coming soon
+ * until their screens are built (15.9–15.10).
  */
 export function notificationTarget(link: NotificationLink, category: NotificationCategory): Href {
   if (link.type === 'account') return '/profile';

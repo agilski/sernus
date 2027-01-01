@@ -833,6 +833,30 @@ export const customer = {
       questions: 'Questions about this invoice?',
       questionsWork: 'Questions about the work?',
     },
+    /** C03 6: the receipt (no receipt number or download yet, owner decided 2027-02-16). */
+    receipt: {
+      title: 'Receipt',
+      total: 'Total paid',
+      paidOn: 'Paid on',
+      method: 'Payment method',
+    },
+    /** C03 6b … 6h: the customer's own review on the booking. */
+    myReview: {
+      title: 'Your review',
+      edit: 'Edit',
+      delete: 'Delete',
+      edited: 'Edited',
+      changeWindow: 'Reviews can be changed for 1 day after posting.',
+      /** * The provider's reply, as on the profile. */
+      reply: 'Reply from {provider}',
+      reason: 'Reason: {reason}',
+      reasons: { rude_or_threatening: 'Rude or threatening', not_a_real_booking: 'Not a real booking', personal_details: 'Shares personal details', other: 'Other' },
+      note: '“{note}”',
+      asked: { title: 'Please check your review', until: 'You can edit or delete it until {date}. It stays up meanwhile.' },
+      hidden: { title: 'Hidden by Sernus', body: 'Only you can see it now. It no longer counts in the rating.' },
+      kept: { title: 'Sernus kept your review up' },
+      unhidden: { title: 'Your review is back' },
+    },
     /** C03 5c, 5d: the payment waiting for the provider, or rejected. */
     payment: {
       title: 'Payment',
@@ -900,6 +924,64 @@ export const customer = {
     },
   },
   /** C04 My Bookings. */
+  /** C03 Booking Actions / Leave a review (Chips picked, Low rating) and Edit review. Lines marked * aren't in Figma. */
+  review: {
+    title: 'Leave a review',
+    editTitle: 'Edit your review',
+    question: 'How was the service?',
+    /** * Read by screen readers. */
+    star: '{count, plural, one {# star} other {# stars}}',
+    /** The rating's word, from 1 star to 5. */
+    ratings: { veryPoor: 'Very poor', poor: 'Poor', okay: 'Okay', good: 'Good', excellent: 'Excellent' },
+    good: 'What went well?',
+    bad: 'What could be better?',
+    chipsHint: 'Tap to add to your comment',
+    /** The chip and the sentence it adds to the comment (owner approved the sentences 2027-02-16). */
+    chips: {
+      onTime: { label: 'On time', sentence: 'Arrived on time.' },
+      tidy: { label: 'Tidy work', sentence: 'Tidy work, left the room clean.' },
+      friendly: { label: 'Friendly', sentence: 'Friendly and polite.' },
+      explained: { label: 'Explained clearly', sentence: 'Explained the work clearly.' },
+      fairPrice: { label: 'Fair price', sentence: 'Fair price.' },
+      acCold: { label: 'AC is cold again', sentence: 'The AC is cold again.' },
+      late: { label: 'Came late', sentence: 'Came later than agreed.' },
+      messy: { label: 'Messy work', sentence: 'Left a mess after the work.' },
+      noExplain: { label: 'Didn’t explain', sentence: 'Didn’t explain what was done.' },
+      priceUp: { label: 'Price went up', sentence: 'The price went up on site.' },
+      notFixed: { label: 'Problem not fixed', sentence: 'The problem isn’t fixed.' },
+    },
+    comment: 'Comment',
+    optional: 'Optional',
+    placeholder: 'Share more about your experience',
+    counter: '{count}/{max}',
+    submit: 'Submit review',
+    save: 'Save changes',
+    delete: 'Delete review',
+    editUntil: 'You can edit or delete it until {when}.',
+    /** * The confirm sheet (the app's confirm sheet pattern; no frame). */
+    deleteSheet: {
+      title: 'Delete your review?',
+      body: 'It comes off {provider}’s profile. You can write a new one until {date}.',
+      bodyClosed: 'It comes off {provider}’s profile.',
+      confirm: 'Delete',
+      keep: 'Keep it',
+    },
+    /** * */
+    loadFailed: 'We couldn’t load your review. Check your connection and try again.',
+    tryAgain: 'Try again',
+    errors: {
+      /** * */
+      failed: 'We couldn’t send it. Check your connection and try again.',
+      /** * */
+      closed: 'Reviews for this booking are closed.',
+      /** * */
+      locked: 'This review can’t be changed any more.',
+      /** * */
+      exists: 'You’ve already reviewed this booking.',
+      /** * */
+      hidden: 'Sernus hid this review, so it can’t be changed.',
+    },
+  },
   /** C03 Payment: Bank transfer (and Proof added, Waiting for connection), QRIS, Cash. Lines marked * aren't in Figma. */
   payment: {
     title: 'Payment',

@@ -1,4 +1,4 @@
-import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, InvoiceView, JobEvidence, MediaView, PaymentScreen, PaymentView, TrackingView } from '@sernus/contracts';
+import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, InvoiceView, JobEvidence, MediaView, MyReview, MyReviewState, PaymentScreen, PaymentView, TrackingView } from '@sernus/contracts';
 
 /** Builders for My Bookings data (C04, Home's active booking): pass what a test changes. */
 
@@ -179,3 +179,21 @@ export const anEvidence = (changes: Partial<JobEvidence> = {}): JobEvidence => (
   editable: false,
   ...changes,
 });
+
+/** The customer's review of the booking: four stars, posted Sat 14 Nov 2026 13:05 (Jakarta), editable for a day. */
+export const aMyReview = (changes: Partial<MyReview> = {}): MyReview => ({
+  id: '0190a000-0000-7000-8000-0000000000c1',
+  bookingId: BOOKING,
+  rating: 4,
+  comment: 'Fast and tidy. Arrived on time.',
+  postedAt: '2026-11-14T06:05:00.000Z',
+  editedAt: null,
+  editableUntil: '2026-11-15T06:05:00.000Z',
+  hidden: false,
+  reply: null,
+  sernus: null,
+  ...changes,
+});
+
+/** A Completed booking's review state: open for 30 days, nothing written yet. */
+export const aMyReviewState = (changes: Partial<MyReviewState> = {}): MyReviewState => ({ openUntil: '2026-12-14T06:05:00.000Z', review: null, ...changes });

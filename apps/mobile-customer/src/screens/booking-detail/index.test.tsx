@@ -5,7 +5,7 @@ import { colors } from '@sernus/ui-tokens';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aBookingDetail, aPayment, aPaymentScreen, aTrip, anEvidence, anInvoice } from '@/utils/test-bookings';
+import { BOOKING, aBookingDetail, aMyReview, aMyReviewState, aPayment, aPaymentScreen, aTrip, anEvidence, anInvoice } from '@/utils/test-bookings';
 import { fakeRealtime } from '@/utils/test-realtime';
 import { PROVIDER, aCategory, aProfile } from '@/utils/test-catalog';
 import { aChatThread, THREAD_ID } from '@/utils/test-chat';
@@ -55,6 +55,7 @@ const show = async (booking: CustomerBookingDetail | (() => Response) = aBooking
     mockApi.get('/bookings/{id}/invoice', () => apiError(404, 'NOT_FOUND')),
     mockApi.get('/bookings/{id}/payment', () => apiError(404, 'NOT_FOUND')),
     mockApi.get('/bookings/{id}/evidence', () => apiError(404, 'NOT_FOUND')),
+    mockApi.get('/bookings/{id}/review', aMyReviewState({ openUntil: null })),
   );
   // Registered last, so these win over the defaults above.
   if (extra.length > 0) server.use(...extra);
@@ -512,5 +513,127 @@ describe('BookingDetailScreen, Finished (roadmap 15.8)', () => {
     expect(screen.getByText(copy.invoice.cashReview)).toBeOnTheScreen();
     fireEvent.press(footer().getByText(copy.actions.viewReport));
     expect(router.push).toHaveBeenCalledWith('/coming-soon');
+  });
+});
+
+describe('BookingDetailScreen, Completed (roadmap 15.8)', () => {
+  // Paid and confirmed Sat 14 Nov 13:05 in Jakarta.
+  const PAID = '2026-11-14T06:05:00.000Z';
+  const completed = (changes: Partial<CustomerBookingDetail> = {}) =>
+    aBookingDetail({
+      status: 'completed',
+      step: 6,
+      timeline: [
+        { status: 'pending', at: '2026-11-12T12:05:00.000Z', by: { kind: 'customer', name: 'Dina', role: null } },
+        { status: 'booked', at: '2026-11-12T13:10:00.000Z', by: { kind: 'member', name: 'Sari', role: 'admin' } },
+        { status: 'on_the_way', at: '2026-11-14T03:00:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'on_progress', at: '2026-11-14T03:25:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'finished', at: '2026-11-14T04:20:00.000Z', by: { kind: 'member', name: 'Rudi Alamsyah', role: 'operator' } },
+        { status: 'completed', at: PAID, by: { kind: 'member', name: 'Sari', role: 'admin' } },
+      ],
+      ...changes,
+    });
+  const paid = aPaymentScreen({ canPay: false, payments: [aPayment({ status: 'confirmed', decidedAt: PAID })] });
+
+  const showCompleted = async (review = aMyReviewState(), booking = completed()) => {
+    await show(
+      booking,
+      mockApi.get('/bookings/{id}/invoice', anInvoice()),
+      mockApi.get('/bookings/{id}/payment', paid),
+      mockApi.get('/bookings/{id}/evidence', anEvidence()),
+      mockApi.get('/bookings/{id}/review', review),
+    );
+  };
+
+  beforeEach(() => {
+    mockNow = Date.parse('2026-11-14T08:00:00.000Z');
+  });
+
+  it('the receipt: total paid, when and how (no receipt number or download)', async () => {
+    await showCompleted();
+
+    expect(await screen.findByText(copy.receipt.title)).toBeOnTheScreen();
+    const receipt = within(screen.getByTestId('receipt-card'));
+    expect(receipt.getByText(copy.receipt.total)).toBeOnTheScreen();
+    expect(receipt.getByText('Rp 250.000')).toBeOnTheScreen();
+    expect(receipt.getByText('Sat 14 Nov, 13:05')).toBeOnTheScreen();
+    expect(receipt.getByText('Bank transfer')).toBeOnTheScreen();
+  });
+
+  it('not reviewed yet: Book again and Leave a review, which opens the review screen', async () => {
+    await showCompleted();
+
+    await waitFor(() => expect(footer().getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.bookAgain, copy.actions.review]));
+    expect(screen.queryByText(copy.myReview.title)).toBeNull();
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.review }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/review/[id]', params: { id: BOOKING } });
+  });
+
+  it('the window closed with no review: Book again only', async () => {
+    await showCompleted(aMyReviewState({ openUntil: null }));
+
+    expect(await screen.findByText(copy.receipt.title)).toBeOnTheScreen();
+    await waitFor(() => expect(footer().getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.bookAgain]));
+  });
+
+  it('reviewed: the stars, Edited, the comment and Edit while it can change; the reply; Book again only', async () => {
+    const mine = aMyReview({ editedAt: '2026-11-14T07:00:00.000Z', reply: { text: 'Thank you, Dina!', at: '2026-11-14T07:30:00.000Z', editedAt: null } });
+    await showCompleted(aMyReviewState({ review: mine }));
+
+    const card = within(await screen.findByTestId('my-review-card'));
+    expect(card.getByText(copy.myReview.title)).toBeOnTheScreen();
+    expect(card.getByLabelText('4 stars')).toBeOnTheScreen();
+    expect(card.getByText(copy.myReview.edited)).toBeOnTheScreen();
+    expect(card.getByText('Fast and tidy. Arrived on time.')).toBeOnTheScreen();
+    expect(card.getByText('Reply from AC Teknik Jaya')).toBeOnTheScreen();
+    expect(card.getByText('Thank you, Dina!')).toBeOnTheScreen();
+    expect(screen.getByText(copy.myReview.changeWindow)).toBeOnTheScreen();
+    await fireEvent.press(card.getByRole('button', { name: copy.myReview.edit }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/review/[id]', params: { id: BOOKING } });
+    expect(footer().getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.bookAgain]);
+  });
+
+  it('a day after posting: no Edit and no note', async () => {
+    mockNow = Date.parse('2026-11-16T08:00:00.000Z');
+    await showCompleted(aMyReviewState({ openUntil: '2026-12-14T06:05:00.000Z', review: aMyReview() }));
+
+    expect(await screen.findByTestId('my-review-card')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: copy.myReview.edit })).toBeNull();
+    expect(screen.queryByText(copy.myReview.changeWindow)).toBeNull();
+  });
+
+  it('Sernus asked: the reason, the note, until when, and Edit and Delete', async () => {
+    mockNow = Date.parse('2026-11-30T08:00:00.000Z');
+    const asked = aMyReview({ sernus: { action: 'asked', reason: 'personal_details', note: 'Please remove the phone number.', at: '2026-11-30T03:00:00.000Z', askedUntil: '2026-12-03T03:00:00.000Z' } });
+    await showCompleted(aMyReviewState({ review: asked }));
+
+    const card = within(await screen.findByTestId('my-review-card'));
+    expect(card.getByText(copy.myReview.asked.title)).toBeOnTheScreen();
+    expect(card.getByText('Reason: Shares personal details')).toBeOnTheScreen();
+    expect(card.getByText('“Please remove the phone number.”')).toBeOnTheScreen();
+    expect(card.getByText('You can edit or delete it until Thu 3 Dec, 10:00. It stays up meanwhile.')).toBeOnTheScreen();
+    expect(card.getByRole('button', { name: copy.myReview.edit })).toBeOnTheScreen();
+    await fireEvent.press(card.getByRole('button', { name: copy.myReview.delete }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/review/[id]', params: { id: BOOKING, delete: '1' } });
+  });
+
+  it('hidden by Sernus: why, and that only you can see it; no Edit', async () => {
+    const hidden = aMyReview({ hidden: true, sernus: { action: 'hidden', reason: 'personal_details', note: 'It shares a phone number.', at: '2026-11-14T07:00:00.000Z', askedUntil: null } });
+    await showCompleted(aMyReviewState({ review: hidden }));
+
+    const card = within(await screen.findByTestId('my-review-card'));
+    expect(card.getByText(copy.myReview.hidden.title)).toBeOnTheScreen();
+    expect(card.getByText(copy.myReview.hidden.body)).toBeOnTheScreen();
+    expect(card.getByText('“It shares a phone number.”')).toBeOnTheScreen();
+    expect(card.queryByRole('button', { name: copy.myReview.edit })).toBeNull();
+  });
+
+  it('kept by Sernus: the title and the note', async () => {
+    const kept = aMyReview({ sernus: { action: 'kept', reason: 'other', note: 'It follows our rules.', at: '2026-11-14T07:00:00.000Z', askedUntil: null } });
+    await showCompleted(aMyReviewState({ review: kept }));
+
+    const card = within(await screen.findByTestId('my-review-card'));
+    expect(card.getByText(copy.myReview.kept.title)).toBeOnTheScreen();
+    expect(card.getByText('“It follows our rules.”')).toBeOnTheScreen();
   });
 });

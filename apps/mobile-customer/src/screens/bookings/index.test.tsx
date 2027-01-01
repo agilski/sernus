@@ -196,10 +196,10 @@ describe('BookingsScreen, Past', () => {
     expect(card('AC service').getByText(copy.line.cancelled.auto_cancelled)).toBeOnTheScreen();
   });
 
-  it('Leave a review opens Coming soon; the stars show once rated; Book again opens the form; Request again Coming soon', async () => {
+  it('Leave a review opens the review screen; the stars show once rated; Book again opens the form; Request again Coming soon', async () => {
     await openPast();
     await fireEvent.press(await screen.findByRole('button', { name: copy.leaveReview }));
-    expect(router.push).toHaveBeenLastCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/review/[id]', params: { id: 'c1' } });
     expect(screen.getByLabelText('Rated 5 stars')).toBeOnTheScreen();
 
     await fireEvent.press(wholeCard('x1').getByRole('button', { name: copy.bookAgain }));

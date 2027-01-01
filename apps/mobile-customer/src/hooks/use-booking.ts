@@ -1,4 +1,4 @@
-import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
+import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, PostReviewRequest, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
 import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -102,6 +102,30 @@ export function useSubmitPayment(id: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
   });
 }
+
+/** The customer's review of a Completed booking, or until when Leave a review shows (C03 6 … 6h). */
+export function useMyReview(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.review(id), enabled, queryFn: async () => unwrap(await api.GET('/bookings/{id}/review', { params: { path: { id } } })) });
+}
+
+/** After a review changes: the booking, its lists and the provider's rating are fetched again. */
+function useReviewAction<B>(send: (body: B) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: send,
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: bookingKeys.all }), queryClient.invalidateQueries({ queryKey: providerKeys.all })]),
+  });
+}
+
+/** Leave a review: once Completed, for 30 days; one per booking. */
+export const usePostReview = (id: string) => useReviewAction(async (body: PostReviewRequest) => unwrap(await api.POST('/bookings/{id}/review', { params: { path: { id } }, body })));
+
+/** Edit it within 1 day of posting (or while Sernus asked). */
+export const useEditReview = (id: string) => useReviewAction(async (body: PostReviewRequest) => unwrap(await api.PATCH('/bookings/{id}/review', { params: { path: { id } }, body })));
+
+/** Delete it within the same time; the booking can be reviewed again while its 30 days last. */
+export const useDeleteReview = (id: string) => useReviewAction(async () => unwrap(await api.DELETE('/bookings/{id}/review', { params: { path: { id } } })));
 
 /** What Book Now answered and who it went to, kept from Submit for Booking sent. */
 export interface CreatedBooking {

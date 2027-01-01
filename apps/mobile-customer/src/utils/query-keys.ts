@@ -21,6 +21,8 @@ export const bookingKeys = {
   invoice: (id: string) => ['bookings', 'invoice', id] as const,
   payment: (id: string) => ['bookings', 'payment', id] as const,
   evidence: (id: string) => ['bookings', 'evidence', id] as const,
+  /** The customer's own review of a booking, or until when Leave a review shows. */
+  review: (id: string) => ['bookings', 'review', id] as const,
   /** What Book Now answered, for Booking sent (set at Submit, never fetched). */
   created: (id: string) => ['bookingCreated', id] as const,
 };
