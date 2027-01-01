@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
 import { dismissAllNotificationsAsync, unregisterForNotificationsAsync } from 'expo-notifications';
 
 import { forgetAccountData } from './account-data';
@@ -16,6 +17,7 @@ jest.mock('expo-file-system', () => ({
     return folder;
   }),
 }));
+jest.mock('expo-image', () => ({ Image: { clearDiskCache: jest.fn(async () => true), clearMemoryCache: jest.fn(async () => true) } }));
 jest.mock('expo-notifications', () => ({ dismissAllNotificationsAsync: jest.fn(async () => undefined), unregisterForNotificationsAsync: jest.fn(async () => undefined) }));
 
 beforeEach(() => {
@@ -45,6 +47,12 @@ describe('forgetAccountData', () => {
   it('deletes the picked files the document picker left in the cache (payment proofs)', async () => {
     await forgetAccountData();
     expect(mockFolders).toEqual([expect.objectContaining({ name: 'DocumentPicker', deleted: true })]);
+  });
+
+  it('clears the image caches (booking photos, work evidence, receipts seen in the app)', async () => {
+    await forgetAccountData();
+    expect(Image.clearDiskCache).toHaveBeenCalled();
+    expect(Image.clearMemoryCache).toHaveBeenCalled();
   });
 
   it('clears shown pushes and drops the phone token, so a log out that never reached the server sends nothing more', async () => {

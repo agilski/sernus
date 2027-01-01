@@ -118,6 +118,48 @@ describe('PaymentScreenView: no copy of the receipt stays on the phone', () => {
   });
 });
 
+describe('PaymentScreenView: sends only what the customer confirmed', () => {
+  it('a proof waiting offline is dropped from the queue when the method changes: no cash is declared on reconnect', async () => {
+    await show();
+    await screen.findByText(copy.amount.bank_transfer);
+    onlineManager.setOnline(false);
+    pick();
+    fireEvent.press(await uploadButton());
+    await screen.findByText(copy.offline.chip);
+
+    fireEvent.press(screen.getByText(copy.methods.cash.title));
+    await screen.findByText(copy.amount.cash);
+    onlineManager.setOnline(true);
+    await screen.findByRole('button', { name: copy.paidCash });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sent).toEqual([]);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('while sending: Remove and the methods are locked', async () => {
+    let release = () => {};
+    await show();
+    // After show()'s handlers, so the slow storage wins.
+    server.use(http.post(STORAGE, () => new Promise<Response>((resolve) => (release = () => resolve(new HttpResponse(null, { status: 204 }))))));
+    pick();
+    fireEvent.press(await uploadButton());
+    await screen.findByText('1.1 MB · uploading…');
+
+    fireEvent.press(screen.getByRole('button', { name: copy.submit }));
+    await waitFor(() => expect(screen.getByRole('button', { name: copy.proof.remove })).toBeDisabled());
+    expect(screen.getByRole('radio', { name: `${copy.methods.qris.title}, ${copy.methods.qris.hint}` })).toBeDisabled();
+    release();
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+  });
+
+  it('keeps the receipt thumbnail out of the image disk cache', async () => {
+    await show();
+    pick();
+    fireEvent.press(await uploadButton());
+    expect(await screen.findByTestId('proof-thumbnail')).toHaveProp('cachePolicy', 'none');
+  });
+});
+
 describe('PaymentScreenView (C03 Payment)', () => {
   it('bank transfer first: the amount, the three methods and where to transfer', async () => {
     await show();

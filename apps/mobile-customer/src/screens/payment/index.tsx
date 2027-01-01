@@ -46,6 +46,12 @@ const discard = (uri: string) => {
   }
 };
 
+/** What the customer confirmed: the method, and for a transfer or QRIS the proof picked then. */
+interface Intent {
+  method: PaymentMethod;
+  proof: ProofFile | null;
+}
+
 /** The API's refusals, in the customer's words. */
 const REFUSALS: Record<string, 'paymentOpen' | 'underReview' | 'changed'> = {
   PAYMENT_OPEN: 'paymentOpen',
@@ -86,11 +92,18 @@ export function PaymentScreenView({ id }: { id: string }) {
   const [proofError, setProofError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [qrNote, setQrNote] = useState<{ tone: 'info' | 'problem'; message: string } | null>(null);
-  // Send once the connection is back (a proof picked or Submit tapped while offline).
-  const [queued, setQueued] = useState(false);
+  // What waits for the connection: exactly what the customer confirmed (a proof picked, or Submit /
+  // I paid in cash tapped, while offline). Changing the method or the proof drops it.
+  const [queued, setQueued] = useState<Intent | null>(null);
   const [sending, setSending] = useState(false);
   const uploading = useRef<{ uri: string; promise: Promise<string> } | null>(null);
   const keyOf = useRef<{ body: string; key: string } | null>(null);
+  // Each send carries the turn it started in; Remove, a new proof, a method change or closing the screen
+  // end the turn, so a send still uploading never submits what the customer took back.
+  const turn = useRef(0);
+  const endTurn = () => {
+    turn.current += 1;
+  };
   // The proof on screen, for deleting its copy when the screen closes.
   const shown = useRef<string | null>(null);
   useEffect(() => {
@@ -98,6 +111,7 @@ export function PaymentScreenView({ id }: { id: string }) {
   });
   useEffect(
     () => () => {
+      endTurn();
       if (shown.current) discard(shown.current);
     },
     [],
@@ -128,21 +142,23 @@ export function PaymentScreenView({ id }: { id: string }) {
     return promise;
   };
 
-  const send = async () => {
-    if (!method || sending) return;
-    if (method !== 'cash' && !proof) {
+  const send = async (intent: Intent) => {
+    if (sending) return;
+    if (intent.method !== 'cash' && !intent.proof) {
       setProofError(t('payment.errors.proofRequired'));
       return;
     }
     setBanner(null);
     // The live value: the back-online listener runs before the screen has re-rendered.
     if (!onlineManager.isOnline()) {
-      setQueued(true);
+      setQueued(intent);
       return;
     }
+    const mine = turn.current;
     setSending(true);
     try {
-      const body: SubmitPaymentRequest = method === 'cash' ? { method } : { method, proofMediaId: proof!.mediaId ?? (await startUpload(proof!.file)) };
+      const body: SubmitPaymentRequest = intent.method === 'cash' ? { method: 'cash' } : { method: intent.method, proofMediaId: await startUpload(intent.proof!) };
+      if (turn.current !== mine) return;
       // One key per payment the customer means to send: a retry of the same one is answered once.
       const text = JSON.stringify(body);
       if (keyOf.current?.body !== text) keyOf.current = { body: text, key: Crypto.randomUUID() };
@@ -152,7 +168,8 @@ export function PaymentScreenView({ id }: { id: string }) {
       router.back();
     } catch (error) {
       const code = problemOf(error)?.code ?? 'FAILED';
-      if (code === 'OFFLINE') setQueued(true);
+      if (turn.current !== mine) return;
+      if (code === 'OFFLINE') setQueued(intent);
       else if (code === 'UPLOAD_FAILED' || code === 'UPLOAD_REJECTED') setProofError(t('payment.errors.uploadFailed'));
       else setBanner(REFUSALS[code] ? t(`payment.errors.${REFUSALS[code]}`) : tc('auth.failed'));
     } finally {
@@ -165,8 +182,8 @@ export function PaymentScreenView({ id }: { id: string }) {
   useEffect(() => {
     resume.current = () => {
       if (!queued) return;
-      setQueued(false);
-      void send();
+      setQueued(null);
+      void send(queued);
     };
   });
   useEffect(() => onlineManager.subscribe((isOnline) => isOnline && resume.current()), []);
@@ -188,19 +205,34 @@ export function PaymentScreenView({ id }: { id: string }) {
       return;
     }
     if (proof) discard(proof.file.uri);
+    endTurn();
     uploading.current = null;
-    if (onlineManager.isOnline()) void startUpload(file);
-    else {
+    if (onlineManager.isOnline()) {
+      setQueued(null);
+      void startUpload(file);
+    } else if (method && method !== 'cash') {
       setProof({ file, status: 'waiting', mediaId: null });
-      setQueued(true);
+      setQueued({ method, proof: file });
     }
   };
 
   const remove = () => {
     if (proof) discard(proof.file.uri);
+    endTurn();
     uploading.current = null;
     setProof(null);
-    setQueued(false);
+    setQueued(null);
+  };
+
+  const pickMethod = (m: PaymentMethod) => {
+    if (m === method) return;
+    endTurn();
+    setPicked(m);
+    setQueued(null);
+  };
+
+  const confirm = () => {
+    if (method) void send({ method, proof: method === 'cash' ? null : (proof?.file ?? null) });
   };
 
   const copyAccount = async (number: string) => {
@@ -297,8 +329,9 @@ export function PaymentScreenView({ id }: { id: string }) {
                   key={m}
                   accessibilityRole="radio"
                   accessibilityLabel={`${title}, ${hint}`}
-                  accessibilityState={{ checked: on }}
-                  onPress={() => setPicked(m)}
+                  accessibilityState={{ checked: on, disabled: sending }}
+                  disabled={sending}
+                  onPress={() => pickMethod(m)}
                   style={[styles.method, on && styles.methodOn]}
                 >
                   <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
@@ -366,7 +399,7 @@ export function PaymentScreenView({ id }: { id: string }) {
               {t(`payment.proof.title.${method}`)}
             </Text>
             {proof ? (
-              <ProofRow proof={proof} waitingLabel={t('payment.offline.chip')} onRemove={remove} onRetry={() => void startUpload(proof.file).catch(() => {})} />
+              <ProofRow proof={proof} locked={sending} waitingLabel={t('payment.offline.chip')} onRemove={remove} onRetry={() => void startUpload(proof.file).catch(() => {})} />
             ) : (
               <Pressable
                 accessibilityRole="button"
@@ -401,7 +434,7 @@ export function PaymentScreenView({ id }: { id: string }) {
             <Button label={t('payment.offline.waiting')} disabled onPress={() => {}} />
           </>
         ) : (
-          <Button label={method === 'cash' ? t('payment.paidCash') : t('payment.submit')} loading={sending} disabled={!screenData.canPay} onPress={() => void send()} />
+          <Button label={method === 'cash' ? t('payment.paidCash') : t('payment.submit')} loading={sending} disabled={!screenData.canPay} onPress={confirm} />
         )}
       </View>
     </View>
@@ -420,14 +453,15 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 /** C03 Payment – Proof added: the file, its size and how the upload stands, with Remove. */
-function ProofRow({ proof, waitingLabel, onRemove, onRetry }: { proof: Proof; waitingLabel: string; onRemove: () => void; onRetry: () => void }) {
+function ProofRow({ proof, locked, waitingLabel, onRemove, onRetry }: { proof: Proof; locked: boolean; waitingLabel: string; onRemove: () => void; onRetry: () => void }) {
   const { t } = useTranslation('customer');
   const size = t('payment.proof.size', { size: proofSize(proof.file.fileSize) });
   const isImage = proof.file.mimeType.startsWith('image/');
   return (
     <View style={styles.proof}>
       <View style={styles.thumb}>
-        {isImage ? <Image source={proof.file.uri} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LineIcon name="file" size={24} color={colors.brand.primary} />}
+        {/* A receipt: never written to the image disk cache. */}
+        {isImage ? <Image testID="proof-thumbnail" source={proof.file.uri} cachePolicy="none" style={StyleSheet.absoluteFill} contentFit="cover" /> : <LineIcon name="file" size={24} color={colors.brand.primary} />}
       </View>
       <View style={styles.grow}>
         <Text weight="bold" numberOfLines={1}>
@@ -454,7 +488,7 @@ function ProofRow({ proof, waitingLabel, onRemove, onRetry }: { proof: Proof; wa
         </Pressable>
       ) : null}
       {proof.status !== 'waiting' ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('payment.proof.remove')} onPress={onRemove} hitSlop={spacing[2]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('payment.proof.remove')} accessibilityState={{ disabled: locked }} disabled={locked} onPress={onRemove} hitSlop={spacing[2]}>
           <Text variant="label" weight="bold" style={styles.remove}>
             {t('payment.proof.remove')}
           </Text>
