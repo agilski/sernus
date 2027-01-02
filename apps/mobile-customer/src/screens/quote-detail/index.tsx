@@ -26,6 +26,12 @@ import { DepositCard, QuoteCard, TermsCard } from './quote-cards';
 import { AcceptSheet, ChangesSheet, type AcceptProblem, type ChangesProblem } from './quote-sheets';
 
 type Sheet = 'withdraw' | 'decline' | 'accept' | 'changes' | null;
+interface AcceptSnapshot {
+  version: number;
+  revision: number;
+  deposit: number | null;
+  terms: string;
+}
 
 /**
  * C06 Quote Detail. Built so far (roadmap 15.9, parts 1-2): 1 Requested (Edit, Withdraw request),
@@ -51,6 +57,9 @@ export function QuoteDetailScreen({ id }: { id: string }) {
   // A new sheet each time Accept opens, so the terms box starts unticked.
   const [acceptOpened, setAcceptOpened] = useState(0);
   const [acceptProblem, setAcceptProblem] = useState<AcceptProblem | null>(null);
+  // The quote as it was when Accept opened: the sheet shows it and Accept sends its version and revision,
+  // so a revision loaded meanwhile is refused as stale instead of accepted with terms never shown.
+  const [acceptFor, setAcceptFor] = useState<AcceptSnapshot | null>(null);
   const [changes, setChanges] = useState('');
   const [changesProblem, setChangesProblem] = useState<ChangesProblem | null>(null);
   // One key per write the customer confirmed: a retry of the same one reuses it, anything else gets a new one.
@@ -116,13 +125,15 @@ export function QuoteDetailScreen({ id }: { id: string }) {
     );
 
   const openAccept = () => {
+    if (!quote) return;
+    setAcceptFor({ version: b.version, revision: quote.revision, deposit: quote.deposit?.amount ?? null, terms: quote.terms.body });
     setAcceptProblem(null);
     setAcceptOpened((n) => n + 1);
     setSheet('accept');
   };
   const acceptQuote = () => {
-    if (!quote) return;
-    const body = { version: b.version, revision: quote.revision, termsAccepted: true as const };
+    if (!acceptFor) return;
+    const body = { version: acceptFor.version, revision: acceptFor.revision, termsAccepted: true as const };
     accept.mutate(
       { body, key: keyFor({ accept: body }) },
       {
@@ -246,15 +257,15 @@ export function QuoteDetailScreen({ id }: { id: string }) {
         onConfirm={cancelWith}
         words={{ title: t('quote.decline.title'), body: t('quote.decline.body', { provider: providerName }), confirm: t('quote.decline.confirm'), keep: t('quote.decline.keep') }}
       />
-      {quote && (
+      {acceptFor && (
         <AcceptSheet
           key={acceptOpened}
           open={sheet === 'accept'}
           onClose={closeAccept}
           busy={accept.isPending}
           providerName={providerName}
-          deposit={quote.deposit ? formatRupiah(quote.deposit.amount) : null}
-          terms={quote.terms.body}
+          deposit={acceptFor.deposit === null ? null : formatRupiah(acceptFor.deposit)}
+          terms={acceptFor.terms}
           problem={acceptProblem}
           onAccept={acceptQuote}
           onChat={() => {

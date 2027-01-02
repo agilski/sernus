@@ -1,13 +1,13 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
 import type { CustomerBookingDetail } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
 import { BOOKING, aQuoteRequest, aSentQuote } from '@/utils/test-bookings';
 import { aCategory, aProfile } from '@/utils/test-catalog';
 import { aChatMessage, aChatThread, THREAD_ID } from '@/utils/test-chat';
-import { createTestWrapper } from '@/utils/test-providers';
+import { createTestWrapper, testQueryClient } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
 import { server } from '@/utils/test-server';
 
@@ -213,6 +213,36 @@ describe('QuoteDetailScreen, 2 Quote received (C06)', () => {
     await waitFor(() => expect(accepted).toHaveLength(1));
     expect(accepted[0]!.body).toEqual({ version: 2, revision: 1, termsAccepted: true });
     expect(accepted[0]!.key).toMatch(/^key-/);
+  });
+
+  it('accept sends what the customer agreed to, even if a newer revision loads while the sheet is open', async () => {
+    const base = aSentQuote();
+    let current = base;
+    const client = testQueryClient();
+    server.use(
+      mockApi.get('/bookings/{id}', () => current as never),
+      mockApi.get('/providers/{id}', aProfile()),
+      mockApi.get('/categories', [aCategory()]),
+      mockApi.post('/bookings/{id}/quote/accept', async ({ body, request }) => {
+        accepted.push({ body: await body(), key: request.headers.get('Idempotency-Key') });
+        return acceptReply() as never;
+      }),
+    );
+    await render(<QuoteDetailScreen id={BOOKING} />, { wrapper: createTestWrapper(client) });
+    await fireEvent.press(await (await loadedFooter()).findByRole('button', { name: copy.actions.acceptPay }));
+    const sheet = within(await screen.findByTestId('bottom-sheet'));
+    const agreedTo = 'I agree to the provider’s cancellation and refund terms: “Refundable until 7 days before the start. No refund after that.”';
+    await fireEvent.press(sheet.getByRole('checkbox', { name: agreedTo }));
+
+    current = aSentQuote({ version: 3, quote: { ...base.quote!, revision: 2, terms: { template: 'strict', body: 'No refund.' } } });
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(within(screen.getByTestId('quote-card')).getByText('Revision 2')).toBeOnTheScreen());
+
+    expect(sheet.getByRole('checkbox', { name: agreedTo })).toBeOnTheScreen();
+    await fireEvent.press(sheet.getByRole('button', { name: copy.actions.acceptPay }));
+    await waitFor(() => expect(accepted).toHaveLength(1));
+    // The revision and version seen when agreeing: the API refuses it as stale instead of accepting terms never shown.
+    expect(accepted[0]!.body).toEqual({ version: 2, revision: 1, termsAccepted: true });
   });
 
   it('accept refused because a day was taken: names it and offers the chat', async () => {

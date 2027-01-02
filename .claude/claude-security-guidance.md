@@ -87,6 +87,9 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
 - A write that waits for a connection (the offline outbox, a paused mutation) stores exactly what
   the person confirmed and is dropped when they change their choice before it goes out; a queued
   write that sends values the person didn't confirm, or survives a changed choice, is a finding.
+- A confirm sheet (accept, pay, cancel) sends the values it showed when the person confirmed, taken
+  when it opened (version, revision, amount, terms); one that sends data reloaded while it was open
+  is a finding.
 - What a phone holds for one account on the device side (push tokens, shown notifications) is also
   cleared on the device in `onForget`, not only on the server: a log out that never reaches the server
   (offline) must not leave the next person that account's pushes. A step that needs the network (the
