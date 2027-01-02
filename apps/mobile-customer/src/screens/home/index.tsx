@@ -77,7 +77,6 @@ export function HomeScreen() {
     providerSearch.startFresh(start);
     router.navigate('/providers');
   };
-  const soon = () => router.push('/coming-soon');
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -164,12 +163,7 @@ export function HomeScreen() {
             <SectionHead title={t('home.active.title')} link={t('home.active.all')} onLink={() => router.navigate('/bookings')} />
             <ActiveBookingCard
               booking={active.data}
-              // Quote screens after the request come with the rest of 15.9.
-              onPress={() => {
-                if (active.data.type === 'standard') router.push({ pathname: '/booking/[id]', params: { id: active.data.id } });
-                else if (active.data.status === 'quote_requested') router.push({ pathname: '/quote/[id]', params: { id: active.data.id } });
-                else soon();
-              }}
+              onPress={() => router.push({ pathname: active.data.type === 'standard' ? '/booking/[id]' : '/quote/[id]', params: { id: active.data.id } })}
             />
           </View>
         )}

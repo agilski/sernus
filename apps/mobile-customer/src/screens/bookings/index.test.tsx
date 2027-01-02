@@ -92,13 +92,13 @@ describe('BookingsScreen, Active', () => {
     expect(screen.getByText(copy.line.booked)).toHaveStyle({ color: colors.bookingStatus.booked.fg });
   });
 
-  it('opens a standard booking’s detail; a quote request its quote detail; a later quote Coming soon', async () => {
+  it('opens a standard booking’s detail, and a quote its quote detail', async () => {
     await show({ active: [aBookingCard({ id: '0190a000-0000-7000-8000-0000000000d9', status: 'booked' }), aBookingCard({ id: 'q', type: 'quote', status: 'quote_sent', service: { id: null, title: 'Wedding' } }), aBookingCard({ id: 'r', type: 'quote', status: 'quote_requested', service: { id: null, title: 'Office fit-out' } })] });
 
     await fireEvent.press(await screen.findByLabelText('Open AC cleaning with AC Teknik Jaya'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: '0190a000-0000-7000-8000-0000000000d9' } });
     await fireEvent.press(screen.getByLabelText('Open Wedding with AC Teknik Jaya'));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/quote/[id]', params: { id: 'q' } });
     await fireEvent.press(screen.getByLabelText('Open Office fit-out with AC Teknik Jaya'));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/quote/[id]', params: { id: 'r' } });
   });

@@ -40,8 +40,11 @@ describe('notificationTarget', () => {
     expect(notificationTarget({ type: 'account', id: ID }, 'report')).toBe('/profile');
   });
 
-  it('sends quotes, reviews and reports to Coming soon until those screens are built', () => {
-    expect(notificationTarget({ type: 'booking', id: ID }, 'quote')).toBe('/coming-soon');
+  it('opens a quote’s detail', () => {
+    expect(notificationTarget({ type: 'booking', id: ID }, 'quote')).toEqual({ pathname: '/quote/[id]', params: { id: ID } });
+  });
+
+  it('sends reviews and reports to Coming soon until those screens are built', () => {
     expect(notificationTarget({ type: 'review', id: ID }, 'review')).toBe('/coming-soon');
     expect(notificationTarget({ type: 'report', id: ID }, 'report')).toBe('/coming-soon');
   });

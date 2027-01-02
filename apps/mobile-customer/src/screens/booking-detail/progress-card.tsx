@@ -33,7 +33,8 @@ export function ProgressCard({
   const { t } = useTranslation('customer');
   const { t: tc } = useTranslation('common');
   const [open, setOpen] = useState(false);
-  const cancelled = b.status === 'cancelled';
+  // A cancelled booking, or an expired quote, stopped at the last step it reached.
+  const cancelled = b.status === 'cancelled' || b.status === 'expired';
   const stopped = stoppedAt(b.timeline);
   const step = cancelled ? stopped.step : (b.step ?? 1);
   const status = cancelled ? stopped.status : b.status;
@@ -43,7 +44,8 @@ export function ProgressCard({
 
   const quoteLineOf = (s: TimelineStep): string | null => {
     if (s.at === null) return cancelled || (s.status !== 'finished' && s.status !== 'completed') ? null : t(`quote.ahead.${s.status}`);
-    return s.status === 'quote_requested' ? t('quote.timeline.quote_requested', { at: stepTime(s.at, locale, zone) }) : null;
+    if (s.status === 'quote_requested' || s.status === 'quote_sent') return t(`quote.timeline.${s.status}`, { at: stepTime(s.at, locale, zone) });
+    return null;
   };
 
   const lineOf = (s: TimelineStep): string | null => {

@@ -1,4 +1,4 @@
-import type { CreateBookingRequest, CreateQuoteRequest, CustomerBooking, CustomerCancelRequest, EditQuoteBriefRequest, MediaContentType, PostReviewRequest, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
+import type { AcceptQuoteRequest, CreateBookingRequest, CreateQuoteRequest, CustomerBooking, CustomerCancelRequest, EditQuoteBriefRequest, MediaContentType, PostReviewRequest, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
 import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -89,6 +89,20 @@ export function useRequestQuote() {
 
 /** C06 Edit your request: the whole brief again, while the provider hasn't sent a quote. */
 export const useEditBrief = (id: string) => useBookingAction(async (body: EditQuoteBriefRequest) => unwrap(await api.PUT('/bookings/{id}/brief', { params: { path: { id } }, body })));
+
+/**
+ * C06 Accept this quote: the revision the customer saw, with the terms agreed. `key` is made once per
+ * accept the customer confirmed, so a retry after a lost answer gets the same result back.
+ */
+export function useAcceptQuote(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ body, key }: { body: AcceptQuoteRequest; key: string }) =>
+      unwrap(await api.POST('/bookings/{id}/quote/accept', { params: { path: { id } }, body, headers: { 'Idempotency-Key': key } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
+  });
+}
 
 /** Cancel a Pending or Booked booking with a reason, until 2 hours before (6.5); withdraw a quote request. */
 export const useCancelBooking = (id: string) =>

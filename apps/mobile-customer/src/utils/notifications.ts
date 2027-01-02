@@ -19,13 +19,14 @@ export function notificationTime(iso: string, now: Date, zone: string): Notifica
 }
 
 /**
- * Where tapping a line (or its push) leads in the customer app. Quotes and reports open Coming soon
- * until their screens are built (15.9–15.10).
+ * Where tapping a line (or its push) leads in the customer app: a quote's lines open its quote detail
+ * (which shows Coming soon for states built later); reviews and reports open Coming soon until their
+ * screens are built.
  */
 export function notificationTarget(link: NotificationLink, category: NotificationCategory): Href {
   if (link.type === 'account') return '/profile';
   if (link.type === 'conversation') return { pathname: '/chat/[id]', params: { id: link.id } };
-  if (link.type === 'booking' && category !== 'quote') return { pathname: '/booking/[id]', params: { id: link.id } };
+  if (link.type === 'booking') return category === 'quote' ? { pathname: '/quote/[id]', params: { id: link.id } } : { pathname: '/booking/[id]', params: { id: link.id } };
   return '/coming-soon';
 }
 

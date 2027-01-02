@@ -75,6 +75,24 @@ export function useSendMessage(id: string) {
   });
 }
 
+/**
+ * C06 Request changes (owner decided 2027-02-16): a message to the business in the customer's chat with
+ * it (made the first time). Resolves with the thread, to open it. `key` as in useSendMessage.
+ */
+export function useMessageProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ orgId, body, key }: { orgId: string; body: SendMessageRequest; key: string }) => {
+      const thread: ChatThread = unwrap(await api.POST('/chats', { body: { orgId } }));
+      queryClient.setQueryData(chatKeys.thread(thread.id), thread);
+      unwrap(await api.POST('/chats/{id}/messages', { params: { path: { id: thread.id } }, body, headers: { 'Idempotency-Key': key } }));
+      return thread;
+    },
+    onSuccess: (thread) => Promise.all([queryClient.invalidateQueries({ queryKey: chatKeys.messages(thread.id) }), queryClient.invalidateQueries({ queryKey: chatKeys.list })]),
+  });
+}
+
 /** The reader's own read mark (nobody else sees it); then the list's counts and the tab dot follow. */
 export function useMarkChatRead(id: string) {
   const queryClient = useQueryClient();

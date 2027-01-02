@@ -235,3 +235,42 @@ export const aQuoteRequest = (changes: Partial<CustomerBookingDetail> = {}): Cus
     operator: null,
     ...changes,
   });
+
+/**
+ * C06 2 Quote received: revision 1 of "New building AC setup", Rp 52.500.000 (admin fee waived) with a
+ * 30% deposit of Rp 15.750.000, for Sat 5 - Sun 6 Dec 08:00-17:00, sent Thu 19 Nov 16:00 and open until
+ * Sat 21 Nov 18:00 (Jakarta).
+ */
+export const aSentQuote = (changes: Partial<CustomerBookingDetail> = {}): CustomerBookingDetail =>
+  aQuoteRequest({
+    status: 'quote_sent',
+    step: 2,
+    total: 52_500_000,
+    version: 2,
+    timeline: [
+      { status: 'quote_requested', at: '2026-11-19T07:20:00.000Z', by: { kind: 'customer', name: 'Dina', role: null } },
+      { status: 'quote_sent', at: '2026-11-19T09:00:00.000Z', by: { kind: 'member', name: 'Budi', role: 'admin' } },
+      ...(['deposit_due', 'booked', 'on_progress', 'finished', 'completed'] as const).map((status) => ({ status, at: null, by: null })),
+    ],
+    quote: {
+      revision: 1,
+      lines: [
+        { description: 'AC units and install', qty: 1, unitPrice: 30_000_000, amount: 30_000_000 },
+        { description: 'Piping, 150 m', qty: 150, unitPrice: 150_000, amount: 22_500_000 },
+      ],
+      subtotal: 52_500_000,
+      adminFee: 5_000,
+      adminFeeWaived: true,
+      adminFeeCharged: 0,
+      total: 52_500_000,
+      deposit: { percent: 30, amount: 15_750_000 },
+      schedule: [
+        { date: '2026-12-05', start: '08:00', end: '17:00' },
+        { date: '2026-12-06', start: '08:00', end: '17:00' },
+      ],
+      terms: { template: 'standard', body: 'Refundable until 7 days before the start. No refund after that.' },
+      expiresAt: '2026-11-21T11:00:00.000Z',
+      sentAt: '2026-11-19T09:00:00.000Z',
+    },
+    ...changes,
+  });

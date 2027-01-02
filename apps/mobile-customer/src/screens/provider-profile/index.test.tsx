@@ -362,11 +362,11 @@ describe('ProviderProfileScreen, logged in', () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: '/quote/[id]', params: { id: ongoing.bookingId } });
   });
 
-  it('a quote past its request still opens Coming soon until those screens are built', async () => {
+  it('a quote further along opens its quote detail too', async () => {
     const ongoing = { bookingId: '0190a000-0000-7000-8000-0000000000f1', type: 'quote' as const, serviceTitle: 'New building AC setup', status: 'quote_sent' as const, scheduledAt: '2026-12-01T01:00:00.000Z', allDay: true };
     await show(aProfile({ ongoing }));
     await fireEvent.press(await screen.findByRole('button', { name: copy.viewQuote }));
-    expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/quote/[id]', params: { id: ongoing.bookingId } });
   });
 
   it('Save saves, and the heart turns to Saved', async () => {

@@ -1020,6 +1020,7 @@ export const customer = {
     },
     timeline: {
       quote_requested: '{at} · Quote request sent.',
+      quote_sent: '{at} · Quote received.',
     },
     ahead: {
       finished: 'When the work is done.',
@@ -1028,6 +1029,20 @@ export const customer = {
     banner: {
       requestedTitle: 'Waiting for the provider',
       requestedBody: 'They can send a quote until {when}. You can edit your request until they do.',
+      /** * C06 2 Quote received, 2 – No deposit, 2c Revised quote ("Revision 2 replaces…": the frame's line names what changed, which the quote doesn't carry). */
+      receivedTitle: 'Review your quote',
+      receivedBody: 'Accept before {when} to lock your date.',
+      receivedNoDeposit: 'No deposit needed. Accept before {when} to lock your date.',
+      revisedTitle: 'Quote updated by provider',
+      revisedBody: 'Revision {revision} replaces the earlier quote. Accept before {when} to lock your date.',
+      /** * C06 8 Expired, 9 Cancelled – No response, 9b Cancelled – Declined. */
+      expiredTitle: 'This quote expired',
+      expiredBody: 'It was valid until {when}. Ask the provider for a new one.',
+      noResponseTitle: 'No response from the provider',
+      noResponseBody: 'No quote came by {when}, 6 hours before your first date. Nothing was charged.',
+      declinedTitle: 'The provider declined',
+      declinedBody: 'Reason: {reason}. Nothing was charged.',
+      declinedNoReason: 'Nothing was charged.',
     },
     yourRequest: {
       title: 'Your request',
@@ -1046,6 +1061,65 @@ export const customer = {
       files: 'Reference files',
       /** * */
       fileCount: '{count, plural, one {# file} other {# files}}',
+    },
+    /** * C06 2 Quote received: the quote (Days added, owner decided 2027-02-16), the deposit and the terms. */
+    card: {
+      title: 'Quote',
+      revision: 'Revision {revision}',
+      lineQty: '{qty} × {price}',
+      days: 'Days',
+      subtotal: 'Subtotal',
+      adminFee: 'Sernus admin fee',
+      free: 'Free',
+      total: 'Total',
+    },
+    deposit: { title: 'Deposit', amount: 'Deposit ({percent}%)', paidTo: 'Paid to' },
+    terms: { title: 'Terms from the provider', agree: 'By accepting, you agree to these terms.' },
+    actions: {
+      acceptPay: 'Accept and pay deposit',
+      accept: 'Accept quote',
+      requestChanges: 'Request changes',
+      decline: 'Decline',
+      requestNew: 'Request a new quote',
+      tryAnother: 'Try another provider',
+    },
+    /** * C06 2 – Accept quote, Terms agreed, Day taken, Newer quote; the rest no frame (the same sheet's error box). */
+    accept: {
+      title: 'Accept this quote?',
+      bodyDeposit: 'Your dates are held while you pay the {amount} deposit to {provider}. Pay within 24 hours to lock them.',
+      bodyNoDeposit: 'Your dates with {provider} are booked as soon as you accept.',
+      terms: 'I agree to the provider’s cancellation and refund terms: “{terms}”',
+      back: 'Back',
+      viewLatest: 'View latest quote',
+      errors: {
+        daysTakenTitle: '{count, plural, one {{dates} is no longer free} other {{dates} are no longer free}}',
+        daysTakenBody: '{provider} can’t take your job on {dates} any more. Ask them in chat to change the dates.',
+        staleTitle: 'A newer quote is available',
+        staleBody: '{provider} sent a newer quote. Check it before you accept.',
+        expiredTitle: 'This quote expired',
+        expiredBody: 'Ask {provider} for a new one in chat.',
+        providerTitle: 'You can’t accept this quote',
+        providerBody: '{provider} can’t take new work right now. Try another provider.',
+        bannedTitle: 'Your account is suspended',
+        bannedBody: 'You can’t accept this quote or ask for changes.',
+      },
+    },
+    /** * C06 2 – Request changes; sent as a chat message (owner decided 2027-02-16), so the body differs from the frame. */
+    changes: {
+      title: 'Request changes',
+      body: 'Tell {provider} what to change. It goes to your chat with them, and they can send a revised quote. This one stays open until {when}.',
+      label: 'What would you like changed?',
+      send: 'Send to provider',
+      cancel: 'Cancel',
+      contact: 'Keep payments and contact in Sernus. Send anyway?',
+      sendAnyway: 'Send anyway',
+    },
+    /** * No frame: the Withdraw sheet's pattern with its own words. */
+    decline: {
+      title: 'Decline this quote?',
+      body: '{provider} is told you declined. Tell us why.',
+      confirm: 'Decline quote',
+      keep: 'Keep quote',
     },
     withdraw: {
       action: 'Withdraw request',

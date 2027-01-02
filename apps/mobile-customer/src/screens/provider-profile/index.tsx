@@ -44,8 +44,8 @@ function ongoingLine(ongoing: OngoingService, withTime: boolean, t: TFunction<'c
 /**
  * C02 Provider Profile: the photo carousel and identity, the ongoing service banner, About (with
  * Specialties, Provider details and Warranty), Services and Reviews, then the footer. Request a quote, a
- * quote service and the custom quote link open the quote request (15.9); View quote opens a request's
- * detail, and Coming soon for later quote statuses until they're built; Book now and Book now service rows
+ * quote service and the custom quote link open the quote request (15.9); View quote opens the quote's
+ * detail; Book now and Book now service rows
  * open the booking form (15.3); Ask a question and Chat open the chat (15.6).
  */
 export function ProviderProfileScreen({ id }: { id: string }) {
@@ -65,7 +65,6 @@ export function ProviderProfileScreen({ id }: { id: string }) {
   const [gate, setGate] = useState<'save' | 'book' | 'chat' | 'quote' | null>(null);
   const chat = useStartChat();
 
-  const soon = () => router.push('/coming-soon');
   // First load, or loading again after Try again on a failed one: a skeleton once past 300 ms.
   const skeleton = useShowSkeleton(!profile.data && !(profile.isError && !profile.isFetching));
 
@@ -119,9 +118,6 @@ export function ProviderProfileScreen({ id }: { id: string }) {
     if (status !== 'signedIn') return setGate('quote');
     router.push({ pathname: '/request-quote/[id]', params: serviceId ? { id: p.id, serviceId } : { id: p.id } });
   };
-  // Quote screens after the request come with the rest of 15.9.
-  const openQuote = (ongoing: NonNullable<PublicProviderProfile['ongoing']>) =>
-    ongoing.status === 'quote_requested' ? router.push({ pathname: '/quote/[id]', params: { id: ongoing.bookingId } }) : soon();
   const openService = (service: PublicListing) => {
     if (mode !== 'book') return;
     if (service.serviceType === 'quote') requestQuote(service.id);
@@ -194,11 +190,7 @@ export function ProviderProfileScreen({ id }: { id: string }) {
         outOfAreaLine={mode === 'outOfArea' ? t('providerProfile.outOfArea', { provider: p.name, address: addressName }) : null}
         onMain={() => (mainAction(p) === 'book' ? book() : requestQuote())}
         onAsk={ask}
-        onViewOngoing={() => {
-          if (!p.ongoing) return;
-          if (p.ongoing.type === 'standard') router.push({ pathname: '/booking/[id]', params: { id: p.ongoing.bookingId } });
-          else openQuote(p.ongoing);
-        }}
+        onViewOngoing={() => p.ongoing && router.push({ pathname: p.ongoing.type === 'standard' ? '/booking/[id]' : '/quote/[id]', params: { id: p.ongoing.bookingId } })}
       />
       <ScheduleSheet
         open={hoursOpen}
