@@ -127,7 +127,8 @@ describe('Booking reads (roadmap 6.7)', () => {
     expect(CustomerBookingDetail.parse(detail)).toEqual(detail);
     const cancelled = { ...detail, status: 'cancelled', step: null, cancellation: { kind: 'by_provider', at: t, by: { kind: 'member', name: 'Rina', role: 'owner' }, reasonCode: null, reason: 'Operator sick', photoMediaId: null } };
     expect(CustomerBookingDetail.parse(cancelled).cancellation).toMatchObject({ kind: 'by_provider', reason: 'Operator sick' });
-    expect(CustomerBookingDetail.safeParse({ ...detail, step: 7 }).success).toBe(false);
+    expect(CustomerBookingDetail.parse({ ...detail, type: 'quote', step: 7 }).step).toBe(7);
+    expect(CustomerBookingDetail.safeParse({ ...detail, step: 8 }).success).toBe(false);
   });
 
   it('the provider inbox: New, Scheduled, Active, Payment and Past', () => {

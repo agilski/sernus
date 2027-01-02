@@ -22,17 +22,26 @@ interface SheetBase {
 }
 
 /** "Cancel this booking?": one of four reasons, then Cancel booking (red) or Keep booking. */
-export function CancelSheet({ open, onClose, busy, providerName, onConfirm }: SheetBase & { providerName: string; onConfirm: (reason: CustomerCancelReason) => void }) {
+export function CancelSheet({
+  open,
+  onClose,
+  busy,
+  providerName,
+  onConfirm,
+  words,
+}: SheetBase & { providerName: string; onConfirm: (reason: CustomerCancelReason) => void; words?: { title: string; body: string; confirm: string; keep: string } }) {
   const { t } = useTranslation('customer');
   const [reason, setReason] = useState<CustomerCancelReason | null>(null);
+  // A quote request's Withdraw uses the same four reasons in its own words (C06 1 Withdraw request).
+  const w = words ?? { title: t('bookingDetail.cancel.title'), body: t('bookingDetail.cancel.body', { provider: providerName }), confirm: t('bookingDetail.cancel.confirm'), keep: t('bookingDetail.cancel.keep') };
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={t('bookingDetail.cancel.title')}
-      body={t('bookingDetail.cancel.body', { provider: providerName })}
-      main={{ label: t('bookingDetail.cancel.confirm'), variant: 'danger', loading: busy, disabled: !reason, onPress: () => reason && onConfirm(reason) }}
-      other={{ label: t('bookingDetail.cancel.keep') }}
+      title={w.title}
+      body={w.body}
+      main={{ label: w.confirm, variant: 'danger', loading: busy, disabled: !reason, onPress: () => reason && onConfirm(reason) }}
+      other={{ label: w.keep }}
     >
       <View accessibilityRole="radiogroup" style={styles.reasons}>
         {REASONS.map((r) => {

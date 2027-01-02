@@ -262,7 +262,7 @@ export class BookingReads {
   private async detailOf(b: BookingProps) {
     const [histories, latest] = await Promise.all([this.bookings.histories([b.id]), this.bookings.latestReschedule(b.id)]);
     const history: StatusChange[] = histories.get(b.id) ?? [];
-    const { step, steps, cancellation } = timelineOf(b.status, history);
+    const { step, steps, cancellation } = timelineOf(b.status, history, b.type);
     const people = [...new Set(history.map((r) => r.actorId).filter((x): x is string => x !== null))];
     const names = people.length > 0 ? await this.names.namesOf(people) : new Map<string, string | null>();
     const actor = (a: StepActorRef): StepActor => ({ kind: a.kind, name: a.id ? (names.get(a.id) ?? null) : null, role: a.role });

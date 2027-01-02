@@ -80,6 +80,13 @@ Background and reasons: `docs/architecture.md` and `docs/decisions.md`.
   account leaves the phone, through `AuthProvider`'s `onForget` (the customer app's
   `forgetAccountData()`): log out, account deletion, a session the server ended, and log in over
   another account. A new kind of stored data not cleared there is a finding.
+- A file the document or image picker copies into the app's cache (payment proofs, quote brief
+  files) is deleted once it has been sent, removed from the form, refused, or the screen closes,
+  and the picker's cache folder is cleared in `forgetAccountData()`; a picked copy left on the phone
+  after any of those is a finding.
+- A write that waits for a connection (the offline outbox, a paused mutation) stores exactly what
+  the person confirmed and is dropped when they change their choice before it goes out; a queued
+  write that sends values the person didn't confirm, or survives a changed choice, is a finding.
 - What a phone holds for one account on the device side (push tokens, shown notifications) is also
   cleared on the device in `onForget`, not only on the server: a log out that never reaches the server
   (offline) must not leave the next person that account's pushes. A step that needs the network (the

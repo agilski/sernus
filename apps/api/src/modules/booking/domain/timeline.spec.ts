@@ -18,6 +18,23 @@ const row = (from: StatusChange['from'], to: StatusChange['to'], h: number, acto
 });
 const customer = { actorKind: 'customer' as const, actorId: 'u-cust', actorRole: null };
 
+describe('Step N of 7 for a quote (C06, roadmap 15.9)', () => {
+  it('seven steps from Requested; a quote request is step 1', () => {
+    const t = timelineOf('quote_requested', [row(null, 'quote_requested', 1, customer)], 'quote');
+    expect(t.step).toBe(1);
+    expect(t.steps.map((s) => s.status)).toEqual(['quote_requested', 'quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed']);
+    expect(t.steps[0]!.at).toEqual(at(1));
+  });
+
+  it('without a deposit the Deposit step stays empty and Booked is step 4', () => {
+    const history = [row(null, 'quote_requested', 1, customer), row('quote_requested', 'quote_sent', 2), row('quote_sent', 'booked', 3, customer)];
+    const t = timelineOf('booked', history, 'quote');
+    expect(t.step).toBe(4);
+    expect(t.steps[2]).toEqual({ status: 'deposit_due', at: null, actor: null });
+    expect(t.steps[3]!.at).toEqual(at(3));
+  });
+});
+
 describe('Step N of 6 and the timeline (roadmap 6.7)', () => {
   it('six steps; the ones reached have when and who, the rest are ahead', () => {
     const history = [row(null, 'pending', 1, customer), row('pending', 'booked', 2), row('booked', 'on_the_way', 3, { actorId: 'u-op', actorRole: 'operator' })];

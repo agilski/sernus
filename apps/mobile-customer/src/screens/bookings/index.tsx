@@ -89,11 +89,16 @@ function MyBookings() {
   // No sections at all when empty, so the list shows its empty state.
   const sections = tab === 'past' ? monthSections(list.items, zone) : list.items.length > 0 ? [{ month: '', data: list.items }] : [];
 
-  const open = (card: CustomerBookingCard) => (card.type === 'standard' ? router.push({ pathname: '/booking/[id]', params: { id: card.id } }) : router.push('/coming-soon'));
+  // Quote screens after the request come with the rest of 15.9.
+  const open = (card: CustomerBookingCard) => {
+    if (card.type === 'standard') router.push({ pathname: '/booking/[id]', params: { id: card.id } });
+    else if (card.status === 'quote_requested') router.push({ pathname: '/quote/[id]', params: { id: card.id } });
+    else router.push('/coming-soon');
+  };
   const again = (card: CustomerBookingCard) => {
     const { again: next } = pastActions(card, now);
     if (next === 'book' && card.service.id) router.push({ pathname: '/book/[id]', params: { id: card.provider.orgId, serviceId: card.service.id } });
-    else router.push('/coming-soon');
+    else if (next === 'request') router.push({ pathname: '/request-quote/[id]', params: card.service.id ? { id: card.provider.orgId, serviceId: card.service.id } : { id: card.provider.orgId } });
   };
   const refresh = () => {
     void list.refetch();

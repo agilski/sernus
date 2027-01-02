@@ -482,7 +482,7 @@ For each item: build from Figma with `figma-screen`, test first, MSW in tests, t
 - [x] 15.6 Chat (C07) — API: own unread counts, current operators and last sender names (decided 2027-02-14); app: Chats list (unread counts, "Rudi: …" / "You: …"), Empty, guest tab, the thread (header, booking strip, day rows, bubbles, booking cards, automatic lines, the new thread's tip), sending with Not sent and retry, the contact-details warning, photos (attach sheet, sending, viewer), read marks, the Chat tab dot, live messages over the socket, and chat from the provider profile and booking detail (decided 2027-02-15)
 - [x] 15.7 Notifications and push (C05)
 - [x] 15.8 Payment screen, invoice, review — Finished detail, the payment screen (Bank transfer, QRIS, Cash, proof upload, Waiting for connection; Copy, PDF proofs and Save QR code need a new dev build) and reviews (Leave a review, Edit, Delete, the Completed Receipt and Your review cards) built (decided 2027-02-16); receipt numbers and Download receipt deferred
-- [ ] 15.9 Request a Quote, quote review, deposit, refund screen (C06)
+- [ ] 15.9 Request a Quote, quote review, deposit, refund screen (C06). In four parts (owner, 2027-02-16): [x] 1. request form, Edit request, Requested detail, Withdraw (the API's 7 quote steps); [ ] 2. quote received: review, accept sheet and terms, Request changes, newer quote, expired and declined; [ ] 3. deposit and balance payment, deposit review and rejected, Booked, On progress and the person in charge, Finished, Completed; [ ] 4. cancelled and refund states
 - [ ] 15.10 Help, terms, report a problem, My reports (C09)
 - [ ] 15.11 Edge-case screens (GAP frames) and offline "Waiting for connection"
 

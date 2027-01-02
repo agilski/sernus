@@ -751,7 +751,7 @@ export const customer = {
       /** * A cancel with no words from the provider. */
       notCharged: 'You weren’t charged.',
     },
-    step: 'Step {step} of 6',
+    step: 'Step {step} of {total}',
     stopped: 'Stopped at step {step}',
     viewTimeline: 'View timeline',
     hideTimeline: 'Hide timeline',
@@ -925,6 +925,139 @@ export const customer = {
   },
   /** C04 My Bookings. */
   /** C03 Booking Actions / Leave a review (Chips picked, Low rating) and Edit review. Lines marked * aren't in Figma. */
+  /** C06 Service by Quote (roadmap 15.9). Lines marked * aren't in Figma. */
+  quote: {
+    request: {
+      title: 'Request a quote',
+      customTitle: 'Request a custom quote',
+      editTitle: 'Edit your request',
+      custom: 'Custom request',
+      customLine: '{provider} · for anything not on their list',
+      from: 'From {price}',
+      /** * A quote service with no starting price. */
+      customPrice: 'Custom price',
+      notice: '{count, plural, one {# day’s notice} other {# days’ notice}}',
+      project: '1. Project',
+      projectName: 'Project name',
+      projectPlaceholder: 'e.g. Office AC maintenance contract',
+      startDate: 'Start date',
+      pickDate: 'Pick a date',
+      days: 'Days in a row',
+      daysValue: '{count, plural, one {# day} other {# days}}',
+      /** * Read by screen readers. */
+      fewerDays: 'One day less',
+      /** * Read by screen readers. */
+      moreDays: 'One day more',
+      location: 'Location',
+      /** * Figma's "2. Units and budget" is the AC category's; other categories ask other questions. */
+      details: '2. Details and budget',
+      /** * With no questions for the category. */
+      budgetOnly: '2. Budget',
+      budget: 'Budget',
+      optional: 'Optional',
+      budgetFrom: 'From',
+      budgetUpTo: 'Up to',
+      notes: '3. Notes',
+      notesLabel: 'Notes for provider',
+      notesPlaceholder: 'Tell them what you need and how often',
+      files: 'Reference files',
+      addFiles: 'Add files',
+      filesHint: 'Up to 5 photos or PDFs, 10 MB each',
+      /** * */
+      fileUploading: '{size} MB · uploading…',
+      /** * */
+      fileUploaded: '{size} MB',
+      /** * */
+      fileFailed: '{size} MB · didn’t upload',
+      /** * */
+      fileRetry: 'Try again',
+      /** * */
+      fileRemove: 'Remove {name}',
+      /** * A file already on the request (Edit your request): its name isn't kept. */
+      savedFile: 'Reference file {n}',
+      footer: 'The provider can quote until 6 hours before your first date.',
+      editNote: 'You can change this request until {provider} sends a quote. After that, ask for changes in the chat.',
+      editFooter: 'New dates give {provider} a new deadline.',
+      send: 'Send request',
+      save: 'Save changes',
+      dateSheet: {
+        title: 'Start date',
+        hint: 'Start more than 6 hours from now, up to 180 days ahead. Earliest: {date}.',
+        hintNotice: 'Start more than 6 hours from now (and {count, plural, one {# day’s notice} other {# days’ notice}} for this service), up to 180 days ahead. Earliest: {date}.',
+        cancel: 'Cancel',
+      },
+      /** * */
+      errors: {
+        projectName: 'Name your project (at least 2 characters).',
+        startDate: 'Pick a start date.',
+        address: 'Pick where the work is.',
+        required: 'Answer this question.',
+        tooSmall: 'At least {min}.',
+        tooLarge: 'At most {max}.',
+        budget: 'The top of the budget is below the bottom.',
+        tooMany: 'Up to 5 files.',
+        tooBig: 'This file is over 10 MB. Choose a smaller one.',
+        wrongType: 'Choose photos (PNG, JPG) or PDF files.',
+        uploading: 'Wait for the files to finish uploading.',
+        dateNotOffered: 'This date can’t be requested any more. Pick a later one.',
+        briefInvalid: 'Check the answers.',
+        fileInvalid: 'One of the files can’t be used. Remove it and add it again.',
+        serviceUnavailable: '{provider} isn’t taking requests for this service right now.',
+        ongoing: 'You already have an ongoing service with {provider}.',
+        outOfArea: '{provider} doesn’t serve this address.',
+        changed: 'This request changed. Check it and try again.',
+        quoteSent: '{provider} has already sent a quote, so the request can’t change. Ask for changes in the chat.',
+      },
+    },
+    steps: {
+      quote_requested: 'Requested',
+      quote_sent: 'Quote',
+      deposit_due: 'Deposit',
+      booked: 'Booked',
+      on_progress: 'On progress',
+      finished: 'Finished',
+      completed: 'Completed',
+    },
+    timeline: {
+      quote_requested: '{at} · Quote request sent.',
+    },
+    ahead: {
+      finished: 'When the work is done.',
+      completed: 'After the balance is received.',
+    },
+    banner: {
+      requestedTitle: 'Waiting for the provider',
+      requestedBody: 'They can send a quote until {when}. You can edit your request until they do.',
+    },
+    yourRequest: {
+      title: 'Your request',
+      edit: 'Edit',
+      bookingId: 'Booking ID',
+      type: 'Type',
+      byQuote: 'By quote',
+      project: 'Project',
+      dates: 'Dates',
+      location: 'Location',
+      budget: 'Budget',
+      budgetFrom: 'From {amount}',
+      budgetUpTo: 'Up to {amount}',
+      notes: 'Notes',
+      /** * */
+      files: 'Reference files',
+      /** * */
+      fileCount: '{count, plural, one {# file} other {# files}}',
+    },
+    withdraw: {
+      action: 'Withdraw request',
+      title: 'Withdraw this request?',
+      body: '{provider} is told and stops working on a quote. Tell us why.',
+      confirm: 'Withdraw',
+      keep: 'Keep request',
+    },
+    /** * */
+    loadFailed: 'We couldn’t load this request. Check your connection and try again.',
+    tryAgain: 'Try again',
+  },
   review: {
     title: 'Leave a review',
     editTitle: 'Edit your review',
@@ -1248,6 +1381,9 @@ export const customer = {
     /** * No frame: the gate's pattern for Ask a question and Chat (15.6). */
     chatTitle: 'Log in to chat',
     chatBody: 'Log in or create an account to chat with {name}. It only takes a minute.',
+    /** * No frame: the gate's pattern for Request a quote (15.9). */
+    quoteTitle: 'Log in to request a quote',
+    quoteBody: 'Log in or create an account to request a quote from {name}. It only takes a minute.',
     logIn: 'Log in',
     createAccount: 'Create account',
     keepBrowsing: 'You can keep browsing without an account.',

@@ -4,6 +4,9 @@ import type { BookingActor, Cancellation, StatusChange } from './booking.js';
 /** A standard booking's six steps ("Step N of 6"). */
 export const STANDARD_STEPS = ['pending', 'booked', 'on_the_way', 'on_progress', 'finished', 'completed'] as const satisfies readonly BookingStatus[];
 
+/** A quote's seven steps ("Step N of 7", C06 and P03); without a deposit the Deposit step is never reached. */
+export const QUOTE_STEPS = ['quote_requested', 'quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed'] as const satisfies readonly BookingStatus[];
+
 /** Who did a step, by id (names come from identity). */
 export interface StepActorRef {
   kind: BookingActor['kind'];
@@ -47,17 +50,22 @@ export const cancellationOf = (row: StatusChange): CancellationRecord | null => 
 };
 
 /**
- * The timeline (C03, P01): each step with when and who (the latest time it was reached), the step
+ * The timeline (C03, P01; a quote's seven steps in C06, P03): each step with when and who (the latest time it was reached), the step
  * number of the current status (null once Cancelled), and who cancelled, when and why.
  */
-export const timelineOf = (status: BookingStatus, history: readonly StatusChange[]): { step: number | null; steps: Step[]; cancellation: CancellationRecord | null } => {
+export const timelineOf = (
+  status: BookingStatus,
+  history: readonly StatusChange[],
+  type: 'standard' | 'quote' = 'standard',
+): { step: number | null; steps: Step[]; cancellation: CancellationRecord | null } => {
+  const order: readonly BookingStatus[] = type === 'quote' ? QUOTE_STEPS : STANDARD_STEPS;
   const latest = new Map<BookingStatus, StatusChange>();
   for (const row of [...history].sort((a, b) => a.at.getTime() - b.at.getTime())) latest.set(row.to, row);
-  const steps = STANDARD_STEPS.map((s): Step => {
+  const steps = order.map((s): Step => {
     const row = latest.get(s);
     return row ? { status: s, at: row.at, actor: actorOf(row) } : { status: s, at: null, actor: null };
   });
-  const index = (STANDARD_STEPS as readonly BookingStatus[]).indexOf(status);
+  const index = order.indexOf(status);
   const cancelled = latest.get('cancelled');
   return { step: index === -1 ? null : index + 1, steps, cancellation: status === 'cancelled' && cancelled ? cancellationOf(cancelled) : null };
 };

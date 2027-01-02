@@ -1,4 +1,4 @@
-import type { CreateBookingRequest, CustomerBooking, CustomerCancelRequest, MediaContentType, PostReviewRequest, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
+import type { CreateBookingRequest, CreateQuoteRequest, CustomerBooking, CustomerCancelRequest, EditQuoteBriefRequest, MediaContentType, PostReviewRequest, RescheduleBookingRequest, SubmitPaymentRequest, TechnicianDidntComeRequest } from '@sernus/contracts';
 import { BOOKING_HORIZON_DAYS } from '@sernus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -77,7 +77,20 @@ function useBookingAction<B>(send: (body: B) => Promise<unknown>) {
   });
 }
 
-/** Cancel a Pending or Booked booking with a reason, until 2 hours before (6.5). */
+/** C06 Request a quote: one request to one provider; the key makes a retry after a lost answer safe. */
+export function useRequestQuote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ body, key }: { body: CreateQuoteRequest; key: string }) => unwrap(await api.POST('/quote-requests', { body, headers: { 'Idempotency-Key': key } })),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: bookingKeys.all }), queryClient.invalidateQueries({ queryKey: providerKeys.all })]),
+  });
+}
+
+/** C06 Edit your request: the whole brief again, while the provider hasn't sent a quote. */
+export const useEditBrief = (id: string) => useBookingAction(async (body: EditQuoteBriefRequest) => unwrap(await api.PUT('/bookings/{id}/brief', { params: { path: { id } }, body })));
+
+/** Cancel a Pending or Booked booking with a reason, until 2 hours before (6.5); withdraw a quote request. */
 export const useCancelBooking = (id: string) =>
   useBookingAction(async (body: CustomerCancelRequest) => unwrap(await api.POST('/bookings/{id}/cancel', { params: { path: { id } }, body })));
 
@@ -155,7 +168,7 @@ const POLL_TRIES = 30;
 export const useUploadBookingPhoto = (options: { pollMs?: number } = {}) => useUploadPhoto('booking_photo', options);
 
 /** Any upload (a booking's photo, a chat's, a payment proof, which may be a PDF): the same steps, for its purpose. */
-export function useUploadPhoto(purpose: 'booking_photo' | 'chat_photo' | 'payment_proof', { pollMs = 1000 }: { pollMs?: number } = {}) {
+export function useUploadPhoto(purpose: 'booking_photo' | 'chat_photo' | 'payment_proof' | 'brief_file', { pollMs = 1000 }: { pollMs?: number } = {}) {
   return useMutation({
     networkMode: 'always',
     mutationFn: async (photo: PickedPhoto): Promise<string> => {

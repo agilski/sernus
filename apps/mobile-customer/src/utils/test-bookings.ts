@@ -197,3 +197,41 @@ export const aMyReview = (changes: Partial<MyReview> = {}): MyReview => ({
 
 /** A Completed booking's review state: open for 30 days, nothing written yet. */
 export const aMyReviewState = (changes: Partial<MyReviewState> = {}): MyReviewState => ({ openUntil: '2026-12-14T06:05:00.000Z', review: null, ...changes });
+
+/**
+ * C06 1 Requested: "New building AC setup" for Sat 5 - Sun 6 Dec 2026 (Jakarta), 12 AC units, a
+ * budget of Rp 40-60 million, sent Thu 19 Nov 14:20. The provider can quote until Fri 4 Dec 18:00.
+ */
+export const aQuoteRequest = (changes: Partial<CustomerBookingDetail> = {}): CustomerBookingDetail =>
+  aBookingDetail({
+    type: 'quote',
+    status: 'quote_requested',
+    referenceNo: 'SRN-2611-0610',
+    service: { id: '0190a000-0000-7000-8000-0000000000d2', title: 'New building AC setup' },
+    services: [],
+    startsAt: '2026-12-04T17:00:00.000Z',
+    endsAt: '2026-12-06T17:00:00.000Z',
+    allDay: true,
+    total: 0,
+    version: 1,
+    address: { address: 'Jl. Melati No. 5, Bekasi Selatan, Bekasi', details: null, lat: -6.2383, lng: 106.9756 },
+    notes: 'New 3-floor office, split units',
+    submittedAt: '2026-11-19T07:20:00.000Z',
+    step: 1,
+    timeline: [
+      { status: 'quote_requested', at: '2026-11-19T07:20:00.000Z', by: { kind: 'customer', name: 'Dina', role: null } },
+      ...(['quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed'] as const).map((status) => ({ status, at: null, by: null })),
+    ],
+    brief: {
+      custom: false,
+      projectName: null,
+      startDate: '2026-12-05',
+      days: 2,
+      budget: { min: 40_000_000, max: 60_000_000 },
+      questions: [{ key: 'units', type: 'number', label: { en: 'AC units' } }],
+      answers: { units: 12 },
+      fileIds: [],
+    },
+    operator: null,
+    ...changes,
+  });

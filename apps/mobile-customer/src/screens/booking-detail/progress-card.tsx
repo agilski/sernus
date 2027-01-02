@@ -11,8 +11,6 @@ import { LineIcon } from '@/components/line-icon';
 import { stepTime } from '@/utils/booking-dates';
 import { stoppedAt } from '@/utils/booking-detail';
 
-const STEPS = 6;
-
 export interface ProgressCardProps {
   booking: CustomerBookingDetail;
   providerName: string;
@@ -23,7 +21,7 @@ export interface ProgressCardProps {
   zone: string;
 }
 
-/** C03 Progress card: "Step N of 6", the status, six segments, and the timeline behind View timeline. */
+/** C03 Progress card: "Step N of 6", the status, six segments, and the timeline behind View timeline; a quote's seven (C06). */
 export function ProgressCard({
   booking: b,
   providerName: provider,
@@ -40,6 +38,13 @@ export function ProgressCard({
   const step = cancelled ? stopped.step : (b.step ?? 1);
   const status = cancelled ? stopped.status : b.status;
   const name = b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`);
+  const quote = b.type === 'quote';
+  const labelOf = (s: string): string => (quote && isQuoteStep(s) ? t(`quote.steps.${s}`) : s === 'finished' && s === status ? t('bookingStatus.finished') : tc(`bookingStatus.${s as TimelineStep['status']}`));
+
+  const quoteLineOf = (s: TimelineStep): string | null => {
+    if (s.at === null) return cancelled || (s.status !== 'finished' && s.status !== 'completed') ? null : t(`quote.ahead.${s.status}`);
+    return s.status === 'quote_requested' ? t('quote.timeline.quote_requested', { at: stepTime(s.at, locale, zone) }) : null;
+  };
 
   const lineOf = (s: TimelineStep): string | null => {
     if (s.at === null) {
@@ -78,7 +83,7 @@ export function ProgressCard({
         ? 'current'
         : 'upcoming';
   const shown = b.timeline.flatMap((s, i) => {
-    const line = lineOf(s);
+    const line = quote ? quoteLineOf(s) : lineOf(s);
     // A cancelled booking shows only the steps it reached.
     if (cancelled && s.at === null) return [];
     return [{ s, line, marker: markerOf(s, i) }];
@@ -88,11 +93,11 @@ export function ProgressCard({
     <View style={styles.card}>
       <View style={styles.headText}>
         <Text variant="caption" tone="muted">
-          {cancelled ? t('bookingDetail.stopped', { step }) : t('bookingDetail.step', { step })}
+          {cancelled ? t('bookingDetail.stopped', { step }) : t('bookingDetail.step', { step, total: b.timeline.length })}
         </Text>
         <Text variant="button" weight="bold">
-          {/* Customers read "Payment due" for Finished. */}
-          {status === 'finished' ? t('bookingStatus.finished') : tc(`bookingStatus.${status}`)}
+          {/* Customers read "Payment due" for Finished; a quote names its steps ("Requested", "Quote"). */}
+          {labelOf(status)}
         </Text>
       </View>
       <View
@@ -100,7 +105,7 @@ export function ProgressCard({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {Array.from({ length: STEPS }, (_, i) => (
+        {Array.from({ length: b.timeline.length }, (_, i) => (
           <View
             key={i}
             style={[
@@ -159,7 +164,7 @@ export function ProgressCard({
                     }}
                   >
                     {/* The timeline names the step itself: "Finished", not the "Payment due" label. */}
-                    {tc(`bookingStatus.${s.status}`)}
+                    {quote && isQuoteStep(s.status) ? t(`quote.steps.${s.status}`) : tc(`bookingStatus.${s.status}`)}
                   </Text>
                   {line && (
                     <Text
@@ -231,6 +236,9 @@ function StepMarker({ marker }: { marker: Marker }) {
     </View>
   );
 }
+
+const QUOTE_STEPS = ['quote_requested', 'quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed'] as const;
+const isQuoteStep = (s: string): s is (typeof QUOTE_STEPS)[number] => (QUOTE_STEPS as readonly string[]).includes(s);
 
 const AHEAD = ['booked', 'on_the_way', 'on_progress', 'finished', 'completed'] as const;
 const isAhead = (s: string): s is (typeof AHEAD)[number] =>

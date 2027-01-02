@@ -92,13 +92,15 @@ describe('BookingsScreen, Active', () => {
     expect(screen.getByText(copy.line.booked)).toHaveStyle({ color: colors.bookingStatus.booked.fg });
   });
 
-  it('opens a standard booking’s detail; a quote opens Coming soon', async () => {
-    await show({ active: [aBookingCard({ id: '0190a000-0000-7000-8000-0000000000d9', status: 'booked' }), aBookingCard({ id: 'q', type: 'quote', status: 'quote_sent', service: { id: null, title: 'Wedding' } })] });
+  it('opens a standard booking’s detail; a quote request its quote detail; a later quote Coming soon', async () => {
+    await show({ active: [aBookingCard({ id: '0190a000-0000-7000-8000-0000000000d9', status: 'booked' }), aBookingCard({ id: 'q', type: 'quote', status: 'quote_sent', service: { id: null, title: 'Wedding' } }), aBookingCard({ id: 'r', type: 'quote', status: 'quote_requested', service: { id: null, title: 'Office fit-out' } })] });
 
     await fireEvent.press(await screen.findByLabelText('Open AC cleaning with AC Teknik Jaya'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: '0190a000-0000-7000-8000-0000000000d9' } });
     await fireEvent.press(screen.getByLabelText('Open Wedding with AC Teknik Jaya'));
     expect(router.push).toHaveBeenCalledWith('/coming-soon');
+    await fireEvent.press(screen.getByLabelText('Open Office fit-out with AC Teknik Jaya'));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/quote/[id]', params: { id: 'r' } });
   });
 
   it('marks Payment due with a dot while something waits for payment', async () => {
@@ -196,7 +198,7 @@ describe('BookingsScreen, Past', () => {
     expect(card('AC service').getByText(copy.line.cancelled.auto_cancelled)).toBeOnTheScreen();
   });
 
-  it('Leave a review opens the review screen; the stars show once rated; Book again opens the form; Request again Coming soon', async () => {
+  it('Leave a review opens the review screen; the stars show once rated; Book again opens the form; Request again the quote request', async () => {
     await openPast();
     await fireEvent.press(await screen.findByRole('button', { name: copy.leaveReview }));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/review/[id]', params: { id: 'c1' } });
@@ -205,7 +207,7 @@ describe('BookingsScreen, Past', () => {
     await fireEvent.press(wholeCard('x1').getByRole('button', { name: copy.bookAgain }));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/book/[id]', params: { id: ORG, serviceId: SERVICE } });
     await fireEvent.press(screen.getByRole('button', { name: copy.requestAgain }));
-    expect(router.push).toHaveBeenLastCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/request-quote/[id]', params: { id: ORG } });
   });
 
   it('the Cancelled chip asks for cancelled ones and explains what it holds', async () => {

@@ -237,6 +237,15 @@ describe('HomeScreen, logged in', () => {
     expect(screen.getByText(messages.en.common.bookingStatus.deposit_due)).toBeOnTheScreen();
   });
 
+  it('a quote request opens its quote detail', async () => {
+    const quote = aBookingCard({ id: '0190a000-0000-7000-8000-0000000000d7', type: 'quote', status: 'quote_requested', service: { id: null, title: 'Office fit-out' } });
+    server.use(bookingsByTab({ active: [quote] }));
+    await render_();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open booking: Office fit-out' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/quote/[id]', params: { id: quote.id } });
+  });
+
   it('hides the active booking section when nothing is active or to pay', async () => {
     server.use(mockApi.get('/bookings', aBookingPage([])));
     await render_();

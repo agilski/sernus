@@ -102,8 +102,8 @@ const detail = {
   notes: z.string().nullable(),
   photoMediaId: Id.nullable(),
   submittedAt: UtcTimestamp,
-  /** "Step N of 6" (1 Pending … 6 Completed); null once Cancelled. */
-  step: z.number().int().min(1).max(6).nullable(),
+  /** "Step N of 6" (1 Pending … 6 Completed), a quote's "Step N of 7" (1 Requested … 7 Completed); null once Cancelled or Expired. */
+  step: z.number().int().min(1).max(7).nullable(),
   timeline: z.array(TimelineStep),
   /** The latest request: waiting, or the last answer (declined, expired …) for its banner. */
   reschedule: RescheduleRequestView.nullable(),

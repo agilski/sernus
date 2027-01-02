@@ -125,6 +125,15 @@ describe('ProviderProfileScreen, as a guest', () => {
     expect(screen.queryByRole('button', { name: copy.bookNow })).toBeNull();
   });
 
+  it('Request a quote, a quote service and the custom quote link ask a guest to log in', async () => {
+    await show(aProfile({ services: [aQuoteService()] }));
+    await fireEvent.press(await screen.findByRole('button', { name: copy.requestQuote }));
+    expect(within(screen.getByTestId('bottom-sheet')).getByText(gate.quoteTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Log in or create an account to request a quote from AC Teknik Jaya. It only takes a minute.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(copy.customQuoteLink));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it('greys Book now while bookings are paused, saying it isn’t taking bookings (no reason)', async () => {
     await show(aProfile({ acceptingBookings: false }));
     expect(await screen.findByRole('button', { name: copy.bookNow })).toBeDisabled();
@@ -284,7 +293,7 @@ describe('ProviderProfileScreen, logged in', () => {
     expect(asked).toEqual([home.id]);
   });
 
-  it('Book now opens the booking form; a service row opens it with that service; a quote row is coming soon', async () => {
+  it('Book now opens the booking form; a service row opens it with that service; a quote row opens the quote request', async () => {
     await show(aProfile({ services: [aProfile().services[0]!, aQuoteService()], servesAddress: true }));
 
     await fireEvent.press(await screen.findByRole('button', { name: copy.bookNow }));
@@ -292,7 +301,15 @@ describe('ProviderProfileScreen, logged in', () => {
     await fireEvent.press(screen.getByText('AC cleaning'));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/book/[id]', params: { id: PROVIDER, serviceId: aProfile().services[0]!.id } });
     await fireEvent.press(screen.getByText('New building AC setup'));
-    expect(router.push).toHaveBeenLastCalledWith('/coming-soon');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/request-quote/[id]', params: { id: PROVIDER, serviceId: aQuoteService().id } });
+    await fireEvent.press(screen.getByText(copy.customQuoteLink));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/request-quote/[id]', params: { id: PROVIDER } });
+  });
+
+  it('a provider that only quotes: Request a quote opens the custom quote request', async () => {
+    await show(aProfile({ services: [aQuoteService()], servesAddress: true }));
+    await fireEvent.press(await screen.findByRole('button', { name: copy.requestQuote }));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/request-quote/[id]', params: { id: PROVIDER } });
   });
 
   it('outside its cities: says so and greys Book now; Ask a question stays', async () => {
@@ -337,11 +354,18 @@ describe('ProviderProfileScreen, logged in', () => {
     expect(await screen.findByText(messages.en.customer.chat.thread.errors.openFailed)).toBeOnTheScreen();
   });
 
-  it('with a quote going: its status, and View quote', async () => {
+  it('with a quote going: its status, and View quote opens the quote', async () => {
     const ongoing = { bookingId: '0190a000-0000-7000-8000-0000000000f1', type: 'quote' as const, serviceTitle: 'New building AC setup', status: 'quote_requested' as const, scheduledAt: '2026-12-01T01:00:00.000Z', allDay: true };
     await show(aProfile({ ongoing }));
     expect(await screen.findAllByText('New building AC setup · Quote requested')).toHaveLength(2);
     await fireEvent.press(screen.getByRole('button', { name: copy.viewQuote }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/quote/[id]', params: { id: ongoing.bookingId } });
+  });
+
+  it('a quote past its request still opens Coming soon until those screens are built', async () => {
+    const ongoing = { bookingId: '0190a000-0000-7000-8000-0000000000f1', type: 'quote' as const, serviceTitle: 'New building AC setup', status: 'quote_sent' as const, scheduledAt: '2026-12-01T01:00:00.000Z', allDay: true };
+    await show(aProfile({ ongoing }));
+    await fireEvent.press(await screen.findByRole('button', { name: copy.viewQuote }));
     expect(router.push).toHaveBeenCalledWith('/coming-soon');
   });
 

@@ -188,6 +188,16 @@ describe('booking detail (customer)', () => {
     expect(d).not.toHaveProperty('adminFee');
   });
 
+  it('a quote request: Step 1 of 7 from Requested', async () => {
+    const b = put(1, 'quote_requested', at(72));
+    const row = bookings.rows.get(b)!;
+    bookings.rows.set(b, Booking.restore({ ...row.snapshot(), type: 'quote' }));
+    change(b, null, 'quote_requested', at(-2), { actorKind: 'customer', actorId: CUSTOMER, actorRole: null });
+    const d = await reads.customerDetail(asCustomer(), b);
+    expect(d.step).toBe(1);
+    expect(d.timeline.map((s) => s.status)).toEqual(['quote_requested', 'quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed']);
+  });
+
   it('names the operator only once Booked, and says who cancelled and why', async () => {
     const b = put(1, 'cancelled', at(-24));
     change(b, 'booked', 'cancelled', at(-30), { reason: 'Our van broke down' });
