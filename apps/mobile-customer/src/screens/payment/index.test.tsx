@@ -1,5 +1,5 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
-import type { PaymentScreen } from '@sernus/contracts';
+import type { CustomerBookingDetail, PaymentScreen } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
 import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -10,7 +10,7 @@ import { Asset } from 'expo-media-library';
 import { http, HttpResponse } from 'msw';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aBookingDetail, aMedia, aPaymentScreen } from '@/utils/test-bookings';
+import { BOOKING, aBookingDetail, aDepositScreen, aMedia, aPaymentScreen, aQuoteAt } from '@/utils/test-bookings';
 import { aCategory, aProfile } from '@/utils/test-catalog';
 import { createTestWrapper } from '@/utils/test-providers';
 import { router } from '@/utils/test-router';
@@ -43,10 +43,10 @@ const STORAGE = 'https://storage.example.test/upload';
 
 let sent: { body: unknown; key: string | null }[] = [];
 
-const show = async (payment: PaymentScreen = aPaymentScreen(), answer?: () => Response) => {
+const show = async (payment: PaymentScreen = aPaymentScreen(), answer?: () => Response, booking: CustomerBookingDetail = aBookingDetail({ status: 'finished', step: 5 })) => {
   server.use(
     mockApi.get('/bookings/{id}/payment', payment),
-    mockApi.get('/bookings/{id}', aBookingDetail({ status: 'finished', step: 5 })),
+    mockApi.get('/bookings/{id}', booking),
     mockApi.get('/providers/{id}', aProfile()),
     mockApi.get('/categories', [aCategory()]),
     mockApi.post('/media/uploads', { mediaId: MEDIA, url: STORAGE, fields: {}, expiresAt: '2026-11-14T08:00:00.000Z' }),
@@ -157,6 +157,22 @@ describe('PaymentScreenView: sends only what the customer confirmed', () => {
     pick();
     fireEvent.press(await uploadButton());
     expect(await screen.findByTestId('proof-thumbnail')).toHaveProp('cachePolicy', 'none');
+  });
+});
+
+describe('PaymentScreenView, a quote’s deposit and balance (C06 Quote Payment)', () => {
+  it('the deposit: Pay deposit, transfer or QRIS', async () => {
+    await show(aDepositScreen(), undefined, aQuoteAt('deposit_due'));
+    expect(await screen.findAllByText(copy.titleDeposit)).not.toHaveLength(0);
+    expect(screen.getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(screen.getByText(copy.paidDirect)).toBeOnTheScreen();
+    expect(screen.queryByText(copy.methods.cash.title)).toBeNull();
+  });
+
+  it('the balance after the deposit: Pay balance, the remaining balance', async () => {
+    await show(aPaymentScreen({ amount: 36_750_000, methods: ['bank_transfer', 'qris'] }), undefined, aQuoteAt('finished'));
+    expect(await screen.findByText(copy.paidDirectBalance)).toBeOnTheScreen();
+    expect(screen.getAllByText(copy.titleBalance)).not.toHaveLength(0);
   });
 });
 

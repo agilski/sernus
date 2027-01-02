@@ -57,6 +57,8 @@ export type QuoteView = z.infer<typeof QuoteView>;
 /** A quote's deposit on the booking: `dueBy` is null while a proof waits or once paid. */
 export const DepositView = z.object({
   amount: z.number().int(),
+  /** What is left after the deposit: the accepted quote's total minus the deposit (the final invoice can change it). */
+  balance: z.number().int(),
   dueBy: UtcTimestamp.nullable(),
   proofWaiting: z.boolean(),
   paidAt: UtcTimestamp.nullable(),

@@ -264,11 +264,14 @@ export function PaymentScreenView({ id }: { id: string }) {
   };
 
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/bookings'));
+  // A quote's deposit, or the balance left after it (C06 Quote Payment); otherwise the invoice.
+  const balance = screenData?.purpose === 'invoice' && !!booking.data?.deposit;
+  const title = screenData?.purpose === 'deposit' ? t('payment.titleDeposit') : balance ? t('payment.titleBalance') : t('payment.title');
 
   if (!screenData || !method) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}>
-        <TopBar title={t('payment.title')} backLabel={tc('auth.back')} onBack={back} />
+        <TopBar title={title} backLabel={tc('auth.back')} onBack={back} />
         {payment.isError && !payment.isFetching ? (
           <View style={styles.problem}>
             <FormBanner tone="problem" message={t('payment.loadFailed')} />
@@ -291,7 +294,7 @@ export function PaymentScreenView({ id }: { id: string }) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <TopBar title={t('payment.title')} backLabel={tc('auth.back')} onBack={back} />
+      <TopBar title={title} backLabel={tc('auth.back')} onBack={back} />
       {!online && (
         <View style={styles.offline}>
           <LineIcon name="wifiOff" size={18} color={colors.neutral.white} />
@@ -311,7 +314,7 @@ export function PaymentScreenView({ id }: { id: string }) {
             {formatRupiah(screenData.amount)}
           </Text>
           <Text variant="caption" tone="muted">
-            {t('payment.paidDirect')}
+            {balance ? t('payment.paidDirectBalance') : t('payment.paidDirect')}
           </Text>
         </View>
 

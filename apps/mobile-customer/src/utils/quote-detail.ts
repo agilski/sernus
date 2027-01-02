@@ -4,18 +4,41 @@ import type { Locale } from '@sernus/i18n';
 import { addDays, quoteDates } from './quote-form';
 
 /**
- * The C06 state a quote is in: built so far are 1 Requested, 2 Quote received, 8 Expired, 9 No response
- * and 9b Declined (roadmap 15.9 parts 1-2). `later` is everything from the deposit on, and the other
- * cancellations, which show Coming soon until parts 3-4.
+ * The C06 state a quote is in: 1 Requested, 2 Quote received, 3 Deposit due (a rejected proof is read
+ * from the payments), 3 Deposit review, 4 Booked, 5 On progress, 6 Finished, 7 Completed, 8 Expired,
+ * 9 No response and 9b Declined (roadmap 15.9 parts 1-3). `later` is the other cancellations, which
+ * show Coming soon until part 4.
  */
-export type QuoteState = 'requested' | 'received' | 'expired' | 'declined' | 'noResponse' | 'later';
+export type QuoteState =
+  | 'requested'
+  | 'received'
+  | 'deposit'
+  | 'depositReview'
+  | 'booked'
+  | 'onProgress'
+  | 'finished'
+  | 'completed'
+  | 'expired'
+  | 'declined'
+  | 'noResponse'
+  | 'later';
 
-export function quoteStateOf(b: Pick<CustomerBookingDetail, 'status' | 'cancellation' | 'quote'>): QuoteState {
+export function quoteStateOf(b: Pick<CustomerBookingDetail, 'status' | 'cancellation' | 'quote' | 'deposit'>): QuoteState {
   switch (b.status) {
     case 'quote_requested':
       return 'requested';
     case 'quote_sent':
       return 'received';
+    case 'deposit_due':
+      return b.deposit?.proofWaiting ? 'depositReview' : 'deposit';
+    case 'booked':
+      return 'booked';
+    case 'on_progress':
+      return 'onProgress';
+    case 'finished':
+      return 'finished';
+    case 'completed':
+      return 'completed';
     case 'expired':
       return 'expired';
     case 'cancelled':
@@ -39,4 +62,15 @@ export function quoteDays(schedule: QuoteView['schedule'], locale: Locale): stri
   const inARow = schedule.every((d, i) => d.date === addDays(first.date, i));
   if (sameTimes && inARow) return [quoteDates(first.date, schedule.length, locale), `${first.start} - ${first.end}`];
   return schedule.map((d) => `${quoteDates(d.date, 1, locale)}, ${d.start} - ${d.end}`);
+}
+
+/** Cancel closes this long before the start (product.md → Action rules). */
+const LOCK_MS = 2 * 3_600_000;
+
+/**
+ * A Booked quote the customer can still cancel in the app: only without a deposit, until 2 hours before
+ * the first day (decided 2026-12-31); after a deposit the provider decides. The server still decides.
+ */
+export function canCancelBooked(b: Pick<CustomerBookingDetail, 'status' | 'deposit' | 'startsAt'>, now: number): boolean {
+  return b.status === 'booked' && b.deposit === null && now < Date.parse(b.startsAt) - LOCK_MS;
 }

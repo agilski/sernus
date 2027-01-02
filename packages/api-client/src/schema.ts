@@ -13249,6 +13249,7 @@ export interface operations {
                         operatorMemberId: string | null;
                         deposit: {
                             amount: number;
+                            balance: number;
                             /** Format: date-time */
                             dueBy: string | null;
                             proofWaiting: boolean;
@@ -14303,6 +14304,7 @@ export interface operations {
                         } | null;
                         deposit: {
                             amount: number;
+                            balance: number;
                             /** Format: date-time */
                             dueBy: string | null;
                             proofWaiting: boolean;
@@ -14636,6 +14638,7 @@ export interface operations {
                         } | null;
                         deposit: {
                             amount: number;
+                            balance: number;
                             /** Format: date-time */
                             dueBy: string | null;
                             proofWaiting: boolean;

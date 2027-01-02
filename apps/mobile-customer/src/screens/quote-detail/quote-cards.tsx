@@ -5,6 +5,8 @@ import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
+
 import { quoteDays } from '@/utils/quote-detail';
 
 /**
@@ -127,6 +129,118 @@ export function TermsCard({ body }: { body: string }) {
   );
 }
 
+/** C06 4 Person in charge: who runs the job once the provider assigns them; until then, by when they will. */
+export function PicCard({ name, firstDay }: { name: string | null; firstDay: string }) {
+  const { t } = useTranslation('customer');
+  return (
+    <View testID="pic-card" style={styles.card}>
+      <Text variant="micro" weight="bold" tone="muted" style={styles.label}>
+        {t('quote.pic.title').toUpperCase()}
+      </Text>
+      {name ? (
+        <View style={styles.row}>
+          <Avatar name={name} size={40} />
+          <View style={styles.grow}>
+            <Text variant="button" weight="bold">
+              {name}
+            </Text>
+            <Text variant="label" tone="muted">
+              {t('quote.pic.role')}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <Text tone="muted">{t('quote.pic.waiting', { date: firstDay })}</Text>
+      )}
+    </View>
+  );
+}
+
+/** One line of a money card: a label and an amount, the last one bold. */
+export interface MoneyLine {
+  label: string;
+  amount: number;
+  strong?: boolean;
+}
+
+/** C06 4-6 Payment: the quote total (or final invoice), the deposit paid and the balance, all from the API. */
+export function MoneyCard({ lines }: { lines: MoneyLine[] }) {
+  const { t } = useTranslation('customer');
+  return (
+    <View testID="money-card" style={styles.card}>
+      <Text variant="bodyLg" weight="bold">
+        {t('quote.money.title')}
+      </Text>
+      {lines.map((line) => (
+        <View key={line.label} style={styles.row}>
+          <Text weight={line.strong ? 'bold' : 'regular'} tone={line.strong ? 'default' : 'muted'} style={styles.grow}>
+            {line.label}
+          </Text>
+          <Text weight={line.strong ? 'bold' : 'medium'}>{formatRupiah(line.amount)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** C06 4 Cancellation and refund terms: the accepted quote's terms, and that cancelling goes through the provider. */
+export function BookedTermsCard({ body }: { body: string }) {
+  const { t } = useTranslation('customer');
+  return (
+    <View testID="booked-terms" style={styles.card}>
+      <Text variant="bodyLg" weight="bold">
+        {t('quote.bookedTerms.title')}
+      </Text>
+      <Text>{body}</Text>
+      <Text variant="caption" tone="muted">
+        {t('quote.bookedTerms.note')}
+      </Text>
+    </View>
+  );
+}
+
+/** C06 7 Receipt: the deposit, the balance, when it was paid (or completed, with nothing left to pay) and the total. */
+export function QuoteReceiptCard({ deposit, balance, total, on, nothingLeft }: { deposit: number; balance: number; total: number; on: string | null; nothingLeft: boolean }) {
+  const { t } = useTranslation('customer');
+  const copy = 'quote.receipt';
+  return (
+    <View testID="quote-receipt" style={styles.card}>
+      <Text variant="bodyLg" weight="bold">
+        {t(`${copy}.title`)}
+      </Text>
+      <View style={styles.row}>
+        <Text tone="muted" style={styles.grow}>
+          {t(`${copy}.deposit`)}
+        </Text>
+        <Text weight="medium">{formatRupiah(deposit)}</Text>
+      </View>
+      <View style={styles.row}>
+        <Text tone="muted" style={styles.grow}>
+          {t(`${copy}.balance`)}
+        </Text>
+        <Text weight="medium">{formatRupiah(balance)}</Text>
+      </View>
+      {on && (
+        <View style={styles.row}>
+          <Text tone="muted" style={styles.grow}>
+            {nothingLeft ? t(`${copy}.completedOn`) : t(`${copy}.paidOn`)}
+          </Text>
+          <Text weight="medium">{on}</Text>
+        </View>
+      )}
+      <View style={styles.rule} />
+      <View style={styles.row}>
+        <Text weight="bold" style={styles.grow}>
+          {t(`${copy}.total`)}
+        </Text>
+        <Text variant="title" weight="bold">
+          {formatRupiah(total)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, padding: spacing[4], gap: spacing[3] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
@@ -136,4 +250,5 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   struck: { textDecorationLine: 'line-through' },
   rule: { height: 1, backgroundColor: colors.neutral.line },
+  label: { letterSpacing: 0.5 },
 });

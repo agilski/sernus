@@ -44,8 +44,9 @@ export function ProgressCard({
 
   const quoteLineOf = (s: TimelineStep): string | null => {
     if (s.at === null) return cancelled || (s.status !== 'finished' && s.status !== 'completed') ? null : t(`quote.ahead.${s.status}`);
-    if (s.status === 'quote_requested' || s.status === 'quote_sent') return t(`quote.timeline.${s.status}`, { at: stepTime(s.at, locale, zone) });
-    return null;
+    const at = stepTime(s.at, locale, zone);
+    if (s.status === 'on_progress' && s.by?.name) return t('quote.timeline.onProgressBy', { at, name: s.by.name });
+    return isQuoteStep(s.status) ? t(`quote.timeline.${s.status}`, { at }) : null;
   };
 
   const lineOf = (s: TimelineStep): string | null => {

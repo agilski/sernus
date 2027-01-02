@@ -31,12 +31,16 @@ const unavailable = (serviceId?: string) => refuse('SERVICE_UNAVAILABLE', 'This 
 export const briefView = (b: QuoteBrief): QuoteBriefView => ({ ...b, budget: b.budget ? { ...b.budget } : null, questions: b.questions.map((q) => ({ ...q, label: { ...q.label } })), answers: { ...b.answers }, fileIds: [...b.fileIds] });
 
 /** The latest sent quote as both sides see it (12.2): money from its lines and the booking's admin fee. */
-/** The deposit as the apps show it (12.3): the deadline only while the customer still has to pay. */
-export const depositView = (b: Pick<BookingProps, 'deposit' | 'status'>): DepositView | null => {
+/**
+ * The deposit as the apps show it (12.3): the deadline only while the customer still has to pay, and the
+ * balance left after it from the accepted quote (the latest revision, as only the latest can be accepted).
+ */
+export const depositView = (b: Pick<BookingProps, 'deposit' | 'status' | 'quote' | 'adminFee' | 'adminFeeWaived'>): DepositView | null => {
   const d = b.deposit;
   if (!d) return null;
   const due = b.status === 'deposit_due' && !d.proofAt;
-  return { amount: d.amount, dueBy: due ? d.dueBy.toISOString() : null, proofWaiting: b.status === 'deposit_due' && d.proofAt !== null, paidAt: d.paidAt?.toISOString() ?? null };
+  const total = b.quote ? invoiceTotals(b.quote.lines, { amount: b.adminFee, waived: b.adminFeeWaived }).total : d.amount;
+  return { amount: d.amount, balance: Math.max(0, total - d.amount), dueBy: due ? d.dueBy.toISOString() : null, proofWaiting: b.status === 'deposit_due' && d.proofAt !== null, paidAt: d.paidAt?.toISOString() ?? null };
 };
 
 export const quoteView = (b: Pick<BookingProps, 'quote' | 'adminFee' | 'adminFeeWaived'>): QuoteView | null => {

@@ -1,10 +1,10 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
-import type { CustomerBookingDetail } from '@sernus/contracts';
+import type { CustomerBookingDetail, InvoiceView, JobEvidence, MyReviewState, PaymentScreen } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aQuoteRequest, aSentQuote } from '@/utils/test-bookings';
+import { BOOKING, aDepositScreen, aMyReview, aMyReviewState, aPayment, aPaymentScreen, aQuoteAt, aQuoteInvoice, aQuoteRequest, aSentQuote, anEvidence } from '@/utils/test-bookings';
 import { aCategory, aProfile } from '@/utils/test-catalog';
 import { aChatMessage, aChatThread, THREAD_ID } from '@/utils/test-chat';
 import { createTestWrapper, testQueryClient } from '@/utils/test-providers';
@@ -377,10 +377,224 @@ describe('QuoteDetailScreen, ended before a booking (C06 8, 9, 9b)', () => {
     expect(footer().getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.tryAnother]);
   });
 
-  it('states built later show Coming soon', async () => {
-    await show(aSentQuote({ status: 'deposit_due', step: 3 }));
+  it('the cancellations built later (part 4) show Coming soon', async () => {
+    const system = { kind: 'system' as const, name: null, role: null };
+    await show(aQuoteAt('deposit_due', { status: 'cancelled', step: null, cancellation: { kind: 'auto_cancelled', at: '2026-11-22T11:00:00.000Z', by: system, reasonCode: null, reason: null, photoMediaId: null } }));
 
     expect(await screen.findByText(messages.en.customer.comingSoon.body)).toBeOnTheScreen();
     expect(screen.queryByTestId('quote-card')).toBeNull();
+  });
+});
+
+/** Part 3: the deposit to Completed, with what the later steps load (payment screen, invoice, evidence, review). */
+const showAt = async (
+  booking: CustomerBookingDetail,
+  more: { payment?: PaymentScreen; invoice?: InvoiceView; evidence?: JobEvidence; review?: MyReviewState } = {},
+) => {
+  server.use(
+    mockApi.get('/bookings/{id}/payment', (more.payment ?? aDepositScreen()) as never),
+    mockApi.get('/bookings/{id}/invoice', (more.invoice ?? aQuoteInvoice()) as never),
+    mockApi.get('/bookings/{id}/evidence', (more.evidence ?? anEvidence({ note: 'Installed all 12 units and tested them.' })) as never),
+    mockApi.get('/bookings/{id}/review', (more.review ?? aMyReviewState()) as never),
+  );
+  await show(booking);
+};
+const labels = () => footer().getAllByRole('button').map((b) => b.props.accessibilityLabel);
+const money = messages.en.customer.quote.money;
+
+describe('QuoteDetailScreen, 3 Deposit due (C06)', () => {
+  it('pay the deposit by when, Step 3 of 7, the deposit card; Pay deposit opens the payment screen', async () => {
+    await showAt(aQuoteAt('deposit_due'));
+
+    expect(await screen.findByText('Pay the deposit by Sun 22 Nov, 18:00')).toBeOnTheScreen();
+    expect(screen.getByText('Rp 15.750.000 to AC Teknik Jaya. If it isn’t paid by then, the booking is cancelled and your dates are freed.')).toBeOnTheScreen();
+    expect(screen.getByText('Step 3 of 7')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('deposit-card')).getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.payDeposit, 'Chat with AC Teknik Jaya', copy.actions.cancelBooking]);
+
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.payDeposit }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: BOOKING } });
+  });
+
+  it('Cancel booking: nothing paid so no refund, asks why and sends it with the version', async () => {
+    await showAt(aQuoteAt('deposit_due'));
+    await fireEvent.press((await loadedFooter()).getByRole('button', { name: copy.actions.cancelBooking }));
+
+    const sheet = within(await screen.findByTestId('bottom-sheet'));
+    expect(sheet.getByText(copy.depositCancel.title)).toBeOnTheScreen();
+    expect(sheet.getByText(copy.depositCancel.body)).toBeOnTheScreen();
+    await fireEvent.press(sheet.getByRole('radio', { name: messages.en.customer.bookingDetail.cancel.reasons.changed_plans }));
+    await fireEvent.press(sheet.getByRole('button', { name: copy.depositCancel.confirm }));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(sent).toEqual([{ version: 4, reason: 'changed_plans' }]);
+  });
+
+  it('3b rejected: the reason and the deadline; Upload new proof opens the payment screen', async () => {
+    const rejected = aPayment({ amount: 15_750_000, status: 'rejected', decidedAt: '2026-11-20T04:00:00.000Z', rejection: { reason: 'amount_mismatch', note: null } });
+    await showAt(aQuoteAt('deposit_due'), { payment: aDepositScreen({ payments: [rejected] }) });
+
+    expect(await screen.findByText(copy.banner.depositRejectedTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Reason: Amount does not match. Pay again by Sun 22 Nov, 18:00, or the booking is cancelled.')).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.uploadProof, 'Chat with AC Teknik Jaya', copy.actions.cancelBooking]);
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.uploadProof }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: BOOKING } });
+  });
+
+  it('3 Deposit review: proof submitted, the payment sent, only Chat', async () => {
+    const waiting = aPayment({ amount: 15_750_000, status: 'pending' });
+    const b = aQuoteAt('deposit_due', { deposit: { amount: 15_750_000, balance: 36_750_000, dueBy: null, proofWaiting: true, paidAt: null } });
+    await showAt(b, { payment: aDepositScreen({ dueBy: null, canPay: false, payments: [waiting] }) });
+
+    expect(await screen.findByText(copy.banner.proofTitle)).toBeOnTheScreen();
+    expect(screen.getByText('The provider is checking your transfer.')).toBeOnTheScreen();
+    expect(await screen.findByText(messages.en.customer.bookingDetail.payment.title)).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+  });
+});
+
+describe('QuoteDetailScreen, 4 Booked and 5 On progress (C06)', () => {
+  it('deposit confirmed, the locked date, no one in charge yet, the money and the terms', async () => {
+    await showAt(aQuoteAt('booked'));
+
+    expect(await screen.findByText(copy.banner.bookedDepositTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Your date is locked for Sat 5 Dec.')).toBeOnTheScreen();
+    expect(screen.getByText('Step 4 of 7')).toBeOnTheScreen();
+    const pic = within(screen.getByTestId('pic-card'));
+    expect(pic.getByText('The provider will assign someone to run your job before Sat 5 Dec. You will see their name here.')).toBeOnTheScreen();
+    const pay = within(screen.getByTestId('money-card'));
+    expect(pay.getByText(money.quoteTotal)).toBeOnTheScreen();
+    expect(pay.getByText('Rp 52.500.000')).toBeOnTheScreen();
+    expect(pay.getByText(money.depositPaid)).toBeOnTheScreen();
+    expect(pay.getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(pay.getByText(money.balanceAfter)).toBeOnTheScreen();
+    expect(pay.getByText('Rp 36.750.000')).toBeOnTheScreen();
+    const terms = within(screen.getByTestId('booked-terms'));
+    expect(terms.getByText('Refundable until 7 days before the start. No refund after that.')).toBeOnTheScreen();
+    expect(terms.getByText(copy.bookedTerms.note)).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya', copy.actions.cancelOrChange]);
+  });
+
+  it('the person in charge once assigned', async () => {
+    await showAt(aQuoteAt('booked', { operator: { name: 'Rizky Pratama' } }));
+    const pic = within(await screen.findByTestId('pic-card'));
+    expect(pic.getByText('Rizky Pratama')).toBeOnTheScreen();
+    expect(pic.getByText(copy.pic.role)).toBeOnTheScreen();
+  });
+
+  it('Cancel or change: the provider decides under the quote’s terms; Ask in chat opens the thread', async () => {
+    await showAt(aQuoteAt('booked'));
+    await fireEvent.press((await loadedFooter()).getByRole('button', { name: copy.actions.cancelOrChange }));
+
+    const sheet = within(await screen.findByTestId('bottom-sheet'));
+    expect(sheet.getByText(copy.cancelOrChange.title)).toBeOnTheScreen();
+    expect(
+      sheet.getByText(
+        'AC Teknik Jaya decides cancellations under the terms in your quote: “Refundable until 7 days before the start. No refund after that.” Ask them in chat. If they cancel, they set any refund of your Rp 15.750.000 deposit and send it to you.',
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(sheet.getByRole('button', { name: copy.cancelOrChange.chat }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: THREAD_ID } }));
+    expect(sent).toEqual([]);
+  });
+
+  it('booked without a deposit: Booking confirmed, no deposit line, and the customer can still cancel (nothing paid)', async () => {
+    await showAt(aQuoteAt('booked', { deposit: null, quote: { ...aSentQuote().quote!, deposit: null } }));
+
+    expect(await screen.findByText(copy.banner.bookedTitle)).toBeOnTheScreen();
+    expect(within(screen.getByTestId('money-card')).queryByText(money.depositPaid)).toBeNull();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya', copy.actions.cancelBooking]);
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.cancelBooking }));
+    const sheet = within(await screen.findByTestId('bottom-sheet'));
+    expect(sheet.getByText(copy.depositCancel.body)).toBeOnTheScreen();
+    await fireEvent.press(sheet.getByRole('radio', { name: messages.en.customer.bookingDetail.cancel.reasons.changed_plans }));
+    await fireEvent.press(sheet.getByRole('button', { name: copy.depositCancel.confirm }));
+    await waitFor(() => expect(sent).toEqual([{ version: 5, reason: 'changed_plans' }]));
+  });
+
+  it('booked without a deposit, within 2 hours of the first day: Cancel booking is off', async () => {
+    // The clock is Fri 20 Nov 10:00 (Jakarta): starting at 11:00 is inside the 2 hours.
+    await showAt(aQuoteAt('booked', { deposit: null, quote: { ...aSentQuote().quote!, deposit: null }, startsAt: '2026-11-20T04:00:00.000Z' }));
+    expect((await loadedFooter()).getByRole('button', { name: copy.actions.cancelBooking })).toBeDisabled();
+  });
+
+  it('5 On progress: when the work started, who started it on the timeline, only Chat', async () => {
+    await showAt(aQuoteAt('on_progress', { operator: { name: 'Rizky Pratama' } }));
+
+    expect(await screen.findByText(copy.banner.onProgressTitle)).toBeOnTheScreen();
+    expect(screen.getByText('The provider started it on Sat 5 Dec at 08:05.')).toBeOnTheScreen();
+    expect(screen.getByTestId('money-card')).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+
+    await fireEvent.press(screen.getByRole('button', { name: messages.en.customer.bookingDetail.viewTimeline }));
+    expect(screen.getByText('20 Nov, 12:00 · Date locked.')).toBeOnTheScreen();
+    expect(screen.getByText('5 Dec, 08:05 · Rizky Pratama started the work.')).toBeOnTheScreen();
+  });
+});
+
+describe('QuoteDetailScreen, 6 Finished and 7 Completed (C06)', () => {
+  it('balance due: the amount, evidence, the note, final invoice minus the deposit; Pay balance', async () => {
+    await showAt(aQuoteAt('finished', { operator: { name: 'Rizky Pratama' } }), { payment: aPaymentScreen({ amount: 36_750_000, methods: ['bank_transfer', 'qris'] }) });
+
+    expect(await screen.findByText(copy.banner.balanceDueTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Pay Rp 36.750.000 to complete your booking.')).toBeOnTheScreen();
+    expect(await screen.findAllByTestId('evidence-photo')).toHaveLength(3);
+    expect(screen.getByText('Installed all 12 units and tested them.')).toBeOnTheScreen();
+    const pay = within(screen.getByTestId('money-card'));
+    expect(pay.getByText(money.finalInvoice)).toBeOnTheScreen();
+    expect(pay.getByText('Rp 52.500.000')).toBeOnTheScreen();
+    expect(pay.getByText(money.balanceDue)).toBeOnTheScreen();
+    expect(pay.getByText('Rp 36.750.000')).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.payBalance, 'Chat with AC Teknik Jaya']);
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.payBalance }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: BOOKING } });
+  });
+
+  it('waiting for the final invoice: says so, nothing to pay yet', async () => {
+    await showAt(aQuoteAt('finished'), { invoice: aQuoteInvoice({ status: 'draft', issuedAt: null }) });
+    expect(await screen.findByText(copy.banner.finishedWaitingTitle)).toBeOnTheScreen();
+    expect(screen.getByText('AC Teknik Jaya is preparing the final invoice.')).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+  });
+
+  it('6b balance review: proof submitted and the payment sent', async () => {
+    const waiting = aPayment({ amount: 36_750_000, status: 'pending' });
+    await showAt(aQuoteAt('finished'), { payment: aPaymentScreen({ amount: 36_750_000, canPay: false, payments: [waiting] }) });
+    expect(await screen.findByText(copy.banner.proofTitle)).toBeOnTheScreen();
+    // The payment card as well as the money card ("Payment" titles both).
+    expect(screen.getByText(messages.en.customer.bookingDetail.payment.methods.bank_transfer)).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+  });
+
+  it('7 Completed: paid on, the receipt of deposit and balance; Leave a review opens the review', async () => {
+    const paid = aPayment({ amount: 36_750_000, status: 'confirmed', decidedAt: '2026-12-06T12:00:00.000Z' });
+    await showAt(aQuoteAt('completed'), { payment: aPaymentScreen({ amount: 36_750_000, canPay: false, payments: [paid] }) });
+
+    expect(await screen.findByText(copy.banner.completedTitle)).toBeOnTheScreen();
+    expect(await screen.findByText('Payment confirmed on Sun 6 Dec.')).toBeOnTheScreen();
+    const receipt = within(screen.getByTestId('quote-receipt'));
+    expect(receipt.getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(receipt.getByText('Rp 36.750.000')).toBeOnTheScreen();
+    expect(receipt.getByText('Rp 52.500.000')).toBeOnTheScreen();
+    expect(receipt.getByText(copy.receipt.paidOn)).toBeOnTheScreen();
+    expect(await footer().findByRole('button', { name: copy.actions.review })).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.review, 'Chat with AC Teknik Jaya']);
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.review }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/review/[id]', params: { id: BOOKING } });
+  });
+
+  it('7 nothing to pay: the invoice equalled the deposit, Balance Rp 0, Completed on; a written review shows instead of the button', async () => {
+    await showAt(aQuoteAt('completed'), {
+      invoice: aQuoteInvoice({ total: 15_750_000, subtotal: 15_750_000, balance: 0 }),
+      payment: aPaymentScreen({ amount: 0, canPay: false, payments: [] }),
+      review: aMyReviewState({ review: aMyReview() }),
+    });
+
+    expect(await screen.findByText('The final invoice was Rp 15.750.000, the same as your deposit, so there was nothing left to pay.')).toBeOnTheScreen();
+    const receipt = within(screen.getByTestId('quote-receipt'));
+    expect(receipt.getByText('Rp 0')).toBeOnTheScreen();
+    expect(receipt.getByText(copy.receipt.completedOn)).toBeOnTheScreen();
+    expect(await screen.findByText('Fast and tidy. Arrived on time.')).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
   });
 });

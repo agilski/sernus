@@ -189,7 +189,7 @@ describe('Accept a quote (12.3)', () => {
   it('with a deposit: holds each day at the quote’s times and answers Deposit due with the amount and deadline (24 hours)', async () => {
     await sentQuote();
     const res = await accept.execute(ana, B1, { version: 1, revision: 1, termsAccepted: true });
-    expect(res).toEqual({ id: B1, status: 'deposit_due', version: 2, operatorMemberId: null, deposit: { amount: 2_702_000, dueBy: '2027-01-04T03:00:00.000Z', proofWaiting: false, paidAt: null } });
+    expect(res).toEqual({ id: B1, status: 'deposit_due', version: 2, operatorMemberId: null, deposit: { amount: 2_702_000, balance: 6_303_000, dueBy: '2027-01-04T03:00:00.000Z', proofWaiting: false, paidAt: null } });
     expect(slots.heldDays).toEqual([
       {
         bookingId: B1,

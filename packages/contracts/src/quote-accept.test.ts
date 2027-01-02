@@ -53,8 +53,10 @@ describe('AcceptQuoteRequest', () => {
     expect(AcceptQuoteRequest.safeParse({ version: 1, revision: 0, termsAccepted: true }).success).toBe(false);
   });
 
-  it('the deposit on a booking: amount, deadline (null while a proof waits) and when it was paid', () => {
-    const view = { amount: 2_700_000, dueBy: null, proofWaiting: true, paidAt: null };
+  it('the deposit on a booking: amount, the balance left, deadline (null while a proof waits) and when it was paid', () => {
+    const view = { amount: 2_700_000, balance: 6_300_000, dueBy: null, proofWaiting: true, paidAt: null };
     expect(DepositView.parse(view)).toEqual(view);
+    const { balance: _balance, ...withoutBalance } = view;
+    expect(DepositView.safeParse(withoutBalance).success).toBe(false);
   });
 });

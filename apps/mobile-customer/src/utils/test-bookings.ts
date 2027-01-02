@@ -274,3 +274,64 @@ export const aSentQuote = (changes: Partial<CustomerBookingDetail> = {}): Custom
     },
     ...changes,
   });
+
+const QUOTE_STEPS = ['quote_requested', 'quote_sent', 'deposit_due', 'booked', 'on_progress', 'finished', 'completed'] as const;
+type QuoteStep = (typeof QUOTE_STEPS)[number];
+/** When each step happened (Jakarta): accepted Fri 20 Nov 09:00, deposit confirmed 12:00, started Sat 5 Dec 08:05, finished Sun 6 Dec 17:00, paid 19:00. */
+const QUOTE_AT: Record<QuoteStep, string> = {
+  quote_requested: '2026-11-19T07:20:00.000Z',
+  quote_sent: '2026-11-19T09:00:00.000Z',
+  deposit_due: '2026-11-20T02:00:00.000Z',
+  booked: '2026-11-20T05:00:00.000Z',
+  on_progress: '2026-12-05T01:05:00.000Z',
+  finished: '2026-12-06T10:00:00.000Z',
+  completed: '2026-12-06T12:00:00.000Z',
+};
+const QUOTE_BY: Record<QuoteStep, CustomerBookingDetail['timeline'][number]['by']> = {
+  quote_requested: { kind: 'customer', name: 'Dina', role: null },
+  quote_sent: { kind: 'member', name: 'Budi', role: 'admin' },
+  deposit_due: { kind: 'customer', name: 'Dina', role: null },
+  booked: { kind: 'member', name: 'Budi', role: 'admin' },
+  on_progress: { kind: 'member', name: 'Rizky Pratama', role: 'operator' },
+  finished: { kind: 'member', name: 'Rizky Pratama', role: 'operator' },
+  completed: { kind: 'member', name: 'Budi', role: 'admin' },
+};
+
+/**
+ * The accepted quote of `aSentQuote` at a later step (C06 3-7): its deposit of Rp 15.750.000 due by
+ * Sun 22 Nov 18:00 (Jakarta) in Deposit due, paid Fri 20 Nov 12:00 from Booked on.
+ */
+export const aQuoteAt = (status: Exclude<QuoteStep, 'quote_requested' | 'quote_sent'>, changes: Partial<CustomerBookingDetail> = {}): CustomerBookingDetail => {
+  const reached = QUOTE_STEPS.indexOf(status);
+  return aSentQuote({
+    status,
+    step: reached + 1,
+    version: reached + 2,
+    timeline: QUOTE_STEPS.map((s, i) => (i <= reached ? { status: s, at: QUOTE_AT[s], by: QUOTE_BY[s] } : { status: s, at: null, by: null })),
+    deposit:
+      status === 'deposit_due'
+        ? { amount: 15_750_000, balance: 36_750_000, dueBy: '2026-11-22T11:00:00.000Z', proofWaiting: false, paidAt: null }
+        : { amount: 15_750_000, balance: 36_750_000, dueBy: null, proofWaiting: false, paidAt: QUOTE_AT.booked },
+    ...changes,
+  });
+};
+
+/** The quote's final invoice (C06 6): its quote lines, Rp 52.500.000, the deposit paid and Rp 36.750.000 left, sent Sun 6 Dec 17:00. */
+export const aQuoteInvoice = (changes: Partial<InvoiceView> = {}): InvoiceView =>
+  anInvoice({
+    lines: [
+      { description: 'AC units and install', qty: 1, unitPrice: 30_000_000, amount: 30_000_000 },
+      { description: 'Piping, 150 m', qty: 150, unitPrice: 150_000, amount: 22_500_000 },
+    ],
+    subtotal: 52_500_000,
+    total: 52_500_000,
+    deposit: 15_750_000,
+    balance: 36_750_000,
+    issuedAt: QUOTE_AT.finished,
+    updatedAt: QUOTE_AT.finished,
+    ...changes,
+  });
+
+/** The deposit's payment screen (C06 Quote Payment Deposit): transfer or QRIS, due by Sun 22 Nov 18:00. */
+export const aDepositScreen = (changes: Partial<PaymentScreen> = {}): PaymentScreen =>
+  aPaymentScreen({ purpose: 'deposit', amount: 15_750_000, methods: ['bank_transfer', 'qris'], dueBy: '2026-11-22T11:00:00.000Z', ...changes });

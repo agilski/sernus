@@ -1021,6 +1021,13 @@ export const customer = {
     timeline: {
       quote_requested: '{at} · Quote request sent.',
       quote_sent: '{at} · Quote received.',
+      /** * C06 5 – Timeline open, in the app's words (the frame's amounts aren't on the timeline). */
+      deposit_due: '{at} · Quote accepted.',
+      booked: '{at} · Date locked.',
+      on_progress: '{at} · The work started.',
+      onProgressBy: '{at} · {name} started the work.',
+      finished: '{at} · Work finished.',
+      completed: '{at} · Booking completed.',
     },
     ahead: {
       finished: 'When the work is done.',
@@ -1043,6 +1050,31 @@ export const customer = {
       declinedTitle: 'The provider declined',
       declinedBody: 'Reason: {reason}. Nothing was charged.',
       declinedNoReason: 'Nothing was charged.',
+      /** * C06 3 Deposit due, 3 Deposit review, 3b Deposit rejected. */
+      depositDueTitle: 'Pay the deposit by {when}',
+      depositDueBody: '{amount} to {provider}. If it isn’t paid by then, the booking is cancelled and your dates are freed.',
+      proofTitle: 'Proof submitted',
+      proofBody: '{method, select, qris {The provider is checking your QRIS payment.} other {The provider is checking your transfer.}}',
+      depositRejectedTitle: 'Deposit not confirmed',
+      depositRejectedBody: 'Reason: {reason}. Pay again by {when}, or the booking is cancelled.',
+      depositRejectedNoTime: 'Reason: {reason}. Upload a new proof to pay again.',
+      /** * C06 4 Booked, 5 On progress; Booking confirmed without a deposit (no frame). */
+      bookedDepositTitle: 'Deposit confirmed',
+      bookedTitle: 'Booking confirmed',
+      bookedBody: 'Your date is locked for {date}.',
+      onProgressTitle: 'The work is under way',
+      onProgressBody: 'The provider started it on {date} at {time}.',
+      /** * C06 6 Finished – Balance due, 6b Balance review; waiting for the invoice and rejected: no frame. */
+      finishedWaitingTitle: 'Work finished',
+      finishedWaitingBody: '{provider} is preparing the final invoice.',
+      balanceDueTitle: 'Work finished: balance due',
+      balanceDueBody: 'Pay {amount} to complete your booking.',
+      balanceRejectedTitle: 'Balance not confirmed',
+      balanceRejectedBody: 'Reason: {reason}. Upload a new proof for the full {amount}.',
+      /** * C06 7 Completed, 7 – Nothing to pay. */
+      completedTitle: 'Booking completed',
+      completedBody: 'Payment confirmed on {date}.',
+      completedNothing: 'The final invoice was {amount}, the same as your deposit, so there was nothing left to pay.',
     },
     yourRequest: {
       title: 'Your request',
@@ -1073,7 +1105,28 @@ export const customer = {
       free: 'Free',
       total: 'Total',
     },
-    deposit: { title: 'Deposit', amount: 'Deposit ({percent}%)', paidTo: 'Paid to' },
+    deposit: { title: 'Deposit', amount: 'Deposit ({percent}%)', paidTo: 'Paid to', due: 'Deposit due' },
+    rejectReasons: { amount_mismatch: 'Amount does not match', unreadable: 'The proof can’t be read', not_received: 'Payment not received', other: 'Other' },
+    /** * C06 4 Booked – Person in charge. */
+    pic: {
+      title: 'Person in charge',
+      waiting: 'The provider will assign someone to run your job before {date}. You will see their name here.',
+      role: 'Person in charge for your job',
+    },
+    /** * C06 4–6 Payment. */
+    money: {
+      title: 'Payment',
+      quoteTotal: 'Quote total',
+      finalInvoice: 'Final invoice',
+      depositPaid: 'Deposit paid',
+      balanceAfter: 'Balance due after the work',
+      balanceDue: 'Balance due',
+      depositTitle: 'Deposit',
+      balanceTitle: 'Balance',
+    },
+    bookedTerms: { title: 'Cancellation and refund terms', note: 'From your accepted quote. Need to cancel? Ask the provider in chat.' },
+    /** * C06 7 Completed – Receipt. */
+    receipt: { title: 'Receipt', deposit: 'Deposit', balance: 'Balance', paidOn: 'Paid on', completedOn: 'Completed on', total: 'Total paid' },
     terms: { title: 'Terms from the provider', agree: 'By accepting, you agree to these terms.' },
     actions: {
       acceptPay: 'Accept and pay deposit',
@@ -1082,6 +1135,12 @@ export const customer = {
       decline: 'Decline',
       requestNew: 'Request a new quote',
       tryAnother: 'Try another provider',
+      payDeposit: 'Pay deposit',
+      payBalance: 'Pay balance',
+      uploadProof: 'Upload new proof',
+      cancelBooking: 'Cancel booking',
+      cancelOrChange: 'Cancel or change',
+      review: 'Leave a review',
     },
     /** * C06 2 – Accept quote, Terms agreed, Day taken, Newer quote; the rest no frame (the same sheet's error box). */
     accept: {
@@ -1113,6 +1172,15 @@ export const customer = {
       cancel: 'Cancel',
       contact: 'Keep payments and contact in Sernus. Send anyway?',
       sendAnyway: 'Send anyway',
+    },
+    /** * C06 3 Deposit due – Cancel booking. */
+    depositCancel: { title: 'Cancel this booking?', body: 'Tell us why. Nothing has been paid yet, so there’s no refund.', confirm: 'Cancel booking', keep: 'Keep booking' },
+    /** * C06 4 Booked – Cancel or change (after a deposit; without one the customer cancels with the reasons sheet). */
+    cancelOrChange: {
+      title: 'Need to cancel or change?',
+      body: '{provider} decides cancellations under the terms in your quote: “{terms}” Ask them in chat. If they cancel, they set any refund of your {amount} deposit and send it to you.',
+      chat: 'Ask in chat',
+      close: 'Close',
     },
     /** * No frame: the Withdraw sheet's pattern with its own words. */
     decline: {
@@ -1192,6 +1260,10 @@ export const customer = {
   /** C03 Payment: Bank transfer (and Proof added, Waiting for connection), QRIS, Cash. Lines marked * aren't in Figma. */
   payment: {
     title: 'Payment',
+    /** * C06 Quote Payment / Deposit, Balance. */
+    titleDeposit: 'Pay deposit',
+    titleBalance: 'Pay balance',
+    paidDirectBalance: 'Remaining balance, paid direct to the provider',
     /** * */
     loadFailed: 'We couldn’t load the payment. Check your connection and try again.',
     tryAgain: 'Try again',

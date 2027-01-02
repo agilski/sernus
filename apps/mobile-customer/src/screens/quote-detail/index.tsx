@@ -1,5 +1,5 @@
-import { quoteDeadline, localized, type CustomerBookingDetail, type CustomerCancelReason } from '@sernus/contracts';
-import { formatDate, formatDateTime, isLocale, type Locale } from '@sernus/i18n';
+import { quoteDeadline, localized, type CustomerBookingDetail, type CustomerCancelReason, type InvoiceView, type PaymentView } from '@sernus/contracts';
+import { formatDate, formatDateTime, formatTime, isLocale, type Locale } from '@sernus/i18n';
 import { Button, FormBanner, StatusBadge, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import * as Crypto from 'expo-crypto';
@@ -10,22 +10,29 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/action-button';
-import { useAcceptQuote, useBooking, useCancelBooking } from '@/hooks/use-booking';
+import { useAcceptQuote, useBooking, useCancelBooking, useEvidence, useInvoice, useMyReview, usePaymentScreen } from '@/hooks/use-booking';
 import { useMessageProvider } from '@/hooks/use-chats';
+import { useNow } from '@/hooks/use-now';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
 import { useStartChat } from '@/hooks/use-start-chat';
+import { Sheet as InfoSheet } from '@/components/sheet';
+import { dateOn } from '@/utils/booking-dates';
 import { deviceTimeZone } from '@/utils/clock';
+import { finishedPayment, type FinishedPayment } from '@/utils/payment-state';
 import { problemOf } from '@/utils/problem';
-import { quoteStateOf, type QuoteState } from '@/utils/quote-detail';
+import { canCancelBooked, quoteStateOf, type QuoteState } from '@/utils/quote-detail';
 import { budgetText, quoteDates } from '@/utils/quote-form';
 
 import { DetailSkeleton } from '../booking-detail/detail-skeleton';
+import { EvidenceCard, NoteCard } from '../booking-detail/evidence-card';
+import { PaymentCard } from '../booking-detail/payment-card';
 import { ProgressCard } from '../booking-detail/progress-card';
+import { MyReviewCard } from '../booking-detail/review-card';
 import { CancelSheet } from '../booking-detail/sheets';
-import { DepositCard, QuoteCard, TermsCard } from './quote-cards';
+import { BookedTermsCard, DepositCard, MoneyCard, PicCard, QuoteCard, QuoteReceiptCard, TermsCard, type MoneyLine } from './quote-cards';
 import { AcceptSheet, ChangesSheet, type AcceptProblem, type ChangesProblem } from './quote-sheets';
 
-type Sheet = 'withdraw' | 'decline' | 'accept' | 'changes' | null;
+type Sheet = 'withdraw' | 'decline' | 'accept' | 'changes' | 'cancelDeposit' | 'cancelOrChange' | null;
 interface AcceptSnapshot {
   version: number;
   revision: number;
@@ -34,9 +41,12 @@ interface AcceptSnapshot {
 }
 
 /**
- * C06 Quote Detail. Built so far (roadmap 15.9, parts 1-2): 1 Requested (Edit, Withdraw request),
- * 2 Quote received (the quote, deposit and terms; Accept with the terms, Request changes as a chat
- * message, Decline), 8 Expired, 9 No response and 9b Declined. Later states show Coming soon.
+ * C06 Quote Detail (roadmap 15.9, parts 1-3): 1 Requested (Edit, Withdraw request), 2 Quote received
+ * (the quote, deposit and terms; Accept with the terms, Request changes as a chat message, Decline),
+ * 3 Deposit due, review and rejected (Pay deposit, Cancel booking), 4 Booked (the person in charge,
+ * the money, the terms, Cancel or change), 5 On progress, 6 Finished (balance due, review, rejected),
+ * 7 Completed (the receipt, Leave a review), 8 Expired, 9 No response and 9b Declined. The other
+ * cancellations show Coming soon until part 4.
  */
 export function QuoteDetailScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation('customer');
@@ -53,6 +63,15 @@ export function QuoteDetailScreen({ id }: { id: string }) {
   const accept = useAcceptQuote(id);
   const message = useMessageProvider();
   const chat = useStartChat();
+  const status = b?.status;
+  // Finished counts down to the payment reminders; the rest only needs the time once.
+  // Booked without a deposit too: Cancel booking closes 2 hours before the first day.
+  const now = useNow(status === 'finished' || status === 'booked');
+  const afterWork = status === 'finished' || status === 'completed';
+  const payScreen = usePaymentScreen(id, { enabled: status === 'deposit_due' || afterWork });
+  const invoice = useInvoice(id, { enabled: afterWork });
+  const evidence = useEvidence(id, { enabled: afterWork });
+  const myReview = useMyReview(id, { enabled: status === 'completed' });
   const [sheet, setSheet] = useState<Sheet>(null);
   // A new sheet each time Accept opens, so the terms box starts unticked.
   const [acceptOpened, setAcceptOpened] = useState(0);
@@ -95,6 +114,38 @@ export function QuoteDetailScreen({ id }: { id: string }) {
   const state = quoteStateOf(b);
   const quote = b.quote;
   const when = (iso: string) => formatDateTime(iso, locale, zone);
+  const day = (iso: string) => formatDate(dateOn(iso, zone), locale);
+  // The payments of what is being paid now: the deposit before the work, the invoice after it.
+  const screenNow = payScreen.data ?? null;
+  const depositPayment =
+    (state === 'deposit' || state === 'depositReview') && screenNow?.purpose === 'deposit' ? (screenNow.payments.find((p) => p.status !== 'voided') ?? null) : null;
+  const depositRejected = state === 'deposit' && depositPayment?.status === 'rejected';
+  const pay = state === 'finished' && invoice.isSuccess ? finishedPayment(invoice.data, screenNow?.purpose === 'invoice' ? screenNow : null, now) : null;
+  const inv = invoice.data ?? null;
+  const mine = myReview.data ?? null;
+  const canReview = mine !== null && mine.review === null && mine.openUntil !== null && now < Date.parse(mine.openUntil);
+  const firstDay = formatDate(quote?.schedule[0]?.date ?? dateOn(b.startsAt, zone), locale);
+  const confirmed = state === 'completed' ? (screenNow?.payments.find((p) => p.status === 'confirmed') ?? null) : null;
+  const completedAt = confirmed?.decidedAt ?? b.timeline.find((s) => s.status === 'completed')?.at ?? null;
+  const shownPayment =
+    state === 'depositReview' ? depositPayment : pay?.kind === 'submitted' || pay?.kind === 'rejected' || pay?.kind === 'cashWaiting' ? pay.payment : null;
+  const moneyLines = (): MoneyLine[] => {
+    const deposit = b.deposit;
+    if (inv) {
+      return [
+        { label: t('quote.money.finalInvoice'), amount: inv.total },
+        ...(inv.deposit > 0 ? [{ label: t('quote.money.depositPaid'), amount: inv.deposit }] : []),
+        { label: t('quote.money.balanceDue'), amount: inv.balance, strong: true },
+      ];
+    }
+    if (!deposit) return [{ label: t('quote.money.quoteTotal'), amount: quote?.total ?? b.total, strong: true }];
+    return [
+      { label: t('quote.money.quoteTotal'), amount: quote?.total ?? b.total },
+      { label: t('quote.money.depositPaid'), amount: deposit.amount },
+      { label: t('quote.money.balanceAfter'), amount: deposit.balance, strong: true },
+    ];
+  };
+  const toPay = () => router.push({ pathname: '/pay/[id]', params: { id: b.id } });
   const failedText = (code: string) => (code === 'OFFLINE' ? tc('auth.offline') : code === 'FAILED' ? tc('auth.failed') : t('bookingDetail.errors.changed'));
 
   if (state === 'later') {
@@ -189,7 +240,12 @@ export function QuoteDetailScreen({ id }: { id: string }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         {banner && <FormBanner tone="problem" message={banner} />}
         {chat.failed && <FormBanner tone="problem" message={t('chat.thread.errors.openFailed')} />}
-        <QuoteBanner state={state} booking={b} when={when} />
+        <QuoteBanner
+          state={state}
+          booking={b}
+          when={when}
+          more={{ providerName, firstDay, day, locale, zone, depositPayment, depositRejected, pay, invoice: inv, amountDue: screenNow?.amount ?? inv?.balance ?? 0, completedAt }}
+        />
         <ProgressCard booking={b} providerName={providerName} serviceLabel={b.service.title} doer={doer} locale={locale} zone={zone} />
         {quote && (state === 'received' || state === 'expired') && (
           <>
@@ -197,6 +253,32 @@ export function QuoteDetailScreen({ id }: { id: string }) {
             {state === 'received' && quote.deposit && <DepositCard deposit={quote.deposit} providerName={providerName} />}
             {state === 'received' && <TermsCard body={quote.terms.body} />}
           </>
+        )}
+        {(state === 'deposit' || state === 'depositReview') && quote?.deposit && <DepositCard deposit={quote.deposit} providerName={providerName} />}
+        {(state === 'booked' || state === 'onProgress') && (
+          <>
+            <PicCard name={b.operator?.name ?? null} firstDay={firstDay} />
+            <MoneyCard lines={moneyLines()} />
+          </>
+        )}
+        {state === 'booked' && quote && <BookedTermsCard body={quote.terms.body} />}
+        {state === 'completed' && inv && (
+          <QuoteReceiptCard deposit={inv.deposit} balance={inv.balance} total={inv.total} on={completedAt ? day(completedAt) : null} nothingLeft={inv.balance === 0} />
+        )}
+        {afterWork && evidence.data && <EvidenceCard evidence={evidence.data} />}
+        {afterWork && evidence.data?.note ? <NoteCard note={evidence.data.note} doer="person_in_charge" author={b.operator?.name ?? null} /> : null}
+        {state === 'finished' && pay && pay.kind !== 'waitingInvoice' && <MoneyCard lines={moneyLines()} />}
+        {shownPayment && <PaymentCard payment={shownPayment} locale={locale} zone={zone} />}
+        {mine?.review && (
+          <MyReviewCard
+            review={mine.review}
+            providerName={providerName}
+            now={now}
+            locale={locale}
+            zone={zone}
+            onEdit={() => router.push({ pathname: '/review/[id]', params: { id: b.id } })}
+            onDelete={() => router.push({ pathname: '/review/[id]', params: { id: b.id, delete: '1' } })}
+          />
         )}
         <YourRequest booking={b} locale={locale} onEdit={state === 'requested' ? () => router.push({ pathname: '/edit-request/[id]', params: { id: b.id } }) : undefined} />
       </ScrollView>
@@ -235,6 +317,49 @@ export function QuoteDetailScreen({ id }: { id: string }) {
             <View style={styles.row}>{chatButton}</View>
           </>
         )}
+        {state === 'deposit' && (
+          <>
+            <View style={styles.row}>
+              <ActionButton label={depositRejected ? t('quote.actions.uploadProof') : t('quote.actions.payDeposit')} look="primary" onPress={toPay} />
+            </View>
+            <View style={styles.row}>
+              {chatButton}
+              <ActionButton label={t('quote.actions.cancelBooking')} look="secondaryDanger" onPress={() => setSheet('cancelDeposit')} />
+            </View>
+          </>
+        )}
+        {(state === 'depositReview' || state === 'onProgress') && <View style={styles.row}>{chatButton}</View>}
+        {state === 'booked' && (
+          <View style={styles.row}>
+            {chatButton}
+            {b.deposit ? (
+              <ActionButton label={t('quote.actions.cancelOrChange')} look="secondary" onPress={() => setSheet('cancelOrChange')} />
+            ) : (
+              // Without a deposit the customer can still cancel, until 2 hours before the first day.
+              <ActionButton label={t('quote.actions.cancelBooking')} look="secondaryDanger" enabled={canCancelBooked(b, now)} onPress={() => setSheet('cancelDeposit')} />
+            )}
+          </View>
+        )}
+        {state === 'finished' && (
+          <>
+            {(pay?.kind === 'due' || pay?.kind === 'rejected') && (
+              <View style={styles.row}>
+                <ActionButton label={pay.kind === 'due' ? t('quote.actions.payBalance') : t('quote.actions.uploadProof')} look="primary" onPress={toPay} />
+              </View>
+            )}
+            <View style={styles.row}>{chatButton}</View>
+          </>
+        )}
+        {state === 'completed' && (
+          <>
+            {canReview && (
+              <View style={styles.row}>
+                <ActionButton label={t('quote.actions.review')} look="primary" onPress={() => router.push({ pathname: '/review/[id]', params: { id: b.id } })} />
+              </View>
+            )}
+            <View style={styles.row}>{chatButton}</View>
+          </>
+        )}
         {(state === 'declined' || state === 'noResponse') && (
           <View style={styles.row}>
             <ActionButton label={t('quote.actions.tryAnother')} look="primary" onPress={() => router.navigate('/providers')} />
@@ -257,6 +382,30 @@ export function QuoteDetailScreen({ id }: { id: string }) {
         onConfirm={cancelWith}
         words={{ title: t('quote.decline.title'), body: t('quote.decline.body', { provider: providerName }), confirm: t('quote.decline.confirm'), keep: t('quote.decline.keep') }}
       />
+      <CancelSheet
+        open={sheet === 'cancelDeposit'}
+        onClose={() => setSheet(null)}
+        busy={cancel.isPending}
+        providerName={providerName}
+        onConfirm={cancelWith}
+        words={{ title: t('quote.depositCancel.title'), body: t('quote.depositCancel.body'), confirm: t('quote.depositCancel.confirm'), keep: t('quote.depositCancel.keep') }}
+      />
+      {quote && b.deposit && (
+        <InfoSheet
+          open={sheet === 'cancelOrChange'}
+          onClose={() => setSheet(null)}
+          title={t('quote.cancelOrChange.title')}
+          body={t('quote.cancelOrChange.body', { provider: providerName, terms: quote.terms.body, amount: formatRupiah(b.deposit.amount) })}
+          main={{
+            label: t('quote.cancelOrChange.chat'),
+            onPress: () => {
+              setSheet(null);
+              chat.start(b.provider.orgId);
+            },
+          }}
+          other={{ label: t('quote.cancelOrChange.close') }}
+        />
+      )}
       {acceptFor && (
         <AcceptSheet
           key={acceptOpened}
@@ -294,11 +443,32 @@ export function QuoteDetailScreen({ id }: { id: string }) {
   );
 }
 
+/** What the later banners need besides the booking: the payments, the invoice and how to write days. */
+interface BannerMore {
+  providerName: string;
+  firstDay: string;
+  day: (iso: string) => string;
+  locale: Locale;
+  zone: string;
+  depositPayment: PaymentView | null;
+  depositRejected: boolean;
+  pay: FinishedPayment | null;
+  invoice: InvoiceView | null;
+  amountDue: number;
+  completedAt: string | null;
+}
+
 /** The coloured box under the top bar: what is happening now (C06 status banner). */
-function QuoteBanner({ state, booking: b, when }: { state: Exclude<QuoteState, 'later'>; booking: CustomerBookingDetail; when: (iso: string) => string }) {
+function QuoteBanner({ state, booking: b, when, more }: { state: Exclude<QuoteState, 'later'>; booking: CustomerBookingDetail; when: (iso: string) => string; more: BannerMore }) {
   const { t } = useTranslation('customer');
   const copy = 'quote.banner';
   const quote = b.quote;
+  const info = { ...colors.infoNote, border: colors.infoNote.bg };
+  const action = { fg: colors.tone.action.text, bg: colors.tone.action.bg, border: colors.tone.action.fill };
+  const problem = { fg: colors.tone.problem.text, bg: colors.tone.problem.bg, border: colors.tone.problem.fill };
+  const done = { fg: colors.tone.done.text, bg: colors.tone.done.bg, border: colors.tone.done.fill };
+  const reasonOf = (p: PaymentView | null) => t(`quote.rejectReasons.${p?.rejection?.reason ?? 'other'}`);
+  const proof = (p: PaymentView | null) => ({ title: t(`${copy}.proofTitle`), body: t(`${copy}.proofBody`, { method: p?.method ?? 'bank_transfer' }) });
   let looks: { fg: string; bg: string; border: string };
   let title: string;
   let body: string;
@@ -309,7 +479,7 @@ function QuoteBanner({ state, booking: b, when }: { state: Exclude<QuoteState, '
       body = t(`${copy}.requestedBody`, { when: when(quoteDeadline(new Date(b.startsAt)).toISOString()) });
       break;
     case 'received': {
-      looks = { ...colors.infoNote, border: colors.infoNote.bg };
+      looks = info;
       const until = when(quote?.expiresAt ?? b.startsAt);
       const revised = (quote?.revision ?? 1) > 1;
       title = revised ? t(`${copy}.revisedTitle`) : t(`${copy}.receivedTitle`);
@@ -320,18 +490,77 @@ function QuoteBanner({ state, booking: b, when }: { state: Exclude<QuoteState, '
           : t(`${copy}.receivedNoDeposit`, { when: until });
       break;
     }
+    case 'deposit': {
+      const due = b.deposit?.dueBy ?? null;
+      if (more.depositRejected) {
+        looks = problem;
+        title = t(`${copy}.depositRejectedTitle`);
+        body = due ? t(`${copy}.depositRejectedBody`, { reason: reasonOf(more.depositPayment), when: when(due) }) : t(`${copy}.depositRejectedNoTime`, { reason: reasonOf(more.depositPayment) });
+      } else {
+        looks = action;
+        title = t(`${copy}.depositDueTitle`, { when: due ? when(due) : '' });
+        body = t(`${copy}.depositDueBody`, { amount: formatRupiah(b.deposit?.amount ?? 0), provider: more.providerName });
+      }
+      break;
+    }
+    case 'depositReview':
+      looks = info;
+      ({ title, body } = proof(more.depositPayment));
+      break;
+    case 'booked':
+      looks = done;
+      title = b.deposit?.paidAt ? t(`${copy}.bookedDepositTitle`) : t(`${copy}.bookedTitle`);
+      body = t(`${copy}.bookedBody`, { date: more.firstDay });
+      break;
+    case 'onProgress': {
+      looks = { ...colors.bookingStatus.on_progress, border: colors.bookingStatus.on_progress.bg };
+      const started = b.timeline.find((s) => s.status === 'on_progress')?.at ?? null;
+      title = t(`${copy}.onProgressTitle`);
+      body = started ? t(`${copy}.onProgressBody`, { date: more.day(started), time: formatTime(started, more.locale, more.zone) }) : '';
+      break;
+    }
+    case 'finished': {
+      const pay = more.pay;
+      if (!pay || pay.kind === 'waitingInvoice') {
+        looks = info;
+        title = t(`${copy}.finishedWaitingTitle`);
+        body = t(`${copy}.finishedWaitingBody`, { provider: more.providerName });
+      } else if (pay.kind === 'due') {
+        looks = action;
+        title = t(`${copy}.balanceDueTitle`);
+        body = t(`${copy}.balanceDueBody`, { amount: formatRupiah(more.amountDue) });
+      } else if (pay.kind === 'rejected') {
+        looks = problem;
+        title = t(`${copy}.balanceRejectedTitle`);
+        body = t(`${copy}.balanceRejectedBody`, { reason: reasonOf(pay.payment), amount: formatRupiah(more.amountDue) });
+      } else {
+        looks = info;
+        ({ title, body } = proof(pay.payment));
+      }
+      break;
+    }
+    case 'completed':
+      looks = done;
+      title = t(`${copy}.completedTitle`);
+      body =
+        more.invoice && more.invoice.balance === 0
+          ? t(`${copy}.completedNothing`, { amount: formatRupiah(more.invoice.total) })
+          : more.completedAt
+            ? t(`${copy}.completedBody`, { date: more.day(more.completedAt) })
+            : '';
+      break;
     case 'expired':
       looks = { ...colors.bookingStatus.expired, border: colors.neutral.line };
       title = t(`${copy}.expiredTitle`);
       body = t(`${copy}.expiredBody`, { when: when(quote?.expiresAt ?? b.startsAt) });
       break;
     case 'noResponse':
-      looks = { fg: colors.tone.problem.text, bg: colors.tone.problem.bg, border: colors.tone.problem.fill };
+      looks = problem;
       title = t(`${copy}.noResponseTitle`);
       body = t(`${copy}.noResponseBody`, { when: when(quoteDeadline(new Date(b.startsAt)).toISOString()) });
       break;
     case 'declined':
-      looks = { fg: colors.tone.problem.text, bg: colors.tone.problem.bg, border: colors.tone.problem.fill };
+      looks = problem;
       title = t(`${copy}.declinedTitle`);
       body = b.cancellation?.reason ? t(`${copy}.declinedBody`, { reason: b.cancellation.reason }) : t(`${copy}.declinedNoReason`);
       break;
@@ -341,9 +570,11 @@ function QuoteBanner({ state, booking: b, when }: { state: Exclude<QuoteState, '
       <Text variant="label" weight="bold" style={{ color: looks.fg }}>
         {title}
       </Text>
-      <Text variant="caption" style={{ color: looks.fg }}>
-        {body}
-      </Text>
+      {body ? (
+        <Text variant="caption" style={{ color: looks.fg }}>
+          {body}
+        </Text>
+      ) : null}
     </View>
   );
 }
