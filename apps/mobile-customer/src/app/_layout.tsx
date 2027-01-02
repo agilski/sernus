@@ -87,6 +87,7 @@ function RootStack() {
         <Stack.Screen name="request-quote/[id]" />
         <Stack.Screen name="edit-request/[id]" />
         <Stack.Screen name="quote/[id]" />
+        <Stack.Screen name="live-map/[id]" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="notifications" />
         {/* Booking sent plays its own entrance (design.md → Booking sent motion), and there's no going back to the form. */}

@@ -928,6 +928,31 @@ export const customer = {
       tooEarly: 'You can report this from 1 hour after the start.',
     },
   },
+  /** C03 Live map: the On the way card opened full screen. Lines marked * aren't in Figma. */
+  liveMap: {
+    back: 'Back', // *
+    recenter: 'Show both on the map', // *
+    map: 'Live map of {name} on the way to your address', // *
+    open: 'Open the live map', // *
+    onTheWay: '{name} is on the way',
+    runningLate: '{name} is running late',
+    lateTag: 'Running late',
+    unavailable: 'Location unavailable',
+    join: ' · ',
+    away: '{distance} away',
+    arriving: 'Arriving around {time}',
+    due: 'Was due around {time}',
+    lastUpdate: 'Last update {time}',
+    waiting: 'Waiting for their first location',
+    message: 'Message',
+    arrivedTitle: '{name} has arrived',
+    arrivedBody: 'The {work} has started.',
+    cancelledTitle: 'Booking cancelled',
+    cancelledBody: 'This booking was cancelled. The live map has ended.',
+    backToBooking: 'Back to booking',
+    loadFailed: 'We couldn’t load this booking.', // *
+    tryAgain: 'Try again', // *
+  },
   /** C04 My Bookings. */
   /** C03 Booking Actions / Leave a review (Chips picked, Low rating) and Edit review. Lines marked * aren't in Figma. */
   /** C06 Service by Quote (roadmap 15.9). Lines marked * aren't in Figma. */

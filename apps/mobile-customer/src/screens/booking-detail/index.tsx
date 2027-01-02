@@ -256,7 +256,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
         />
         {state === 'rescheduleRequested' && b.reschedule && <RequestedCard current={when(b.startsAt)} next={when(b.reschedule.startsAt)} />}
         <ProgressCard booking={b} providerName={providerName} serviceLabel={serviceLabel} doer={doer} locale={locale} zone={zone} />
-        {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} />}
+        {state === 'onTheWay' && <LiveLocationCard trip={trip.data} address={b.address} name={b.operator?.name ?? t(`bookingDetail.yourDoer.${doer}`)} locale={locale} zone={zone} onOpen={() => router.push({ pathname: '/live-map/[id]', params: { id: b.id } })} />}
         {b.status !== 'cancelled' && <DoerCard name={b.operator?.name ?? null} doer={doer} providerName={providerName} />}
         <BookingSummaryCard
           key={b.status}

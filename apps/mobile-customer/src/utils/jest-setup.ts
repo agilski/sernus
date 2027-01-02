@@ -86,13 +86,17 @@ jest.mock('@sernus/mobile-ui', () => {
 });
 // The app's socket as a fake (utils/test-realtime.ts): no network, events pushed by tests with fakeRealtime.emit.
 jest.mock('@sernus/api-client/realtime', () => jest.requireActual<typeof import('@/utils/test-realtime')>('@/utils/test-realtime').realtimeModule);
-// Google Maps as a plain view: a test moves the map with fireEvent(screen.getByTestId('map'), 'cameraMove', { coordinates, zoom }).
+// Google Maps as a plain view: a test moves the map with fireEvent(screen.getByTestId('map'), 'cameraMove', { coordinates, zoom }),
+// and reads camera moves the app asks for from jest.requireMock('expo-maps').setCameraPosition.
 jest.mock('expo-maps', () => {
-  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { createElement, useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    GoogleMaps: { View: ({ onCameraMove, children }: { onCameraMove?: (e: unknown) => void; children?: unknown }) => createElement(View, { testID: 'map', onCameraMove } as object, children as never) },
+  const setCameraPosition = jest.fn(async () => undefined);
+  const MapView = ({ ref, onCameraMove, children }: { ref?: import('react').Ref<unknown>; onCameraMove?: (e: unknown) => void; children?: unknown }) => {
+    useImperativeHandle(ref, () => ({ setCameraPosition }));
+    return createElement(View, { testID: 'map', onCameraMove } as object, children as never);
   };
+  return { setCameraPosition, GoogleMaps: { View: MapView } };
 });
 // Location: allowed, the phone is at Jl. Melati 5 in Bekasi; tests change these with mockResolvedValueOnce.
 jest.mock('expo-location', () => ({

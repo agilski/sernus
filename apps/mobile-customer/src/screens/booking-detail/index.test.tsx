@@ -310,6 +310,16 @@ describe('BookingDetailScreen, On the way (roadmap 15.5)', () => {
     expect(fakeRealtime.watchBooking).toHaveBeenCalledWith(BOOKING);
   });
 
+  it('the card and its expand button open the live map', async () => {
+    await showTrip(aTrip());
+
+    await fireEvent.press(await screen.findByRole('button', { name: messages.en.customer.liveMap.open }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/live-map/[id]', params: { id: BOOKING } });
+
+    await fireEvent.press(screen.getByLabelText('Map of Rudi Alamsyah on the way to your address'));
+    expect(router.push).toHaveBeenCalledTimes(2);
+  });
+
   it('moves with each live point', async () => {
     await showTrip(aTrip());
     await screen.findByText('2.4 km away · live location');
