@@ -355,7 +355,7 @@ function QuoteForm({ mode, providerName, timeZone, service, fields, savedAddress
           </View>
         )}
         <Card title={t(`${copy}.project`)}>
-          <Field label={t(`${copy}.projectName`)} required error={errors.projectName}>
+          <Field label={t(`${copy}.projectName`)} required={custom} note={custom ? undefined : t(`${copy}.setByService`)} error={errors.projectName}>
             {custom ? (
               <Input
                 label={t(`${copy}.projectName`)}
@@ -365,8 +365,12 @@ function QuoteForm({ mode, providerName, timeZone, service, fields, savedAddress
                 maxLength={QUOTE_PROJECT_NAME_MAX}
               />
             ) : (
-              <View style={[styles.input, styles.readOnly]}>
-                <Text tone="muted">{service?.title}</Text>
+              // A named service's name can't change (the API can't rename it): locked, with why (2 Jan 2027).
+              <View testID="project-locked" style={[styles.input, styles.readOnly, styles.locked]}>
+                <Text tone="muted" style={styles.grow}>
+                  {service?.title}
+                </Text>
+                <LineIcon name="lock" size={16} color={colors.grey.icon} />
               </View>
             )}
           </Field>
@@ -409,8 +413,9 @@ function QuoteForm({ mode, providerName, timeZone, service, fields, savedAddress
           })}
           <Field label={t(`${copy}.budget`)} optional error={errors.budget}>
             <View style={styles.pair}>
-              <Input label={t(`${copy}.budgetFrom`)} prefix={t(`${copy}.budgetFrom`)} value={v.budgetMin} onChange={(budgetMin) => set({ budgetMin: budgetMin.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={10} />
-              <Input label={t(`${copy}.budgetUpTo`)} prefix={t(`${copy}.budgetUpTo`)} value={v.budgetMax} onChange={(budgetMax) => set({ budgetMax: budgetMax.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={10} />
+              {/* Full amounts as typed ("Rp 40.000.000"); the form keeps the digits (C06 as built, 2 Jan 2027). */}
+              <Input label={t(`${copy}.budgetFrom`)} prefix={t(`${copy}.budgetFrom`)} value={rupiahField(v.budgetMin)} onChange={(text) => set({ budgetMin: amountDigits(text) })} keyboardType="number-pad" />
+              <Input label={t(`${copy}.budgetUpTo`)} prefix={t(`${copy}.budgetUpTo`)} value={rupiahField(v.budgetMax)} onChange={(text) => set({ budgetMax: amountDigits(text) })} keyboardType="number-pad" />
             </View>
           </Field>
         </Card>
@@ -471,7 +476,12 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Field({ label, required = false, optional = false, error, children }: { label: string; required?: boolean; optional?: boolean; error?: string; children: ReactNode }) {
+/** The budget's digits, at most 10 (up to Rp 9.999.999.999). */
+const amountDigits = (text: string) => text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
+/** The budget field's text: the amount as Rupiah, or empty. */
+const rupiahField = (digits: string) => (digits ? formatRupiah(Number(digits)) : '');
+
+function Field({ label, required = false, optional = false, note, error, children }: { label: string; required?: boolean; optional?: boolean; note?: string; error?: string; children: ReactNode }) {
   const { t } = useTranslation('customer');
   return (
     <View style={styles.field}>
@@ -487,6 +497,11 @@ function Field({ label, required = false, optional = false, error, children }: {
         {optional && (
           <Text variant="caption" tone="muted">
             {t('quote.request.optional')}
+          </Text>
+        )}
+        {note && (
+          <Text variant="caption" tone="muted">
+            {note}
           </Text>
         )}
       </View>
@@ -573,6 +588,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 52, borderRadius: radius.control, borderWidth: 1, borderColor: colors.grey.disabled, paddingHorizontal: spacing[3], justifyContent: 'center', backgroundColor: colors.neutral.white },
   inputError: { borderColor: colors.red.solid },
   readOnly: { backgroundColor: colors.neutral.bg },
+  locked: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
   withPrefix: { paddingTop: spacing[1] },
   multiline: { minHeight: 88, paddingVertical: spacing[3], justifyContent: 'flex-start' },
   text: { padding: 0, fontFamily: nativeFontFamily.regular, fontSize: typeScale.label.size, color: colors.neutral.ink },

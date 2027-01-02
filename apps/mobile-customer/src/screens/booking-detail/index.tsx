@@ -226,8 +226,10 @@ export function BookingDetailScreen({ id }: { id: string }) {
 
   // Three buttons (2b): the greyed pair on one row, Message under them. "Technician didn’t come" is too
   // long for half the width, so that pair stacks (2e).
-  const rows: DetailAction[][] = actions.some((a) => a.key === 'technicianDidntCome')
-    ? actions.map((a) => [a])
+  // Finished with a rejected proof stacks too, main action on top (C03 Finished as built, 1 Jan 2027).
+  const stacked = actions.some((a) => a.key === 'technicianDidntCome' || a.key === 'uploadProof');
+  const rows: DetailAction[][] = stacked
+    ? (state === 'finished' ? [...actions].reverse() : actions).map((a) => [a])
     : actions.length > 2
       ? [actions.slice(0, 2), actions.slice(2)]
       : [actions];

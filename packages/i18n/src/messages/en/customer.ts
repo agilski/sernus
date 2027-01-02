@@ -64,6 +64,11 @@ export const customer = {
       line: '{provider} · {date} · {time}',
       lineAllDay: '{provider} · {date}',
       open: 'Open booking: {service}',
+      /** * C01 Home booking to pay (1 Jan 2027): the amount and the Pay button. */
+      toPay: '{amount} to pay',
+      deposit: '{amount} deposit',
+      pay: 'Pay {amount}',
+      payDeposit: 'Pay deposit',
     },
     featured: {
       title: 'Featured providers',
@@ -731,7 +736,7 @@ export const customer = {
       cashWaitingBody: 'You confirmed you paid {amount} in cash. Your booking completes when {name} confirms receiving it.',
       /** 5f. */
       cashNotReceivedTitle: '{name} has not received the cash',
-      cashNotReceivedBody: '{name} reported that they did not receive {amount}. Sernus will contact you both to sort it out. Your booking stays open until then.',
+      cashNotReceivedBody: '{name} reported not receiving {amount}. Sernus will contact you both to sort it out. Your booking stays open until then.',
       completedTitle: 'Payment received',
       /** * The amount comes with the invoice (15.8). */
       completedBody: 'Paid on {when}.',
@@ -933,6 +938,8 @@ export const customer = {
       editTitle: 'Edit your request',
       custom: 'Custom request',
       customLine: '{provider} · for anything not on their list',
+      /** * C06 Request a Quote as built (2 Jan 2027): beside a named service's locked Project name. */
+      setByService: 'Set by the service',
       from: 'From {price}',
       /** * A quote service with no starting price. */
       customPrice: 'Custom price',

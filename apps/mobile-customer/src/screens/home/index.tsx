@@ -17,6 +17,7 @@ import { LogInPill } from '@/components/log-in-pill';
 import { ProfileButton } from '@/components/profile-button';
 import { ProviderCard, ProviderCardSkeleton } from '@/components/provider-card';
 import { SernusLogo } from '@/components/sernus-logo';
+import { usePaymentScreen } from '@/hooks/use-booking';
 import { useActiveBooking, useBellCount } from '@/hooks/use-home';
 import { useNow } from '@/hooks/use-now';
 import { useCategories, usePickedAddress, useProviderSearch, useReviewHighlights, useToggleSaved } from '@/hooks/use-providers';
@@ -52,6 +53,10 @@ export function HomeScreen() {
   const categoryList = useCategories();
   const categories = categoryList.data ?? [];
   const active = useActiveBooking({ enabled: signedIn });
+  // A booking to pay shows what is due and Pay (1 Jan 2027): its payment screen says how much and whether paying is open.
+  const toPay = active.data?.status === 'finished' || active.data?.status === 'deposit_due';
+  const activePay = usePaymentScreen(active.data?.id ?? '', { enabled: signedIn && toPay });
+  const due = toPay && activePay.data?.canPay ? { amount: activePay.data.amount, deposit: activePay.data.purpose === 'deposit' } : null;
   const bellCount = useBellCount({ enabled: signedIn });
   const highlights = useReviewHighlights();
   const featured = useProviderSearch({ sort: 'rating', ...(picked.address && { addressId: picked.address.id }) }, { enabled: picked.ready });
@@ -163,6 +168,8 @@ export function HomeScreen() {
             <SectionHead title={t('home.active.title')} link={t('home.active.all')} onLink={() => router.navigate('/bookings')} />
             <ActiveBookingCard
               booking={active.data}
+              due={due}
+              onPay={() => router.push({ pathname: '/pay/[id]', params: { id: active.data.id } })}
               onPress={() => router.push({ pathname: active.data.type === 'standard' ? '/booking/[id]' : '/quote/[id]', params: { id: active.data.id } })}
             />
           </View>

@@ -9,7 +9,7 @@ import { localDay } from '@/utils/home-rules';
 import { providerSearch } from '@/utils/provider-search-store';
 import { tokens } from '@/utils/session';
 import { anAddress } from '@/utils/test-address';
-import { aBookingCard, aBookingPage } from '@/utils/test-bookings';
+import { aBookingCard, aBookingPage, aDepositScreen, aPaymentScreen } from '@/utils/test-bookings';
 import { MASSAGE, aCard, aCategory, aResult } from '@/utils/test-catalog';
 import { aProfile } from '@/utils/test-profile';
 import { atFontScale } from '@/utils/test-font-scale';
@@ -209,14 +209,26 @@ describe('HomeScreen, logged in', () => {
   const bookingsByTab = (tabs: { active?: CustomerBookingCard[]; payment_due?: CustomerBookingCard[] }) =>
     mockApi.get('/bookings', ({ query }) => aBookingPage(tabs[query.get('tab') as 'active' | 'payment_due'] ?? []));
 
-  it('shows a Finished booking as Payment due when nothing is active; it opens the booking', async () => {
+  it('a Finished booking to pay: Payment due, the amount and Pay, which opens Payment; the card still opens the booking', async () => {
     const due = aBookingCard({ status: 'finished' });
-    server.use(bookingsByTab({ payment_due: [due] }));
+    server.use(bookingsByTab({ payment_due: [due] }), mockApi.get('/bookings/{id}/payment', aPaymentScreen()));
     await render_();
 
     expect(await screen.findByText('Payment due')).toBeOnTheScreen();
+    expect(await screen.findByText('Rp 250.000 to pay')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Pay Rp 250.000' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: due.id } });
     await fireEvent.press(screen.getByRole('button', { name: 'Open booking: AC cleaning' }));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/booking/[id]', params: { id: due.id } });
+  });
+
+  it('Finished before the invoice, or a payment waiting for the provider: no amount and no Pay', async () => {
+    server.use(bookingsByTab({ payment_due: [aBookingCard({ status: 'finished' })] }), mockApi.get('/bookings/{id}/payment', aPaymentScreen({ canPay: false })));
+    await render_();
+
+    expect(await screen.findByText('Payment due')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText('Rp 250.000 to pay')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Pay Rp 250.000' })).toBeNull();
   });
 
   it('a booking to pay takes the card from an active one', async () => {
@@ -229,12 +241,16 @@ describe('HomeScreen, logged in', () => {
     expect(screen.queryByText('On the way')).toBeNull();
   });
 
-  it('shows a quote waiting for its deposit', async () => {
-    server.use(bookingsByTab({ payment_due: [aBookingCard({ type: 'quote', status: 'deposit_due', service: { id: null, title: 'Wedding' } })] }));
+  it('a quote waiting for its deposit: the deposit and Pay deposit, which opens Payment', async () => {
+    const quote = aBookingCard({ type: 'quote', status: 'deposit_due', service: { id: null, title: 'Wedding' } });
+    server.use(bookingsByTab({ payment_due: [quote] }), mockApi.get('/bookings/{id}/payment', aDepositScreen()));
     await render_();
 
     expect(await screen.findByText('Wedding')).toBeOnTheScreen();
     expect(screen.getByText(messages.en.common.bookingStatus.deposit_due)).toBeOnTheScreen();
+    expect(await screen.findByText('Rp 15.750.000 deposit')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: copy.active.payDeposit }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pay/[id]', params: { id: quote.id } });
   });
 
   it('a quote request opens its quote detail', async () => {

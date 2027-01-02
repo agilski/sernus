@@ -1,6 +1,7 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
 import type { CustomerBookingDetail, PublicProviderProfile } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
+import { formatRupiah } from '@sernus/ui-tokens';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { http, HttpResponse } from 'msw';
@@ -87,6 +88,21 @@ describe('RequestQuoteScreen (C06 Quote Request / Form)', () => {
     expect(sheet.getByRole('button', { name: 'Sat, 21 Nov 2026' })).toBeEnabled();
   });
 
+  it('a named service’s Project name is locked: Set by the service, no asterisk', async () => {
+    await request();
+    const project = await screen.findByTestId('project-locked');
+    expect(within(project).getByText('New building AC setup')).toBeOnTheScreen();
+    expect(screen.getByText(copy.setByService)).toBeOnTheScreen();
+    expect(screen.queryByLabelText(copy.projectName)).toBeNull();
+  });
+
+  it('editing a formatted amount keeps only its digits', async () => {
+    await request();
+    const from = await screen.findByLabelText(copy.budgetFrom);
+    await fireEvent.changeText(from, 'Rp 40.000.0001');
+    expect(screen.getByLabelText(copy.budgetFrom)).toHaveProp('value', formatRupiah(400_000_001));
+  });
+
   it('says what is missing instead of sending', async () => {
     await request();
     await fireEvent.press(await screen.findByRole('button', { name: copy.send }));
@@ -105,6 +121,9 @@ describe('RequestQuoteScreen (C06 Quote Request / Form)', () => {
     await fireEvent.changeText(screen.getByLabelText('AC units'), '12');
     await fireEvent.changeText(screen.getByLabelText(copy.budgetFrom), '40000000');
     await fireEvent.changeText(screen.getByLabelText(copy.budgetUpTo), '60000000');
+    // Full amounts as the customer types (C06 Request a Quote as built, 2 Jan 2027).
+    expect(screen.getByLabelText(copy.budgetFrom)).toHaveProp('value', formatRupiah(40_000_000));
+    expect(screen.getByLabelText(copy.budgetUpTo)).toHaveProp('value', formatRupiah(60_000_000));
     await fireEvent.changeText(screen.getByLabelText(copy.notesLabel), '  New 3-floor office  ');
     await fireEvent.press(screen.getByRole('button', { name: copy.send }));
 

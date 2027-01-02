@@ -492,8 +492,9 @@ describe('BookingDetailScreen, Finished (roadmap 15.8)', () => {
     expect(await screen.findByText('Payment not confirmed: amount does not match')).toBeOnTheScreen();
     expect(screen.getByText('AC Teknik Jaya’s note: “Only Rp 200.000 arrived.” Upload a new proof for the full Rp 250.000.')).toBeOnTheScreen();
     expect(screen.getByTestId('status-banner')).toHaveStyle({ backgroundColor: colors.tone.problem.bg });
-    const buttons = footer().getAllByRole('button');
-    expect(buttons.map((b) => b.props.accessibilityLabel)).toEqual(['Chat with AC Teknik Jaya', copy.actions.uploadProof]);
+    // Stacked full width, the main action on top (C03 Finished as built, 1 Jan 2027).
+    expect(within(screen.getByTestId('detail-actions-row-0')).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.uploadProof]);
+    expect(within(screen.getByTestId('detail-actions-row-1')).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Chat with AC Teknik Jaya']);
   });
 
   it('cash waiting for the technician: who confirms, and Chat', async () => {
@@ -510,6 +511,7 @@ describe('BookingDetailScreen, Finished (roadmap 15.8)', () => {
     await showFinished({ payment: aPaymentScreen({ canPay: false, payments: [reported] }) });
 
     expect(await screen.findByText('Rudi Alamsyah has not received the cash')).toBeOnTheScreen();
+    expect(screen.getByText('Rudi Alamsyah reported not receiving Rp 250.000. Sernus will contact you both to sort it out. Your booking stays open until then.')).toBeOnTheScreen();
     expect(screen.getByText(copy.invoice.cashReview)).toBeOnTheScreen();
     fireEvent.press(footer().getByText(copy.actions.viewReport));
     expect(router.push).toHaveBeenCalledWith('/coming-soon');

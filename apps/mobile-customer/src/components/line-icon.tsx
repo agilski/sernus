@@ -33,7 +33,8 @@ export type LineIconName =
   | 'send'
   | 'upload'
   | 'file'
-  | 'wifiOff';
+  | 'wifiOff'
+  | 'lock';
 
 /** Line drawings from the C02 frames, on a 24-unit grid. */
 const SHAPES: Record<LineIconName, ReactNode> = {
@@ -64,6 +65,12 @@ const SHAPES: Record<LineIconName, ReactNode> = {
     </>
   ),
   close: <Path d="M6 6l12 12M18 6L6 18" />,
+  lock: (
+    <>
+      <Rect x={5} y={11} width={14} height={9} rx={2} />
+      <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   calendar: (
     <>
       <Rect x={3} y={5} width={18} height={16} rx={3} />
