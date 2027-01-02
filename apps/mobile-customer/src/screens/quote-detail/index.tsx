@@ -1,4 +1,4 @@
-import { quoteDeadline, localized, type CustomerBookingDetail, type CustomerCancelReason, type InvoiceView, type PaymentView } from '@sernus/contracts';
+import { quoteDeadline, localized, type CustomerBookingDetail, type CustomerCancelReason, type InvoiceView, type PaymentView, type RefundView } from '@sernus/contracts';
 import { formatDate, formatDateTime, formatTime, isLocale, type Locale } from '@sernus/i18n';
 import { Button, FormBanner, StatusBadge, Text, TopBar, useShowSkeleton } from '@sernus/mobile-ui';
 import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
@@ -6,11 +6,11 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/action-button';
-import { useAcceptQuote, useBooking, useCancelBooking, useEvidence, useInvoice, useMyReview, usePaymentScreen } from '@/hooks/use-booking';
+import { useAcceptQuote, useBooking, useCancelBooking, useEvidence, useInvoice, useMyReview, usePaymentScreen, useRefund } from '@/hooks/use-booking';
 import { useMessageProvider } from '@/hooks/use-chats';
 import { useNow } from '@/hooks/use-now';
 import { useCategories, useProviderProfile } from '@/hooks/use-providers';
@@ -29,7 +29,7 @@ import { PaymentCard } from '../booking-detail/payment-card';
 import { ProgressCard } from '../booking-detail/progress-card';
 import { MyReviewCard } from '../booking-detail/review-card';
 import { CancelSheet } from '../booking-detail/sheets';
-import { BookedTermsCard, DepositCard, MoneyCard, PicCard, QuoteCard, QuoteReceiptCard, TermsCard, type MoneyLine } from './quote-cards';
+import { BookedTermsCard, DepositCard, MoneyCard, PicCard, QuoteCard, QuoteReceiptCard, RefundCard, RefundProofCard, TermsCard, type MoneyLine } from './quote-cards';
 import { AcceptSheet, ChangesSheet, type AcceptProblem, type ChangesProblem } from './quote-sheets';
 
 type Sheet = 'withdraw' | 'decline' | 'accept' | 'changes' | 'cancelDeposit' | 'cancelOrChange' | null;
@@ -72,6 +72,8 @@ export function QuoteDetailScreen({ id }: { id: string }) {
   const invoice = useInvoice(id, { enabled: afterWork });
   const evidence = useEvidence(id, { enabled: afterWork });
   const myReview = useMyReview(id, { enabled: status === 'completed' });
+  // Cancelled after the deposit was paid: the provider cancelled with a refund (or none).
+  const refundQuery = useRefund(id, { enabled: status === 'cancelled' && !!b?.deposit?.paidAt });
   const [sheet, setSheet] = useState<Sheet>(null);
   // A new sheet each time Accept opens, so the terms box starts unticked.
   const [acceptOpened, setAcceptOpened] = useState(0);
@@ -146,19 +148,10 @@ export function QuoteDetailScreen({ id }: { id: string }) {
     ];
   };
   const toPay = () => router.push({ pathname: '/pay/[id]', params: { id: b.id } });
+  const refund = state === 'cancelled' ? (refundQuery.data ?? null) : null;
+  const refundProof = refund?.status === 'refunded' && refund.proof?.status === 'ready' ? refund.proof.url : null;
+  const cancelKind = b.cancellation?.kind ?? null;
   const failedText = (code: string) => (code === 'OFFLINE' ? tc('auth.offline') : code === 'FAILED' ? tc('auth.failed') : t('bookingDetail.errors.changed'));
-
-  if (state === 'later') {
-    // Deposit onward, and the other cancellations, come with parts 3-4 of 15.9.
-    return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}>
-        <TopBar backLabel={tc('auth.back')} onBack={back} title={b.referenceNo} trailing={<StatusBadge status={b.status} />} />
-        <Text tone="muted" style={styles.soon}>
-          {t('comingSoon.body')}
-        </Text>
-      </View>
-    );
-  }
 
   const cancelWith = (reason: CustomerCancelReason) =>
     cancel.mutate(
@@ -244,7 +237,7 @@ export function QuoteDetailScreen({ id }: { id: string }) {
           state={state}
           booking={b}
           when={when}
-          more={{ providerName, firstDay, day, locale, zone, depositPayment, depositRejected, pay, invoice: inv, amountDue: screenNow?.amount ?? inv?.balance ?? 0, completedAt }}
+          more={{ providerName, firstDay, day, locale, zone, depositPayment, depositRejected, pay, invoice: inv, amountDue: screenNow?.amount ?? inv?.balance ?? 0, completedAt, refund }}
         />
         <ProgressCard booking={b} providerName={providerName} serviceLabel={b.service.title} doer={doer} locale={locale} zone={zone} />
         {quote && (state === 'received' || state === 'expired') && (
@@ -262,6 +255,13 @@ export function QuoteDetailScreen({ id }: { id: string }) {
           </>
         )}
         {state === 'booked' && quote && <BookedTermsCard body={quote.terms.body} />}
+        {refund && refund.status === 'refunded' && <RefundProofCard refund={refund} sentOn={refund.refundedAt ? day(refund.refundedAt) : null} />}
+        {refund && refund.status !== 'refunded' && (
+          <>
+            <RefundCard refund={refund} cancelledOn={day(refund.cancelledAt)} />
+            {quote && <BookedTermsCard body={quote.terms.body} cancelled />}
+          </>
+        )}
         {state === 'completed' && inv && (
           <QuoteReceiptCard deposit={inv.deposit} balance={inv.balance} total={inv.total} on={completedAt ? day(completedAt) : null} nothingLeft={inv.balance === 0} />
         )}
@@ -360,6 +360,30 @@ export function QuoteDetailScreen({ id }: { id: string }) {
             <View style={styles.row}>{chatButton}</View>
           </>
         )}
+        {state === 'cancelled' && b.deposit?.paidAt && (
+          <>
+            {refundProof && (
+              <View style={styles.row}>
+                <ActionButton label={t('quote.actions.downloadProof')} look="secondary" onPress={() => void Linking.openURL(refundProof)} />
+              </View>
+            )}
+            <View style={styles.row}>{chatButton}</View>
+          </>
+        )}
+        {state === 'cancelled' && !b.deposit?.paidAt && (cancelKind === 'by_customer' || cancelKind === 'auto_cancelled') && (
+          <>
+            <View style={styles.row}>
+              <ActionButton label={t('quote.actions.requestNew')} look="primary" onPress={requestNew} />
+            </View>
+            <View style={styles.row}>{chatButton}</View>
+          </>
+        )}
+        {state === 'cancelled' && !b.deposit?.paidAt && cancelKind !== 'by_customer' && cancelKind !== 'auto_cancelled' && (
+          <View style={styles.row}>
+            {/* A suspended customer can't book anyone, so the way on is off (9g). */}
+            <ActionButton label={t('quote.actions.tryAnother')} look="primary" enabled={cancelKind !== 'customer_banned'} onPress={() => router.navigate('/providers')} />
+          </View>
+        )}
         {(state === 'declined' || state === 'noResponse') && (
           <View style={styles.row}>
             <ActionButton label={t('quote.actions.tryAnother')} look="primary" onPress={() => router.navigate('/providers')} />
@@ -456,10 +480,11 @@ interface BannerMore {
   invoice: InvoiceView | null;
   amountDue: number;
   completedAt: string | null;
+  refund: RefundView | null;
 }
 
 /** The coloured box under the top bar: what is happening now (C06 status banner). */
-function QuoteBanner({ state, booking: b, when, more }: { state: Exclude<QuoteState, 'later'>; booking: CustomerBookingDetail; when: (iso: string) => string; more: BannerMore }) {
+function QuoteBanner({ state, booking: b, when, more }: { state: QuoteState; booking: CustomerBookingDetail; when: (iso: string) => string; more: BannerMore }) {
   const { t } = useTranslation('customer');
   const copy = 'quote.banner';
   const quote = b.quote;
@@ -549,6 +574,50 @@ function QuoteBanner({ state, booking: b, when, more }: { state: Exclude<QuoteSt
             ? t(`${copy}.completedBody`, { date: more.day(more.completedAt) })
             : '';
       break;
+    case 'cancelled': {
+      const r = more.refund;
+      const c = b.cancellation;
+      const provider = more.providerName;
+      looks = problem;
+      if (r && r.status === 'refunded') {
+        looks = done;
+        title = t(`${copy}.refundedTitle`);
+        body = t(`${copy}.refundedBody`, { amount: formatRupiah(r.amount), date: r.refundedAt ? more.day(r.refundedAt) : '' });
+      } else if (r && r.status === 'none') {
+        title = t(`${copy}.noRefundTitle`);
+        body = t(`${copy}.noRefundBody`, { amount: formatRupiah(r.deposit) });
+      } else if (r) {
+        looks = action;
+        const date = r.dueBy ? more.day(r.dueBy) : '';
+        if (r.askedBy === 'provider') {
+          title = t(`${copy}.refundPendingTitle`);
+          body = t(`${copy}.refundProviderBody`, { provider, reason: r.reason, amount: formatRupiah(r.amount), date });
+        } else if (r.amount < r.deposit) {
+          title = t(`${copy}.partialTitle`);
+          body = t(`${copy}.partialBody`, { amount: formatRupiah(r.amount), date });
+        } else {
+          title = t(`${copy}.refundPendingTitle`);
+          body = t(`${copy}.refundPendingBody`, { amount: formatRupiah(r.amount), date });
+        }
+      } else if (c?.kind === 'auto_cancelled') {
+        // With a quote sent, an automatic cancel means the deposit never came (9 No response is before it).
+        title = t(`${copy}.depositExpiredTitle`);
+        body = t(`${copy}.depositExpiredBody`, { when: when(c.at) });
+      } else if (c) {
+        // The booking detail's words for who cancelled and why.
+        const key = `bookingDetail.banner.cancelled.${c.kind}` as const;
+        title = t(`${key}.title`, { provider });
+        const reason = c.kind === 'by_customer' ? (c.reasonCode ? t(`bookingDetail.cancel.reasons.${c.reasonCode}`) : (c.reason ?? '')) : (c.reason ?? '');
+        body =
+          (c.kind === 'by_provider' || c.kind === 'by_customer') && !reason
+            ? t(`${copy}.cancelledNoReason`)
+            : t(`${key}.body`, { provider, reason, reference: b.referenceNo, name: c.by.name ?? '', address: b.address.address, time: when(c.at) });
+      } else {
+        title = t('bookingDetail.banner.cancelled.by_customer.title');
+        body = t(`${copy}.cancelledNoReason`);
+      }
+      break;
+    }
     case 'expired':
       looks = { ...colors.bookingStatus.expired, border: colors.neutral.line };
       title = t(`${copy}.expiredTitle`);
@@ -632,7 +701,6 @@ const styles = StyleSheet.create({
   problem: { gap: spacing[3], padding: spacing[4] },
   scroll: { padding: spacing[4], gap: spacing[3] },
   banner: { borderRadius: radius.card, padding: spacing[4], gap: spacing[1], borderWidth: 1 },
-  soon: { padding: spacing[4] },
   card: { backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, padding: spacing[4], gap: spacing[3] },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
   grow: { flex: 1 },

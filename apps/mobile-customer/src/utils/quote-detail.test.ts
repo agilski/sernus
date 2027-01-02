@@ -29,13 +29,13 @@ describe('quoteStateOf: which C06 state a quote is in', () => {
     expect(quoteStateOf(aSentQuote({ status: 'completed' }))).toBe('completed');
   });
 
-  it('the other cancellations (part 4) are not built yet', () => {
+  it('every other cancellation: refunds, the deposit not paid, cancelled by either side or by Sernus', () => {
     const at = '2026-11-20T03:00:00.000Z';
     const system = { kind: 'system' as const, name: null, role: null };
-    // Auto-cancelled with a quote: the deposit never came.
-    expect(quoteStateOf(aSentQuote({ status: 'cancelled', cancellation: { kind: 'auto_cancelled', at, by: system, reasonCode: null, reason: null, photoMediaId: null } }))).toBe('later');
+    expect(quoteStateOf(aSentQuote({ status: 'cancelled', cancellation: { kind: 'auto_cancelled', at, by: system, reasonCode: null, reason: null, photoMediaId: null } }))).toBe('cancelled');
     const customer = { kind: 'customer' as const, name: 'Tara', role: null };
-    expect(quoteStateOf(aSentQuote({ status: 'cancelled', cancellation: { kind: 'by_customer', at, by: customer, reasonCode: 'changed_plans', reason: null, photoMediaId: null } }))).toBe('later');
+    expect(quoteStateOf(aSentQuote({ status: 'cancelled', cancellation: { kind: 'by_customer', at, by: customer, reasonCode: 'changed_plans', reason: null, photoMediaId: null } }))).toBe('cancelled');
+    expect(quoteStateOf(aSentQuote({ status: 'cancelled', cancellation: null }))).toBe('cancelled');
   });
 });
 

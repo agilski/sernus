@@ -19,6 +19,7 @@ export const bookingKeys = {
   detail: (id: string) => ['bookings', 'detail', id] as const,
   /** Finished on: the final invoice, its payment screen and the work evidence (under bookings, so live updates reload them). */
   invoice: (id: string) => ['bookings', 'invoice', id] as const,
+  refund: (id: string) => ['bookings', 'refund', id] as const,
   payment: (id: string) => ['bookings', 'payment', id] as const,
   evidence: (id: string) => ['bookings', 'evidence', id] as const,
   /** The customer's own review of a booking, or until when Leave a review shows. */

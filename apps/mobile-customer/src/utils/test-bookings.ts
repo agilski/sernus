@@ -1,4 +1,4 @@
-import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, InvoiceView, JobEvidence, MediaView, MyReview, MyReviewState, PaymentScreen, PaymentView, TrackingView } from '@sernus/contracts';
+import type { CustomerBooking, CustomerBookingCard, CustomerBookingDetail, CustomerBookingPage, InvoiceView, JobEvidence, MediaView, MyReview, MyReviewState, PaymentScreen, PaymentView, RefundView, TrackingView } from '@sernus/contracts';
 
 /** Builders for My Bookings data (C04, Home's active booking): pass what a test changes. */
 
@@ -335,3 +335,25 @@ export const aQuoteInvoice = (changes: Partial<InvoiceView> = {}): InvoiceView =
 /** The deposit's payment screen (C06 Quote Payment Deposit): transfer or QRIS, due by Sun 22 Nov 18:00. */
 export const aDepositScreen = (changes: Partial<PaymentScreen> = {}): PaymentScreen =>
   aPaymentScreen({ purpose: 'deposit', amount: 15_750_000, methods: ['bank_transfer', 'qris'], dueBy: '2026-11-22T11:00:00.000Z', ...changes });
+
+/** The provider cancelled the Booked quote at the customer's request on Wed 25 Nov 10:00 (Jakarta): a full refund due by Sat 28 Nov. */
+export const aRefund = (changes: Partial<RefundView> = {}): RefundView => ({
+  bookingId: BOOKING,
+  status: 'due',
+  amount: 15_750_000,
+  deposit: 15_750_000,
+  askedBy: 'customer',
+  reason: 'Customer asked to cancel',
+  cancelledAt: '2026-11-25T03:00:00.000Z',
+  dueBy: '2026-11-28T03:00:00.000Z',
+  proof: null,
+  refundedAt: null,
+  ...changes,
+});
+
+/** `aQuoteAt` cancelled at `step` (4 Booked by default) with `cancellation`. */
+export const aCancelledQuote = (
+  cancellation: NonNullable<CustomerBookingDetail['cancellation']>,
+  from: 'deposit_due' | 'booked' = 'booked',
+  changes: Partial<CustomerBookingDetail> = {},
+): CustomerBookingDetail => ({ ...aQuoteAt(from, changes), status: 'cancelled', step: null, cancellation });

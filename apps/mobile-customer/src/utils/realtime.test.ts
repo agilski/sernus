@@ -33,6 +33,13 @@ describe('realtimeHandlers', () => {
     expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
   });
 
+  it('a notification reloads the bell and every booking screen (a refund sent changes no status)', () => {
+    qc.setQueryData(bookingKeys.refund(BOOKING), { status: 'due' });
+    realtimeHandlers(qc).onNotification();
+    expect(stale(bookingKeys.refund(BOOKING))).toBe(true);
+    expect(stale(bookingKeys.detail(BOOKING))).toBe(true);
+  });
+
   it('a live point moves the trip without a reload', () => {
     realtimeHandlers(qc).onLocation({ bookingId: BOOKING, lat: -6.2, lng: 106.9, accuracy: null, recordedAt: '2026-11-14T03:06:00.000Z', distanceMeters: 900, etaAt: '2026-11-14T03:10:00.000Z' });
     expect(qc.getQueryData<TrackingView>(trackingKeys.detail(BOOKING))).toMatchObject({ distanceMeters: 900, stale: false, lastPoint: { lat: -6.2 } });

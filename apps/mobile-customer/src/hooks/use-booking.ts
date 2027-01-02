@@ -62,6 +62,11 @@ export function usePaymentScreen(id: string, { enabled = true }: { enabled?: boo
   return useQuery({ queryKey: bookingKeys.payment(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/payment', { params: { path: { id } } }))) });
 }
 
+/** A quote cancelled after its deposit: the refund (C06 9c-9f), due, sent with its proof, or none; null without one. */
+export function useRefund(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: bookingKeys.refund(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/refund', { params: { path: { id } } }))) });
+}
+
 /** The job's photos and note, from Finished on; null before. */
 export function useEvidence(id: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: bookingKeys.evidence(id), enabled, queryFn: () => orNone(async () => unwrap(await api.GET('/bookings/{id}/evidence', { params: { path: { id } } }))) });

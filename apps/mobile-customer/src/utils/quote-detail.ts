@@ -6,8 +6,8 @@ import { addDays, quoteDates } from './quote-form';
 /**
  * The C06 state a quote is in: 1 Requested, 2 Quote received, 3 Deposit due (a rejected proof is read
  * from the payments), 3 Deposit review, 4 Booked, 5 On progress, 6 Finished, 7 Completed, 8 Expired,
- * 9 No response and 9b Declined (roadmap 15.9 parts 1-3). `later` is the other cancellations, which
- * show Coming soon until part 4.
+ * 9 No response, 9b Declined, and `cancelled` for every other cancellation (9c-9f refunds, 9g-9h by
+ * Sernus, the deposit not paid, cancelled by either side; roadmap 15.9 parts 1-4).
  */
 export type QuoteState =
   | 'requested'
@@ -21,7 +21,7 @@ export type QuoteState =
   | 'expired'
   | 'declined'
   | 'noResponse'
-  | 'later';
+  | 'cancelled';
 
 export function quoteStateOf(b: Pick<CustomerBookingDetail, 'status' | 'cancellation' | 'quote' | 'deposit'>): QuoteState {
   switch (b.status) {
@@ -45,9 +45,10 @@ export function quoteStateOf(b: Pick<CustomerBookingDetail, 'status' | 'cancella
       if (b.cancellation?.kind === 'declined') return 'declined';
       // Auto-cancelled before any quote came; with a quote it was the deposit that never came.
       if (b.cancellation?.kind === 'auto_cancelled' && b.quote === null) return 'noResponse';
-      return 'later';
+      return 'cancelled';
     default:
-      return 'later';
+      // A status a quote never has (pending, on_the_way): read it as cancelled rather than guess.
+      return 'cancelled';
   }
 }
 

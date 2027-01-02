@@ -1,10 +1,11 @@
 import { apiError, mockApi } from '@sernus/api-mocks';
-import type { CustomerBookingDetail, InvoiceView, JobEvidence, MyReviewState, PaymentScreen } from '@sernus/contracts';
+import type { CustomerBookingDetail, InvoiceView, JobEvidence, MyReviewState, PaymentScreen, RefundView } from '@sernus/contracts';
 import { messages } from '@sernus/i18n';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 
 import { tokens } from '@/utils/session';
-import { BOOKING, aDepositScreen, aMyReview, aMyReviewState, aPayment, aPaymentScreen, aQuoteAt, aQuoteInvoice, aQuoteRequest, aSentQuote, anEvidence } from '@/utils/test-bookings';
+import { BOOKING, aCancelledQuote, aDepositScreen, aRefund, aMyReview, aMyReviewState, aPayment, aPaymentScreen, aQuoteAt, aQuoteInvoice, aQuoteRequest, aSentQuote, anEvidence } from '@/utils/test-bookings';
 import { aCategory, aProfile } from '@/utils/test-catalog';
 import { aChatMessage, aChatThread, THREAD_ID } from '@/utils/test-chat';
 import { createTestWrapper, testQueryClient } from '@/utils/test-providers';
@@ -377,21 +378,15 @@ describe('QuoteDetailScreen, ended before a booking (C06 8, 9, 9b)', () => {
     expect(footer().getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([copy.actions.tryAnother]);
   });
 
-  it('the cancellations built later (part 4) show Coming soon', async () => {
-    const system = { kind: 'system' as const, name: null, role: null };
-    await show(aQuoteAt('deposit_due', { status: 'cancelled', step: null, cancellation: { kind: 'auto_cancelled', at: '2026-11-22T11:00:00.000Z', by: system, reasonCode: null, reason: null, photoMediaId: null } }));
-
-    expect(await screen.findByText(messages.en.customer.comingSoon.body)).toBeOnTheScreen();
-    expect(screen.queryByTestId('quote-card')).toBeNull();
-  });
 });
 
 /** Part 3: the deposit to Completed, with what the later steps load (payment screen, invoice, evidence, review). */
 const showAt = async (
   booking: CustomerBookingDetail,
-  more: { payment?: PaymentScreen; invoice?: InvoiceView; evidence?: JobEvidence; review?: MyReviewState } = {},
+  more: { payment?: PaymentScreen; invoice?: InvoiceView; evidence?: JobEvidence; review?: MyReviewState; refund?: RefundView } = {},
 ) => {
   server.use(
+    mockApi.get('/bookings/{id}/refund', (more.refund ?? aRefund()) as never),
     mockApi.get('/bookings/{id}/payment', (more.payment ?? aDepositScreen()) as never),
     mockApi.get('/bookings/{id}/invoice', (more.invoice ?? aQuoteInvoice()) as never),
     mockApi.get('/bookings/{id}/evidence', (more.evidence ?? anEvidence({ note: 'Installed all 12 units and tested them.' })) as never),
@@ -596,5 +591,118 @@ describe('QuoteDetailScreen, 6 Finished and 7 Completed (C06)', () => {
     expect(receipt.getByText(copy.receipt.completedOn)).toBeOnTheScreen();
     expect(await screen.findByText('Fast and tidy. Arrived on time.')).toBeOnTheScreen();
     expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+  });
+});
+
+describe('QuoteDetailScreen, cancelled after the deposit: the refund (C06 9c-9f)', () => {
+  const byProvider = { kind: 'by_provider' as const, at: '2026-11-25T03:00:00.000Z', by: { kind: 'member' as const, name: 'Budi', role: 'admin' as const }, reasonCode: null, reason: 'Customer asked to cancel', photoMediaId: null };
+  const refund = copy.refund;
+
+  it('9c refund pending: a full refund by when, stopped at step 4, the refund and the terms; only Chat', async () => {
+    await showAt(aCancelledQuote(byProvider));
+
+    expect(await screen.findByText(copy.banner.refundPendingTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Cancelled at your request. Under the terms you get a full refund of Rp 15.750.000. The provider sends it by Sat 28 Nov.')).toBeOnTheScreen();
+    expect(screen.getByText('Stopped at step 4')).toBeOnTheScreen();
+    const card = within(screen.getByTestId('refund-card'));
+    expect(card.getByText(refund.amount)).toBeOnTheScreen();
+    expect(card.getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(card.queryByText(refund.depositPaid)).toBeNull();
+    expect(card.getByText(refund.youAsked)).toBeOnTheScreen();
+    expect(card.getByText('Wed 25 Nov')).toBeOnTheScreen();
+    const terms = within(screen.getByTestId('booked-terms'));
+    expect(terms.getByText('Refundable until 7 days before the start. No refund after that.')).toBeOnTheScreen();
+    expect(terms.getByText(copy.bookedTerms.from)).toBeOnTheScreen();
+    expect(labels()).toEqual(['Chat with AC Teknik Jaya']);
+  });
+
+  it('9e partial refund: what is refunded of the deposit', async () => {
+    await showAt(aCancelledQuote(byProvider), { refund: aRefund({ amount: 7_875_000 }) });
+
+    expect(await screen.findByText(copy.banner.partialTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Cancelled at your request. Under the terms the provider refunds Rp 7.875.000 of your deposit by Sat 28 Nov.')).toBeOnTheScreen();
+    const card = within(screen.getByTestId('refund-card'));
+    expect(card.getByText(refund.depositPaid)).toBeOnTheScreen();
+    expect(card.getByText('Rp 15.750.000')).toBeOnTheScreen();
+    expect(card.getByText('Rp 7.875.000')).toBeOnTheScreen();
+  });
+
+  it('9f no refund: the deposit is kept under the terms', async () => {
+    await showAt(aCancelledQuote(byProvider), { refund: aRefund({ status: 'none', amount: 0, dueBy: null }) });
+
+    expect(await screen.findByText(copy.banner.noRefundTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Cancelled at your request. Under the terms your Rp 15.750.000 deposit is not refunded.')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('refund-card')).getByText('Rp 0')).toBeOnTheScreen();
+  });
+
+  it('9d refunded: when it was sent, the transfer proof; Download proof opens it', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const proof = { id: '0190a000-0000-7000-8000-0000000000f9', status: 'ready' as const, url: 'https://cdn.example.com/refund.jpg', thumbnailUrl: null, urlExpiresAt: null };
+    await showAt(aCancelledQuote(byProvider), { refund: aRefund({ status: 'refunded', dueBy: null, proof, refundedAt: '2026-11-26T05:00:00.000Z' }) });
+
+    expect(await screen.findByText(copy.banner.refundedTitle)).toBeOnTheScreen();
+    expect(screen.getByText('Rp 15.750.000 was transferred on Thu 26 Nov.')).toBeOnTheScreen();
+    const card = within(screen.getByTestId('refund-proof'));
+    expect(card.getByText(refund.sentOn)).toBeOnTheScreen();
+    expect(card.getByText('Thu 26 Nov')).toBeOnTheScreen();
+    expect(card.getByTestId('refund-proof-image')).toHaveProp('cachePolicy', 'none');
+    expect(screen.queryByTestId('refund-card')).toBeNull();
+    expect(labels()).toEqual([copy.actions.downloadProof, 'Chat with AC Teknik Jaya']);
+    await fireEvent.press(footer().getByRole('button', { name: copy.actions.downloadProof }));
+    expect(open).toHaveBeenCalledWith('https://cdn.example.com/refund.jpg');
+    open.mockRestore();
+  });
+
+  it('the provider asked to cancel: their words and a full refund', async () => {
+    await showAt(aCancelledQuote({ ...byProvider, reason: 'Our team is unavailable that week' }), {
+      refund: aRefund({ askedBy: 'provider', reason: 'Our team is unavailable that week' }),
+    });
+
+    expect(await screen.findByText('AC Teknik Jaya cancelled: “Our team is unavailable that week” You get a full refund of Rp 15.750.000. They send it by Sat 28 Nov.')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('refund-card')).getByText('Our team is unavailable that week')).toBeOnTheScreen();
+  });
+});
+
+describe('QuoteDetailScreen, the other cancellations (C06 9g, 9h; no frame for the rest)', () => {
+  const system = { kind: 'system' as const, name: null, role: null };
+  const at = '2026-11-22T11:00:00.000Z';
+
+  it('the deposit wasn’t paid in time: says so; Request a new quote', async () => {
+    await showAt(aCancelledQuote({ kind: 'auto_cancelled', at, by: system, reasonCode: null, reason: null, photoMediaId: null }, 'deposit_due'));
+
+    expect(await screen.findByText(copy.banner.depositExpiredTitle)).toBeOnTheScreen();
+    expect(screen.getByText('The deposit wasn’t paid by Sun 22 Nov, 18:00, so the booking was cancelled and your dates were freed. You weren’t charged.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('refund-card')).toBeNull();
+    expect(labels()).toEqual([copy.actions.requestNew, 'Chat with AC Teknik Jaya']);
+  });
+
+  it('the customer cancelled: their reason; Request a new quote', async () => {
+    await showAt(aCancelledQuote({ kind: 'by_customer', at, by: { kind: 'customer', name: 'Dina', role: null }, reasonCode: 'changed_plans', reason: null, photoMediaId: null }, 'deposit_due'));
+
+    expect(await screen.findByText(messages.en.customer.bookingDetail.banner.cancelled.by_customer.title)).toBeOnTheScreen();
+    expect(screen.getByText(`Your reason: ${messages.en.customer.bookingDetail.cancel.reasons.changed_plans}. You weren’t charged.`)).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.requestNew, 'Chat with AC Teknik Jaya']);
+  });
+
+  it('the provider cancelled before any deposit: their reason; Try another provider', async () => {
+    await showAt(aCancelledQuote({ kind: 'by_provider', at, by: { kind: 'member', name: 'Budi', role: 'admin' }, reasonCode: null, reason: 'Fully booked that week', photoMediaId: null }, 'deposit_due'));
+
+    expect(await screen.findByText('Cancelled by AC Teknik Jaya')).toBeOnTheScreen();
+    expect(screen.getByText('Their reason: “Fully booked that week” You weren’t charged.')).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.tryAnother]);
+  });
+
+  it('9h the provider is unavailable (suspended): Try another provider', async () => {
+    await showAt(aCancelledQuote({ kind: 'provider_suspended', at, by: system, reasonCode: null, reason: null, photoMediaId: null }, 'deposit_due'));
+
+    expect(await screen.findByText('AC Teknik Jaya can’t take SRN-2611-0610 right now, so it was cancelled. Try another provider.')).toBeOnTheScreen();
+    expect(labels()).toEqual([copy.actions.tryAnother]);
+  });
+
+  it('9g the customer’s account is suspended: cancelled by Sernus, Try another provider is off', async () => {
+    await showAt(aCancelledQuote({ kind: 'customer_banned', at, by: system, reasonCode: null, reason: null, photoMediaId: null }, 'deposit_due'));
+
+    expect(await screen.findByText(messages.en.customer.bookingDetail.banner.cancelled.customer_banned.title)).toBeOnTheScreen();
+    expect(footer().getByRole('button', { name: copy.actions.tryAnother })).toBeDisabled();
   });
 });

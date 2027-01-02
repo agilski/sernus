@@ -21,8 +21,12 @@ export function realtimeHandlers(queryClient: QueryClient) {
       reloadBookings();
       void queryClient.invalidateQueries({ queryKey: chatKeys.all });
     },
-    /** A new line for the customer: the bell, the tab dots and the list refresh. */
+    /**
+     * A new line for the customer: the bell, the tab dots and the list refresh, and so do the booking
+     * screens, as some news changes no status (a refund sent, a payment rejected).
+     */
     onNotification() {
+      reloadBookings();
       void queryClient.invalidateQueries({ queryKey: notificationKeys.summary });
       void queryClient.invalidateQueries({ queryKey: notificationKeys.list });
     },

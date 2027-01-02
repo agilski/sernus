@@ -1075,6 +1075,21 @@ export const customer = {
       completedTitle: 'Booking completed',
       completedBody: 'Payment confirmed on {date}.',
       completedNothing: 'The final invoice was {amount}, the same as your deposit, so there was nothing left to pay.',
+      /** * C06 9c Refund pending, 9d Refunded, 9e Partial refund, 9f No refund; the provider asking: no frame. */
+      refundPendingTitle: 'Refund pending',
+      refundPendingBody: 'Cancelled at your request. Under the terms you get a full refund of {amount}. The provider sends it by {date}.',
+      refundProviderBody: '{provider} cancelled: “{reason}” You get a full refund of {amount}. They send it by {date}.',
+      partialTitle: 'Partial refund pending',
+      partialBody: 'Cancelled at your request. Under the terms the provider refunds {amount} of your deposit by {date}.',
+      noRefundTitle: 'Cancelled, no refund',
+      noRefundBody: 'Cancelled at your request. Under the terms your {amount} deposit is not refunded.',
+      refundedTitle: 'Refund sent',
+      refundedBody: '{amount} was transferred on {date}.',
+      /** * No frame: auto-cancelled because the deposit wasn’t paid in time. */
+      depositExpiredTitle: 'Deposit not paid',
+      depositExpiredBody: 'The deposit wasn’t paid by {when}, so the booking was cancelled and your dates were freed. You weren’t charged.',
+      /** * No frame: cancelled by the customer (deposit due, or booked without a deposit) or by the provider before a deposit. */
+      cancelledNoReason: 'You weren’t charged.',
     },
     yourRequest: {
       title: 'Your request',
@@ -1124,7 +1139,20 @@ export const customer = {
       depositTitle: 'Deposit',
       balanceTitle: 'Balance',
     },
-    bookedTerms: { title: 'Cancellation and refund terms', note: 'From your accepted quote. Need to cancel? Ask the provider in chat.' },
+    bookedTerms: { title: 'Cancellation and refund terms', note: 'From your accepted quote. Need to cancel? Ask the provider in chat.', from: 'From your accepted quote.' },
+    /** * C06 9c-9f Refund; 9d Transfer proof. */
+    refund: {
+      title: 'Refund',
+      depositPaid: 'Deposit paid',
+      amount: 'Refund amount',
+      reason: 'Reason',
+      youAsked: 'You asked to cancel',
+      cancelled: 'Cancelled',
+      proofTitle: 'Transfer proof',
+      proofImage: 'Transfer proof',
+      sentAmount: 'Amount',
+      sentOn: 'Sent on',
+    },
     /** * C06 7 Completed – Receipt. */
     receipt: { title: 'Receipt', deposit: 'Deposit', balance: 'Balance', paidOn: 'Paid on', completedOn: 'Completed on', total: 'Total paid' },
     terms: { title: 'Terms from the provider', agree: 'By accepting, you agree to these terms.' },
@@ -1141,6 +1169,7 @@ export const customer = {
       cancelBooking: 'Cancel booking',
       cancelOrChange: 'Cancel or change',
       review: 'Leave a review',
+      downloadProof: 'Download proof',
     },
     /** * C06 2 – Accept quote, Terms agreed, Day taken, Newer quote; the rest no frame (the same sheet's error box). */
     accept: {

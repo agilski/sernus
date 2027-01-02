@@ -1,9 +1,10 @@
-import type { QuoteView } from '@sernus/contracts';
+import type { QuoteView, RefundView } from '@sernus/contracts';
 import type { Locale } from '@sernus/i18n';
 import { Text } from '@sernus/mobile-ui';
 import { colors, formatRupiah, radius, spacing } from '@sernus/ui-tokens';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 
@@ -183,8 +184,8 @@ export function MoneyCard({ lines }: { lines: MoneyLine[] }) {
   );
 }
 
-/** C06 4 Cancellation and refund terms: the accepted quote's terms, and that cancelling goes through the provider. */
-export function BookedTermsCard({ body }: { body: string }) {
+/** C06 4 Cancellation and refund terms: the accepted quote's terms, and that cancelling goes through the provider (9c-9f: where they came from). */
+export function BookedTermsCard({ body, cancelled = false }: { body: string; cancelled?: boolean }) {
   const { t } = useTranslation('customer');
   return (
     <View testID="booked-terms" style={styles.card}>
@@ -193,7 +194,7 @@ export function BookedTermsCard({ body }: { body: string }) {
       </Text>
       <Text>{body}</Text>
       <Text variant="caption" tone="muted">
-        {t('quote.bookedTerms.note')}
+        {cancelled ? t('quote.bookedTerms.from') : t('quote.bookedTerms.note')}
       </Text>
     </View>
   );
@@ -241,6 +242,73 @@ export function QuoteReceiptCard({ deposit, balance, total, on, nothingLeft }: {
   );
 }
 
+/**
+ * C06 9c, 9e, 9f Refund: the deposit paid (when not all of it comes back), the refund, why (the customer
+ * asked, or the provider's own words) and when it was cancelled.
+ */
+export function RefundCard({ refund, cancelledOn }: { refund: RefundView; cancelledOn: string }) {
+  const { t } = useTranslation('customer');
+  const copy = 'quote.refund';
+  const rows: [string, string][] = [
+    ...(refund.amount < refund.deposit ? [[t(`${copy}.depositPaid`), formatRupiah(refund.deposit)] as [string, string]] : []),
+    [t(`${copy}.amount`), formatRupiah(refund.amount)],
+    [t(`${copy}.reason`), refund.askedBy === 'customer' ? t(`${copy}.youAsked`) : refund.reason],
+    [t(`${copy}.cancelled`), cancelledOn],
+  ];
+  return (
+    <View testID="refund-card" style={styles.card}>
+      <Text variant="bodyLg" weight="bold">
+        {t(`${copy}.title`)}
+      </Text>
+      {rows.map(([label, value]) => (
+        <View key={label} style={styles.daysRow}>
+          <Text tone="muted">{label}</Text>
+          <Text weight="medium" style={[styles.grow, styles.right]}>
+            {value}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * C06 9d Transfer proof: the provider's proof of the refund (a short-lived storage link; no Sernus token
+ * goes with it), the amount and when it was sent.
+ */
+export function RefundProofCard({ refund, sentOn }: { refund: RefundView; sentOn: string | null }) {
+  const { t } = useTranslation('customer');
+  const copy = 'quote.refund';
+  const url = refund.proof?.status === 'ready' ? refund.proof.url : null;
+  return (
+    <View testID="refund-proof" style={styles.card}>
+      <Text variant="bodyLg" weight="bold">
+        {t(`${copy}.proofTitle`)}
+      </Text>
+      {url && (
+        <Pressable accessibilityRole="imagebutton" accessibilityLabel={t(`${copy}.proofImage`)} onPress={() => void Linking.openURL(url)} style={styles.proof}>
+          {/* A private proof: kept out of the image disk cache, like the payment receipt. */}
+          <Image testID="refund-proof-image" source={refund.proof?.thumbnailUrl ?? url} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="none" />
+        </Pressable>
+      )}
+      <View style={styles.row}>
+        <Text tone="muted" style={styles.grow}>
+          {t(`${copy}.sentAmount`)}
+        </Text>
+        <Text weight="medium">{formatRupiah(refund.amount)}</Text>
+      </View>
+      {sentOn && (
+        <View style={styles.row}>
+          <Text tone="muted" style={styles.grow}>
+            {t(`${copy}.sentOn`)}
+          </Text>
+          <Text weight="medium">{sentOn}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.neutral.white, borderRadius: radius.card, borderWidth: 1, borderColor: colors.neutral.line, padding: spacing[4], gap: spacing[3] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
@@ -251,4 +319,5 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through' },
   rule: { height: 1, backgroundColor: colors.neutral.line },
   label: { letterSpacing: 0.5 },
+  proof: { height: 120, borderRadius: radius.card, overflow: 'hidden', backgroundColor: colors.grey.fill },
 });
